@@ -17,6 +17,12 @@ struct InicioView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 22) {
                 EstadoConexion()
+                    .task {   // DEBUG: HOGAR_HOJA=clima|luces|… abre esa hoja del inicio (capturas del simulador)
+                        if let h = ProcessInfo.processInfo.environment["HOGAR_HOJA"].flatMap(Hoja.init(rawValue:)), hoja == nil {
+                            try? await Task.sleep(nanoseconds: 1_500_000_000)
+                            hoja = h
+                        }
+                    }
                 Cabecera(cfg: cabeceraWeb)
                 if let w = casa.manifiesto?.resumen.clima { TiempoNodo(entidad: w) }
                 Atencion { hoja = .atencion }
@@ -89,6 +95,7 @@ struct InicioView: View {
                 }
                 .toolbar { Button("Listo") { hoja = nil } }
             }
+            .environment(nav)   // las hojas no heredan el navegador: sin esto, Clima (menús del A/C) botaba la app
             .presentationDetents([.medium, .large])
         }
     }

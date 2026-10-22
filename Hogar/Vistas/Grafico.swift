@@ -17,12 +17,13 @@ final class PeriodoEnergia {
         }
     }
     var agregacion: String { ["hour", "day", "day", "month"][modo] }
+    static let porDefecto = PeriodoEnergia()
 }
 
 struct FechasNodo: View {
-    @Environment(PeriodoEnergia.self) private var p
+    @Environment(PeriodoEnergia.self) private var entorno: PeriodoEnergia?
     var body: some View {
-        @Bindable var p = p
+        @Bindable var p = entorno ?? PeriodoEnergia.porDefecto
         Picker("", selection: $p.modo) { ForEach(0..<4, id: \.self) { Text(PeriodoEnergia.nombres[$0]).tag($0) } }
             .pickerStyle(.segmented)
     }
@@ -72,7 +73,9 @@ struct PuntoSerie: Identifiable {
 /// «stack», colores y ejes del web, y el total del período en las series de barras.
 struct GrafNodo: View {
     @Environment(Casa.self) private var casa
-    @Environment(PeriodoEnergia.self) private var selector
+    // opcional: en una hoja de detalle puede no venir; nunca debe botar la app (2026-10-22: «No Observable object»)
+    @Environment(PeriodoEnergia.self) private var selectorEntorno: PeriodoEnergia?
+    private var selector: PeriodoEnergia { selectorEntorno ?? PeriodoEnergia.porDefecto }
     let n: Nodo
     var alto: CGFloat = 190
     @State private var datos: [PuntoSerie]?

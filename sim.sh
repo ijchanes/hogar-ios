@@ -5,6 +5,7 @@ set -euo pipefail
 export DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer
 cd ~/Developer/hogar-ios
 T=$(cat)
+: > build/consola.txt   # consola limpia por corrida
 D=$(xcrun simctl list devices available -j | python3 -c '
 import json, sys
 d = json.load(sys.stdin)["devices"]
@@ -15,7 +16,7 @@ xcrun simctl boot "$D" 2>/dev/null || true
 xcrun simctl bootstatus "$D" -b >/dev/null
 xcrun simctl install "$D" build/Build/Products/Debug-iphonesimulator/Hogar.app
 xcrun simctl terminate "$D" cl.terralta.hogar 2>/dev/null || true
-SIMCTL_CHILD_HOGAR_LLAT="$T" SIMCTL_CHILD_HOGAR_TAB="${TAB:-inicio}" SIMCTL_CHILD_HOGAR_PIEZA="${PIEZA:-}" SIMCTL_CHILD_HOGAR_VISTA="${VISTA:-}" SIMCTL_CHILD_HOGAR_DETALLE="${DETALLE:-}" SIMCTL_CHILD_HOGAR_CAJON="${CAJON:-}" SIMCTL_CHILD_HOGAR_FILTRO="${FILTRO:-}" xcrun simctl launch --stdout="$PWD/build/consola.txt" --stderr="$PWD/build/consola.txt" "$D" cl.terralta.hogar -sitio "${SITIO:-terralta}" ${ARGS:-} >/dev/null
+SIMCTL_CHILD_HOGAR_LLAT="$T" SIMCTL_CHILD_HOGAR_TAB="${TAB:-inicio}" SIMCTL_CHILD_HOGAR_PIEZA="${PIEZA:-}" SIMCTL_CHILD_HOGAR_VISTA="${VISTA:-}" SIMCTL_CHILD_HOGAR_DETALLE="${DETALLE:-}" SIMCTL_CHILD_HOGAR_CAJON="${CAJON:-}" SIMCTL_CHILD_HOGAR_FILTRO="${FILTRO:-}" SIMCTL_CHILD_HOGAR_DET="${DET:-}" SIMCTL_CHILD_HOGAR_HOJA="${HOJA:-}" xcrun simctl launch --stdout="$PWD/build/consola.txt" --stderr="$PWD/build/consola.txt" "$D" cl.terralta.hogar -sitio "${SITIO:-terralta}" ${ARGS:-} >/dev/null
 sleep "${ESPERA:-10}"
 xcrun simctl io "$D" screenshot build/captura.png >/dev/null 2>&1
 echo "$D"

@@ -120,6 +120,22 @@ struct PestanaNav<C: View>: View {
         }
         .environment(nav)
         .environment(periodoRaiz)
+        .task(id: casa.vistas.count) {   // DEBUG: HOGAR_DET=<texto> abre la hoja de detalle de la ficha que empieza así
+            guard let t = ProcessInfo.processInfo.environment["HOGAR_DET"], !t.isEmpty, !casa.vistas.isEmpty, nav.det == nil,
+                  !detalleAbierto else { return }
+            func buscar(_ x: Any) -> Nodo? {
+                if let d = x as? Nodo {
+                    if (d.s("p") ?? "").hasPrefix(t), let det = d.n("tap")?.n("det") { return det }
+                    for v in d.values { if let r = buscar(v) { return r } }
+                } else if let a = x as? [Any] { for v in a { if let r = buscar(v) { return r } } }
+                return nil
+            }
+            if let d = buscar(casa.vistas) {
+                detalleAbierto = true
+                try? await Task.sleep(nanoseconds: 500_000_000)
+                nav.det = HojaDet(titulo: d.s("titulo"), entidad: d.s("entidad"), tabs: d.ns("tabs"))
+            }
+        }
         .task(id: casa.fase == .conectada) {   // DEBUG: HOGAR_DETALLE=<entidad> abre su detalle (capturas)
             if casa.fase == .conectada, let e = ProcessInfo.processInfo.environment["HOGAR_DETALLE"], !e.isEmpty,
                ProcessInfo.processInfo.environment["HOGAR_TAB"].map({ _ in true }) ?? false, nav.entidad == nil, !detalleAbierto {
@@ -129,9 +145,9 @@ struct PestanaNav<C: View>: View {
             }
         }
         .sheet(item: Binding(get: { nav.entidad.map(IdTexto.init) }, set: { nav.entidad = $0?.id })) { x in
-            DetalleEntidad(entidad: x.id).environment(nav)
+            DetalleEntidad(entidad: x.id).environment(nav).environment(periodoRaiz)
         }
-        .sheet(item: $nav.det) { d in DetalleNodos(hoja: d).environment(nav) }
+        .sheet(item: $nav.det) { d in DetalleNodos(hoja: d).environment(nav).environment(periodoRaiz) }
         .alert(nav.confirmar?.texto ?? "", isPresented: Binding(get: { nav.confirmar != nil }, set: { if !$0 { nav.confirmar = nil } })) {
             Button("Confirmar", role: .destructive) { nav.confirmar?.accion(); nav.confirmar = nil }
             Button("Cancelar", role: .cancel) { nav.confirmar = nil }
