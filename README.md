@@ -17,6 +17,17 @@ de verdad, no un envoltorio web). Distribución: Apple Developer Program → ins
   se importa una vez en Ajustes (`appdata/cloudflare-mtls/iphone-ignacio.p12` + su contraseña) y queda en el llavero
 - **Íconos:** la fuente Material Design Icons 7.4.47 (la misma de HA) + `mdi.json` (nombre → código)
 
+## Paridad con el web (v0.3, sprints 3-4)
+- La app **dibuja las mismas tarjetas del Hogar web**: `stacks/ha_dashboards/hogar_app_vistas.py` traduce todas las vistas
+  y pop-ups (con sus acciones, visibilidad y anchos) a `vistas.json`; `Vistas/Render.swift` las dibuja en nativo.
+  Cambia el web → cambia la app, sin recompilar. Cobertura: `PARIDAD.md` (`python3 hogar_app_vistas.py paridad`)
+- **Motor JS** (`Core/MotorJS.swift`, JavaScriptCore + moment): ejecuta los `js`/`lib` de hogar-fichas con un `hass`
+  equivalente (estados en vivo + `callWS`), así los valores calculados son los del web. Los JS triviales
+  (`hass.states['X']?.state`) se leen en vivo sin JS
+- **Detalle universal** (`Vistas/Detalle.swift`): toda entidad abre su gráfico 1 h · 24 h · 7 d · 30 d (o su registro)
+  y sus controles por dominio; las fichas con `hogar_detalle` abren sus pestañas del web
+- Inicio nativo: saludo, fecha, familia (foto, en casa o fuera y desde cuándo), clima con pronóstico de 5 días
+
 ## Pantallas (fase 1)
 Inicio («Ahora» + luces prendidas) · Habitaciones (fichas estilo Homey → pieza con luces regulables, termostatos, A/C,
 purificador, extractor, enchufes, equipos, aperturas, parlantes y temperatura 24 h) · Energía (tarifa animada,
@@ -24,7 +35,7 @@ distribución En vivo | Hoy con Always On aparte, potencia 1 h/24 h/7 d) · Home
 
 ## Compilar
 Desde el LXC, por SSH al Mac Studio (`10.10.21.163`): `./mac.sh preparar` (una vez), `./mac.sh compilar` (simulador,
-revisa errores), `./mac.sh iphone` (instala en el iPhone), `./mac.sh testflight`. El proyecto Xcode se genera con
+revisa errores), `./mac.sh iphone` (instala en el iPhone), `./mac.sh testflight`, `./mac.sh simulador` (capturas; variables TAB, VISTA, PIEZA, DETALLE, SITIO). El proyecto Xcode se genera con
 XcodeGen desde `project.yml` (no se versiona el `.xcodeproj`). Falta poner el `DEVELOPMENT_TEAM` en `project.yml`.
 
 ## Próximas fases

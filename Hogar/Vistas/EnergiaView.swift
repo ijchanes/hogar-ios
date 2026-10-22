@@ -5,7 +5,7 @@ struct EnergiaView: View {
     @Environment(Casa.self) private var casa
 
     var body: some View {
-        NavigationStack {
+        Group {
             ScrollView {
                 VStack(alignment: .leading, spacing: 22) {
                     EstadoConexion()
@@ -311,6 +311,22 @@ struct ConsumoDiario: View {
             let r = await casa.estadisticas([entidad], desde: Calendar.current.startOfDay(for: Date()).addingTimeInterval(-13 * 86400),
                                             periodo: "day", tipo: "change")
             dias = r[entidad] ?? []
+        }
+    }
+}
+
+/// Pestaña Energía: la vista «energia» del Hogar web (en vivo, distribución, potencia, por pieza, gráficos) + Energía+.
+struct EnergiaTab: View {
+    @Environment(Casa.self) private var casa
+    @Environment(Navegador.self) private var nav
+    var body: some View {
+        Group {
+            if casa.vistas["energia"] != nil { VistaGenerica(clave: "energia") } else { EnergiaView() }
+        }
+        .toolbar {
+            if casa.vistas["energia-plus"] != nil {
+                Button { navegar("energia-plus", casa: casa, nav: nav) } label: { Label("Energía+", systemImage: "chart.bar.xaxis") }
+            }
         }
     }
 }

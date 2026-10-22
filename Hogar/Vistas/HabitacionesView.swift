@@ -3,27 +3,30 @@ import Charts
 
 struct HabitacionesView: View {
     @Environment(Casa.self) private var casa
-    @State private var ruta: [Manifiesto.Pieza] = []
+    @State private var piezaInicial: Manifiesto.Pieza?
+    @State private var abrioInicial = false
     private let cols = [GridItem(.flexible(), spacing: 12), GridItem(.flexible(), spacing: 12)]
 
     var body: some View {
-        NavigationStack(path: $ruta) {
+        Group {
             ScrollView {
                 EstadoConexion().padding(.horizontal)
                 LazyVGrid(columns: cols, spacing: 12) {
                     ForEach(casa.piezasOrdenadas) { p in
-                        NavigationLink(value: p) { FichaPieza(pieza: p) }.buttonStyle(.plain)
+                        NavigationLink { PiezaView(pieza: p) } label: { FichaPieza(pieza: p) }.buttonStyle(.plain)
                     }
                 }
                 .padding()
             }
             .refreshable { await casa.recargar() }
             .navigationTitle("Habitaciones")
-            .navigationDestination(for: Manifiesto.Pieza.self) { PiezaView(pieza: $0) }
+        }
+        .navigationDestination(isPresented: Binding(get: { piezaInicial != nil }, set: { if !$0 { piezaInicial = nil } })) {
+            if let p = piezaInicial { PiezaView(pieza: p) }
         }
         .task {   // DEBUG: HOGAR_PIEZA=<id> abre esa pieza (capturas del simulador)
-            if let id = ProcessInfo.processInfo.environment["HOGAR_PIEZA"], !id.isEmpty,
-               let p = casa.manifiesto?.piezas.first(where: { $0.id == id }) { ruta = [p] }
+            if let id = ProcessInfo.processInfo.environment["HOGAR_PIEZA"], !id.isEmpty, !abrioInicial,
+               let p = casa.manifiesto?.piezas.first(where: { $0.id == id }) { abrioInicial = true; piezaInicial = p }
         }
     }
 }
@@ -73,6 +76,14 @@ struct PiezaView: View {
     let pieza: Manifiesto.Pieza
 
     var body: some View {
+        if let h = pieza.orden.map({ "#" + $0 }), casa.popups[h] != nil {
+            PopupGenerico(hash: h).navigationTitle(pieza.titulo).navigationBarTitleDisplayMode(.large)
+        } else {
+            nativa
+        }
+    }
+
+    private var nativa: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 22) {
                 EstadoConexion()

@@ -4,7 +4,7 @@ struct SeguridadView: View {
     @Environment(Casa.self) private var casa
 
     var body: some View {
-        NavigationStack {
+        Group {
             ScrollView {
                 VStack(alignment: .leading, spacing: 22) {
                     EstadoConexion()

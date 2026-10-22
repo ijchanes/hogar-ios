@@ -8,75 +8,118 @@ enum Hoja: String, Identifiable {
 
 struct InicioView: View {
     @Environment(Casa.self) private var casa
+    @Environment(Navegador.self) private var nav
     @State private var ajustes = false
     @State private var hoja: Hoja?
     private let cols = [GridItem(.flexible(), spacing: 10), GridItem(.flexible(), spacing: 10), GridItem(.flexible(), spacing: 10)]
 
     var body: some View {
-        NavigationStack {
-            ScrollView {
-                VStack(alignment: .leading, spacing: 22) {
-                    EstadoConexion()
-                    Atencion { hoja = .atencion }
-                    if let m = casa.manifiesto {
-                        Seccion(titulo: "Ahora") {
-                            LazyVGrid(columns: cols, spacing: 10) { FichasAhora(m: m, hoja: $hoja) }
-                        }
-                        Seccion(titulo: "Energía", icono: "mdi:lightning-bolt") {
-                            LazyVGrid(columns: cols, spacing: 10) { energia(m) }
-                        }
-                        Seccion(titulo: "Clima", icono: "mdi:home-thermometer-outline") {
-                            NavigationLink { ClimaView() } label: {
-                                LazyVGrid(columns: cols, spacing: 10) { clima(m) }
-                            }
-                            .buttonStyle(.plain)
-                        }
-                        Favoritos()
-                        Flujos()
-                        LucesEncendidas()
-                        ActividadReciente()
-                    }
-                }
-                .padding(.horizontal)
-                .padding(.bottom, 24)
-            }
-            .refreshable { await casa.recargar() }
-            .navigationTitle(casa.sitio.nombre)
-            .toolbar {
-                ToolbarItem(placement: .topBarLeading) {
-                    Menu {
-                        ForEach(Sitio.todos) { s in
-                            Button { Task { await casa.cambiarSitio(s) } } label: {
-                                Label(s.nombre, systemImage: s == casa.sitio ? "checkmark" : "house")
+        ScrollView {
+            VStack(alignment: .leading, spacing: 22) {
+                EstadoConexion()
+                Cabecera(cfg: cabeceraWeb)
+                if let w = casa.manifiesto?.resumen.clima { TiempoNodo(entidad: w) }
+                Atencion { hoja = .atencion }
+                if let m = casa.manifiesto {
+                    VStack(alignment: .leading, spacing: 10) {
+                        HStack {
+                            Text("Ahora").font(.title3.weight(.semibold))
+                            Spacer()
+                            NavigationLink { SeguridadView() } label: {
+                                HStack(spacing: 2) { Text("Seguridad"); Image(systemName: "chevron.right") }.font(.subheadline)
                             }
                         }
-                    } label: {
-                        Image(systemName: casa.remoto ? "globe" : "house.and.flag").accessibilityLabel("Cambiar de casa")
+                        .padding(.horizontal, 4)
+                        LazyVGrid(columns: cols, spacing: 10) { FichasAhora(m: m, hoja: $hoja) }
                     }
-                }
-                ToolbarItem(placement: .topBarTrailing) {
-                    Button { ajustes = true } label: { Image(systemName: "gearshape") }
+                    ResumenCasa()
+                    VStack(alignment: .leading, spacing: 10) {
+                        encabezado("Energía", "mdi:lightning-bolt", destino: "energia")
+                        LazyVGrid(columns: cols, spacing: 10) { energia(m) }
+                    }
+                    VStack(alignment: .leading, spacing: 10) {
+                        encabezado("Clima", "mdi:home-thermometer-outline", destino: "aire")
+                        NavigationLink { ClimaView() } label: {
+                            LazyVGrid(columns: cols, spacing: 10) { clima(m) }
+                        }
+                        .buttonStyle(.plain)
+                    }
+                    Favoritos()
+                    Flujos()
+                    VStack(alignment: .leading, spacing: 10) {
+                        Text("Habitaciones").font(.title3.weight(.semibold)).padding(.horizontal, 4)
+                        PiezasMini()
+                    }
+                    ActividadReciente()
                 }
             }
-            .sheet(isPresented: $ajustes) { AjustesView() }
-            .sheet(item: $hoja) { h in
-                NavigationStack {
-                    Group {
-                        switch h {
-                        case .luces: LucesView()
-                        case .ventanas: VentanasAbiertas()
-                        case .alarma: ScrollView { PanelAlarma().padding() }.navigationTitle("Alarma")
-                        case .musica: MusicaView()
-                        case .wallbox: ScrollView { WallboxPanel().padding() }.navigationTitle("Wallbox")
-                        case .clima: ClimaView()
-                        case .atencion: ListaAtencion()
+            .padding(.horizontal)
+            .padding(.bottom, 24)
+        }
+        .refreshable { await casa.recargar() }
+        .navigationTitle(casa.sitio.nombre)
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            ToolbarItem(placement: .topBarLeading) {
+                Menu {
+                    ForEach(Sitio.todos) { s in
+                        Button { Task { await casa.cambiarSitio(s) } } label: {
+                            Label(s.nombre, systemImage: s == casa.sitio ? "checkmark" : "house")
                         }
                     }
-                    .toolbar { Button("Listo") { hoja = nil } }
+                } label: {
+                    Image(systemName: casa.remoto ? "globe" : "house.and.flag").accessibilityLabel("Cambiar de casa")
                 }
-                .presentationDetents([.medium, .large])
+            }
+            ToolbarItem(placement: .topBarTrailing) {
+                Button { ajustes = true } label: { Image(systemName: "gearshape") }
             }
         }
+        .sheet(isPresented: $ajustes) { AjustesView() }
+        .sheet(item: $hoja) { h in
+            NavigationStack {
+                Group {
+                    switch h {
+                    case .luces: LucesView()
+                    case .ventanas: VentanasAbiertas()
+                    case .alarma: ScrollView { PanelAlarma().padding() }.navigationTitle("Alarma")
+                    case .musica: MusicaView()
+                    case .wallbox: ScrollView { WallboxPanel().padding() }.navigationTitle("Wallbox")
+                    case .clima: ClimaView()
+                    case .atencion: ListaAtencion()
+                    }
+                }
+                .toolbar { Button("Listo") { hoja = nil } }
+            }
+            .presentationDetents([.medium, .large])
+        }
+    }
+
+    /// Configuración de hogar-cabecera del web (personas); si no viene, la familia por defecto.
+    private var cabeceraWeb: Nodo {
+        func buscar(_ x: Any) -> Nodo? {
+            if let d = x as? Nodo {
+                if d.s("t") == "nativo", d.s("k") == "cabecera" { return d.n("cfg") }
+                for v in d.values { if let r = buscar(v) { return r } }
+            } else if let a = x as? [Any] {
+                for v in a { if let r = buscar(v) { return r } }
+            }
+            return nil
+        }
+        return casa.vistas["inicio"].flatMap { buscar($0) } ?? [:]
+    }
+
+    private func encabezado(_ t: String, _ i: String, destino: String) -> some View {
+        Button { navegar(destino, casa: casa, nav: nav) } label: {
+            HStack(spacing: 6) {
+                Icono(nombre: i, tam: 17).foregroundStyle(.secondary)
+                Text(t).font(.title3.weight(.semibold))
+                Image(systemName: "chevron.right").font(.caption.weight(.semibold)).foregroundStyle(.tertiary)
+                Spacer()
+            }
+            .padding(.horizontal, 4)
+        }
+        .buttonStyle(.plain)
     }
 
     @ViewBuilder
@@ -334,6 +377,39 @@ struct FichaEntidad: View {
         }
         .buttonStyle(.plain)
         .sensoryFeedback(.selection, trigger: on)
+    }
+
+    /// Ícono de una entidad: el suyo de HA, o según su device_class (como el frontend), o el del dominio.
+    static func icono(_ e: Entidad?) -> String {
+        guard let e else { return "mdi:help-circle-outline" }
+        if let i = e.texto("icon") { return i }
+        let on = e.estado == "on"
+        switch e.texto("device_class") ?? "" {
+        case "door": return on ? "mdi:door-open" : "mdi:door-closed"
+        case "window": return on ? "mdi:window-open-variant" : "mdi:window-closed-variant"
+        case "opening": return on ? "mdi:square-outline" : "mdi:square"
+        case "motion", "occupancy", "presence": return on ? "mdi:motion-sensor" : "mdi:motion-sensor-off"
+        case "smoke": return "mdi:smoke-detector-variant"
+        case "carbon_monoxide": return "mdi:molecule-co"
+        case "moisture": return on ? "mdi:water-alert" : "mdi:water-check"
+        case "temperature": return "mdi:thermometer"
+        case "humidity": return "mdi:water-percent"
+        case "carbon_dioxide": return "mdi:molecule-co2"
+        case "power": return "mdi:flash"
+        case "energy": return "mdi:lightning-bolt"
+        case "current": return "mdi:current-ac"
+        case "voltage": return "mdi:sine-wave"
+        case "battery": return "mdi:battery"
+        case "monetary": return "mdi:cash"
+        case "data_size": return "mdi:database"
+        case "duration": return "mdi:timer-outline"
+        case "timestamp": return "mdi:clock-outline"
+        case "illuminance": return "mdi:brightness-5"
+        case "connectivity": return on ? "mdi:lan-connect" : "mdi:lan-disconnect"
+        default: break
+        }
+        if e.unidad == "%" { return "mdi:percent-circle-outline" }
+        return iconoDominio(String(e.dominio), on: e.encendido)
     }
 
     static func iconoDominio(_ d: String, on: Bool) -> String {

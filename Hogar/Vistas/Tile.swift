@@ -1,0 +1,194 @@
+import SwiftUI
+
+/// Tile del web: ícono + nombre + estado; tocar el cuerpo = su acción (detalle o toggle), tocar el ícono = encender/apagar.
+/// Las «features» del web (temperatura, modos HVAC, preset, ventilador, alarma, válvula, número) se dibujan debajo.
+struct TileNodo: View {
+    @Environment(Casa.self) private var casa
+    @Environment(Navegador.self) private var nav
+    let n: Nodo
+    var entidadVar: String?
+
+    var body: some View {
+        let id = (n.s("e") == "this.entity_id" ? entidadVar : n.s("e")) ?? ""
+        let e = casa.e(id)
+        let on = e?.encendido ?? false
+        let color = Color.hogar(Self.color(n.s("c"), dominio: String(id.split(separator: ".").first ?? "")))
+        let icono = n.s("i") ?? (e != nil ? FichaEntidad.icono(e) : FichaEntidad.iconoDominio(String(id.split(separator: ".").first ?? ""), on: on))
+        let nombre = n.s("n") ?? e?.nombre ?? id
+        let estado = n.b("hide") ? nil : Self.estado(e, atributo: n.s("sc"))
+        let feats = n.ns("f")
+        Tarjeta(padding: 10) {
+            VStack(alignment: .leading, spacing: 10) {
+                Button { ejecutar(n.n("tap"), entidad: id, casa: casa, nav: nav) } label: {
+                    if n.b("v") {
+                        VStack(alignment: .leading, spacing: 8) {
+                            botonIcono(icono, on: on, color: color, id: id)
+                            VStack(alignment: .leading, spacing: 1) {
+                                Text(nombre).font(.subheadline.weight(.semibold)).lineLimit(1).minimumScaleFactor(0.8)
+                                if let estado { Text(estado).font(.caption).foregroundStyle(.secondary).lineLimit(1) }
+                            }
+                        }
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                    } else {
+                        HStack(spacing: 10) {
+                            botonIcono(icono, on: on, color: color, id: id)
+                            VStack(alignment: .leading, spacing: 1) {
+                                Text(nombre).font(.subheadline.weight(.semibold)).lineLimit(1)
+                                if let estado { Text(estado).font(.caption).foregroundStyle(.secondary).lineLimit(1) }
+                            }
+                            Spacer(minLength: 0)
+                        }
+                    }
+                }
+                .buttonStyle(.plain)
+                ForEach(NodoID.lista(feats)) { f in Rasgo(f: f.nodo, id: id) }
+            }
+        }
+        .opacity(e?.disponible == false ? 0.55 : 1)
+    }
+
+    private func botonIcono(_ icono: String, on: Bool, color: Color, id: String) -> some View {
+        Button { ejecutar(n.n("itap"), entidad: id, casa: casa, nav: nav) } label: {
+            Icono(nombre: icono, tam: 20).foregroundStyle(on ? color : .secondary)
+                .frame(width: 36, height: 36).background((on ? color : .gray).opacity(0.16), in: Circle())
+        }
+        .buttonStyle(.plain)
+        .sensoryFeedback(.selection, trigger: on)
+    }
+
+    static func color(_ c: String?, dominio: String) -> String {
+        if let c { return c == "light-blue" ? "teal" : c == "deep-orange" ? "orange" : c == "blue-grey" ? "indigo" : c }
+        return dominio == "light" ? "amber" : dominio == "climate" ? "orange" : "blue"
+    }
+
+    /// Estado en palabras (o el atributo pedido por «state_content»).
+    static func estado(_ e: Entidad?, atributo: String? = nil) -> String? {
+        guard let e else { return "Sin datos" }
+        if !e.disponible { return "Sin señal" }
+        if let a = atributo, let v = e.attrs[a] {
+            if let d = (v as? Double) ?? (v as? Int).map(Double.init) {
+                return a.contains("temperature") ? Fmt.grados(d) : Fmt.num(d, 1)
+            }
+            return "\(v)"
+        }
+        switch e.dominio {
+        case "light":
+            if e.estado == "on", let b = e.num("brightness") { return "\(Int((b / 255 * 100).rounded())) %" }
+            return e.estado == "on" ? "Encendida" : "Apagada"
+        case "switch", "fan", "input_boolean", "humidifier":
+            return e.estado == "on" ? (e.num("percentage").map { "\(Int($0)) %" } ?? "Encendido") : "Apagado"
+        case "climate":
+            let modo = AireAcondicionado.modos[e.estado] ?? e.estado
+            return e.estado == "off" ? "Apagado · \(Fmt.grados(e.num("current_temperature")))"
+                : "\(modo) · \(Fmt.grados(e.num("temperature"))) (ahora \(Fmt.grados(e.num("current_temperature"))))"
+        case "media_player":
+            return ["playing": "Sonando", "paused": "En pausa", "idle": "Inactivo", "off": "Apagado", "on": "Encendido",
+                    "standby": "En espera"][e.estado] ?? e.estado
+        case "binary_sensor":
+            let dc = e.texto("device_class") ?? ""
+            if ["door", "window", "opening", "garage_door"].contains(dc) { return e.estado == "on" ? "Abierta" : "Cerrada" }
+            if ["motion", "occupancy", "presence"].contains(dc) { return e.estado == "on" ? "Detectado" : "Despejado" }
+            if ["smoke", "carbon_monoxide", "moisture", "gas", "problem", "safety"].contains(dc) { return e.estado == "on" ? "¡Alerta!" : "OK" }
+            return e.estado == "on" ? "Activo" : "Inactivo"
+        case "alarm_control_panel": return InicioView.alarma(e.estado)
+        case "valve", "cover": return ["open": "Abierta", "closed": "Cerrada", "opening": "Abriendo", "closing": "Cerrando"][e.estado] ?? e.estado
+        case "script", "scene", "button": return nil
+        case "sensor":
+            if let v = e.numero { return "\(Fmt.num(v, v.rounded() == v ? 0 : 1)) \(e.unidad)".trimmingCharacters(in: .whitespaces) }
+            return e.estado
+        default:
+            if let v = e.numero { return "\(Fmt.num(v, 1)) \(e.unidad)" }
+            return e.estado
+        }
+    }
+}
+
+/// «feature» de un tile del web.
+struct Rasgo: View {
+    @Environment(Casa.self) private var casa
+    @Environment(Navegador.self) private var nav
+    let f: Nodo
+    let id: String
+
+    var body: some View {
+        let e = casa.e(id)
+        switch f.s("t") ?? "" {
+        case "target-temperature":
+            if let t = e?.num("temperature"), e?.estado != "off" {
+                HStack { Text("Objetivo").font(.caption).foregroundStyle(.secondary); Spacer()
+                    Paso(valor: t, paso: e?.num("target_temp_step") ?? 0.5) { v in
+                        casa.servicio("climate", "set_temperature", entidad: id, datos: ["temperature": v])
+                    }
+                }
+            }
+        case "climate-hvac-modes":
+            let disp = (e?.attrs["hvac_modes"] as? [String]) ?? []
+            let modos = ((f["hvac_modes"] as? [String]) ?? disp).filter { disp.isEmpty || disp.contains($0) }
+            Picker("", selection: Binding(get: { e?.estado ?? "off" }, set: { casa.servicio("climate", "set_hvac_mode", entidad: id, datos: ["hvac_mode": $0]) })) {
+                ForEach(modos, id: \.self) { m in Image(systemName: Self.iconoHVAC(m)).tag(m) }
+            }
+            .pickerStyle(.segmented)
+        case "climate-preset-modes":
+            menu("Modo", actual: e?.texto("preset_mode"), opciones: (f["preset_modes"] as? [String]) ?? (e?.attrs["preset_modes"] as? [String]) ?? []) {
+                casa.servicio("climate", "set_preset_mode", entidad: id, datos: ["preset_mode": $0])
+            }
+        case "climate-fan-modes":
+            menu("Ventilador", actual: e?.texto("fan_mode"), opciones: (f["fan_modes"] as? [String]) ?? (e?.attrs["fan_modes"] as? [String]) ?? []) {
+                casa.servicio("climate", "set_fan_mode", entidad: id, datos: ["fan_mode": $0])
+            }
+        case "fan-preset-modes":
+            menu("Modo", actual: e?.texto("preset_mode"), opciones: (e?.attrs["preset_modes"] as? [String]) ?? []) {
+                casa.servicio("fan", "set_preset_mode", entidad: id, datos: ["preset_mode": $0])
+            }
+        case "alarm-modes":
+            HStack(spacing: 6) {
+                ForEach((f["modes"] as? [String]) ?? ["armed_home", "armed_away", "armed_night", "disarmed"], id: \.self) { m in
+                    Button {
+                        casa.servicio("alarm_control_panel", m == "disarmed" ? "alarm_disarm" : "alarm_arm_" + m.replacingOccurrences(of: "armed_", with: ""), entidad: id)
+                    } label: { Text(InicioView.alarma(m)).font(.caption).frame(maxWidth: .infinity) }
+                    .buttonStyle(.bordered).tint(e?.estado == m ? Color.hogar("green") : .secondary)
+                }
+            }
+        case "valve-open-close":
+            HStack {
+                Button("Abrir") { nav.confirmar = ("¿Abrir el agua?", { casa.servicio("valve", "open_valve", entidad: id) }) }
+                Button("Cerrar", role: .destructive) { nav.confirmar = ("¿Cerrar el agua?", { casa.servicio("valve", "close_valve", entidad: id) }) }
+            }
+            .buttonStyle(.bordered)
+        case "numeric-input":
+            if let v = e?.numero {
+                HStack { Spacer()
+                    Paso(valor: v, paso: e?.num("step") ?? 1, unidad: e?.unidad.isEmpty == false ? " \(e!.unidad)" : "",
+                         minimo: e?.num("min"), maximo: e?.num("max")) { nv in
+                        casa.servicio(String(id.split(separator: ".").first ?? "input_number"), "set_value", entidad: id, datos: ["value": nv])
+                    }
+                }
+            }
+        default:
+            EmptyView()
+        }
+    }
+
+    private func menu(_ t: String, actual: String?, opciones: [String], _ fijar: @escaping (String) -> Void) -> some View {
+        Menu {
+            ForEach(opciones, id: \.self) { o in Button { fijar(o) } label: { Label(Self.traducir(o), systemImage: o == actual ? "checkmark" : "") } }
+        } label: {
+            HStack {
+                Text(t).foregroundStyle(.secondary); Spacer()
+                Text(Self.traducir(actual ?? "–")).foregroundStyle(.primary)
+                Image(systemName: "chevron.up.chevron.down").font(.caption).foregroundStyle(.secondary)
+            }
+            .font(.subheadline)
+        }
+    }
+
+    static func traducir(_ s: String) -> String {
+        ["none": "Normal", "wind_free": "Wind-Free", "auto": "Auto", "low": "Bajo", "medium": "Medio", "high": "Alto",
+         "turbo": "Turbo", "Auto": "Auto", "Silent": "Silencioso", "Favorite": "Favorito", "Manual": "Manual"][s] ?? s
+    }
+
+    static func iconoHVAC(_ m: String) -> String {
+        ["off": "power", "cool": "snowflake", "heat": "flame", "dry": "drop", "fan_only": "fan", "auto": "thermometer.sun",
+         "heat_cool": "thermometer.sun"][m] ?? "circle"
+    }
+}

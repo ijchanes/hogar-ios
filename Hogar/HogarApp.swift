@@ -79,11 +79,11 @@ struct Pestanas: View {
 
     var body: some View {
         TabView(selection: $pestana) {
-            InicioView().tabItem { Label("Inicio", systemImage: "house.fill") }.tag("inicio")
-            HabitacionesView().tabItem { Label("Habitaciones", systemImage: "square.grid.2x2.fill") }.tag("habitaciones")
-            SeguridadView().tabItem { Label("Seguridad", systemImage: "shield.lefthalf.filled") }.tag("seguridad")
-            EnergiaView().tabItem { Label("Energía", systemImage: "bolt.fill") }.tag("energia")
-            MasView().tabItem { Label("Más", systemImage: "ellipsis.circle.fill") }.tag("mas")
+            PestanaNav { InicioView() }.tabItem { Label("Inicio", systemImage: "house.fill") }.tag("inicio")
+            PestanaNav { HabitacionesView() }.tabItem { Label("Habitaciones", systemImage: "square.grid.2x2.fill") }.tag("habitaciones")
+            PestanaNav { EnergiaTab() }.tabItem { Label("Energía", systemImage: "bolt.fill") }.tag("energia")
+            PestanaNav { HomelabTab() }.tabItem { Label("Homelab", systemImage: "server.rack") }.tag("homelab")
+            PestanaNav { MasView() }.tabItem { Label("Más", systemImage: "ellipsis.circle.fill") }.tag("mas")
         }
     }
 }

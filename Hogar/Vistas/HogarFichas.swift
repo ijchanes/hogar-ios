@@ -1,0 +1,326 @@
+import SwiftUI
+import Charts
+
+/// custom:hogar-fichas del web en nativo. Los valores salen de la entidad («entidad») o del JS de la tarjeta
+/// («js» + «lib»), que la app ejecuta en el motor JS con el mismo `hass` del navegador.
+struct HogarFichasNodo: View {
+    @Environment(Casa.self) private var casa
+    let n: Nodo
+    @State private var valores: [Int: Any] = [:]
+    @State private var total: Any?
+
+    var body: some View {
+        Group {
+            switch n.s("modo") ?? "fichas" {
+            case "barras": barras
+            case "dona": dona
+            case "columnas": columnas
+            case "flujo": FlujoEnergia(n: n)
+            case "estado": estado
+            case "unifi": UnifiNodo(n: n)
+            default: fichasKPI
+            }
+        }
+        .task(id: n.s("titulo") ?? "") { await refrescar() }
+    }
+
+    private var fichas: [Nodo] { n.ns("fichas") }
+
+    private func valor(_ i: Int) -> Double? {
+        let f = fichas[i]
+        if let e = f.s("entidad") { return casa.e(e)?.numero }
+        if let (e, div) = Self.simple(f.s("js")) { return casa.e(e)?.numero.map { $0 / div } }   // en vivo, sin JS
+        return MotorJS.numero(valores[i])
+    }
+
+    /// Los JS más comunes del web solo leen un estado: «hass.states['X']?.state … parseFloat» (÷1000 a veces).
+    static func simple(_ js: String?) -> (String, Double)? {
+        guard let js, js.count < 160, !js.contains("await"), !js.contains("_ST") else { return nil }
+        let rx = #/^\s*(?:const x = hass\.states\['([^']+)'\]\?\.state; return parseFloat\(x\);|return parseFloat\(hass\.states\['([^']+)'\]\?\.state\)(?: / (\d+))?;)\s*$/#
+        guard let m = js.firstMatch(of: rx) else { return nil }
+        let e = String(m.1 ?? m.2 ?? "")
+        return e.isEmpty ? nil : (e, m.3.flatMap { Double($0) } ?? 1)
+    }
+
+    /// Re-evalúa los JS cada «actualizar» segundos (como el web).
+    private func refrescar() async {
+        let cada = max(5, n.d("actualizar") ?? 30)
+        repeat {
+            var faltan = false
+            for (i, f) in fichas.enumerated() where f.s("js") != nil && Self.simple(f.s("js")) == nil {
+                let r = await casa.motor.evaluar(lib: n.s("lib"), js: f.s("js"))
+                valores[i] = r
+                if MotorJS.numero(r) == nil && MotorJS.serie(r).isEmpty { faltan = true }
+            }
+            if let t = n.n("total"), t.s("js") != nil {
+                total = await casa.motor.evaluar(lib: n.s("lib"), js: t.s("js"))
+                if MotorJS.numero(total) == nil { faltan = true }
+            }
+            // recién conectado los estados pueden no haber llegado: reintentar pronto
+            try? await Task.sleep(nanoseconds: UInt64((faltan ? 3 : cada) * 1e9))
+        } while !Task.isCancelled
+    }
+
+    private func texto(_ v: Double?, _ f: Nodo) -> String {
+        guard let v else { return "–" }
+        let u = f.s("unidad") ?? ""
+        let d = Int(f.d("decimales") ?? 0)
+        if u == "CLP" || u == "$" { return "$\(Fmt.num(v, d))" }
+        if u == "W" { return Fmt.watts(v) }
+        return "\(Fmt.num(v, d))\(u.isEmpty ? "" : " \(u)")"
+    }
+
+    @ViewBuilder private var titulo: some View {
+        if let t = n.s("titulo"), !t.isEmpty { Text(t).font(.subheadline.weight(.semibold)).padding(.horizontal, 4) }
+    }
+
+    // MARK: fichas KPI
+
+    private var fichasKPI: some View {
+        let cols = max(1, Int(n.d("columnas") ?? 3))
+        return VStack(alignment: .leading, spacing: 8) {
+            titulo
+            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 10), count: cols), spacing: 10) {
+                ForEach(fichas.indices, id: \.self) { i in
+                    BotonDetalle(ficha: fichas[i]) {
+                        Ficha(icono: fichas[i].s("icono") ?? "mdi:flash", valor: texto(valor(i), fichas[i]),
+                              etiqueta: fichas[i].s("nombre") ?? "", color: .hogar(fichas[i].s("color")))
+                    }
+                }
+            }
+        }
+    }
+
+    // MARK: barras
+
+    private var barras: some View {
+        let vs = fichas.indices.map { valor($0) ?? 0 }
+        let tope = max(n.d("max") ?? (vs.max() ?? 1), 0.0001)
+        return VStack(alignment: .leading, spacing: 8) {
+            titulo
+            Tarjeta {
+                VStack(spacing: 12) {
+                    ForEach(fichas.indices, id: \.self) { i in
+                        BotonDetalle(ficha: fichas[i]) {
+                            BarraValor(nombre: fichas[i].s("nombre") ?? "", texto: texto(valor(i), fichas[i]), fraccion: vs[i] / tope,
+                                       color: .hogar(fichas[i].s("color")), icono: fichas[i].s("icono"))
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    // MARK: dona
+
+    private var dona: some View {
+        let items = fichas.indices.map { (i: $0, f: fichas[$0], v: max(0, valor($0) ?? 0)) }.filter { $0.v > 0 }
+            .sorted { $0.v > $1.v }
+        let suma = items.reduce(0) { $0 + $1.v }
+        let tot = n.n("total").flatMap { t in t.s("entidad").flatMap { casa.e($0)?.numero } } ?? MotorJS.numero(total) ?? suma
+        let f0 = fichas.first ?? [:]
+        return VStack(alignment: .leading, spacing: 8) {
+            titulo
+            Tarjeta {
+                HStack(alignment: .center, spacing: 16) {
+                    Chart(items, id: \.i) { x in
+                        SectorMark(angle: .value("v", x.v), innerRadius: .ratio(0.62), angularInset: 1.5)
+                            .foregroundStyle(Color.hogar(x.f.s("color") ?? GrafNodo.paleta[x.i % GrafNodo.paleta.count]))
+                            .cornerRadius(3)
+                    }
+                    .frame(width: 130, height: 130)
+                    .overlay {
+                        VStack(spacing: 0) {
+                            Text(texto(tot, f0)).font(.headline).minimumScaleFactor(0.6).lineLimit(1)
+                            Text(n.s("centro") ?? "Total").font(.caption2).foregroundStyle(.secondary)
+                        }
+                        .frame(width: 84)
+                    }
+                    VStack(alignment: .leading, spacing: 6) {
+                        ForEach(items.prefix(8), id: \.i) { x in
+                            BotonDetalle(ficha: x.f) {
+                                HStack(spacing: 6) {
+                                    Circle().fill(Color.hogar(x.f.s("color") ?? GrafNodo.paleta[x.i % GrafNodo.paleta.count])).frame(width: 8, height: 8)
+                                    Text(x.f.s("nombre") ?? "").font(.caption).lineLimit(1)
+                                    Spacer(minLength: 4)
+                                    Text(texto(x.v, x.f)).font(.caption.weight(.semibold)).monospacedDigit()
+                                    Text("\(Int((x.v / max(suma, 0.0001) * 100).rounded())) %").font(.caption2).foregroundStyle(.secondary)
+                                }
+                            }
+                        }
+                        if items.isEmpty { Text("Sin consumo.").font(.caption).foregroundStyle(.secondary) }
+                    }
+                }
+            }
+        }
+    }
+
+    // MARK: columnas
+
+    private var columnas: some View {
+        let serie = fichas.count == 1 ? MotorJS.serie(valores[0]) : []
+        let unidad = fichas.first ?? [:]
+        let porFicha = fichas.indices.map { (i: $0, n: fichas[$0].s("nombre") ?? "", v: valor($0) ?? 0, c: fichas[$0].s("color")) }
+        let diario = n.s("etiqueta") == "dia"
+        return VStack(alignment: .leading, spacing: 8) {
+            titulo
+            Tarjeta {
+                Group {
+                    if !serie.isEmpty {
+                        Chart(serie) { p in
+                            BarMark(x: .value("t", p.t, unit: diario ? .day : .month), y: .value("v", p.v))
+                                .foregroundStyle(Color.hogar(unidad.s("color") ?? "#0A84FF"))
+                                .annotation(position: .top) { if n.b("valores") { Text(texto(p.v, unidad)).font(.system(size: 9)) } }
+                        }
+                    } else if porFicha.contains(where: { $0.v > 0 }) {
+                        Chart(porFicha, id: \.i) { x in
+                            BarMark(x: .value("n", x.n), y: .value("v", x.v)).foregroundStyle(Color.hogar(x.c ?? "#0A84FF"))
+                                .annotation(position: .top) { if n.b("valores") { Text(texto(x.v, fichas[x.i])).font(.system(size: 9)) } }
+                        }
+                    } else if !valores.isEmpty {
+                        Text(n.s("vacio") ?? "Sin datos.").font(.footnote).foregroundStyle(.secondary)
+                    } else {
+                        ProgressView().frame(maxWidth: .infinity)
+                    }
+                }
+                .frame(height: n.d("alto") ?? 160)
+            }
+        }
+    }
+
+    // MARK: estado (APs, servicios)
+
+    private var estado: some View {
+        let cols = max(1, Int(n.d("columnas") ?? 2))
+        return VStack(alignment: .leading, spacing: 8) {
+            titulo
+            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 10), count: cols), spacing: 10) {
+                ForEach(fichas.indices, id: \.self) { i in
+                    let f = fichas[i]
+                    let st = casa.e(f.s("state"))?.estado ?? ""
+                    let ok = ["connected", "online", "on", "ok"].contains(st.lowercased())
+                    BotonDetalle(ficha: f) {
+                        Tarjeta(padding: 10) {
+                            HStack(spacing: 8) {
+                                Circle().fill(ok ? Color.hogar("green") : Color.hogar("red")).frame(width: 10, height: 10)
+                                VStack(alignment: .leading, spacing: 1) {
+                                    Text(f.s("nombre") ?? "").font(.subheadline.weight(.semibold))
+                                    Text([f.s("modelo"), casa.e(f.s("clients"))?.numero.map { "\(Int($0)) clientes" }].compactMap { $0 }.joined(separator: " · "))
+                                        .font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                                }
+                                Spacer(minLength: 0)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// Ficha que abre su detalle del web («detalle» con pestañas) o, si no, la entidad («abrir» / «entidad»).
+struct BotonDetalle<C: View>: View {
+    @Environment(Casa.self) private var casa
+    @Environment(Navegador.self) private var nav
+    let ficha: Nodo
+    @ViewBuilder let contenido: () -> C
+
+    var body: some View {
+        Button {
+            if let d = ficha.n("detalle") {
+                nav.det = HojaDet(titulo: d.s("titulo") ?? ficha.s("nombre"), entidad: ficha.s("abrir") ?? ficha.s("entidad"), tabs: d.ns("tabs"))
+            } else if let e = ficha.s("abrir") ?? ficha.s("entidad") ?? ficha.s("state") {
+                nav.entidad = e
+            }
+        } label: { contenido() }
+        .buttonStyle(.plain)
+    }
+}
+
+/// Distribución eléctrica en vivo: Empalme → Depto / EV / Bodega (mismo diseño del web).
+struct FlujoEnergia: View {
+    @Environment(Casa.self) private var casa
+    @Environment(Navegador.self) private var nav
+    let n: Nodo
+
+    var body: some View {
+        let o = n.n("origen") ?? [:]
+        let total = max(casa.e(o.s("entidad"))?.numero ?? 0, 1)
+        VStack(alignment: .leading, spacing: 8) {
+            if let t = n.s("titulo") { Text(t).font(.subheadline.weight(.semibold)).padding(.horizontal, 4) }
+            Tarjeta(padding: 12) {
+                VStack(spacing: 10) {
+                    Button { nav.entidad = o.s("abrir") ?? o.s("entidad") } label: {
+                        HStack(spacing: 10) {
+                            Icono(nombre: o.s("icono") ?? "mdi:transmission-tower", tam: 20).foregroundStyle(.white)
+                                .frame(width: 36, height: 36).background(Color.hogar(o.s("color") ?? "orange"), in: RoundedRectangle(cornerRadius: 10))
+                            VStack(alignment: .leading) {
+                                Text(o.s("nombre") ?? "Empalme").font(.headline)
+                                Text("Distribución en tiempo real").font(.caption).foregroundStyle(.secondary)
+                            }
+                            Spacer()
+                            Text(Fmt.watts(casa.e(o.s("entidad"))?.numero)).font(.title3.bold()).foregroundStyle(Color.hogar(o.s("color") ?? "orange"))
+                        }
+                        .padding(10)
+                        .background(Color.hogar(o.s("color") ?? "orange").opacity(0.10), in: RoundedRectangle(cornerRadius: 14))
+                    }
+                    .buttonStyle(.plain)
+                    ForEach(NodoID.lista(n.ns("fichas"))) { x in
+                        let f = x.nodo
+                        let w = max(0, casa.e(f.s("entidad"))?.numero ?? 0)
+                        Button { nav.entidad = f.s("abrir") ?? f.s("entidad") } label: {
+                            HStack(alignment: .top, spacing: 10) {
+                                Rectangle().fill(Color.hogar(f.s("color")).opacity(w > 5 ? 0.8 : 0.25)).frame(width: 2).padding(.leading, 17)
+                                VStack(alignment: .leading, spacing: 6) {
+                                    HStack(spacing: 8) {
+                                        Icono(nombre: f.s("icono") ?? "mdi:flash", tam: 17).foregroundStyle(Color.hogar(f.s("color")))
+                                        VStack(alignment: .leading, spacing: 0) {
+                                            Text(f.s("nombre") ?? "").font(.subheadline.weight(.semibold))
+                                            Text("\(Int((w / total * 100).rounded()))% del \((o.s("nombre") ?? "empalme").lowercased()) · \(w > 5 ? "activo" : "en espera")")
+                                                .font(.caption2).foregroundStyle(.secondary)
+                                        }
+                                        Spacer()
+                                        Text(Fmt.watts(w)).font(.subheadline.bold()).monospacedDigit()
+                                    }
+                                    GeometryReader { g in
+                                        ZStack(alignment: .leading) {
+                                            Capsule().fill(.quaternary)
+                                            Capsule().fill(Color.hogar(f.s("color"))).frame(width: max(3, g.size.width * min(1, w / total)))
+                                        }
+                                    }
+                                    .frame(height: 5)
+                                }
+                            }
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// Panel UniFi de Internet: estado WAN, IP, uptime, latencias y clientes.
+struct UnifiNodo: View {
+    @Environment(Casa.self) private var casa
+    let n: Nodo
+    var body: some View {
+        let wan = n.n("wan") ?? [:]
+        let lat = (wan["latencias"] as? [[String]]) ?? []
+        let wifi = ((n["wifi_ents"] as? [String]) ?? []).reduce(0) { $0 + (casa.e($1)?.numero ?? 0) }
+        let lan = ((n["lan_ents"] as? [String]) ?? []).reduce(0) { $0 + (casa.e($1)?.numero ?? 0) }
+        let online = casa.e(wan.s("internet"))?.estado == "on"
+        VStack(alignment: .leading, spacing: 8) {
+            if let t = n.s("titulo") { Text(t).font(.subheadline.weight(.semibold)).padding(.horizontal, 4) }
+            LazyVGrid(columns: [GridItem(.flexible(), spacing: 10), GridItem(.flexible(), spacing: 10), GridItem(.flexible(), spacing: 10)], spacing: 10) {
+                Ficha(icono: online ? "mdi:web-check" : "mdi:web-off", valor: online ? "En línea" : "Sin Internet",
+                      etiqueta: casa.e(wan.s("ip"))?.estado ?? "WAN", color: online ? .hogar("green") : .hogar("red"))
+                Ficha(icono: "mdi:wifi", valor: "\(Int(wifi))", etiqueta: "Clientes Wi-Fi", color: .hogar("blue"))
+                Ficha(icono: "mdi:lan", valor: "\(Int(lan))", etiqueta: "Clientes LAN", color: .hogar("indigo"))
+                ForEach(lat, id: \.self) { l in
+                    Ficha(icono: "mdi:timer-outline", valor: "\(Fmt.num(casa.e(l.first)?.numero)) ms", etiqueta: l.last ?? "", color: .hogar("teal"))
+                }
+            }
+        }
+    }
+}

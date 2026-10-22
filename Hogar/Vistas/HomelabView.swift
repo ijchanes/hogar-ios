@@ -76,3 +76,11 @@ struct FichaPlantilla: View {
         }
     }
 }
+
+/// Pestaña Homelab: la vista «homelab» del Hogar web (resumen de los 3 servidores, cada uno lleva a su detalle).
+struct HomelabTab: View {
+    @Environment(Casa.self) private var casa
+    var body: some View {
+        if casa.vistas["homelab"] != nil { VistaGenerica(clave: "homelab") } else { HomelabContenido() }
+    }
+}

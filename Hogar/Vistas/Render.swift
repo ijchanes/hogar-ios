@@ -1,0 +1,617 @@
+import SwiftUI
+
+// MARK: acceso cómodo a los nodos (diccionarios de vistas.json)
+
+typealias Nodo = [String: Any]
+
+extension Dictionary where Key == String, Value == Any {
+    func s(_ k: String) -> String? { self[k] as? String }
+    func d(_ k: String) -> Double? {
+        if let x = self[k] as? Double { return x }
+        if let x = self[k] as? Int { return Double(x) }
+        if let x = self[k] as? NSNumber { return x.doubleValue }
+        if let x = self[k] as? String { return Double(x) }
+        return nil
+    }
+    func b(_ k: String) -> Bool { (self[k] as? Bool) ?? ((self[k] as? NSNumber)?.boolValue ?? false) }
+    func n(_ k: String) -> Nodo? { self[k] as? Nodo }
+    func ns(_ k: String) -> [Nodo] { self[k] as? [Nodo] ?? [] }
+}
+
+/// Identidad estable para ForEach sobre nodos (sin Hashable): posición + tipo.
+struct NodoID: Identifiable {
+    let id: Int
+    let nodo: Nodo
+    static func lista(_ ns: [Nodo]) -> [NodoID] { ns.enumerated().map { NodoID(id: $0.offset, nodo: $0.element) } }
+}
+
+// MARK: navegación (rutas a vistas y pop-ups del web, hojas de detalle)
+
+enum Ruta: Hashable {
+    case vista(String)
+    case popup(String)
+}
+
+final class HojaDet: Identifiable {
+    let id = UUID()
+    let titulo: String?
+    let entidad: String?
+    let tabs: [Nodo]
+    init(titulo: String?, entidad: String?, tabs: [Nodo]) { self.titulo = titulo; self.entidad = entidad; self.tabs = tabs }
+}
+
+@MainActor @Observable
+final class Navegador {
+    var ruta: [Ruta] = []
+    var entidad: String?          // detalle universal (sheet)
+    var det: HojaDet?             // detalle con pestañas del web (sheet)
+    var confirmar: (texto: String, accion: () -> Void)?
+}
+
+/// Ejecuta una acción de nodo ("tap") con la misma semántica que el Hogar web.
+@MainActor
+func ejecutar(_ a: Nodo?, entidad: String?, casa: Casa, nav: Navegador) {
+    guard let a else {
+        if let entidad { nav.entidad = entidad }
+        return
+    }
+    if a.b("none") { return }
+    if let r = a.s("nav") { navegar(r, casa: casa, nav: nav); return }
+    if let d = a.n("det") {
+        nav.det = HojaDet(titulo: d.s("titulo"), entidad: d.s("entidad") ?? entidad, tabs: d.ns("tabs"))
+        return
+    }
+    if a["info"] != nil { if let e = a.s("info") ?? entidad { nav.entidad = e }; return }
+    if a["toggle"] != nil { if let e = a.s("toggle") ?? entidad { casa.alternar(e) }; return }
+    if let svc = a.s("svc") {
+        let partes = svc.split(separator: ".", maxSplits: 1).map(String.init)
+        guard partes.count == 2 else { return }
+        var datos = a.n("data") ?? [:]
+        if let t = a.n("target") { for (k, v) in t { datos[k] = v } }
+        let correr = { casa.servicio(partes[0], partes[1], entidad: nil, datos: datos) }
+        if let c = a.s("conf") { nav.confirmar = (c, correr) } else { correr() }
+    }
+}
+
+@MainActor
+func navegar(_ r: String, casa: Casa, nav: Navegador) {
+    if r.hasPrefix("#") {
+        if casa.popups[r] != nil { nav.ruta.append(.popup(r)) }
+    } else if casa.vistas[r] != nil {
+        nav.ruta.append(.vista(r))
+    }
+}
+
+@MainActor
+func visible(_ n: Nodo, _ casa: Casa) -> Bool {
+    for c in n.ns("vis") {
+        let e = casa.e(c.s("e"))
+        let st = e?.estado ?? "unavailable"
+        if let eq = c["eq"] as? [Any], !eq.map({ "\($0)" }).contains(st) { return false }
+        if let neq = c["neq"] as? [Any], neq.map({ "\($0)" }).contains(st) { return false }
+        if let gt = c.d("gt"), !((e?.numero ?? -.infinity) > gt) { return false }
+        if let lt = c.d("lt"), !((e?.numero ?? .infinity) < lt) { return false }
+    }
+    return true
+}
+
+/// Contenedor de una pestaña: pila de navegación + hojas de detalle + confirmaciones.
+struct PestanaNav<C: View>: View {
+    @Environment(Casa.self) private var casa
+    @State private var nav = Navegador()
+    @State private var detalleAbierto = false
+    @ViewBuilder let raiz: () -> C
+
+    var body: some View {
+        NavigationStack(path: $nav.ruta) {
+            raiz()
+                .navigationDestination(for: Ruta.self) { r in
+                    switch r {
+                    case .vista(let k): VistaGenerica(clave: k)
+                    case .popup(let h): PopupGenerico(hash: h)
+                    }
+                }
+        }
+        .environment(nav)
+        .task(id: casa.fase == .conectada) {   // DEBUG: HOGAR_DETALLE=<entidad> abre su detalle (capturas)
+            if casa.fase == .conectada, let e = ProcessInfo.processInfo.environment["HOGAR_DETALLE"], !e.isEmpty,
+               ProcessInfo.processInfo.environment["HOGAR_TAB"].map({ _ in true }) ?? false, nav.entidad == nil, !detalleAbierto {
+                detalleAbierto = true
+                try? await Task.sleep(nanoseconds: 500_000_000)
+                nav.entidad = e
+            }
+        }
+        .sheet(item: Binding(get: { nav.entidad.map(IdTexto.init) }, set: { nav.entidad = $0?.id })) { x in
+            DetalleEntidad(entidad: x.id).environment(nav)
+        }
+        .sheet(item: $nav.det) { d in DetalleNodos(hoja: d).environment(nav) }
+        .alert(nav.confirmar?.texto ?? "", isPresented: Binding(get: { nav.confirmar != nil }, set: { if !$0 { nav.confirmar = nil } })) {
+            Button("Confirmar", role: .destructive) { nav.confirmar?.accion(); nav.confirmar = nil }
+            Button("Cancelar", role: .cancel) { nav.confirmar = nil }
+        }
+    }
+}
+
+struct IdTexto: Identifiable { let id: String }
+
+// MARK: vistas y pop-ups
+
+struct VistaGenerica: View {
+    @Environment(Casa.self) private var casa
+    let clave: String
+
+    var body: some View {
+        let v = casa.vistas[clave] ?? [:]
+        ScrollView {
+            VStack(alignment: .leading, spacing: 20) {
+                EstadoConexion()
+                ForEach(NodoID.lista(v.ns("secciones"))) { s in
+                    BloqueNodos(nodos: s.nodo.ns("c"))
+                }
+            }
+            .padding()
+        }
+        .refreshable { await casa.recargar() }
+        .navigationTitle(v.s("titulo") ?? clave)
+    }
+}
+
+struct PopupGenerico: View {
+    @Environment(Casa.self) private var casa
+    let hash: String
+
+    var body: some View {
+        let p = casa.popups[hash] ?? [:]
+        ScrollView {
+            VStack(alignment: .leading, spacing: 16) {
+                BloqueNodos(nodos: p.ns("c"))
+            }
+            .padding()
+        }
+        .navigationTitle(p.s("titulo") ?? "")
+        .navigationBarTitleDisplayMode(.inline)
+    }
+}
+
+/// Lista de nodos: los que tienen ancho ("w", fracción de 12 columnas) se reparten en filas, como las secciones del web.
+struct BloqueNodos: View {
+    @Environment(Casa.self) private var casa
+    let nodos: [Nodo]
+
+    var body: some View {
+        let vis = nodos.filter { visible($0, casa) }
+        let filas = Self.filas(vis)
+        VStack(alignment: .leading, spacing: 12) {
+            ForEach(filas.indices, id: \.self) { i in
+                let fila = filas[i]
+                if fila.count == 1, fila[0].d("w") == nil {
+                    NodoView(n: fila[0])
+                } else {
+                    FilaProporcional(espacio: 10) {
+                        ForEach(NodoID.lista(fila)) { NodoView(n: $0.nodo).layoutValue(key: Fraccion.self, value: $0.nodo.d("w") ?? 1) }
+                    }
+                }
+            }
+        }
+    }
+
+    static func filas(_ ns: [Nodo]) -> [[Nodo]] {
+        var out: [[Nodo]] = [], actual: [Nodo] = [], suma = 0.0
+        for n in ns {
+            guard let w = n.d("w"), w < 0.999 else {
+                if !actual.isEmpty { out.append(actual); actual = []; suma = 0 }
+                out.append([n]); continue
+            }
+            if suma + w > 1.001 { out.append(actual); actual = []; suma = 0 }
+            actual.append(n); suma += w
+        }
+        if !actual.isEmpty { out.append(actual) }
+        return out
+    }
+}
+
+struct Fraccion: LayoutValueKey { static let defaultValue: Double = 1 }
+
+/// Fila con anchos proporcionales (fracciones de 12 columnas).
+struct FilaProporcional: Layout {
+    var espacio: CGFloat = 10
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let w = proposal.width ?? 360
+        let anchos = medidas(w, subviews)
+        let h = zip(subviews, anchos).map { $0.sizeThatFits(ProposedViewSize(width: $1, height: nil)).height }.max() ?? 0
+        return CGSize(width: w, height: h)
+    }
+    func placeSubviews(in b: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        var x = b.minX
+        for (v, w) in zip(subviews, medidas(b.width, subviews)) {
+            v.place(at: CGPoint(x: x, y: b.minY), proposal: ProposedViewSize(width: w, height: b.height))
+            x += w + espacio
+        }
+    }
+    private func medidas(_ total: CGFloat, _ s: Subviews) -> [CGFloat] {
+        let fr = s.map { CGFloat($0[Fraccion.self]) }
+        let suma = max(1, fr.reduce(0, +))
+        let util = total - espacio * CGFloat(max(0, s.count - 1))
+        return fr.map { util * $0 / suma }
+    }
+}
+
+/// Fila que salta de línea (chips).
+struct Flujo: Layout {
+    var espacio: CGFloat = 8
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let w = proposal.width ?? 360
+        var x: CGFloat = 0, y: CGFloat = 0, alto: CGFloat = 0
+        for v in subviews {
+            let t = v.sizeThatFits(.unspecified)
+            if x + t.width > w, x > 0 { x = 0; y += alto + espacio; alto = 0 }
+            x += t.width + espacio; alto = max(alto, t.height)
+        }
+        return CGSize(width: w, height: y + alto)
+    }
+    func placeSubviews(in b: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        var x = b.minX, y = b.minY, alto: CGFloat = 0
+        for v in subviews {
+            let t = v.sizeThatFits(.unspecified)
+            if x + t.width > b.maxX, x > b.minX { x = b.minX; y += alto + espacio; alto = 0 }
+            v.place(at: CGPoint(x: x, y: y), proposal: ProposedViewSize(t))
+            x += t.width + espacio; alto = max(alto, t.height)
+        }
+    }
+}
+
+// MARK: nodo
+
+struct NodoView: View {
+    @Environment(Casa.self) private var casa
+    @Environment(Navegador.self) private var nav
+    let n: Nodo
+    var entidadVar: String?        // «this.entity_id» / variable `entity` (auto-entities)
+
+    var body: some View {
+        if visible(n, casa) { contenido }
+    }
+
+    @ViewBuilder private var contenido: some View {
+        switch n.s("t") ?? "" {
+        case "cab": Encabezado(n: n)
+        case "grid": GrillaNodo(n: n, entidadVar: entidadVar)
+        case "pila":
+            let c = VStack(alignment: .leading, spacing: 10) {
+                ForEach(NodoID.lista(n.ns("c"))) { NodoView(n: $0.nodo, entidadVar: entidadVar) }
+            }
+            if n.b("unida") { Tarjeta(padding: 10) { c } } else { c }
+        case "ficha": FichaNodo(n: n, entidadVar: entidadVar)
+        case "chips":
+            Flujo { ForEach(NodoID.lista(n.ns("c"))) { FichaNodo(n: $0.nodo, entidadVar: entidadVar, chip: true) } }
+        case "tile": TileNodo(n: n, entidadVar: entidadVar)
+        case "hf": HogarFichasNodo(n: n)
+        case "graf": GrafNodo(n: n)
+        case "tabs": TabsNodo(n: n)
+        case "periodo": PeriodoNodo(n: n)
+        case "md": MarkdownNodo(plantilla: n.s("x") ?? "")
+        case "log": LogNodo(ids: n["e"] as? [String] ?? [], horas: n.d("h") ?? 24)
+        case "act": ActividadNodo(n: n)
+        case "sel": SelectorNodo(n: n)
+        case "media":
+            if let e = sustituir(n.s("e")) { ReproductorView(pieza: "", nombre: casa.e(e)?.nombre ?? e, entidad: e) }
+        case "cam":
+            if let e = n.s("e") { Camara(nombre: n.s("n") ?? casa.e(e)?.nombre ?? "", entidad: e) }
+        case "botones":
+            HStack { ForEach(NodoID.lista(n.ns("c"))) { b in BotonNodo(n: b.nodo) } }
+        case "auto": AutoNodo(n: n)
+        case "secciones":
+            VStack(alignment: .leading, spacing: 20) {
+                ForEach(NodoID.lista(n.ns("s"))) { s in BloqueNodos(nodos: s.nodo.ns("c")) }
+            }
+        case "nativo": NativoNodo(n: n)
+        default:
+            Text("Esta tarjeta todavía no está en la app (\(n.s("tipo") ?? n.s("t") ?? "?")).")
+                .font(.caption).foregroundStyle(.secondary)
+        }
+    }
+
+    private func sustituir(_ e: String?) -> String? { e == "this.entity_id" ? entidadVar : e }
+}
+
+struct Encabezado: View {
+    @Environment(Casa.self) private var casa
+    @Environment(Navegador.self) private var nav
+    let n: Nodo
+
+    var body: some View {
+        let titulo = n.s("st") != "subtitle"
+        HStack(spacing: 8) {
+            if let i = n.s("i") { Icono(nombre: i, tam: titulo ? 19 : 16).foregroundStyle(.secondary) }
+            Text(n.s("x") ?? "").font(titulo ? .title3.weight(.semibold) : .headline)
+            if n.n("tap")?.s("nav") != nil { Image(systemName: "chevron.right").font(.caption.weight(.semibold)).foregroundStyle(.tertiary) }
+            Spacer()
+            ForEach(NodoID.lista(n.ns("sub"))) { b in
+                Button { ejecutar(b.nodo.n("tap"), entidad: nil, casa: casa, nav: nav) } label: {
+                    HStack(spacing: 2) { Text(b.nodo.s("x") ?? ""); Image(systemName: "chevron.right") }.font(.subheadline)
+                }
+            }
+        }
+        .padding(.top, titulo ? 6 : 2)
+        .padding(.horizontal, 4)
+        .contentShape(Rectangle())
+        .onTapGesture { if let t = n.n("tap") { ejecutar(t, entidad: nil, casa: casa, nav: nav) } }
+    }
+}
+
+struct GrillaNodo: View {
+    let n: Nodo
+    var entidadVar: String?
+    var body: some View {
+        let cols = max(1, Int(n.d("cols") ?? 3))
+        let c = LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 10), count: cols), spacing: 10) {
+            ForEach(NodoID.lista(n.ns("c"))) { NodoView(n: $0.nodo, entidadVar: entidadVar) }
+        }
+        if n.b("unida") { Tarjeta(padding: 10) { c } } else { c }
+    }
+}
+
+/// mushroom-template-card / chip «template»: textos, ícono y color son plantillas que renderiza HA.
+struct FichaNodo: View {
+    @Environment(Casa.self) private var casa
+    @Environment(Navegador.self) private var nav
+    let n: Nodo
+    var entidadVar: String?
+    var chip = false
+
+    var body: some View {
+        let e = n.s("e") == "this.entity_id" ? entidadVar : n.s("e")
+        let p = txt("p", e), s = txt("s", e)
+        let color = Color.hogar(txt("c", e))
+        let icono = txt("i", e)
+        Button { ejecutar(n.n("tap"), entidad: e, casa: casa, nav: nav) } label: {
+            if chip || n.b("chip") {
+                HStack(spacing: 6) {
+                    if !icono.isEmpty { Icono(nombre: icono, tam: 15).foregroundStyle(color) }
+                    if !p.isEmpty { Text(p).font(.subheadline.weight(.medium)).lineLimit(1) }
+                }
+                .padding(.horizontal, 10).padding(.vertical, 7)
+                .background(.background.secondary, in: Capsule())
+            } else {
+                // horizontal como mushroom; si no cabe (fichas de 3 por fila), vertical estilo Homey
+                ViewThatFits(in: .horizontal) {
+                    Tarjeta(padding: 10) {
+                        HStack(spacing: 10) {
+                            circulo(icono, color)
+                            VStack(alignment: .leading, spacing: 2) {
+                                if !p.isEmpty { Text(p).font(.subheadline.weight(.semibold)).lineLimit(1).fixedSize() }
+                                if !s.isEmpty { Text(s).font(.caption).foregroundStyle(.secondary).lineLimit(1).fixedSize() }
+                            }
+                            Spacer(minLength: 0)
+                        }
+                    }
+                    Tarjeta(padding: 10) {
+                        VStack(alignment: .leading, spacing: 6) {
+                            circulo(icono, color)
+                            if !p.isEmpty { Text(p).font(.subheadline.weight(.semibold)).lineLimit(1).minimumScaleFactor(0.6) }
+                            if !s.isEmpty { Text(s).font(.caption).foregroundStyle(.secondary).lineLimit(2).minimumScaleFactor(0.8) }
+                        }
+                    }
+                }
+            }
+        }
+        .buttonStyle(.plain)
+        .task(id: e) {
+            for k in ["p", "s", "i", "c"] { if let t = n.s(k) { await casa.suscribirPlantilla(t, entidad: e) } }
+        }
+    }
+
+    @ViewBuilder private func circulo(_ icono: String, _ color: Color) -> some View {
+        if !icono.isEmpty {
+            Icono(nombre: icono, tam: 19).foregroundStyle(color).frame(width: 36, height: 36)
+                .background(color.opacity(0.16), in: Circle())
+        }
+    }
+
+    private func txt(_ k: String, _ e: String?) -> String {
+        guard let t = n.s(k) else { return "" }
+        return (casa.plantilla(t, entidad: e) ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+}
+
+struct TabsNodo: View {
+    let n: Nodo
+    @State private var i = 0
+    var body: some View {
+        let tabs = n.ns("tabs")
+        VStack(alignment: .leading, spacing: 10) {
+            if tabs.count > 1 {
+                Picker("", selection: $i) {
+                    ForEach(tabs.indices, id: \.self) { Text(tabs[$0].s("n") ?? "").tag($0) }
+                }
+                .pickerStyle(.segmented)
+            }
+            if tabs.indices.contains(i) { BloqueNodos(nodos: tabs[i].ns("c")).id(i) }
+        }
+    }
+}
+
+/// hogar-periodo: un gráfico con selector de rango (1 h · 24 h · 7 d · 30 d).
+struct PeriodoNodo: View {
+    let n: Nodo
+    @State private var i = 0
+    var body: some View {
+        let rangos = n.ns("rangos")
+        VStack(alignment: .leading, spacing: 8) {
+            Picker("", selection: $i) { ForEach(rangos.indices, id: \.self) { Text(rangos[$0].s("n") ?? "").tag($0) } }
+                .pickerStyle(.segmented)
+            if let g = n.n("g") { GrafNodo(n: Self.conRango(g, rangos, i)).id(i) }
+        }
+    }
+}
+
+extension PeriodoNodo {
+    static func conRango(_ g: Nodo, _ rangos: [Nodo], _ i: Int) -> Nodo {
+        guard rangos.indices.contains(i) else { return g }
+        var x = g
+        x["span"] = rangos[i]["ts"]
+        x["agg"] = rangos[i]["agg"]
+        return x
+    }
+}
+
+struct MarkdownNodo: View {
+    @Environment(Casa.self) private var casa
+    let plantilla: String
+    var body: some View {
+        let t = casa.plantilla(plantilla) ?? ""
+        Group {
+            if !t.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                Tarjeta(padding: 12) {
+                    Text((try? AttributedString(markdown: t, options: .init(interpretedSyntax: .inlineOnlyPreservingWhitespace))) ?? AttributedString(t))
+                        .font(.subheadline)
+                }
+            }
+        }
+        .task { await casa.suscribirPlantilla(plantilla) }
+    }
+}
+
+struct LogNodo: View {
+    @Environment(Casa.self) private var casa
+    let ids: [String]
+    let horas: Double
+    @State private var ev: [Casa.Evento]?
+    var body: some View {
+        Tarjeta(padding: 12) {
+            VStack(alignment: .leading, spacing: 8) {
+                if let ev {
+                    if ev.isEmpty { Text("Sin cambios en \(Int(horas)) h.").font(.footnote).foregroundStyle(.secondary) }
+                    ForEach(ev.prefix(40)) { x in
+                        HStack {
+                            Text(x.mensaje ?? "\(x.nombre): \(x.estado)").font(.subheadline).lineLimit(2)
+                            Spacer()
+                            Text(x.cuando, format: .dateTime.weekday(.abbreviated).hour().minute()).font(.caption).foregroundStyle(.secondary)
+                        }
+                    }
+                } else { ProgressView().frame(maxWidth: .infinity) }
+            }
+        }
+        .task { ev = await casa.registro(ids, horas: horas) }
+    }
+}
+
+/// hogar-actividad: eventos con el mapeo estado → texto/ícono/color del web.
+struct ActividadNodo: View {
+    @Environment(Casa.self) private var casa
+    let n: Nodo
+    @State private var ev: [Casa.Evento]?
+    var body: some View {
+        let ent = n["ent"] as? [String: [String: Any]] ?? [:]
+        let reglas = ent.mapValues { Manifiesto.Actividad.Regla(cat: $0["cat"] as? String ?? "", estados: $0["estados"] as? [String: [String]] ?? [:]) }
+        Tarjeta(padding: 12) {
+            VStack(alignment: .leading, spacing: 10) {
+                if let ev {
+                    if ev.isEmpty { Text(n.s("vacio") ?? "Sin eventos.").font(.footnote).foregroundStyle(.secondary) }
+                    ForEach(ev.prefix(Int(n.d("max") ?? 30))) { FilaEvento(evento: $0, regla: reglas[$0.entidad]) }
+                } else { ProgressView().frame(maxWidth: .infinity) }
+            }
+        }
+        .task {
+            let ids = (n["avisos"] as? [String]) ?? Array(ent.keys)
+            let todos = await casa.registro(ids, horas: n.d("h") ?? 24)
+            ev = n["avisos"] != nil ? todos : todos.filter { reglas[$0.entidad]?.estados[$0.estado] != nil }
+        }
+    }
+}
+
+/// hogar-deslizador: selector de opciones de un select.
+struct SelectorNodo: View {
+    @Environment(Casa.self) private var casa
+    let n: Nodo
+    var body: some View {
+        let e = n.s("e") ?? ""
+        let alias = n["alias"] as? [String: String] ?? [:]
+        let actual = casa.e(e)?.estado ?? ""
+        let sel = alias[actual] ?? actual
+        Tarjeta(padding: 12) {
+            VStack(alignment: .leading, spacing: 8) {
+                Label { Text(n.s("n") ?? "") } icon: { Icono(nombre: n.s("i") ?? "mdi:tune", tam: 18) }
+                Picker("", selection: Binding(get: { sel }, set: { v in
+                    let real = alias.first { $0.value == v }?.key ?? v
+                    casa.servicio("select", "select_option", entidad: e, datos: ["option": real])
+                })) {
+                    ForEach(n["op"] as? [String] ?? [], id: \.self) { Text($0).tag($0) }
+                }
+                .pickerStyle(.segmented)
+            }
+        }
+    }
+}
+
+struct BotonNodo: View {
+    @Environment(Casa.self) private var casa
+    @Environment(Navegador.self) private var nav
+    let n: Nodo
+    var body: some View {
+        Button { ejecutar(n.n("tap"), entidad: n.s("e"), casa: casa, nav: nav) } label: {
+            Label { Text(n.s("n") ?? "") } icon: { Icono(nombre: n.s("i") ?? "mdi:gesture-tap", tam: 16) }
+        }
+        .buttonStyle(.bordered)
+    }
+}
+
+/// auto-entities: HA mantiene la lista de entidades (plantilla); cada una se dibuja con la tarjeta «op».
+struct AutoNodo: View {
+    @Environment(Casa.self) private var casa
+    let n: Nodo
+    var body: some View {
+        let tpl = n.s("tpl") ?? ""
+        let ids = ordenar((casa.lista(tpl) as? [String]) ?? [])
+        let cols = max(1, Int(n.d("cols") ?? 1))
+        Group {
+            if ids.isEmpty, let sino = n.n("sino") {
+                NodoView(n: sino)
+            } else if let op = n.n("op") {
+                LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 10), count: cols), spacing: 10) {
+                    ForEach(ids, id: \.self) { NodoView(n: op, entidadVar: $0) }
+                }
+            }
+        }
+        .task { await casa.suscribirPlantilla(tpl) }
+        .task(id: ids) { await casa.suscribirExtra(ids) }
+    }
+
+    private func ordenar(_ ids: [String]) -> [String] {
+        switch n.s("orden") {
+        case "state":
+            return ids.sorted { a, b in
+                let x = casa.e(a), y = casa.e(b)
+                let r = n.b("num") ? (x?.numero ?? 0) < (y?.numero ?? 0) : (x?.estado ?? "") < (y?.estado ?? "")
+                return n.b("inv") ? !r : r
+            }
+        case "last_changed":
+            return ids.sorted { a, b in
+                let r = (casa.e(a)?.cambio ?? .distantPast) < (casa.e(b)?.cambio ?? .distantPast)
+                return n.b("inv") ? !r : r
+            }
+        default: return ids
+        }
+    }
+}
+
+/// Tarjetas propias del inicio que la app tiene en Swift.
+struct NativoNodo: View {
+    @Environment(Casa.self) private var casa
+    let n: Nodo
+    var body: some View {
+        let cfg = n.n("cfg") ?? [:]
+        switch n.s("k") ?? "" {
+        case "cabecera": Cabecera(cfg: cfg)
+        case "tiempo": TiempoNodo(entidad: cfg.s("entity") ?? casa.manifiesto?.resumen.clima ?? "")
+        case "alertas": Atencion {}
+        case "favoritos": Favoritos()
+        case "tarifa": Tarifa(entidad: cfg.s("entity") ?? "sensor.tarifa_electrica_bloque")
+        case "distribucion": if let en = casa.manifiesto?.energia { Distribucion(energia: en) }
+        case "piezas": PiezasMini()
+        case "resumen": ResumenCasa()
+        case "red": RedNodo(cfg: cfg)
+        default: EmptyView()
+        }
+    }
+}

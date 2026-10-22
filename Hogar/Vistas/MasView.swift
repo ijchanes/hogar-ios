@@ -3,54 +3,61 @@ import Charts
 
 struct MasView: View {
     @Environment(Casa.self) private var casa
+    @Environment(Navegador.self) private var nav
     @State private var ajustes = false
-    // DEBUG: HOGAR_VISTA=clima|actividad|… abre esa pantalla (capturas del simulador)
-    @State private var ruta: [String] = ProcessInfo.processInfo.environment["HOGAR_VISTA"].map { [$0] } ?? []
+    @State private var abrioInicial = false
 
     var body: some View {
-        NavigationStack(path: $ruta) {
-            List {
-                Section {
-                    enlace("Luces", "mdi:lightbulb-group", .hogar("amber"), "luces")
-                    enlace("Clima y aire", "mdi:home-thermometer-outline", .hogar("green"), "clima")
-                    enlace("Música", "mdi:speaker", .hogar("purple"), "musica")
-                    if casa.manifiesto?.ahora?.wallbox != nil { enlace("Wallbox", "mdi:ev-station", .hogar("green"), "wallbox") }
-                }
-                Section {
-                    enlace("Actividad", "mdi:timeline-clock-outline", .hogar("blue"), "actividad")
-                    enlace("Movimiento", "mdi:motion-sensor", .hogar("orange"), "movimiento")
-                    enlace("Baterías", "mdi:battery-50", .hogar("green"), "baterias")
-                }
-                if !(casa.manifiesto?.homelab.isEmpty ?? true) {
-                    Section { enlace("Homelab", "mdi:server", .hogar("indigo"), "homelab") }
-                }
-                Section {
-                    Button { ajustes = true } label: {
-                        Label { Text("Ajustes") } icon: { Icono(nombre: "mdi:cog-outline", tam: 20).foregroundStyle(.gray) }
-                    }
-                    .foregroundStyle(.primary)
+        List {
+            Section {
+                enlace("Seguridad", "mdi:shield-home", .hogar("green")) { SeguridadView() }
+                enlace("Luces", "mdi:lightbulb-group", .hogar("amber")) { LucesView() }
+                enlace("Clima y aire", "mdi:home-thermometer-outline", .hogar("green")) { ClimaView() }
+                web("Calidad del aire", "mdi:air-filter", .hogar("teal"), "aire")
+                enlace("Música", "mdi:speaker", .hogar("purple")) { MusicaView() }
+                if casa.manifiesto?.ahora?.wallbox != nil {
+                    enlace("Wallbox", "mdi:ev-station", .hogar("green")) { ScrollView { WallboxPanel().padding() }.navigationTitle("Wallbox") }
                 }
             }
-            .navigationTitle("Más")
-            .navigationDestination(for: String.self) { v in
-                switch v {
-                case "luces": LucesView()
-                case "clima": ClimaView()
-                case "musica": MusicaView()
-                case "wallbox": ScrollView { WallboxPanel().padding() }.navigationTitle("Wallbox")
-                case "actividad": ActividadView()
-                case "movimiento": MovimientoView()
-                case "baterias": BateriasView()
-                default: HomelabContenido()
-                }
+            Section {
+                enlace("Actividad", "mdi:timeline-clock-outline", .hogar("blue")) { ActividadView() }
+                enlace("Movimiento", "mdi:motion-sensor", .hogar("orange")) { MovimientoView() }
+                enlace("Baterías", "mdi:battery-50", .hogar("green")) { BateriasView() }
             }
-            .sheet(isPresented: $ajustes) { AjustesView() }
+            Section {
+                web("Energía+", "mdi:lightning-bolt-circle", .hogar("amber"), "energia-plus")
+                web("NOC · red", "mdi:server-network", .hogar("indigo"), "noc")
+                web("Docker", "mdi:docker", .hogar("blue"), "docker")
+            }
+            Section {
+                Button { ajustes = true } label: {
+                    Label { Text("Ajustes") } icon: { Icono(nombre: "mdi:cog-outline", tam: 20).foregroundStyle(.gray) }
+                }
+                .foregroundStyle(.primary)
+            }
+        }
+        .navigationTitle("Más")
+        .sheet(isPresented: $ajustes) { AjustesView() }
+        .task(id: casa.vistas.count) {   // DEBUG: HOGAR_VISTA=<ruta> abre esa vista o pop-up (capturas del simulador)
+            if !abrioInicial, !casa.vistas.isEmpty, let v = ProcessInfo.processInfo.environment["HOGAR_VISTA"], !v.isEmpty {
+                abrioInicial = true
+                navegar(v, casa: casa, nav: nav)
+            }
         }
     }
 
-    private func enlace(_ t: String, _ i: String, _ c: Color, _ v: String) -> some View {
-        NavigationLink(value: v) {
+    private func enlace<D: View>(_ t: String, _ i: String, _ c: Color, @ViewBuilder destino: @escaping () -> D) -> some View {
+        NavigationLink { destino() } label: {
             Label { Text(t) } icon: { Icono(nombre: i, tam: 20).foregroundStyle(c) }
+        }
+    }
+
+    @ViewBuilder
+    private func web(_ t: String, _ i: String, _ c: Color, _ clave: String) -> some View {
+        if casa.vistas[clave] != nil {
+            NavigationLink(value: Ruta.vista(clave)) {
+                Label { Text(t) } icon: { Icono(nombre: i, tam: 20).foregroundStyle(c) }
+            }
         }
     }
 }

@@ -1,0 +1,201 @@
+import SwiftUI
+
+/// Cabecera del inicio: saludo según la hora, fecha, clima de ahora y la familia (foto, en casa o fuera y desde cuándo).
+/// Personas: las de hogar-cabecera del web (person.* + sensor.presencia_<clave>, sin parpadeos).
+struct Cabecera: View {
+    @Environment(Casa.self) private var casa
+    @Environment(Navegador.self) private var nav
+    var cfg: Nodo = [:]
+
+    var body: some View {
+        let personas = cfg.ns("personas").isEmpty ? Self.familia : cfg.ns("personas")
+        let enCasa = personas.filter { estaEnCasa($0) }.count
+        VStack(alignment: .leading, spacing: 14) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(Date.now, format: .dateTime.weekday(.wide).day().month(.wide)).font(.subheadline).foregroundStyle(.secondary)
+                    .textCase(.uppercase)
+                Text(saludo).font(.largeTitle.bold()).lineLimit(1).minimumScaleFactor(0.7)
+                Text(enCasa == 0 ? "La casa está vacía" : enCasa == personas.count ? "Todos en casa" : "\(enCasa) de \(personas.count) en casa")
+                    .font(.subheadline).foregroundStyle(.secondary)
+            }
+            HStack(spacing: 14) {
+                ForEach(NodoID.lista(personas)) { p in Persona(p: p.nodo, enCasa: estaEnCasa(p.nodo)) }
+                Spacer(minLength: 0)
+            }
+        }
+    }
+
+    private var saludo: String {
+        let h = Calendar.current.component(.hour, from: .now)
+        let s = h >= 5 && h < 12 ? "Buenos días" : h >= 12 && h < 20 ? "Buenas tardes" : "Buenas noches"
+        guard let u = casa.usuario?.split(separator: " ").first else { return s }
+        return "\(s), \(u)"
+    }
+
+    private func estaEnCasa(_ p: Nodo) -> Bool {
+        if let k = p.s("clave"), let e = casa.e("sensor.presencia_\(k)") { return e.estado == "En casa" }
+        return casa.e(p.s("entidad"))?.estado == "home"
+    }
+
+    static let familia: [Nodo] = [["entidad": "person.ignacio", "clave": "ignacio", "inicial": "I", "nombre": "Ignacio"],
+                                  ["entidad": "person.antonia", "clave": "antonia", "inicial": "A", "nombre": "Antonia"],
+                                  ["entidad": "person.francisca", "clave": "francisca", "inicial": "F", "nombre": "Francisca"]]
+}
+
+struct Persona: View {
+    @Environment(Casa.self) private var casa
+    @Environment(Navegador.self) private var nav
+    let p: Nodo
+    let enCasa: Bool
+
+    var body: some View {
+        let per = casa.e(p.s("entidad"))
+        let pres = p.s("clave").flatMap { casa.e("sensor.presencia_\($0)") }
+        Button { nav.entidad = pres?.id ?? p.s("entidad") } label: {
+            VStack(spacing: 5) {
+                ZStack(alignment: .bottomTrailing) {
+                    Group {
+                        if let foto = per?.texto("entity_picture") {
+                            ImagenHA(ruta: foto)
+                        } else {
+                            Text(p.s("inicial") ?? "?").font(.title3.bold()).foregroundStyle(.white)
+                                .frame(maxWidth: .infinity, maxHeight: .infinity).background(Color.hogar("indigo"))
+                        }
+                    }
+                    .frame(width: 54, height: 54).clipShape(Circle())
+                    .overlay(Circle().stroke(enCasa ? Color.hogar("green") : Color.gray.opacity(0.5), lineWidth: 2.5))
+                    .saturation(enCasa ? 1 : 0.2).opacity(enCasa ? 1 : 0.75)
+                    Image(systemName: enCasa ? "house.fill" : "figure.walk").font(.system(size: 9, weight: .bold)).foregroundStyle(.white)
+                        .frame(width: 18, height: 18).background(enCasa ? Color.hogar("green") : Color.gray, in: Circle())
+                        .overlay(Circle().stroke(Color(.systemBackground), lineWidth: 2))
+                }
+                Text(p.s("nombre") ?? "").font(.caption.weight(.semibold))
+                Text(Fmt.hace((pres ?? per)?.cambio ?? .now)).font(.caption2).foregroundStyle(.secondary)
+            }
+        }
+        .buttonStyle(.plain)
+    }
+}
+
+/// Clima: ahora + pronóstico de los próximos días (weather.get_forecasts).
+struct TiempoNodo: View {
+    @Environment(Casa.self) private var casa
+    @Environment(Navegador.self) private var nav
+    let entidad: String
+    @State private var dias: [[String: Any]] = []
+
+    var body: some View {
+        let w = casa.e(entidad)
+        Button { navegar("aire", casa: casa, nav: nav) } label: {
+            Tarjeta(padding: 12) {
+                VStack(alignment: .leading, spacing: 12) {
+                    HStack(spacing: 12) {
+                        Icono(nombre: InicioView.iconoClima(w?.estado ?? ""), tam: 34).foregroundStyle(Color.hogar("teal"))
+                        VStack(alignment: .leading, spacing: 1) {
+                            Text("\(Fmt.grados(w?.num("temperature"))) · \(InicioView.clima(w?.estado ?? ""))").font(.headline)
+                            Text("Interior \(Fmt.grados(casa.e(casa.manifiesto?.resumen.temp)?.numero)) · humedad \(Fmt.num(w?.num("humidity"))) % · viento \(Fmt.num(w?.num("wind_speed"))) km/h")
+                                .font(.caption).foregroundStyle(.secondary).lineLimit(1).minimumScaleFactor(0.8)
+                        }
+                        Spacer(minLength: 0)
+                    }
+                    if !dias.isEmpty {
+                        HStack(spacing: 0) {
+                            ForEach(dias.indices, id: \.self) { i in
+                                let d = dias[i]
+                                VStack(spacing: 4) {
+                                    Text(Self.dia(d.s("datetime"), i)).font(.caption2.weight(.semibold)).foregroundStyle(.secondary)
+                                    Icono(nombre: InicioView.iconoClima(d.s("condition") ?? ""), tam: 20).foregroundStyle(Color.hogar("teal"))
+                                    Text("\(Fmt.num(d.d("temperature")))° / \(Fmt.num(d.d("templow")))°").font(.caption2.weight(.medium))
+                                    if let pp = d.d("precipitation_probability"), pp > 0 {
+                                        Text("\(Int(pp)) %").font(.system(size: 9)).foregroundStyle(Color.hogar("blue"))
+                                    }
+                                }
+                                .frame(maxWidth: .infinity)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        .buttonStyle(.plain)
+        .task(id: casa.fase == .conectada) {
+            guard casa.fase == .conectada else { return }
+            let r = await casa.respuesta("weather", "get_forecasts", entidad: entidad, datos: ["type": "daily"])
+            dias = Array(((r?["forecast"] as? [[String: Any]]) ?? []).prefix(5))
+        }
+    }
+
+    static func dia(_ iso: String?, _ i: Int) -> String {
+        if i == 0 { return "Hoy" }
+        guard let iso, let d = ISO8601DateFormatter.conFraccion(iso) else { return "" }
+        return d.formatted(.dateTime.weekday(.abbreviated)).capitalized
+    }
+}
+
+/// Fichas de habitaciones (como hogar-piezas del web), en el orden de HA.
+struct PiezasMini: View {
+    @Environment(Casa.self) private var casa
+    var body: some View {
+        LazyVGrid(columns: [GridItem(.flexible(), spacing: 10), GridItem(.flexible(), spacing: 10)], spacing: 10) {
+            ForEach(casa.piezasOrdenadas) { p in
+                NavigationLink { PiezaView(pieza: p) } label: { FichaPieza(pieza: p) }.buttonStyle(.plain)
+            }
+        }
+    }
+}
+
+/// Resumen de la casa (hogar-resumen): luces, movimiento, audio, clima y pilas, cada uno lleva a su pantalla.
+struct ResumenCasa: View {
+    @Environment(Casa.self) private var casa
+    private let cols = Array(repeating: GridItem(.flexible(), spacing: 8), count: 5)
+    var body: some View {
+        let luces = Int(casa.e("sensor.hogar_luces_encendidas")?.numero ?? 0)
+        let audio = Int(casa.e("sensor.hogar_parlantes_activos")?.numero ?? 0)
+        let mov = ((casa.lista(Dinamica.movimiento) as? [[Any]]) ?? []).filter { ($0[safe: 2] as? String) == "on" }.count
+        let pilas = ((casa.lista(Dinamica.baterias) as? [[Any]]) ?? []).filter { (($0[safe: 2] as? Int) ?? 100) <= 20 }.count
+        LazyVGrid(columns: cols, spacing: 8) {
+            mini("mdi:lightbulb-group", "\(luces)", "Luces", luces > 0 ? "amber" : "grey") { LucesView() }
+            mini("mdi:motion-sensor", "\(mov)", "Mov.", mov > 0 ? "orange" : "grey") { MovimientoView() }
+            mini("mdi:speaker", "\(audio)", "Audio", audio > 0 ? "purple" : "grey") { MusicaView() }
+            mini("mdi:thermometer", Fmt.grados(casa.e("sensor.hogar_temperatura_promedio")?.numero), "Clima", "green") { ClimaView() }
+            mini("mdi:battery-alert-variant-outline", "\(pilas)", "Pilas", pilas > 0 ? "red" : "grey") { BateriasView() }
+        }
+        .task { await casa.suscribirPlantilla(Dinamica.movimiento) }
+        .task { await casa.suscribirPlantilla(Dinamica.baterias) }
+    }
+
+    private func mini<D: View>(_ i: String, _ v: String, _ n: String, _ c: String, @ViewBuilder _ d: @escaping () -> D) -> some View {
+        NavigationLink { d() } label: {
+            VStack(spacing: 4) {
+                Icono(nombre: i, tam: 18).foregroundStyle(Color.hogar(c))
+                Text(v).font(.subheadline.weight(.semibold)).lineLimit(1).minimumScaleFactor(0.7)
+                Text(n).font(.caption2).foregroundStyle(.secondary)
+            }
+            .frame(maxWidth: .infinity).padding(.vertical, 10)
+            .background(.background.secondary, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+        }
+        .buttonStyle(.plain)
+    }
+}
+
+/// Red (hogar-red): bajada / subida de la WAN, latencia y uptime; lleva al NOC.
+struct RedNodo: View {
+    @Environment(Casa.self) private var casa
+    @Environment(Navegador.self) private var nav
+    let cfg: Nodo
+    var body: some View {
+        let mbps: (String?) -> Double? = { id in
+            guard let e = casa.e(id), let v = e.numero else { return nil }
+            let u = e.unidad.lowercased()
+            return u == "mb/s" || u == "mib/s" ? v * 8 : u == "kb/s" || u == "kib/s" ? v * 8 / 1000 : u == "kbit/s" ? v / 1000 : v
+        }
+        Button { if let r = cfg.s("nav") { navegar(r, casa: casa, nav: nav) } } label: {
+            LazyVGrid(columns: [GridItem(.flexible(), spacing: 10), GridItem(.flexible(), spacing: 10), GridItem(.flexible(), spacing: 10)], spacing: 10) {
+                Ficha(icono: "mdi:download", valor: "\(Fmt.num(mbps(cfg.s("bajada")), 1)) Mbps", etiqueta: "Bajada", color: .hogar("blue"))
+                Ficha(icono: "mdi:upload", valor: "\(Fmt.num(mbps(cfg.s("subida")), 1)) Mbps", etiqueta: "Subida", color: .hogar("purple"))
+                Ficha(icono: "mdi:timer-outline", valor: "\(Fmt.num(casa.e(cfg.s("latencia"))?.numero)) ms", etiqueta: "Latencia", color: .hogar("teal"))
+            }
+        }
+        .buttonStyle(.plain)
+    }
+}

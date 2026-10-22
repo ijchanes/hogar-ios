@@ -12,6 +12,10 @@ final class Casa {
     private(set) var estados: [String: Entidad] = [:]
     private(set) var plantillas: [String: String] = [:]
     private(set) var remoto = false              // conectado por Cloudflare (fuera de casa)
+    private(set) var vistas: [String: [String: Any]] = [:]   // vistas.json: vistas del Hogar web traducidas
+    private(set) var popups: [String: [String: Any]] = [:]
+    private(set) var usuario: String?
+    @ObservationIgnored private(set) var motor: MotorJS!
 
     @ObservationIgnored private var conexion: Conexion?
     @ObservationIgnored private var sesion: URLSession
@@ -22,12 +26,15 @@ final class Casa {
     @ObservationIgnored private var reintento: Task<Void, Never>?
     @ObservationIgnored private var intentos = 0
     @ObservationIgnored private var extras = Set<String>()
+    @ObservationIgnored private var entidadesVistas: [String] = []
+    @ObservationIgnored private var origenPlantilla: [String: (String, String?)] = [:]
 
     init() {
         let s = Sitio.porId(UserDefaults.standard.string(forKey: "sitio"))
         sitio = s
         base = s.local
         (sesion, delegado) = Red.sesion(identidad: Llavero.identidadGuardada())
+        motor = MotorJS(casa: self)
     }
 
     private var cuentaToken: String { "refresh.\(sitio.id)" }
@@ -56,6 +63,7 @@ final class Casa {
         manifiesto = nil
         estados = [:]
         plantillas = [:]
+        origenPlantilla = [:]
         extras = []
         await arrancar()
     }
@@ -115,9 +123,13 @@ final class Casa {
             try await c.conectar(token: tokens!.access)
             conexion = c
             try await cargarManifiesto()
+            await cargarVistas()
             try await suscribirEntidades()
+            if usuario == nil, let u = try? await c.comando(["type": "auth/current_user"]) as? [String: Any] {
+                usuario = u["name"] as? String
+            }
             subsPlantilla = [:]
-            for t in plantillas.keys { await suscribirPlantilla(t) }
+            for (tpl, ent) in origenPlantilla.values { await suscribirPlantilla(tpl, entidad: ent) }
             if !extras.isEmpty {   // las suscripciones mueren con la conexión: volver a pedir los favoritos
                 _ = try? await c.suscribir(["type": "subscribe_entities", "entity_ids": Array(extras)]) { [weak self] ev in
                     Task { @MainActor in self?.aplicar(ev) }
@@ -169,10 +181,30 @@ final class Casa {
         manifiesto = try JSONDecoder().decode(Manifiesto.self, from: data)
     }
 
+    private func cargarVistas() async {
+        var r = URLRequest(url: base.appendingPathComponent("local/hogar-app/vistas.json"))
+        r.cachePolicy = .reloadIgnoringLocalCacheData
+        guard let (data, resp) = try? await sesion.data(for: r), (resp as? HTTPURLResponse)?.statusCode == 200 else { return }
+        let j = Red.json(data)
+        vistas = j["vistas"] as? [String: [String: Any]] ?? [:]
+        popups = j["popups"] as? [String: [String: Any]] ?? [:]
+        motor.cargarLibs(j["libs"] as? [String: String] ?? [:])
+        entidadesVistas = j["entidades"] as? [String] ?? []
+    }
+
     private func suscribirEntidades() async throws {
         guard let c = conexion, let m = manifiesto else { return }
-        try await c.suscribir(["type": "subscribe_entities", "entity_ids": m.entidades]) { [weak self] ev in
-            Task { @MainActor in self?.aplicar(ev) }
+        // las del manifiesto + las que usan las vistas del web (vistas.json)
+        let ids = Array(Set(m.entidades).union(entidadesVistas))
+        do {
+            try await c.suscribir(["type": "subscribe_entities", "entity_ids": ids]) { [weak self] ev in
+                Task { @MainActor in self?.aplicar(ev) }
+            }
+        } catch Conexion.Falla.ha {
+            // HA rechaza la lista entera si un ID no es válido: seguir al menos con las del manifiesto
+            try await c.suscribir(["type": "subscribe_entities", "entity_ids": m.entidades]) { [weak self] ev in
+                Task { @MainActor in self?.aplicar(ev) }
+            }
         }
     }
 
@@ -193,14 +225,23 @@ final class Casa {
     func e(_ id: String?) -> Entidad? { id.flatMap { estados[$0] } }
 
     /// Plantilla Jinja renderizada por HA (las fichas del Homelab). Llamar `suscribirPlantilla` en `.task` de la vista.
-    func plantilla(_ t: String) -> String? { t.contains("{") ? plantillas[t] : t }
+    func plantilla(_ t: String, entidad: String? = nil) -> String? {
+        t.contains("{") ? plantillas[Self.clave(t, entidad)] : t
+    }
 
-    func suscribirPlantilla(_ t: String) async {
-        guard t.contains("{"), subsPlantilla[t] == nil, let c = conexion else { return }
+    private static func clave(_ t: String, _ e: String?) -> String { e.map { "\($0)|\(t)" } ?? t }
+
+    /// Suscribe una plantilla Jinja; `entidad` llena las variables `entity` / `config.entity` (como mushroom).
+    func suscribirPlantilla(_ tpl: String, entidad: String? = nil) async {
+        let t = Self.clave(tpl, entidad)
+        guard tpl.contains("{"), subsPlantilla[t] == nil, let c = conexion else { return }
         subsPlantilla[t] = -1
+        origenPlantilla[t] = (tpl, entidad)
         if plantillas[t] == nil { plantillas[t] = "" }
+        var msg: [String: Any] = ["type": "render_template", "template": tpl, "report_errors": false]
+        if let entidad { msg["variables"] = ["entity": entidad, "config": ["entity": entidad]] }
         do {
-            let id = try await c.suscribir(["type": "render_template", "template": t, "report_errors": false]) { [weak self] ev in
+            let id = try await c.suscribir(msg) { [weak self] ev in
                 let r: String
                 switch ev["result"] {
                 case let t as String: r = t
@@ -285,6 +326,34 @@ final class Casa {
         (manifiesto?.principales ?? []).enumerated()
             .sorted { (e($0.element.orden)?.numero ?? Double(100 + $0.offset)) < (e($1.element.orden)?.numero ?? Double(100 + $1.offset)) }
             .map(\.element)
+    }
+
+    /// Comando WebSocket directo (lo usa el motor JS para hass.callWS).
+    func comando(_ m: [String: Any]) async throws -> Any {
+        guard let c = conexion else { throw Conexion.Falla.cerrada }
+        return try await c.comando(m)
+    }
+
+    /// Servicio con respuesta (weather.get_forecasts, etc.).
+    func respuesta(_ dominio: String, _ servicio: String, entidad: String, datos: [String: Any] = [:]) async -> [String: Any]? {
+        let r = try? await comando(["type": "call_service", "domain": dominio, "service": servicio, "service_data": datos,
+                                    "target": ["entity_id": entidad], "return_response": true])
+        return ((r as? [String: Any])?["response"] as? [String: Any])?[entidad] as? [String: Any]
+    }
+
+    /// Historial crudo (para sensores sin estadísticas): puntos numéricos o, si no son números, los cambios de estado.
+    func historial(_ id: String, horas: Double) async -> (puntos: [Punto], estados: [(Date, String)]) {
+        let f = ISO8601DateFormatter()
+        let r = try? await comando(["type": "history/history_during_period", "entity_ids": [id], "minimal_response": true,
+                                    "no_attributes": true, "start_time": f.string(from: Date().addingTimeInterval(-horas * 3600))])
+        let filas = ((r as? [String: Any])?[id] as? [[String: Any]]) ?? []
+        var pts: [Punto] = [], est: [(Date, String)] = []
+        for x in filas {
+            let t = Date(timeIntervalSince1970: (x["lu"] as? Double) ?? (x["lc"] as? Double) ?? 0)
+            let s = x["s"] as? String ?? ""
+            if let v = Double(s) { pts.append(Punto(t: t, v: v)) } else { est.append((t, s)) }
+        }
+        return (pts, est)
     }
 
     // MARK: acciones
