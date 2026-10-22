@@ -54,10 +54,12 @@ final class Conexion: @unchecked Sendable {
         var m = msg
         m["id"] = id
         return try await withCheckedThrowingContinuation { (k: CheckedContinuation<Any, Error>) in
-            lock.lock()
-            if cerrada { lock.unlock(); k.resume(throwing: Falla.cerrada); return }
-            pendientes[id] = k
-            lock.unlock()
+            let abierta = lock.withLock { () -> Bool in
+                if cerrada { return false }
+                pendientes[id] = k
+                return true
+            }
+            if !abierta { k.resume(throwing: Falla.cerrada); return }
             Task { do { try await self.enviarCrudo(m) } catch { self.responder(id, .failure(error)) } }
         }
     }
@@ -66,32 +68,33 @@ final class Conexion: @unchecked Sendable {
     @discardableResult
     func suscribir(_ msg: [String: Any], alEvento: @escaping Evento) async throws -> Int {
         let id = reservarId()
-        lock.lock(); suscripciones[id] = alEvento; lock.unlock()
+        lock.withLock { suscripciones[id] = alEvento }
         var m = msg
         m["id"] = id
         do {
             _ = try await withCheckedThrowingContinuation { (k: CheckedContinuation<Any, Error>) in
-                lock.lock(); pendientes[id] = k; lock.unlock()
+                lock.withLock { pendientes[id] = k }
                 Task { do { try await self.enviarCrudo(m) } catch { self.responder(id, .failure(error)) } }
             }
         } catch {
-            lock.lock(); suscripciones[id] = nil; lock.unlock()
+            lock.withLock { suscripciones[id] = nil }
             throw error
         }
         return id
     }
 
     func desuscribir(_ id: Int) {
-        lock.lock(); suscripciones[id] = nil; lock.unlock()
+        lock.withLock { suscripciones[id] = nil }
         Task { try? await comando(["type": "unsubscribe_events", "subscription": id]) }
     }
 
     // MARK: interno
 
     private func reservarId() -> Int {
-        lock.lock(); defer { lock.unlock() }
-        siguiente += 1
-        return siguiente
+        lock.withLock {
+            siguiente += 1
+            return siguiente
+        }
     }
 
     private func enviarCrudo(_ m: [String: Any]) async throws {
@@ -123,7 +126,7 @@ final class Conexion: @unchecked Sendable {
     private func latido() async {
         while true {
             try? await Task.sleep(nanoseconds: 30_000_000_000)
-            lock.lock(); let fin = cerrada; lock.unlock()
+            let fin = lock.withLock { cerrada }
             if fin { return }
             do {
                 try await withThrowingTaskGroup(of: Void.self) { g in
@@ -152,7 +155,7 @@ final class Conexion: @unchecked Sendable {
         case "pong":
             responder(id, .success(NSNull()))
         case "event":
-            lock.lock(); let f = suscripciones[id]; lock.unlock()
+            let f = lock.withLock { suscripciones[id] }
             if let ev = m["event"] as? [String: Any] { f?(ev) }
         default:
             break
@@ -160,20 +163,20 @@ final class Conexion: @unchecked Sendable {
     }
 
     private func responder(_ id: Int, _ r: Result<Any, Error>) {
-        lock.lock()
-        let k = pendientes.removeValue(forKey: id)
-        lock.unlock()
+        let k = lock.withLock { pendientes.removeValue(forKey: id) }
         k?.resume(with: r)
     }
 
     private func terminar() {
-        lock.lock()
-        if cerrada { lock.unlock(); return }
-        cerrada = true
-        let ks = pendientes.values
-        pendientes.removeAll()
-        suscripciones.removeAll()
-        lock.unlock()
+        let ks: [CheckedContinuation<Any, Error>]? = lock.withLock {
+            if cerrada { return nil }
+            cerrada = true
+            let v = Array(pendientes.values)
+            pendientes.removeAll()
+            suscripciones.removeAll()
+            return v
+        }
+        guard let ks else { return }
         ks.forEach { $0.resume(throwing: Falla.cerrada) }
         alCerrar?()
     }

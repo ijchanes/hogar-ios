@@ -7,6 +7,9 @@
 #   ./mac.sh testflight    archiva y sube a TestFlight (requiere la clave de App Store Connect en el Mac)
 set -euo pipefail
 MAC=${MAC:-ijchanes@10.10.21.163}
+# Xcode sin `xcode-select -s` (pediría sudo): cada comando remoto lo toma de DEVELOPER_DIR
+X='export DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer;'
+ssh() { command ssh "$1" "$X ${*:2}"; }
 DIR='~/Developer/hogar-ios'
 AQUI=$(cd "$(dirname "$0")" && pwd)
 
