@@ -30,6 +30,7 @@ struct NodoID: Identifiable {
 enum Ruta: Hashable {
     case vista(String)
     case popup(String)
+    case nativa(String)     // pantallas de la app que reemplazan una vista del web («aire» → Clima)
 }
 
 final class HojaDet: Identifiable {
@@ -75,6 +76,7 @@ func ejecutar(_ a: Nodo?, entidad: String?, casa: Casa, nav: Navegador) {
 
 @MainActor
 func navegar(_ r: String, casa: Casa, nav: Navegador) {
+    if ["aire", "clima", "casa-ambiente"].contains(r) { nav.ruta.append(.nativa("clima")); return }
     if r.hasPrefix("#") {
         if casa.popups[r] != nil { nav.ruta.append(.popup(r)) }
     } else if casa.vistas[r] != nil {
@@ -110,6 +112,7 @@ struct PestanaNav<C: View>: View {
                     switch r {
                     case .vista(let k): VistaGenerica(clave: k)
                     case .popup(let h): PopupGenerico(hash: h)
+                    case .nativa: ClimaView()
                     }
                 }
         }
@@ -204,7 +207,10 @@ struct BloqueNodos: View {
                     NodoView(n: fila[0])
                 } else {
                     FilaProporcional(espacio: 10) {
-                        ForEach(NodoID.lista(fila)) { NodoView(n: $0.nodo).layoutValue(key: Fraccion.self, value: $0.nodo.d("w") ?? 1) }
+                        ForEach(NodoID.lista(fila)) {
+                            NodoView(n: $0.nodo).layoutValue(key: Fraccion.self, value: $0.nodo.d("w") ?? 1)
+                                .environment(\.fichaCompacta, ($0.nodo.d("w") ?? 1) < 0.4)
+                        }
                     }
                 }
             }
@@ -227,6 +233,16 @@ struct BloqueNodos: View {
 }
 
 struct Fraccion: LayoutValueKey { static let defaultValue: Double = 1 }
+
+/// Fichas y tiles en grillas de 2+ columnas (o filas angostas): formato vertical de alto fijo, igual para todas,
+/// sin importar el largo del texto o el estado del equipo (2026-10-22: antes ViewThatFits alternaba alto y bajo).
+private struct FichaCompactaKey: EnvironmentKey { static let defaultValue = false }
+extension EnvironmentValues {
+    var fichaCompacta: Bool {
+        get { self[FichaCompactaKey.self] }
+        set { self[FichaCompactaKey.self] = newValue }
+    }
+}
 
 /// Fila con anchos proporcionales (fracciones de 12 columnas).
 struct FilaProporcional: Layout {
@@ -364,6 +380,7 @@ struct GrillaNodo: View {
         let c = LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 10), count: cols), spacing: 10) {
             ForEach(NodoID.lista(n.ns("c"))) { NodoView(n: $0.nodo, entidadVar: entidadVar) }
         }
+        .environment(\.fichaCompacta, cols >= 3)
         if n.b("unida") { Tarjeta(padding: 10) { c } } else { c }
     }
 }
@@ -372,6 +389,7 @@ struct GrillaNodo: View {
 struct FichaNodo: View {
     @Environment(Casa.self) private var casa
     @Environment(Navegador.self) private var nav
+    @Environment(\.fichaCompacta) private var compacta
     let n: Nodo
     var entidadVar: String?
     var chip = false
@@ -389,26 +407,27 @@ struct FichaNodo: View {
                 }
                 .padding(.horizontal, 10).padding(.vertical, 7)
                 .background(.background.secondary, in: Capsule())
+            } else if compacta {
+                // en grilla: vertical estilo Homey, todas del mismo alto
+                Tarjeta(padding: 10) {
+                    VStack(alignment: .leading, spacing: 6) {
+                        circulo(icono, color)
+                        Text(p.isEmpty ? " " : p).font(.subheadline.weight(.semibold)).lineLimit(1).minimumScaleFactor(0.6)
+                        Text(s.isEmpty ? " " : s).font(.caption).foregroundStyle(.secondary).lineLimit(1).minimumScaleFactor(0.75)
+                    }
+                    .frame(maxWidth: .infinity, minHeight: 84, alignment: .topLeading)
+                }
             } else {
-                // horizontal como mushroom; si no cabe (fichas de 3 por fila), vertical estilo Homey
-                ViewThatFits(in: .horizontal) {
-                    Tarjeta(padding: 10) {
-                        HStack(spacing: 10) {
-                            circulo(icono, color)
-                            VStack(alignment: .leading, spacing: 2) {
-                                if !p.isEmpty { Text(p).font(.subheadline.weight(.semibold)).lineLimit(1).fixedSize() }
-                                if !s.isEmpty { Text(s).font(.caption).foregroundStyle(.secondary).lineLimit(1).fixedSize() }
-                            }
-                            Spacer(minLength: 0)
+                Tarjeta(padding: 10) {
+                    HStack(spacing: 10) {
+                        circulo(icono, color)
+                        VStack(alignment: .leading, spacing: 2) {
+                            if !p.isEmpty { Text(p).font(.subheadline.weight(.semibold)).lineLimit(1).minimumScaleFactor(0.7) }
+                            if !s.isEmpty { Text(s).font(.caption).foregroundStyle(.secondary).lineLimit(2) }
                         }
+                        Spacer(minLength: 0)
                     }
-                    Tarjeta(padding: 10) {
-                        VStack(alignment: .leading, spacing: 6) {
-                            circulo(icono, color)
-                            if !p.isEmpty { Text(p).font(.subheadline.weight(.semibold)).lineLimit(1).minimumScaleFactor(0.6) }
-                            if !s.isEmpty { Text(s).font(.caption).foregroundStyle(.secondary).lineLimit(2).minimumScaleFactor(0.8) }
-                        }
-                    }
+                    .frame(minHeight: 40)
                 }
             }
         }
@@ -588,6 +607,7 @@ struct AutoNodo: View {
                 LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 10), count: cols), spacing: 10) {
                     ForEach(ids, id: \.self) { NodoView(n: op, entidadVar: $0) }
                 }
+                .environment(\.fichaCompacta, cols >= 3)
             }
         }
         .task { await casa.suscribirPlantilla(tpl) }

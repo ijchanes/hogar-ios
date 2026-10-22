@@ -5,6 +5,7 @@ import SwiftUI
 struct TileNodo: View {
     @Environment(Casa.self) private var casa
     @Environment(Navegador.self) private var nav
+    @Environment(\.fichaCompacta) private var compacta
     let n: Nodo
     var entidadVar: String?
 
@@ -20,15 +21,16 @@ struct TileNodo: View {
         Tarjeta(padding: 10) {
             VStack(alignment: .leading, spacing: 10) {
                 Button { ejecutar(n.n("tap"), entidad: id, casa: casa, nav: nav) } label: {
-                    if n.b("v") {
+                    if n.b("v") || compacta {
+                        // alto fijo: el mismo para todos los tiles de la grilla, encendidos, apagados o reproduciendo
                         VStack(alignment: .leading, spacing: 8) {
                             botonIcono(icono, on: on, color: color, id: id)
                             VStack(alignment: .leading, spacing: 1) {
                                 Text(nombre).font(.subheadline.weight(.semibold)).lineLimit(1).minimumScaleFactor(0.8)
-                                if let estado { Text(estado).font(.caption).foregroundStyle(.secondary).lineLimit(1) }
+                                Text(estado ?? " ").font(.caption).foregroundStyle(.secondary).lineLimit(1).minimumScaleFactor(0.8)
                             }
                         }
-                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .frame(maxWidth: .infinity, minHeight: 84, alignment: .topLeading)
                     } else {
                         HStack(spacing: 10) {
                             botonIcono(icono, on: on, color: color, id: id)
@@ -180,6 +182,7 @@ struct Rasgo: View {
             }
             .font(.subheadline)
         }
+        .tint(.primary)
     }
 
     static func traducir(_ s: String) -> String {

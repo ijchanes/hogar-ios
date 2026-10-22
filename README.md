@@ -28,6 +28,14 @@ de verdad, no un envoltorio web). Distribución: Apple Developer Program → ins
   y sus controles por dominio; las fichas con `hogar_detalle` abren sus pestañas del web
 - Inicio nativo: saludo, fecha, familia (foto, en casa o fuera y desde cuándo), clima con pronóstico de 5 días
 
+## v0.5 (2026-10-22)
+- Barra inferior de 5 botones iguales: **Luces · Clima · Wallbox · Energía+ · Más** (en Marbella, Seguridad en vez de
+  Wallbox); «Más» abre una hoja con el resto (Inicio, Piezas, Energía, Homelab, NOC, Seguridad, Cámaras, …, Ajustes)
+- **Clima** = Clima + Aire fusionados (ambiente por pieza, historial Temperatura | Humedad | CO₂, calefacción, A/C con
+  modo, preset y ventilador, purificadores con su modo y extractores); la vista web «aire» ya no se exporta a la app
+- Fichas y tiles en grillas de 3+ columnas con alto fijo (antes cambiaban de alto según el texto o el estado)
+- Inicio: actividad con [Eventos | Avisos] en el mismo lugar (avisos = alertas activas + avisos de 72 h)
+
 ## v0.4 (2026-10-22)
 - **Menú inferior desplegable** (`Vistas/Navegacion.swift`): 5 accesos (Inicio, Piezas, Energía, Homelab, Seguridad);
   deslizando hacia arriba, la grilla con todas las secciones (Luces, Clima, Aire, Cámaras, Música, Actividad,
