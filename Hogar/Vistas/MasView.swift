@@ -1,0 +1,522 @@
+import SwiftUI
+import Charts
+
+struct MasView: View {
+    @Environment(Casa.self) private var casa
+    @State private var ajustes = false
+    // DEBUG: HOGAR_VISTA=clima|actividad|… abre esa pantalla (capturas del simulador)
+    @State private var ruta: [String] = ProcessInfo.processInfo.environment["HOGAR_VISTA"].map { [$0] } ?? []
+
+    var body: some View {
+        NavigationStack(path: $ruta) {
+            List {
+                Section {
+                    enlace("Luces", "mdi:lightbulb-group", .hogar("amber"), "luces")
+                    enlace("Clima y aire", "mdi:home-thermometer-outline", .hogar("green"), "clima")
+                    enlace("Música", "mdi:speaker", .hogar("purple"), "musica")
+                    if casa.manifiesto?.ahora?.wallbox != nil { enlace("Wallbox", "mdi:ev-station", .hogar("green"), "wallbox") }
+                }
+                Section {
+                    enlace("Actividad", "mdi:timeline-clock-outline", .hogar("blue"), "actividad")
+                    enlace("Movimiento", "mdi:motion-sensor", .hogar("orange"), "movimiento")
+                    enlace("Baterías", "mdi:battery-50", .hogar("green"), "baterias")
+                }
+                if !(casa.manifiesto?.homelab.isEmpty ?? true) {
+                    Section { enlace("Homelab", "mdi:server", .hogar("indigo"), "homelab") }
+                }
+                Section {
+                    Button { ajustes = true } label: {
+                        Label { Text("Ajustes") } icon: { Icono(nombre: "mdi:cog-outline", tam: 20).foregroundStyle(.gray) }
+                    }
+                    .foregroundStyle(.primary)
+                }
+            }
+            .navigationTitle("Más")
+            .navigationDestination(for: String.self) { v in
+                switch v {
+                case "luces": LucesView()
+                case "clima": ClimaView()
+                case "musica": MusicaView()
+                case "wallbox": ScrollView { WallboxPanel().padding() }.navigationTitle("Wallbox")
+                case "actividad": ActividadView()
+                case "movimiento": MovimientoView()
+                case "baterias": BateriasView()
+                default: HomelabContenido()
+                }
+            }
+            .sheet(isPresented: $ajustes) { AjustesView() }
+        }
+    }
+
+    private func enlace(_ t: String, _ i: String, _ c: Color, _ v: String) -> some View {
+        NavigationLink(value: v) {
+            Label { Text(t) } icon: { Icono(nombre: i, tam: 20).foregroundStyle(c) }
+        }
+    }
+}
+
+// MARK: luces (todas, por pieza)
+
+struct LucesView: View {
+    @Environment(Casa.self) private var casa
+
+    var body: some View {
+        let piezas = casa.piezasOrdenadas.flatMap { [$0] + (casa.manifiesto?.hijas(de: $0) ?? []) }.filter { !$0.luces.isEmpty }
+        let prendidas = piezas.flatMap(\.luces).filter { casa.e($0.e)?.estado == "on" }.map(\.e)
+        List {
+            if !prendidas.isEmpty {
+                Button(role: .destructive) {
+                    casa.servicio("light", "turn_off", entidad: nil, datos: ["entity_id": prendidas])
+                } label: { Label("Apagar las \(prendidas.count) prendidas", systemImage: "lightbulb.slash") }
+            }
+            ForEach(piezas) { p in
+                Section(p.titulo) {
+                    ForEach(p.luces, id: \.e) { FilaLuz(nombre: $0.n, entidad: $0.e) }
+                }
+            }
+        }
+        .navigationTitle("Luces")
+    }
+}
+
+// MARK: clima y aire
+
+struct ClimaView: View {
+    @Environment(Casa.self) private var casa
+
+    var body: some View {
+        let m = casa.manifiesto
+        let piezas = (m?.piezas ?? []).filter { $0.temp != nil }
+        ScrollView {
+            VStack(alignment: .leading, spacing: 22) {
+                Seccion(titulo: "Por pieza", icono: "mdi:home-thermometer-outline") {
+                    Tarjeta {
+                        VStack(spacing: 10) {
+                            HStack {
+                                Text("Pieza").frame(maxWidth: .infinity, alignment: .leading)
+                                Text("Temp.").frame(width: 60, alignment: .trailing)
+                                Text("Hum.").frame(width: 50, alignment: .trailing)
+                                Text("CO₂").frame(width: 56, alignment: .trailing)
+                            }
+                            .font(.caption.weight(.semibold)).foregroundStyle(.secondary)
+                            ForEach(piezas) { p in
+                                HStack {
+                                    Text(p.nombreCorto).lineLimit(1).frame(maxWidth: .infinity, alignment: .leading)
+                                    Text(Fmt.grados(casa.e(p.temp)?.numero)).monospacedDigit().frame(width: 60, alignment: .trailing)
+                                        .foregroundStyle(Self.colorTemp(casa.e(p.temp)?.numero))
+                                    Text(casa.e(p.hum)?.numero.map { "\(Fmt.num($0)) %" } ?? "–").monospacedDigit()
+                                        .frame(width: 50, alignment: .trailing)
+                                    Group {
+                                        if let c = casa.e(p.co2)?.numero {
+                                            Text(Fmt.num(c)).foregroundStyle(FichaPieza.colorCO2(c))
+                                        } else { Text("–").foregroundStyle(.tertiary) }
+                                    }
+                                    .monospacedDigit().frame(width: 56, alignment: .trailing)
+                                }
+                                .font(.subheadline)
+                            }
+                        }
+                    }
+                }
+                GraficoMulti(titulo: "Temperatura 24 h",
+                             series: piezas.filter { !($0.temp_lenta ?? false) }.compactMap { p in p.temp.map { (p.nombreCorto, $0) } })
+                if let c = m?.clima, !c.calefaccion.isEmpty {
+                    Seccion(titulo: "Calefacción", icono: "mdi:radiator") {
+                        VStack(spacing: 10) {
+                            ForEach(c.calefaccion, id: \.e) { x in
+                                VStack(alignment: .leading, spacing: 4) {
+                                    Termostato(nombre: x.n, entidad: x.e)
+                                    Text(x.espacios.joined(separator: " · ")).font(.caption).foregroundStyle(.secondary).padding(.leading, 8)
+                                }
+                            }
+                        }
+                    }
+                }
+                let acs = (m?.piezas ?? []).filter { $0.ac != nil }
+                if !acs.isEmpty {
+                    Seccion(titulo: "Aire acondicionado", icono: "mdi:air-conditioner") {
+                        VStack(spacing: 10) {
+                            ForEach(acs) { p in
+                                VStack(alignment: .leading, spacing: 4) {
+                                    Text(p.titulo).font(.subheadline.weight(.semibold)).padding(.leading, 4)
+                                    AireAcondicionado(entidad: p.ac!)
+                                }
+                            }
+                            if let aj = m?.clima?.ajustes_ac { ProgramaAC(ajustes: aj) }
+                        }
+                    }
+                }
+                let pur = (m?.piezas ?? []).filter { $0.purificador != nil }
+                if !pur.isEmpty {
+                    Seccion(titulo: "Purificadores", icono: "mdi:air-purifier") {
+                        VStack(spacing: 10) {
+                            ForEach(pur) { FilaInterruptor(nombre: $0.titulo, entidad: $0.purificador!, icono: "mdi:air-purifier") }
+                        }
+                    }
+                }
+            }
+            .padding()
+        }
+        .navigationTitle("Clima y aire")
+    }
+
+    static func colorTemp(_ t: Double?) -> Color {
+        guard let t else { return .secondary }
+        return t < 17 ? .hogar("blue") : t > 26 ? .hogar("red") : t > 24 ? .hogar("orange") : .primary
+    }
+}
+
+/// Programa automático del A/C (ha_automations/clima_terralta.py): activo + consignas.
+struct ProgramaAC: View {
+    @Environment(Casa.self) private var casa
+    let ajustes: Manifiesto.Clima.AjustesAC
+
+    var body: some View {
+        Tarjeta(padding: 12) {
+            VStack(spacing: 10) {
+                Toggle(isOn: Binding(get: { casa.e(ajustes.auto)?.estado == "on" }, set: { _ in casa.alternar(ajustes.auto) })) {
+                    Label { Text("Programa automático") } icon: { Icono(nombre: "mdi:robot-outline", tam: 18) }
+                }
+                ForEach(ajustes.numeros, id: \.e) { x in
+                    let e = casa.e(x.e)
+                    HStack {
+                        Label { Text(x.n) } icon: { Icono(nombre: x.i, tam: 18) }
+                        Spacer()
+                        if let v = e?.numero {
+                            Paso(valor: v, paso: e?.num("step") ?? 0.5, unidad: e?.unidad ?? "") { nv in
+                                casa.servicio("input_number", "set_value", entidad: x.e, datos: ["value": nv])
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+struct GraficoMulti: View {
+    @Environment(Casa.self) private var casa
+    let titulo: String
+    let series: [(String, String)]   // (nombre, entidad)
+    @State private var datos: [(String, Casa.Punto)]?
+
+    var body: some View {
+        Tarjeta {
+            VStack(alignment: .leading, spacing: 8) {
+                Text(titulo).font(.subheadline.weight(.semibold))
+                if let datos, !datos.isEmpty {
+                    let vs = datos.map(\.1.v)
+                    Chart(datos, id: \.1.id) { n, p in
+                        LineMark(x: .value("Hora", p.t), y: .value("°C", p.v)).foregroundStyle(by: .value("Pieza", n))
+                            .interpolationMethod(.catmullRom)
+                    }
+                    .chartYScale(domain: ((vs.min() ?? 0).rounded(.down) - 1)...((vs.max() ?? 1).rounded(.up) + 1))
+                    .chartLegend(position: .bottom)
+                    .frame(height: 220)
+                } else {
+                    ProgressView().frame(maxWidth: .infinity, minHeight: 220)
+                }
+            }
+        }
+        .task {
+            let r = await casa.estadisticas(series.map(\.1), desde: Date().addingTimeInterval(-86400), periodo: "hour", tipo: "mean")
+            datos = series.flatMap { n, e in (r[e] ?? []).map { (n, $0) } }
+        }
+    }
+}
+
+// MARK: música
+
+struct MusicaView: View {
+    @Environment(Casa.self) private var casa
+
+    var body: some View {
+        let medios = casa.piezasOrdenadas.flatMap { p in [p.parlante, p.tv].compactMap { $0 }.map { (p.nombreCorto, $0) } }
+        let orden = medios.sorted { (casa.e($0.1.e)?.estado == "playing" ? 0 : 1) < (casa.e($1.1.e)?.estado == "playing" ? 0 : 1) }
+        ScrollView {
+            VStack(spacing: 12) {
+                ForEach(orden, id: \.1.e) { pieza, m in ReproductorView(pieza: pieza, nombre: m.n, entidad: m.e) }
+            }
+            .padding()
+        }
+        .navigationTitle("Música")
+    }
+}
+
+struct ReproductorView: View {
+    @Environment(Casa.self) private var casa
+    let pieza: String
+    let nombre: String
+    let entidad: String
+    @State private var volumen: Double?
+
+    var body: some View {
+        let e = casa.e(entidad)
+        let sonando = e?.estado == "playing"
+        let apagado = e == nil || e?.estado == "off" || e?.disponible == false
+        Tarjeta(padding: 12) {
+            VStack(spacing: 10) {
+                HStack(spacing: 12) {
+                    Group {
+                        if let pic = e?.texto("entity_picture") {
+                            ImagenHA(ruta: pic)
+                        } else {
+                            Icono(nombre: "mdi:speaker", tam: 26).foregroundStyle(.secondary)
+                                .frame(maxWidth: .infinity, maxHeight: .infinity).background(.quaternary)
+                        }
+                    }
+                    .frame(width: 56, height: 56).clipShape(RoundedRectangle(cornerRadius: 10))
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("\(pieza) · \(nombre)").font(.subheadline.weight(.semibold))
+                        Text(e?.texto("media_title") ?? (apagado ? "Apagado" : sonando ? "Sonando" : "En pausa")).lineLimit(1)
+                        if let ar = e?.texto("media_artist") { Text(ar).font(.caption).foregroundStyle(.secondary).lineLimit(1) }
+                    }
+                    Spacer()
+                }
+                if !apagado {
+                    HStack(spacing: 18) {
+                        Button { casa.servicio("media_player", "media_previous_track", entidad: entidad) } label: { Image(systemName: "backward.fill") }
+                        Button { casa.alternar(entidad) } label: { Image(systemName: sonando ? "pause.fill" : "play.fill").font(.title2) }
+                        Button { casa.servicio("media_player", "media_next_track", entidad: entidad) } label: { Image(systemName: "forward.fill") }
+                        Image(systemName: "speaker.wave.2").foregroundStyle(.secondary)
+                        Slider(value: Binding(get: { volumen ?? (e?.num("volume_level") ?? 0) }, set: { volumen = $0 }), in: 0...1) { ed in
+                            if !ed, let v = volumen {
+                                casa.servicio("media_player", "volume_set", entidad: entidad, datos: ["volume_level": v])
+                                Task { try? await Task.sleep(nanoseconds: 1_500_000_000); volumen = nil }
+                            }
+                        }
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+        }
+    }
+}
+
+// MARK: actividad
+
+struct ActividadView: View {
+    @Environment(Casa.self) private var casa
+    @State private var avisos = false
+    @State private var filtro: String?
+    @State private var eventos: [Casa.Evento]?
+
+    var body: some View {
+        let reglas = casa.manifiesto?.actividad?.entidades ?? [:]
+        let cats = Array(Set(reglas.values.map(\.cat))).sorted()
+        List {
+            Picker("", selection: $avisos) { Text("Eventos").tag(false); Text("Avisos").tag(true) }.pickerStyle(.segmented)
+            if !avisos {
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack {
+                        chip("Todo", nil)
+                        ForEach(cats, id: \.self) { chip(Self.nombreCat($0), $0) }
+                    }
+                }
+            }
+            if let eventos {
+                let lista = eventos.filter { avisos || filtro == nil || reglas[$0.entidad]?.cat == filtro }
+                if lista.isEmpty { Text(avisos ? "Sin avisos en 3 días." : "Nada en las últimas 24 horas.").foregroundStyle(.secondary) }
+                ForEach(lista) { FilaEvento(evento: $0, regla: reglas[$0.entidad]) }
+            } else {
+                ProgressView()
+            }
+        }
+        .navigationTitle("Actividad")
+        .refreshable { await cargar() }
+        .task(id: avisos) { await cargar() }
+    }
+
+    private func cargar() async {
+        eventos = nil
+        let a = casa.manifiesto?.actividad
+        if avisos {
+            eventos = await casa.registro([a?.avisos].compactMap { $0 }, horas: 72)
+        } else {
+            let reglas = a?.entidades ?? [:]
+            eventos = await casa.registro(Array(reglas.keys), horas: 24).filter { reglas[$0.entidad]?.estados[$0.estado] != nil }
+        }
+    }
+
+    private func chip(_ t: String, _ c: String?) -> some View {
+        Button(t) { filtro = c }.buttonStyle(.bordered).tint(filtro == c ? .accentColor : .secondary).font(.caption)
+    }
+
+    static func nombreCat(_ c: String) -> String {
+        ["presencia": "Presencia", "aperturas": "Aperturas", "seguridad": "Seguridad", "energia": "Equipos", "flujos": "Flujos"][c] ?? c.capitalized
+    }
+}
+
+struct FilaEvento: View {
+    let evento: Casa.Evento
+    let regla: Manifiesto.Actividad.Regla?
+
+    var body: some View {
+        let r = regla?.estados[evento.estado]
+        HStack(spacing: 12) {
+            Icono(nombre: r?[safe: 1] ?? "mdi:bell-outline", tam: 18).foregroundStyle(Color.hogar(r?[safe: 2] ?? "blue"))
+                .frame(width: 32, height: 32).background(Color.hogar(r?[safe: 2] ?? "blue").opacity(0.15), in: Circle())
+            VStack(alignment: .leading, spacing: 1) {
+                Text(r?[safe: 0] ?? evento.mensaje ?? evento.nombre).lineLimit(2)
+                if r == nil, evento.mensaje != nil { Text(evento.nombre).font(.caption).foregroundStyle(.secondary) }
+            }
+            Spacer()
+            Text(evento.cuando, format: .dateTime.hour().minute()).font(.caption).foregroundStyle(.secondary)
+        }
+    }
+}
+
+extension Array {
+    subscript(safe i: Int) -> Element? { indices.contains(i) ? self[i] : nil }
+}
+
+/// Últimos eventos en el inicio (con enlace a la actividad completa).
+struct ActividadReciente: View {
+    @Environment(Casa.self) private var casa
+    @State private var eventos: [Casa.Evento] = []
+
+    var body: some View {
+        let reglas = casa.manifiesto?.actividad?.entidades ?? [:]
+        Group {
+            if !eventos.isEmpty {
+                Seccion(titulo: "Actividad", icono: "mdi:timeline-clock-outline") {
+                    NavigationLink { ActividadView() } label: {
+                        Tarjeta(padding: 12) {
+                            VStack(spacing: 10) {
+                                ForEach(eventos.prefix(5)) { FilaEvento(evento: $0, regla: reglas[$0.entidad]) }
+                                HStack { Spacer(); Text("Ver todo").font(.caption.weight(.semibold)); Image(systemName: "chevron.right").font(.caption) }
+                                    .foregroundStyle(Color.accentColor)
+                            }
+                        }
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+        }
+        .task(id: casa.fase == .conectada) {
+            guard casa.fase == .conectada else { return }
+            eventos = await casa.registro(Array(reglas.keys), horas: 24).filter { reglas[$0.entidad]?.estados[$0.estado] != nil }
+        }
+    }
+}
+
+// MARK: movimiento y baterías
+
+struct MovimientoView: View {
+    @Environment(Casa.self) private var casa
+    var body: some View {
+        let l = (casa.lista(Dinamica.movimiento) as? [[Any]]) ?? []
+        List {
+            ForEach(l.indices, id: \.self) { i in
+                let x = l[i]
+                let on = (x[safe: 2] as? String) == "on"
+                let t = (x[safe: 3] as? Double).map { Date(timeIntervalSince1970: $0) }
+                HStack {
+                    Icono(nombre: on ? "mdi:motion-sensor" : "mdi:motion-sensor-off", tam: 20)
+                        .foregroundStyle(on ? Color.hogar("amber") : .secondary)
+                    Text(x[safe: 1] as? String ?? "–")
+                    Spacer()
+                    Text(on ? "Ahora" : t.map { Fmt.hace($0) } ?? "–").foregroundStyle(on ? Color.hogar("amber") : .secondary)
+                }
+            }
+        }
+        .overlay { if l.isEmpty { ProgressView() } }
+        .navigationTitle("Movimiento")
+        .task { await casa.suscribirPlantilla(Dinamica.movimiento) }
+    }
+}
+
+struct BateriasView: View {
+    @Environment(Casa.self) private var casa
+    var body: some View {
+        let l = (casa.lista(Dinamica.baterias) as? [[Any]]) ?? []
+        List {
+            ForEach(l.indices, id: \.self) { i in
+                let x = l[i]
+                let v = (x[safe: 2] as? Int) ?? Int((x[safe: 2] as? Double) ?? 0)
+                HStack {
+                    Icono(nombre: v <= 20 ? "mdi:battery-alert" : v <= 60 ? "mdi:battery-50" : "mdi:battery", tam: 20)
+                        .foregroundStyle(v <= 20 ? Color.hogar("red") : v <= 40 ? Color.hogar("orange") : Color.hogar("green"))
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text(x[safe: 1] as? String ?? "–").lineLimit(1)
+                        if let a = x[safe: 3] as? String, !a.isEmpty { Text(a).font(.caption).foregroundStyle(.secondary) }
+                    }
+                    Spacer()
+                    Text("\(v) %").monospacedDigit().foregroundStyle(v <= 20 ? Color.hogar("red") : .secondary)
+                }
+            }
+        }
+        .overlay { if l.isEmpty { ProgressView() } }
+        .navigationTitle("Baterías")
+        .task { await casa.suscribirPlantilla(Dinamica.baterias) }
+    }
+}
+
+// MARK: wallbox
+
+struct WallboxPanel: View {
+    @Environment(Casa.self) private var casa
+    @State private var dias: [Casa.Punto]?
+
+    /// Los mismos textos que el Hogar web (hogar_tarjetas, estado del Wallbox).
+    static let estados = ["Charging": "Cargando", "Ready": "Listo", "Disconnected": "Desconectado",
+                          "Connected: waiting car demand": "Esperando al auto", "Paused by user": "En pausa",
+                          "Scheduled": "Programado", "Locked": "Bloqueado", "Waiting for next schedule": "Programado",
+                          "Error": "Error", "Updating": "Actualizando"]
+
+    static func amperes(_ casa: Casa, _ wb: Manifiesto.Ahora.Wallbox) -> String {
+        let w = casa.e(wb.p)?.numero ?? 0
+        let v = casa.e(wb.v)?.numero ?? 230
+        let a = Int((w / (v > 0 ? v : 230)).rounded())
+        if let mx = casa.e(wb.max)?.numero { return "\(a)/\(Int(mx)) A" }
+        return "\(a) A"
+    }
+
+    var body: some View {
+        if let wb = casa.manifiesto?.ahora?.wallbox {
+            let w = casa.e(wb.p)?.numero ?? 0
+            let cols = [GridItem(.flexible(), spacing: 10), GridItem(.flexible(), spacing: 10), GridItem(.flexible(), spacing: 10)]
+            VStack(alignment: .leading, spacing: 16) {
+                LazyVGrid(columns: cols, spacing: 10) {
+                    Ficha(icono: "mdi:ev-station", valor: Fmt.watts(w), etiqueta: w > 200 ? "Cargando" : "Sin cargar",
+                          color: .hogar("green"), activa: w > 200)
+                    Ficha(icono: "mdi:current-ac", valor: Self.amperes(casa, wb), etiqueta: "Corriente", color: .hogar("blue"))
+                    Ficha(icono: "mdi:battery-charging", valor: Fmt.kwh(casa.e(wb.sesion_kwh)?.numero),
+                          etiqueta: casa.e(wb.sesion_km)?.numero.map { "Sesión · \(Fmt.num($0)) km" } ?? "Sesión", color: .hogar("teal"))
+                }
+                if let mx = wb.max, let e = casa.e(mx), let v = e.numero {
+                    Tarjeta(padding: 12) {
+                        HStack {
+                            Label { Text("Límite de carga") } icon: { Icono(nombre: "mdi:speedometer", tam: 18) }
+                            Spacer()
+                            Paso(valor: v, paso: e.num("step") ?? 1, unidad: " A", minimo: e.num("min"), maximo: e.num("max")) { nv in
+                                casa.servicio("number", "set_value", entidad: mx, datos: ["value": nv])
+                            }
+                        }
+                    }
+                }
+                if let est = casa.e(wb.estado) {
+                    Text("Estado: \(Self.estados[est.estado] ?? est.estado)").font(.footnote).foregroundStyle(.secondary)
+                }
+                GraficoSensor(titulo: "Potencia 6 h", entidad: wb.p, unidad: "W", color: .hogar("green"), horas: 6, desdeCero: true)
+                if let k = wb.kwh {
+                    Tarjeta {
+                        VStack(alignment: .leading, spacing: 8) {
+                            Text("kWh por día (14 d)").font(.subheadline.weight(.semibold))
+                            if let dias {
+                                Chart(dias) { BarMark(x: .value("Día", $0.t, unit: .day), y: .value("kWh", $0.v)).foregroundStyle(Color.hogar("green")) }
+                                    .frame(height: 160)
+                                Text("Total: \(Fmt.kwh(dias.map(\.v).reduce(0, +)))").font(.caption).foregroundStyle(.secondary)
+                            } else { ProgressView().frame(maxWidth: .infinity, minHeight: 160) }
+                        }
+                    }
+                    .task {
+                        let r = await casa.estadisticas([k], desde: Calendar.current.startOfDay(for: Date()).addingTimeInterval(-13 * 86400),
+                                                        periodo: "day", tipo: "change")
+                        dias = r[k] ?? []
+                    }
+                }
+            }
+        }
+    }
+}

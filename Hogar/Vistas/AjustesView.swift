@@ -9,6 +9,7 @@ struct AjustesView: View {
     @State private var claveP12 = ""
     @State private var mensaje: String?
     @State private var hayCert = Llavero.hayCertificado
+    @AppStorage("faceid") private var faceID = false
 
     var body: some View {
         NavigationStack {
@@ -46,6 +47,11 @@ struct AjustesView: View {
                     Text("Fuera de casa")
                 } footer: {
                     Text("Cloudflare exige el certificado de cliente del iPhone (appdata/cloudflare-mtls/iphone-ignacio.p12) para entrar a HA desde fuera de casa.")
+                }
+                Section {
+                    Toggle("Pedir Face ID al abrir", isOn: $faceID)
+                } footer: {
+                    Text("Se pide al abrir la app y al volver después de más de un minuto.")
                 }
                 if casa.tieneSesion {
                     Section {

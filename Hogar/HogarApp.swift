@@ -1,19 +1,53 @@
 import SwiftUI
+import LocalAuthentication
 
 @main
 struct HogarApp: App {
     @State private var casa = Casa()
     @Environment(\.scenePhase) private var fase
+    @AppStorage("faceid") private var pedirFaceID = false
+    @State private var bloqueada = UserDefaults.standard.bool(forKey: "faceid")
+    @State private var salio: Date?
 
     var body: some Scene {
         WindowGroup {
-            Raiz()
-                .environment(casa)
-                .task { await casa.arrancar() }
-                .onChange(of: fase) { _, f in
-                    if f == .active { Task { await casa.activa() } }
+            ZStack {
+                Raiz()
+                if bloqueada { Bloqueo { bloqueada = false } }
+            }
+            .environment(casa)
+            .task { await casa.arrancar() }
+            .onChange(of: fase) { _, f in
+                switch f {
+                case .background: salio = Date()
+                case .active:
+                    // Face ID al volver si pasó más de 1 min fuera de la app
+                    if pedirFaceID, let s = salio, Date().timeIntervalSince(s) > 60 { bloqueada = true }
+                    salio = nil
+                    Task { await casa.activa() }
+                default: break
                 }
+            }
         }
+    }
+}
+
+struct Bloqueo: View {
+    let abrir: () -> Void
+    var body: some View {
+        ZStack {
+            Rectangle().fill(.ultraThickMaterial).ignoresSafeArea()
+            VStack(spacing: 16) {
+                Icono(nombre: "mdi:home-lock", tam: 60).foregroundStyle(.blue)
+                Button("Desbloquear") { Task { await probar() } }.buttonStyle(.borderedProminent)
+            }
+        }
+        .task { await probar() }
+    }
+
+    private func probar() async {
+        let c = LAContext()
+        if (try? await c.evaluatePolicy(.deviceOwnerAuthentication, localizedReason: "Abrir el Hogar")) == true { abrir() }
     }
 }
 
@@ -47,10 +81,9 @@ struct Pestanas: View {
         TabView(selection: $pestana) {
             InicioView().tabItem { Label("Inicio", systemImage: "house.fill") }.tag("inicio")
             HabitacionesView().tabItem { Label("Habitaciones", systemImage: "square.grid.2x2.fill") }.tag("habitaciones")
+            SeguridadView().tabItem { Label("Seguridad", systemImage: "shield.lefthalf.filled") }.tag("seguridad")
             EnergiaView().tabItem { Label("Energía", systemImage: "bolt.fill") }.tag("energia")
-            if !(casa.manifiesto?.homelab.isEmpty ?? true) {
-                HomelabView().tabItem { Label("Homelab", systemImage: "server.rack") }.tag("homelab")
-            }
+            MasView().tabItem { Label("Más", systemImage: "ellipsis.circle.fill") }.tag("mas")
         }
     }
 }

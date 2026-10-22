@@ -13,10 +13,19 @@ struct EnergiaView: View {
                         Tarifa(entidad: en.tarifa)
                         Distribucion(energia: en)
                         GraficoPotencia(entidad: en.total)
+                        if casa.manifiesto?.ahora?.wallbox != nil {
+                            NavigationLink { ScrollView { WallboxPanel().padding() }.navigationTitle("Wallbox") } label: {
+                                FilaWallbox()
+                            }
+                            .buttonStyle(.plain)
+                        }
+                        ConsumoPorPieza()
+                        if let k = en.red_kwh { ConsumoDiario(entidad: k) }
                     }
                 }
                 .padding()
             }
+            .refreshable { await casa.recargar() }
             .navigationTitle("Energía")
         }
     }
@@ -226,6 +235,82 @@ struct GraficoPotencia: View {
             let r = await casa.estadisticas([entidad], desde: Date().addingTimeInterval(-Double(horas) * 3600),
                                             periodo: horas <= 24 ? "5minute" : "hour", tipo: "mean")
             puntos = r[entidad] ?? []
+        }
+    }
+}
+
+struct FilaWallbox: View {
+    @Environment(Casa.self) private var casa
+    var body: some View {
+        if let wb = casa.manifiesto?.ahora?.wallbox {
+            let w = casa.e(wb.p)?.numero ?? 0
+            Tarjeta(padding: 12) {
+                HStack(spacing: 12) {
+                    Icono(nombre: "mdi:ev-station", tam: 22).foregroundStyle(w > 200 ? Color.hogar("green") : .secondary)
+                        .frame(width: 40, height: 40).background((w > 200 ? Color.hogar("green") : .gray).opacity(0.16), in: Circle())
+                    VStack(alignment: .leading) {
+                        Text("Wallbox").font(.headline)
+                        Text(w > 200 ? "Cargando · \(Fmt.watts(w)) · \(WallboxPanel.amperes(casa, wb))" : "Sin cargar")
+                            .font(.subheadline).foregroundStyle(.secondary)
+                    }
+                    Spacer()
+                    Image(systemName: "chevron.right").foregroundStyle(.tertiary)
+                }
+            }
+        }
+    }
+}
+
+/// Potencia por habitación (sensor.hogar_potencia_*, zonas de Homey), de mayor a menor.
+struct ConsumoPorPieza: View {
+    @Environment(Casa.self) private var casa
+    var body: some View {
+        let l = ((casa.lista(Dinamica.porPieza) as? [[Any]]) ?? []).filter { (($0[safe: 2] as? Double) ?? 0) >= 1 }
+        let tope = max(1, l.compactMap { $0[safe: 2] as? Double }.max() ?? 1)
+        Group {
+            if !l.isEmpty {
+                Seccion(titulo: "Por habitación", icono: "mdi:floor-plan") {
+                    Tarjeta {
+                        VStack(spacing: 12) {
+                            ForEach(l.indices, id: \.self) { i in
+                                let w = (l[i][safe: 2] as? Double) ?? 0
+                                BarraValor(nombre: l[i][safe: 1] as? String ?? "–", texto: Fmt.watts(w), fraccion: w / tope,
+                                           color: .hogar(w > 100 ? "amber" : "blue"), icono: l[i][safe: 3] as? String)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        .task { await casa.suscribirPlantilla(Dinamica.porPieza) }
+    }
+}
+
+/// kWh por día de los últimos 14 días (estadística del empalme).
+struct ConsumoDiario: View {
+    @Environment(Casa.self) private var casa
+    let entidad: String
+    @State private var dias: [Casa.Punto]?
+
+    var body: some View {
+        Tarjeta {
+            VStack(alignment: .leading, spacing: 8) {
+                Text("Consumo por día (14 d)").font(.subheadline.weight(.semibold))
+                if let dias {
+                    Chart(dias) { BarMark(x: .value("Día", $0.t, unit: .day), y: .value("kWh", $0.v)).foregroundStyle(Color.hogar("blue")) }
+                        .frame(height: 170)
+                    let total = dias.map(\.v).reduce(0, +)
+                    Text("Total \(Fmt.kwh(total)) · promedio \(Fmt.kwh(total / Double(max(1, dias.count))))/día")
+                        .font(.caption).foregroundStyle(.secondary)
+                } else {
+                    ProgressView().frame(maxWidth: .infinity, minHeight: 170)
+                }
+            }
+        }
+        .task {
+            let r = await casa.estadisticas([entidad], desde: Calendar.current.startOfDay(for: Date()).addingTimeInterval(-13 * 86400),
+                                            periodo: "day", tipo: "change")
+            dias = r[entidad] ?? []
         }
     }
 }

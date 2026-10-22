@@ -3,10 +3,14 @@ import SwiftUI
 /// Los 3 servidores (HA, NAS, MS-01) + la fila del UPS, desde el manifiesto: barras = entidades en vivo, fichas =
 /// plantillas Jinja que HA renderiza (las mismas del resumen del dashboard Homelab).
 struct HomelabView: View {
+    var body: some View { NavigationStack { HomelabContenido() } }
+}
+
+struct HomelabContenido: View {
     @Environment(Casa.self) private var casa
 
     var body: some View {
-        NavigationStack {
+        Group {
             ScrollView {
                 VStack(alignment: .leading, spacing: 22) {
                     EstadoConexion()

@@ -44,6 +44,7 @@ struct Entidad {
 }
 
 // MARK: manifiesto (ha_dashboards/hogar_app.py → /local/hogar-app/manifest.json)
+// Los campos de la versión 2 son opcionales: una app nueva sigue funcionando con un manifiesto viejo y viceversa.
 
 struct Manifiesto: Decodable {
     let version: Int
@@ -54,6 +55,12 @@ struct Manifiesto: Decodable {
     let energia: Energia
     let homelab: [Servidor]
     let entidades: [String]
+    let ahora: Ahora?
+    let seguridad: Seguridad?
+    let flujos: [Flujo]?
+    let clima: Clima?
+    let actividad: Actividad?
+    let atencion: String?
 
     struct Resumen: Decodable {
         let potencia, kwh_hoy, gasto_hoy, precio, temp, hum, ventanas, luces: String?
@@ -65,15 +72,29 @@ struct Manifiesto: Decodable {
 
     struct Pieza: Decodable, Identifiable, Hashable {
         let id, nombre, titulo, icono: String
+        let corto, orden: String?
         let dentro_de: String?
         let exterior: Bool
         let luces: [Par]
         let temp, hum, co2: String?
+        let temp_lenta: Bool?
         let ventanas, puertas: [String]
         let termostatos: [Par]
         let ac, purificador, extractor: String?
         let interruptores, equipos: [ConIcono]
         let parlante, tv: Par?
+        let escenas: [ConIcono]?
+        let camaras: [Par]?
+        let aperturas: [Apertura]?
+
+        struct Apertura: Decodable, Hashable { let n: String; let e: String; let tipo: String }
+
+        var nombreCorto: String { corto ?? nombre }
+        /// Aperturas con nombre (v2) o, con un manifiesto viejo, las ventanas y puertas sueltas.
+        var vanos: [Apertura] {
+            aperturas ?? (ventanas.map { Apertura(n: "Ventana", e: $0, tipo: "ventana") }
+                          + puertas.map { Apertura(n: "Puerta", e: $0, tipo: "puerta") })
+        }
     }
 
     struct Energia: Decodable {
@@ -99,6 +120,45 @@ struct Manifiesto: Decodable {
         struct Ficha: Decodable, Hashable { let e: String?; let p, s, i, c: String }
     }
 
+    struct Ahora: Decodable {
+        let lavanderia: [Par]
+        let cocina: [ConIcono]
+        let lavavajillas, aspiradora, plex, parlante_activo, parlantes_activos, depto, red, gasto_mes: String?
+        let wallbox: Wallbox?
+        struct Wallbox: Decodable {
+            let p: String
+            let v, max, sesion_kwh, sesion_km, estado, kwh: String?
+        }
+    }
+
+    struct Seguridad: Decodable {
+        let alarma, agua, puerta: String
+        let timbre: String?
+        let detectores: [Par]
+        let camaras: [Par]
+    }
+
+    struct Flujo: Decodable, Hashable { let n: String; let e: String; let i: String; let prende: Bool }
+
+    struct Clima: Decodable {
+        let calefaccion: [Circuito]
+        let ajustes_ac: AjustesAC?
+        let aire, calefaccion_activa: String?
+        struct Circuito: Decodable, Hashable { let n: String; let e: String; let espacios: [String] }
+        struct AjustesAC: Decodable { let auto: String; let numeros: [ConIcono] }
+    }
+
+    struct Actividad: Decodable {
+        let entidades: [String: Regla]
+        let avisos: String?
+        /// estado → [texto, ícono, color]
+        struct Regla: Decodable { let cat: String; let estados: [String: [String]] }
+    }
+
     var principales: [Pieza] { piezas.filter { $0.dentro_de == nil } }
     func hijas(de p: Pieza) -> [Pieza] { piezas.filter { $0.dentro_de == p.id } }
+    var camarasTodas: [Par] {
+        var vistas = Set<String>()
+        return ((seguridad?.camaras ?? []) + piezas.flatMap { $0.camaras ?? [] }).filter { vistas.insert($0.e).inserted }
+    }
 }

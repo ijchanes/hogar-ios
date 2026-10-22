@@ -11,12 +11,13 @@ struct HabitacionesView: View {
             ScrollView {
                 EstadoConexion().padding(.horizontal)
                 LazyVGrid(columns: cols, spacing: 12) {
-                    ForEach(casa.manifiesto?.principales ?? []) { p in
+                    ForEach(casa.piezasOrdenadas) { p in
                         NavigationLink(value: p) { FichaPieza(pieza: p) }.buttonStyle(.plain)
                     }
                 }
                 .padding()
             }
+            .refreshable { await casa.recargar() }
             .navigationTitle("Habitaciones")
             .navigationDestination(for: Manifiesto.Pieza.self) { PiezaView(pieza: $0) }
         }
@@ -36,7 +37,7 @@ struct FichaPieza: View {
         let todas = ([pieza] + (casa.manifiesto?.hijas(de: pieza) ?? []))
         let luces = todas.flatMap(\.luces)
         let on = luces.filter { casa.e($0.e)?.estado == "on" }.count
-        let abierta = todas.flatMap { $0.ventanas + $0.puertas }.contains { casa.e($0)?.estado == "on" }
+        let abierta = todas.flatMap(\.vanos).contains { casa.e($0.e)?.estado == "on" }
         let co2 = casa.e(pieza.co2)?.numero
         Tarjeta(padding: 12) {
             VStack(alignment: .leading, spacing: 10) {
@@ -49,7 +50,7 @@ struct FichaPieza: View {
                     if abierta { Icono(nombre: "mdi:window-open-variant", tam: 16).foregroundStyle(Color.hogar("orange")) }
                     if let co2 { Circle().fill(Self.colorCO2(co2)).frame(width: 10, height: 10) }
                 }
-                Text(pieza.nombre).font(.headline).lineLimit(1)
+                Text(pieza.nombreCorto).font(.headline).lineLimit(1)
                 HStack(spacing: 6) {
                     if let t = casa.e(pieza.temp)?.numero { Text(Fmt.grados(t)) }
                     if let h = casa.e(pieza.hum)?.numero { Text("· \(Fmt.num(h)) %") }
@@ -112,6 +113,23 @@ struct ContenidoPieza: View {
                     GraficoSensor(titulo: "Temperatura 24 h", entidad: t, unidad: "°", color: .hogar("green"))
                 }
             }
+            if let esc = pieza.escenas, !esc.isEmpty {
+                HStack(spacing: 10) {
+                    ForEach(esc, id: \.e) { x in
+                        Button { casa.servicio("script", "turn_on", entidad: x.e) } label: {
+                            Label { Text(x.n) } icon: { Icono(nombre: x.i, tam: 18) }.frame(maxWidth: .infinity)
+                        }
+                        .buttonStyle(.bordered).tint(Color.hogar("amber"))
+                    }
+                    let prendidas = pieza.luces.filter { casa.e($0.e)?.estado == "on" }.map(\.e)
+                    if !prendidas.isEmpty {
+                        Button { casa.servicio("light", "turn_off", entidad: nil, datos: ["entity_id": prendidas]) } label: {
+                            Label { Text("Apagar") } icon: { Icono(nombre: "mdi:lightbulb-off-outline", tam: 18) }.frame(maxWidth: .infinity)
+                        }
+                        .buttonStyle(.bordered)
+                    }
+                }
+            }
             if !pieza.luces.isEmpty {
                 Seccion(titulo: "Luces", icono: "mdi:lightbulb-outline") {
                     Tarjeta {
@@ -152,22 +170,20 @@ struct ContenidoPieza: View {
                     }
                 }
             }
-            let aperturas = pieza.ventanas + pieza.puertas
-            if !aperturas.isEmpty {
+            if let cams = pieza.camaras, !cams.isEmpty {
+                Seccion(titulo: "Cámaras", icono: "mdi:cctv") {
+                    VStack(spacing: 10) { ForEach(cams, id: \.e) { Camara(nombre: $0.n, entidad: $0.e) } }
+                }
+            }
+            if !pieza.vanos.isEmpty {
                 Seccion(titulo: "Ventanas y puertas", icono: "mdi:window-closed-variant") {
                     Tarjeta {
                         VStack(spacing: 10) {
-                            ForEach(aperturas, id: \.self) { id in
-                                let e = casa.e(id)
-                                HStack {
-                                    Icono(nombre: e?.estado == "on" ? "mdi:window-open-variant" : "mdi:window-closed-variant", tam: 18)
-                                        .foregroundStyle(e?.estado == "on" ? Color.hogar("orange") : .secondary)
-                                    Text(Self.nombreApertura(e)).lineLimit(1)
-                                    Spacer()
-                                    Text(e?.estado == "on" ? "Abierta" : e?.disponible == false ? "Sin señal" : "Cerrada")
-                                        .foregroundStyle(e?.estado == "on" ? Color.hogar("orange") : .secondary)
-                                    if let e { Text(Fmt.hace(e.cambio)).font(.caption).foregroundStyle(.tertiary) }
+                            ForEach(pieza.vanos, id: \.e) { v in
+                                NavigationLink { HistorialApertura(nombre: "\(pieza.nombreCorto) · \(v.n)", entidad: v.e) } label: {
+                                    FilaApertura(pieza: pieza.nombreCorto, vano: v)
                                 }
+                                .buttonStyle(.plain)
                             }
                         }
                     }
@@ -335,17 +351,28 @@ struct AireAcondicionado: View {
 struct Paso: View {
     let valor: Double
     let paso: Double
+    var unidad: String?          // nil = grados
+    var minimo: Double?
+    var maximo: Double?
     let cambiar: (Double) -> Void
     @State private var local: Double?
+
+    init(valor: Double, paso: Double, unidad: String? = nil, minimo: Double? = nil, maximo: Double? = nil,
+         cambiar: @escaping (Double) -> Void) {
+        self.valor = valor; self.paso = paso; self.unidad = unidad; self.minimo = minimo; self.maximo = maximo
+        self.cambiar = cambiar
+    }
 
     var body: some View {
         let v = local ?? valor
         HStack(spacing: 4) {
-            Button { fijar(v - paso) } label: { Image(systemName: "minus") }
-            Text(Fmt.grados(v)).font(.headline.monospacedDigit()).frame(minWidth: 52)
-            Button { fijar(v + paso) } label: { Image(systemName: "plus") }
+            Button { fijar(v - paso) } label: { Image(systemName: "minus") }.disabled(minimo.map { v - paso < $0 } ?? false)
+            Text(unidad.map { "\(Fmt.num(v, paso < 1 ? 1 : 0))\($0)" } ?? Fmt.grados(v))
+                .font(.headline.monospacedDigit()).frame(minWidth: 52)
+            Button { fijar(v + paso) } label: { Image(systemName: "plus") }.disabled(maximo.map { v + paso > $0 } ?? false)
         }
         .buttonStyle(.bordered)
+        .sensoryFeedback(.selection, trigger: local)
         .onChange(of: valor) { _, _ in local = nil }
     }
 
@@ -396,6 +423,7 @@ struct GraficoSensor: View {
     let unidad: String
     let color: Color
     var horas = 24
+    var desdeCero = false
     @State private var puntos: [Casa.Punto]?
 
     var body: some View {
@@ -404,7 +432,7 @@ struct GraficoSensor: View {
                 Text(titulo).font(.subheadline.weight(.semibold))
                 if let puntos, !puntos.isEmpty {
                     // eje al rango real (con margen): una temperatura que va de 20 a 22° no debe verse plana
-                    let lo = (puntos.map(\.v).min() ?? 0).rounded(.down) - 1
+                    let lo = desdeCero ? 0 : (puntos.map(\.v).min() ?? 0).rounded(.down) - 1
                     let hi = (puntos.map(\.v).max() ?? 1).rounded(.up) + 1
                     Chart(puntos) { p in
                         AreaMark(x: .value("Hora", p.t), yStart: .value(unidad, lo), yEnd: .value(unidad, p.v))

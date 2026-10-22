@@ -1,0 +1,111 @@
+import SwiftUI
+import AVKit
+
+/// Listas que cambian solas (HA las calcula con render_template y avisa cada vez que cambian): mismas reglas que los
+/// pop-ups del Hogar web (hogar_popups.popup_baterias / popup_movimiento, favoritos por etiqueta, consumo por pieza).
+enum Dinamica {
+    static let baterias = """
+    {% set ns = namespace(l=[]) %}{% for s in states.sensor | selectattr('attributes.device_class', 'defined') \
+    | selectattr('attributes.device_class', 'eq', 'battery') | rejectattr('state', 'in', ['unknown', 'unavailable']) %}\
+    {% set ns.l = ns.l + [[s.entity_id, s.name | replace(' Battery', '') | replace(' Batería', ''), s.state | int(0), \
+    area_name(s.entity_id) | default('', true)]] %}\
+    {% endfor %}{{ ns.l | sort(attribute=2) | tojson }}
+    """
+
+    static let movimiento = """
+    {% set ns = namespace(l=[]) %}{% for s in states.binary_sensor | selectattr('attributes.device_class', 'defined') \
+    | selectattr('attributes.device_class', 'in', ['motion', 'occupancy', 'presence']) \
+    | rejectattr('state', 'eq', 'unavailable') | rejectattr('entity_id', 'search', 'iphone') %}\
+    {% set ns.l = ns.l + [[s.entity_id, s.name | replace(' Occupancy', '') | replace(' Motion', ''), s.state, \
+    as_timestamp(s.last_changed)]] %}{% endfor %}{{ ns.l | sort(attribute=3, reverse=true) | tojson }}
+    """
+
+    static let favoritos = "{{ label_entities('Favorito') | tojson }}"
+
+    static let porPieza = """
+    {% set ns = namespace(l=[]) %}{% for s in states.sensor | selectattr('entity_id', 'match', 'sensor.hogar_potencia_') \
+    | rejectattr('state', 'in', ['unknown', 'unavailable']) %}{% set ns.l = ns.l + [[s.entity_id, \
+    s.attributes.pieza | default(s.name), s.state | float(0), s.attributes.icon | default('mdi:flash')]] %}{% endfor %}\
+    {{ ns.l | sort(attribute=2, reverse=true) | tojson }}
+    """
+
+    static let atencion = "{{ state_attr('sensor.hogar_atencion', 'items') | default([], true) | tojson }}"
+}
+
+/// Imagen de HA con autenticación (camera_proxy, media_player_proxy); se refresca cada `cada` segundos si se indica.
+struct ImagenHA: View {
+    @Environment(Casa.self) private var casa
+    let ruta: String
+    var cada: Double?
+    var relleno: ContentMode = .fill
+    @State private var imagen: UIImage?
+
+    var body: some View {
+        ZStack {
+            if let imagen {
+                Image(uiImage: imagen).resizable().aspectRatio(contentMode: relleno)
+            } else {
+                Rectangle().fill(.quaternary).overlay { ProgressView() }
+            }
+        }
+        .task(id: ruta) {
+            repeat {
+                if let d = await casa.datos(ruta), let i = UIImage(data: d) { imagen = i }
+                guard let cada else { break }
+                try? await Task.sleep(nanoseconds: UInt64(cada * 1e9))
+            } while !Task.isCancelled
+        }
+    }
+}
+
+struct Camara: View {
+    let nombre: String
+    let entidad: String
+    @State private var completa = false
+
+    var body: some View {
+        Button { completa = true } label: {
+            ImagenHA(ruta: "/api/camera_proxy/\(entidad)", cada: 10)
+                .aspectRatio(16 / 9, contentMode: .fit)
+                .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+                .overlay(alignment: .bottomLeading) {
+                    Text(nombre).font(.caption.weight(.semibold)).padding(.horizontal, 8).padding(.vertical, 4)
+                        .background(.ultraThinMaterial, in: Capsule()).padding(8)
+                }
+        }
+        .buttonStyle(.plain)
+        .fullScreenCover(isPresented: $completa) { CamaraEnVivo(nombre: nombre, entidad: entidad) }
+    }
+}
+
+/// Pantalla completa: video HLS en casa; fuera de casa, imagen cada segundo (AVPlayer no sabe presentar el certificado mTLS).
+struct CamaraEnVivo: View {
+    @Environment(Casa.self) private var casa
+    @Environment(\.dismiss) private var cerrar
+    let nombre: String
+    let entidad: String
+    @State private var player: AVPlayer?
+    @State private var sinVideo = false
+
+    var body: some View {
+        NavigationStack {
+            ZStack {
+                Color.black.ignoresSafeArea()
+                if let player {
+                    VideoPlayer(player: player).onAppear { player.play() }
+                } else if sinVideo {
+                    ImagenHA(ruta: "/api/camera_proxy/\(entidad)", cada: 1, relleno: .fit)
+                } else {
+                    ProgressView().tint(.white)
+                }
+            }
+            .navigationTitle(nombre)
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbarBackground(.visible, for: .navigationBar)
+            .toolbar { Button("Cerrar") { player?.pause(); cerrar() } }
+            .task {
+                if let u = await casa.hls(entidad) { player = AVPlayer(url: u) } else { sinVideo = true }
+            }
+        }
+    }
+}

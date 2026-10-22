@@ -21,6 +21,7 @@ final class Casa {
     @ObservationIgnored private var subsPlantilla: [String: Int] = [:]
     @ObservationIgnored private var reintento: Task<Void, Never>?
     @ObservationIgnored private var intentos = 0
+    @ObservationIgnored private var extras = Set<String>()
 
     init() {
         let s = Sitio.porId(UserDefaults.standard.string(forKey: "sitio"))
@@ -55,6 +56,7 @@ final class Casa {
         manifiesto = nil
         estados = [:]
         plantillas = [:]
+        extras = []
         await arrancar()
     }
 
@@ -116,6 +118,11 @@ final class Casa {
             try await suscribirEntidades()
             subsPlantilla = [:]
             for t in plantillas.keys { await suscribirPlantilla(t) }
+            if !extras.isEmpty {   // las suscripciones mueren con la conexión: volver a pedir los favoritos
+                _ = try? await c.suscribir(["type": "subscribe_entities", "entity_ids": Array(extras)]) { [weak self] ev in
+                    Task { @MainActor in self?.aplicar(ev) }
+                }
+            }
             intentos = 0
             fase = .conectada
         } catch Auth.Falla.credenciales {
@@ -194,13 +201,90 @@ final class Casa {
         if plantillas[t] == nil { plantillas[t] = "" }
         do {
             let id = try await c.suscribir(["type": "render_template", "template": t, "report_errors": false]) { [weak self] ev in
-                let r = ev["result"].map { "\($0)" } ?? ""
+                let r: String
+                switch ev["result"] {
+                case let t as String: r = t
+                case let x? where JSONSerialization.isValidJSONObject(x):
+                    r = (try? JSONSerialization.data(withJSONObject: x)).map { String(decoding: $0, as: UTF8.self) } ?? ""
+                case let x?: r = "\(x)"
+                default: r = ""
+                }
                 Task { @MainActor in self?.plantillas[t] = r }
             }
             subsPlantilla[t] = id
         } catch {
             subsPlantilla[t] = nil
         }
+    }
+
+    /// Plantilla que devuelve una lista JSON (baterías, movimiento, favoritos…), ya decodificada.
+    func lista(_ t: String) -> [Any]? {
+        guard let r = plantillas[t], let d = r.data(using: .utf8) else { return nil }
+        return (try? JSONSerialization.jsonObject(with: d)) as? [Any]
+    }
+
+    /// Suscribe entidades que no vienen en el manifiesto (favoritos de la etiqueta «Favorito»).
+    func suscribirExtra(_ ids: [String]) async {
+        let nuevos = ids.filter { estados[$0] == nil && !extras.contains($0) && !(manifiesto?.entidades.contains($0) ?? false) }
+        guard !nuevos.isEmpty, let c = conexion else { return }
+        nuevos.forEach { extras.insert($0) }
+        _ = try? await c.suscribir(["type": "subscribe_entities", "entity_ids": nuevos]) { [weak self] ev in
+            Task { @MainActor in self?.aplicar(ev) }
+        }
+    }
+
+    /// GET autenticado contra HA (imágenes de cámaras, carátulas): pasa por la misma sesión (mTLS fuera de casa).
+    func datos(_ ruta: String) async -> Data? {
+        guard let t = tokens?.access, let url = URL(string: ruta, relativeTo: base) else { return nil }
+        var r = URLRequest(url: url)
+        r.setValue("Bearer \(t)", forHTTPHeaderField: "Authorization")
+        r.timeoutInterval = 10
+        guard let (d, resp) = try? await sesion.data(for: r), (resp as? HTTPURLResponse)?.statusCode == 200 else { return nil }
+        return d
+    }
+
+    /// Video en vivo (HLS) de una cámara. Solo en la red local: AVPlayer no presenta el certificado de cliente de Cloudflare.
+    func hls(_ camara: String) async -> URL? {
+        guard !remoto, let c = conexion else { return nil }
+        let r = try? await c.comando(["type": "camera/stream", "entity_id": camara, "format": "hls"])
+        guard let u = (r as? [String: Any])?["url"] as? String else { return nil }
+        return URL(string: u, relativeTo: base)?.absoluteURL
+    }
+
+    struct Evento: Identifiable {
+        let id = UUID()
+        let entidad: String
+        let estado: String
+        let cuando: Date
+        let nombre: String
+        let mensaje: String?
+    }
+
+    /// Registro (logbook) de las entidades en las últimas `horas`.
+    func registro(_ ids: [String], horas: Double) async -> [Evento] {
+        guard let c = conexion, !ids.isEmpty else { return [] }
+        let f = ISO8601DateFormatter()
+        let r = try? await c.comando(["type": "logbook/get_events", "entity_ids": ids,
+                                      "start_time": f.string(from: Date().addingTimeInterval(-horas * 3600))])
+        return ((r as? [[String: Any]]) ?? []).compactMap { x in
+            guard let e = x["entity_id"] as? String, let w = x["when"] as? Double else { return nil }
+            return Evento(entidad: e, estado: x["state"] as? String ?? "", cuando: Date(timeIntervalSince1970: w),
+                          nombre: x["name"] as? String ?? e, mensaje: x["message"] as? String)
+        }.sorted { $0.cuando > $1.cuando }
+    }
+
+    /// Volver a bajar el manifiesto (tirar hacia abajo para actualizar).
+    func recargar() async {
+        guard conexion != nil else { await conectar(); return }
+        try? await cargarManifiesto()
+        try? await suscribirEntidades()
+    }
+
+    /// Piezas principales en el orden de los input_number.hogar_orden_* (el mismo del Hogar web).
+    var piezasOrdenadas: [Manifiesto.Pieza] {
+        (manifiesto?.principales ?? []).enumerated()
+            .sorted { (e($0.element.orden)?.numero ?? Double(100 + $0.offset)) < (e($1.element.orden)?.numero ?? Double(100 + $1.offset)) }
+            .map(\.element)
     }
 
     // MARK: acciones

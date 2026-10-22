@@ -15,7 +15,7 @@ xcrun simctl boot "$D" 2>/dev/null || true
 xcrun simctl bootstatus "$D" -b >/dev/null
 xcrun simctl install "$D" build/Build/Products/Debug-iphonesimulator/Hogar.app
 xcrun simctl terminate "$D" cl.terralta.hogar 2>/dev/null || true
-SIMCTL_CHILD_HOGAR_LLAT="$T" SIMCTL_CHILD_HOGAR_TAB="${TAB:-inicio}" SIMCTL_CHILD_HOGAR_PIEZA="${PIEZA:-}" xcrun simctl launch "$D" cl.terralta.hogar >/dev/null
+SIMCTL_CHILD_HOGAR_LLAT="$T" SIMCTL_CHILD_HOGAR_TAB="${TAB:-inicio}" SIMCTL_CHILD_HOGAR_PIEZA="${PIEZA:-}" SIMCTL_CHILD_HOGAR_VISTA="${VISTA:-}" xcrun simctl launch "$D" cl.terralta.hogar -sitio "${SITIO:-terralta}" >/dev/null
 sleep "${ESPERA:-10}"
 xcrun simctl io "$D" screenshot build/captura.png >/dev/null 2>&1
 echo "$D"
