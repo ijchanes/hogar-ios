@@ -11,7 +11,7 @@ settings:
     SWIFT_VERSION: "5.0"
     MARKETING_VERSION: "0.1.0"
     CURRENT_PROJECT_VERSION: "1"
-    DEVELOPMENT_TEAM: ""          # Team ID de la cuenta de Apple Developer (se completa al tenerla)
+    DEVELOPMENT_TEAM: W4A848659B  # Personal Team gratuito (firma de 7 días); cambiar al Team ID de la cuenta pagada
     CODE_SIGN_STYLE: Automatic
     TARGETED_DEVICE_FAMILY: "1"   # solo iPhone por ahora
 targets:

@@ -35,6 +35,18 @@ case "${1:-compilar}" in
       | command ssh "$MAC" "ESPERA=${ESPERA:-10} TAB=${TAB:-inicio} PIEZA=${PIEZA:-} ~/Developer/hogar-ios/sim.sh"
     command scp -q "$MAC:Developer/hogar-ios/build/captura.png" "${3:-captura.png}"
     ;;
+  iphone)      # compila firmado (Debug) e instala en el iPhone físico conectado (cable o misma red, emparejado en Xcode)
+    sincronizar
+    # llavero de compilación (llavero-build.sh, una vez en el Mac): por SSH el llavero de sesión no se puede abrir
+    ssh "$MAC" "cd $DIR && security unlock-keychain -p \$(cat ~/.config/hogar-build/clave) ~/Library/Keychains/hogar-build.keychain-db &&
+      xcodebuild -project Hogar.xcodeproj -scheme Hogar -destination 'generic/platform=iOS' \
+      OTHER_CODE_SIGN_FLAGS='--keychain \$HOME/Library/Keychains/hogar-build.keychain-db' \
+      -derivedDataPath build -allowProvisioningUpdates -allowProvisioningDeviceRegistration build 2>&1 \
+      | grep -E 'error:|BUILD (SUCCEEDED|FAILED)' | sort -u | head -40"
+    ssh "$MAC" "ID=\$(xcrun devicectl list devices 2>/dev/null | awk '/physical/ && /iPhone/ {for (i = 1; i <= NF; i++) if (\$i ~ /^[0-9A-F]{8}-[0-9A-F]{16}\$/) {print \$i; exit}}');
+      test -n \"\$ID\" || { echo 'no hay iPhone conectado'; exit 1; };
+      xcrun devicectl device install app --device \$ID build/Build/Products/Debug-iphoneos/Hogar.app 2>&1 | tail -3"
+    ;;
   testflight)
     sincronizar
     ssh "$MAC" "cd $DIR && xcodebuild -project Hogar.xcodeproj -scheme Hogar -destination 'generic/platform=iOS' \
