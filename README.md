@@ -28,6 +28,19 @@ de verdad, no un envoltorio web). Distribución: Apple Developer Program → ins
   y sus controles por dominio; las fichas con `hogar_detalle` abren sus pestañas del web
 - Inicio nativo: saludo, fecha, familia (foto, en casa o fuera y desde cuándo), clima con pronóstico de 5 días
 
+## v0.6.1 (2026-10-22)
+- **Mantener apretado** cualquier tile, ficha, luz o interruptor = el menú contextual del web: abrir detalle,
+  ★ Favoritos, renombrar, cambiar ícono, mover de habitación, Siempre encendido / Crítico (interruptores) y esconder
+  (`Vistas/MenuEntidad.swift`; todo va al registro de entidades de HA, igual que el web). Lo escondido se recupera en
+  Ajustes → Escondidos. La ★ también está en el detalle de cada entidad
+- **Favoritos** del inicio leídos del registro (etiqueta `favorito`): cambian al instante
+- Interruptores «Siempre encendido» no se apagan desde la app; los críticos piden confirmación
+- **TVs**: botón de encendido y selector de entrada (en el detalle, Música y favoritos); tocar la ficha de una TV la
+  prende o apaga (en los parlantes sigue siendo play/pausa)
+- **Consumo de una pieza** (pestañas Habitación | Ahora): la dona arma sus equipos desde las áreas de HA como el web
+  (`_porAreas`: medidores W del área, luces juntas en «Luces», kWh de hoy por su sensor de energía, «Sin asignar»);
+  antes salía «Sin consumo» en todo salvo la pestaña Casa
+
 ## v0.6 (2026-10-22)
 - **Personalizar** (ícono de controles arriba a la derecha) en Inicio y en todas las vistas del web: reordenar,
   ocultar y volver a mostrar secciones, traer secciones de otras vistas y, dentro de cada sección, reordenar u ocultar

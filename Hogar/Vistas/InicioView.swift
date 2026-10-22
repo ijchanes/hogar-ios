@@ -395,13 +395,16 @@ struct ListaAtencion: View {
     }
 }
 
-/// Favoritos: las entidades con la etiqueta «Favorito» de HA (la estrella del Hogar web).
+/// Favoritos: las entidades con la etiqueta «Favorito» de HA (la estrella del Hogar web). Se leen del registro de
+/// entidades (no de una plantilla: `label_entities` no se vuelve a evaluar al cambiar una etiqueta), así la ★ del menú
+/// contextual o del detalle se ve al instante. Mantener apretada una ficha = menú (quitar, renombrar, ícono…).
 struct Favoritos: View {
     @Environment(Casa.self) private var casa
     private let cols = [GridItem(.flexible(), spacing: 10), GridItem(.flexible(), spacing: 10), GridItem(.flexible(), spacing: 10)]
 
     var body: some View {
-        let ids = (casa.lista(Dinamica.favoritos) as? [String]) ?? []
+        let ids = casa.registro.filter { $0.value.etiquetas.contains(Etiqueta.favorito) }.map(\.key)
+            .sorted { (casa.e($0)?.nombre ?? $0).localizedCompare(casa.e($1)?.nombre ?? $1) == .orderedAscending }
         Group {
             if !ids.isEmpty {
                 Seccion(titulo: "Favoritos", icono: "mdi:star-outline") {
@@ -411,7 +414,7 @@ struct Favoritos: View {
                 }
             }
         }
-        .task { await casa.suscribirPlantilla(Dinamica.favoritos) }
+        .task { await casa.cargarRegistro() }
         .task(id: ids) { await casa.suscribirExtra(ids) }
     }
 }
@@ -426,13 +429,13 @@ struct FichaEntidad: View {
         let e = casa.e(entidad)
         let dom = String(entidad.split(separator: ".").first ?? "")
         let alternable = ["light", "switch", "fan", "input_boolean", "humidifier", "media_player"].contains(dom)
-        let on = e?.encendido ?? false
-        let icono = e?.texto("icon") ?? Self.iconoDominio(dom, on: on)
+        let on = (e?.encendido ?? false) || (e?.esTV == true && e?.estado != "off" && e?.disponible == true)
+        let icono = e?.texto("icon") ?? (e?.esTV == true ? "mdi:television" : Self.iconoDominio(dom, on: on))
         let valor: String = {
             guard let e, e.disponible else { return "Sin señal" }
             if dom == "sensor", let v = e.numero { return "\(Fmt.num(v, v < 10 && v != v.rounded() ? 1 : 0)) \(e.unidad)" }
             if dom == "climate" { return Fmt.grados(e.num("current_temperature")) }
-            if dom == "media_player" { return e.estado == "playing" ? "Sonando" : e.estado == "off" ? "Apagado" : "En pausa" }
+            if dom == "media_player" { return e.estado == "off" ? "Apagado" : e.esTV ? (e.texto("source") ?? "Encendida") : e.estado == "playing" ? "Sonando" : "En pausa" }
             if alternable || dom == "binary_sensor" { return on ? "Encendido" : "Apagado" }
             return e.estado
         }()
@@ -442,12 +445,15 @@ struct FichaEntidad: View {
         }
         .buttonStyle(.plain)
         .sensoryFeedback(.selection, trigger: on)
+        .menuEntidad(entidad)
+        .ocultable(entidad)
     }
 
     /// Ícono de una entidad: el suyo de HA, o según su device_class (como el frontend), o el del dominio.
     static func icono(_ e: Entidad?) -> String {
         guard let e else { return "mdi:help-circle-outline" }
         if let i = e.texto("icon") { return i }
+        if e.esTV { return "mdi:television" }
         let on = e.estado == "on"
         switch e.texto("device_class") ?? "" {
         case "door": return on ? "mdi:door-open" : "mdi:door-closed"

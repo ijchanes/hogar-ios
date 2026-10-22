@@ -47,6 +47,12 @@ final class Casa {
     @ObservationIgnored private var extras = Set<String>()
     @ObservationIgnored private var entidadesVistas: [String] = []
     @ObservationIgnored private var origenPlantilla: [String: (String, String?)] = [:]
+    /// Registro de entidades de HA (área, dispositivo, etiquetas, nombre e ícono propios): lo usan la dona por pieza,
+    /// los favoritos y el menú contextual. Se baja una vez por conexión, al primer uso (~0,7 MB).
+    private(set) var registro: [String: Reg] = [:]
+    private(set) var areasHA: [(id: String, nombre: String)] = []
+    @ObservationIgnored private var areaDispositivo: [String: String] = [:]
+    @ObservationIgnored private var cargaRegistro: Task<Void, Never>?
 
     init() {
         let s = Sitio.porId(UserDefaults.standard.string(forKey: "sitio"))
@@ -93,6 +99,9 @@ final class Casa {
         cajasTpl.values.forEach { $0.v = nil }
         origenPlantilla = [:]
         extras = []
+        registro = [:]
+        areasHA = []
+        cargaRegistro = nil
         await arrancar()
     }
 
@@ -166,6 +175,7 @@ final class Casa {
             }
             intentos = 0
             fase = .conectada
+            Task { await cargarRegistro() }   // favoritos, áreas y etiquetas (en segundo plano)
         } catch Auth.Falla.credenciales {
             cerrarSesion()       // el refresh token fue revocado en HA
         } catch {
@@ -432,13 +442,28 @@ final class Casa {
         Task { try? await c.comando(m) }
     }
 
-    func alternar(_ id: String) {
+    func alternar(_ id: String, confirmado: Bool = false) {
         let dom = String(id.split(separator: ".").first ?? "")
+        // interruptores protegidos (etiquetas del web): «Siempre encendido» no se apaga; «crítico» pide confirmación
+        if dom == "switch", !confirmado {
+            if esSiempre(id), e(id)?.estado == "on" {
+                Presentador.aviso("Siempre encendido", "\(e(id)?.nombre ?? id) está marcado como Siempre encendido: no se apaga desde la app.")
+                return
+            }
+            if esCritico(id) {
+                Presentador.confirmar(e(id)?.nombre ?? id, "¿Confirmas cambiar el estado de este circuito crítico?", boton: "Cambiar") { [weak self] in
+                    self?.alternar(id, confirmado: true)
+                }
+                return
+            }
+        }
         switch dom {
         case "light", "switch", "fan", "input_boolean", "humidifier":
             servicio(dom, "toggle", entidad: id)
         case "media_player":
-            servicio(dom, "media_play_pause", entidad: id)
+            // TV: encender/apagar (play/pausa en una TV no hace nada útil); parlantes: play/pausa
+            if let e = e(id), e.esTV { servicio(dom, e.estado == "off" || !e.disponible ? "turn_on" : "turn_off", entidad: id) }
+            else { servicio(dom, "media_play_pause", entidad: id) }
         case "scene", "script":
             servicio(dom, "turn_on", entidad: id)
         default:
@@ -481,5 +506,76 @@ final class Casa {
             for await (id, v) in g { out[id] = v }
             return out
         }
+    }
+
+    // MARK: registro de entidades (áreas y etiquetas)
+
+    struct Reg {
+        var area: String?
+        var dispositivo: String?
+        var etiquetas: [String]
+        var nombre: String?
+        var icono: String?
+    }
+
+    func cargarRegistro() async {
+        if let t = cargaRegistro { await t.value; return }
+        let t = Task { @MainActor in
+            guard let c = conexion else { return }
+            let ents = try? await c.comando(["type": "config/entity_registry/list_for_display"])
+            let devs = try? await c.comando(["type": "config/device_registry/list"])
+            let ars = try? await c.comando(["type": "config/area_registry/list"])
+            var reg: [String: Reg] = [:]
+            for x in ((ents as? [String: Any])?["entities"] as? [[String: Any]]) ?? [] {
+                guard let id = x["ei"] as? String else { continue }
+                reg[id] = Reg(area: x["ai"] as? String, dispositivo: x["di"] as? String, etiquetas: x["lb"] as? [String] ?? [],
+                              nombre: x["en"] as? String, icono: x["ic"] as? String)
+            }
+            var ad: [String: String] = [:]
+            for d in (devs as? [[String: Any]]) ?? [] {
+                if let id = d["id"] as? String, let a = d["area_id"] as? String { ad[id] = a }
+            }
+            areaDispositivo = ad
+            areasHA = ((ars as? [[String: Any]]) ?? []).compactMap { a in
+                (a["area_id"] as? String).map { ($0, a["name"] as? String ?? $0) }
+            }.sorted { $0.nombre.localizedCompare($1.nombre) == .orderedAscending }
+            registro = reg
+        }
+        cargaRegistro = t
+        await t.value
+        if registro.isEmpty { cargaRegistro = nil }   // sin conexión: reintentar la próxima vez
+    }
+
+    /// Área de una entidad: la suya o la de su dispositivo (como el frontend).
+    func area(_ id: String) -> String? {
+        guard let r = registro[id] else { return nil }
+        return r.area ?? r.dispositivo.flatMap { areaDispositivo[$0] }
+    }
+
+    func tiene(_ id: String, etiqueta: String) -> Bool { registro[id]?.etiquetas.contains(etiqueta) ?? false }
+
+    /// Pone o quita una etiqueta del registro (la crea si no existe), como `alternarEtiqueta` del web.
+    func alternar(_ id: String, etiqueta: String, nombre: String, icono: String, color: String) async {
+        await cargarRegistro()
+        guard var ls = registro[id]?.etiquetas else { return }
+        if ls.contains(etiqueta) {
+            ls.removeAll { $0 == etiqueta }
+        } else {
+            let todas = (try? await comando(["type": "config/label_registry/list"])) as? [[String: Any]] ?? []
+            if !todas.contains(where: { $0["label_id"] as? String == etiqueta }) {
+                _ = try? await comando(["type": "config/label_registry/create", "name": nombre, "icon": icono, "color": color])
+            }
+            ls.append(etiqueta)
+        }
+        await actualizarRegistro(id, ["labels": ls])
+    }
+
+    /// `config/entity_registry/update` (labels, name, icon, area_id; nil = volver al de la integración).
+    func actualizarRegistro(_ id: String, _ campos: [String: Any]) async {
+        var m: [String: Any] = ["type": "config/entity_registry/update", "entity_id": id]
+        m.merge(campos) { _, b in b }
+        guard let r = (try? await comando(m)) as? [String: Any], let x = r["entity_entry"] as? [String: Any] else { return }
+        registro[id] = Reg(area: x["area_id"] as? String, dispositivo: x["device_id"] as? String,
+                           etiquetas: x["labels"] as? [String] ?? [], nombre: x["name"] as? String, icono: x["icon"] as? String)
     }
 }

@@ -9,6 +9,7 @@ struct HogarFichasNodo: View {
     let n: Nodo
     @State private var valores: [Int: Any] = [:]
     @State private var total: Any?
+    @State private var dinamicas: [Nodo]?   // dona por «areas» (consumo de una pieza)
 
     var body: some View {
         Group {
@@ -25,11 +26,12 @@ struct HogarFichasNodo: View {
         .task(id: n.s("titulo") ?? "") { await refrescar() }
     }
 
-    private var fichas: [Nodo] { n.ns("fichas") }
+    private var fichas: [Nodo] { n["areas"] != nil ? (dinamicas ?? []) : n.ns("fichas") }
 
     private func valor(_ i: Int) -> Double? {
         let f = fichas[i]
         if let e = f.s("entidad") { return casa.e(e)?.numero }
+        if let v = f.d("valor") { return v }
         if let (e, div) = Self.simple(f.s("js")) { return casa.e(e)?.numero.map { $0 / div } }   // en vivo, sin JS
         return MotorJS.numero(valores[i])
     }
@@ -48,8 +50,9 @@ struct HogarFichasNodo: View {
         // los JS que consultan estadísticas (await, _ST, _COMBO) cada 60 s como mínimo: cada consulta trae miles de filas
         let pesados = fichas.contains { ($0.s("js").flatMap { casa.motor.resolver($0) } ?? "").contains("await") }
             || (n.n("total")?.s("js").flatMap { casa.motor.resolver($0) } ?? "").contains("await")
-        let cada = max(pesados ? 60 : 10, n.d("actualizar") ?? 30)
+        let cada = max(pesados || n.s("clase") == "energy" ? 60 : 10, n.d("actualizar") ?? 30)
         var primera = true
+        var reintentos = 0
         repeat {
             // pestaña oculta o app en segundo plano: no calcular (la primera vez sí, para no mostrar vacío)
             if !primera && !Actividad.shared.activa(pestana) {
@@ -58,6 +61,10 @@ struct HogarFichasNodo: View {
             }
             primera = false
             var faltan = false
+            if n["areas"] != nil {   // estados de los medidores recién suscritos: reintentar pronto, pocas veces
+                faltan = await porAreas() && reintentos < 3
+                reintentos += 1
+            }
             for (i, f) in fichas.enumerated() where f.s("js") != nil && Self.simple(f.s("js")) == nil {
                 let r = await casa.motor.evaluar(lib: n.s("lib"), js: f.s("js"))
                 valores[i] = r
@@ -70,6 +77,65 @@ struct HogarFichasNodo: View {
             // recién conectado los estados pueden no haber llegado: reintentar pronto
             try? await Task.sleep(nanoseconds: UInt64((faltan ? 3 : cada) * 1e9))
         } while !Task.isCancelled
+    }
+
+    /// `_porAreas()` del web: los medidores de potencia (W) de las áreas de la pieza, con las luces sumadas en «Luces»;
+    /// con `clase: energy`, el kWh de hoy del sensor de energía de cada medidor. Devuelve true si faltan estados.
+    private func porAreas() async -> Bool {
+        await casa.cargarRegistro()
+        let areas = Set((n["areas"] as? [String]) ?? [])
+        let cands = casa.registro.keys.filter {
+            $0.hasPrefix("sensor.") && !$0.hasPrefix("sensor.hogar_") && $0 != "sensor.wallbox_wallbox_ich_charging_power"
+                && casa.area($0).map(areas.contains) == true
+        }
+        await casa.suscribirExtra(Array(cands))
+        let pot = cands.compactMap { casa.e($0) }.filter { $0.texto("device_class") == "power" && $0.unidad == "W" }
+        let faltan = cands.contains { casa.e($0) == nil }
+        var luces: [Entidad] = [], otros: [Entidad] = []
+        for e in pot { if Self.esLuz(e) { luces.append(e) } else { otros.append(e) } }
+        var lista: [Nodo] = []
+        if n.s("clase") == "energy" {
+            let res = otros.compactMap { e in energia(e.id).map { (e, $0) } }
+            let resL = luces.compactMap { energia($0.id) }
+            let hoy = await casa.cambioDeHoy(Array(Set(res.map(\.1) + resL)))
+            if !resL.isEmpty {
+                lista.append(["nombre": "Luces", "unidad": "kWh", "decimales": 2, "color": "#FFB300", "valor": resL.reduce(0) { $0 + (hoy[$1] ?? 0) }])
+            }
+            for (e, eid) in res {
+                lista.append(["nombre": Self.limpiar(e.nombre), "unidad": "kWh", "decimales": 2, "valor": hoy[eid] ?? 0, "abrir": eid])
+            }
+        } else {
+            if !luces.isEmpty {
+                lista.append(["nombre": "Luces", "unidad": "W", "decimales": 0, "color": "#FFB300", "valor": luces.reduce(0) { $0 + ($1.numero ?? 0) }])
+            }
+            for e in otros { lista.append(["nombre": Self.limpiar(e.nombre), "entidad": e.id, "unidad": "W", "decimales": 0]) }
+        }
+        dinamicas = lista
+        return faltan
+    }
+
+    /// Sensor de energía de un medidor de potencia (mismos candidatos que el web).
+    private func energia(_ pid: String) -> String? {
+        let existe = { (id: String) in casa.registro[id] != nil || casa.e(id) != nil }
+        var cands: [String] = []
+        if let a = casa.e(pid)?.texto("energy_sensor_entity_id") { cands.append(a) }
+        if let r = pid.firstRange(of: #/_power(?=_|$)/#) {
+            for x in ["_energy", "_total_energy", "_total_active_energy"] { cands.append(pid.replacingCharacters(in: r, with: x)) }
+        }
+        if pid.hasSuffix("_charging_power") { cands.append(String(pid.dropLast("_charging_power".count)) + "_added_energy") }
+        return cands.first(where: existe)
+    }
+
+    static func esLuz(_ e: Entidad) -> Bool {
+        if e.texto("source_domain") == "light" || (e.texto("source_entity") ?? "").hasPrefix("light.") { return true }
+        return e.nombre.range(of: #"(?i)\b(luz|luces|lámpara|lampara|velador|spot|plafón|plafon)\b"#, options: .regularExpression) != nil
+    }
+
+    static func limpiar(_ n: String) -> String {
+        n.replacingOccurrences(of: #"(?i)\s+(power|potencia|energy|energía|total\s+energy|active\s+energy)$"#, with: "", options: .regularExpression)
+            .replacingOccurrences(of: #"(?i)^Sonoff\s+"#, with: "", options: .regularExpression)
+            .replacingOccurrences(of: #"(?i)^Smart\s+Plug\s+Mini\s*\d*\s*"#, with: "Enchufe ", options: .regularExpression)
+            .trimmingCharacters(in: .whitespaces)
     }
 
     private func texto(_ v: Double?, _ f: Nodo) -> String {
@@ -125,11 +191,17 @@ struct HogarFichasNodo: View {
     // MARK: dona
 
     private var dona: some View {
-        let items = fichas.indices.map { (i: $0, f: fichas[$0], v: max(0, valor($0) ?? 0)) }.filter { $0.v > 0 }
+        var items = fichas.indices.map { (i: $0, f: fichas[$0], v: max(0, valor($0) ?? 0)) }.filter { $0.v > 0 }
             .sorted { $0.v > $1.v }
-        let suma = items.reduce(0) { $0 + $1.v }
-        let tot = n.n("total").flatMap { t in t.s("entidad").flatMap { casa.e($0)?.numero } } ?? MotorJS.numero(total) ?? suma
-        let f0 = fichas.first ?? [:]
+        var suma = items.reduce(0) { $0 + $1.v }
+        let tot = max(n.n("total").flatMap { t in t.s("entidad").flatMap { casa.e($0)?.numero } } ?? MotorJS.numero(total) ?? suma, suma)
+        let f0 = fichas.first ?? (n["areas"] != nil ? ["unidad": n.s("clase") == "energy" ? "kWh" : "W", "decimales": 2] : [:])
+        // como el web: lo que el total tiene y los equipos no, «Sin asignar» (al final); se ocultan las partes < 0,5 %
+        if n.n("total") != nil, tot - suma > 1e-6 {
+            items.append((i: 999, f: ["nombre": "Sin asignar", "color": "#8E8E93", "unidad": f0.s("unidad") ?? "", "decimales": f0.d("decimales") ?? 0], v: tot - suma))
+            suma = tot
+        }
+        items = items.filter { tot > 0 && $0.v / tot >= 0.005 }
         return VStack(alignment: .leading, spacing: 8) {
             titulo
             Tarjeta {
@@ -152,14 +224,16 @@ struct HogarFichasNodo: View {
                             BotonDetalle(ficha: x.f) {
                                 HStack(spacing: 6) {
                                     Circle().fill(Color.hogar(x.f.s("color") ?? GrafNodo.paleta[x.i % GrafNodo.paleta.count])).frame(width: 8, height: 8)
-                                    Text(x.f.s("nombre") ?? "").font(.caption).lineLimit(1)
+                                    Text(x.f.s("nombre") ?? "").font(.caption).lineLimit(1).minimumScaleFactor(0.75)
                                     Spacer(minLength: 4)
                                     Text(texto(x.v, x.f)).font(.caption.weight(.semibold)).monospacedDigit()
                                     Text("\(Int((x.v / max(suma, 0.0001) * 100).rounded())) %").font(.caption2).foregroundStyle(.secondary)
                                 }
                             }
                         }
-                        if items.isEmpty { Text("Sin consumo.").font(.caption).foregroundStyle(.secondary) }
+                        if items.isEmpty {
+                            Text(n["areas"] != nil && dinamicas == nil ? "Calculando…" : "Sin consumo.").font(.caption).foregroundStyle(.secondary)
+                        }
                     }
                 }
             }

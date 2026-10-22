@@ -47,6 +47,8 @@ struct TileNodo: View {
             }
         }
         .opacity(e?.disponible == false ? 0.55 : 1)
+        .menuEntidad(id)
+        .ocultable(id)
     }
 
     private func botonIcono(_ icono: String, on: Bool, color: Color, id: String) -> some View {

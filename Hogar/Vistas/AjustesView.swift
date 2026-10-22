@@ -76,6 +76,27 @@ struct AjustesView: View {
                 } footer: {
                     Text("Se pide al abrir la app y al volver después de más de un minuto.")
                 }
+                let escondidos = casa.registro.filter { $0.value.etiquetas.contains(Etiqueta.oculto) }.map(\.key).sorted()
+                if !escondidos.isEmpty {
+                    Section {
+                        ForEach(escondidos, id: \.self) { id in
+                            HStack {
+                                VStack(alignment: .leading, spacing: 1) {
+                                    Text(casa.e(id)?.nombre ?? casa.registro[id]?.nombre ?? id)
+                                    Text(id).font(.caption2).foregroundStyle(.secondary)
+                                }
+                                Spacer()
+                                Button("Mostrar") {
+                                    Task { await casa.alternar(id, etiqueta: Etiqueta.oculto, nombre: "Oculto en UI", icono: "mdi:eye-off", color: "grey") }
+                                }
+                            }
+                        }
+                    } header: {
+                        Text("Escondidos")
+                    } footer: {
+                        Text("Lo que escondiste manteniendo apretada una ficha (etiqueta «Oculto en UI» de HA; el web también lo esconde).")
+                    }
+                }
                 if casa.tieneSesion {
                     Section {
                         Button("Cerrar sesión en \(casa.sitio.nombre)", role: .destructive) { casa.cerrarSesion(); cerrar() }

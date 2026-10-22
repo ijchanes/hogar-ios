@@ -256,6 +256,8 @@ struct FilaLuz: View {
                 Toggle("", isOn: Binding(get: { on }, set: { _ in casa.alternar(entidad) }))
                     .labelsHidden().tint(Color.hogar("amber")).disabled(e?.disponible != true)
             }
+            .contentShape(Rectangle())
+            .menuEntidad(entidad)
             if on, regulable {
                 Slider(value: Binding(get: { brillo ?? ((e?.num("brightness") ?? 255) / 255 * 100) },
                                       set: { brillo = $0 }),
@@ -294,6 +296,7 @@ struct FilaInterruptor: View {
                     .labelsHidden().disabled(e?.disponible != true)
             }
         }
+        .menuEntidad(entidad)
     }
 }
 

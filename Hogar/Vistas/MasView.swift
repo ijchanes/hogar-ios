@@ -314,22 +314,45 @@ struct ReproductorView: View {
                         if let pic = e?.texto("entity_picture") {
                             ImagenHA(ruta: pic)
                         } else {
-                            Icono(nombre: "mdi:speaker", tam: 26).foregroundStyle(.secondary)
+                            Icono(nombre: e?.esTV == true ? "mdi:television" : "mdi:speaker", tam: 26).foregroundStyle(.secondary)
                                 .frame(maxWidth: .infinity, maxHeight: .infinity).background(.quaternary)
                         }
                     }
                     .frame(width: 56, height: 56).clipShape(RoundedRectangle(cornerRadius: 10))
                     VStack(alignment: .leading, spacing: 2) {
-                        Text("\(pieza) · \(nombre)").font(.subheadline.weight(.semibold))
-                        Text(e?.texto("media_title") ?? (apagado ? "Apagado" : sonando ? "Sonando" : "En pausa")).lineLimit(1)
+                        Text(pieza.isEmpty ? nombre : "\(pieza) · \(nombre)").font(.subheadline.weight(.semibold))
+                        Text(e?.texto("media_title") ?? (apagado ? "Apagado" : e?.esTV == true ? "Encendida" : sonando ? "Sonando" : "En pausa")).lineLimit(1)
                         if let ar = e?.texto("media_artist") { Text(ar).font(.caption).foregroundStyle(.secondary).lineLimit(1) }
                     }
                     Spacer()
+                    if e?.seApaga == true {
+                        // encender/apagar (TVs: antes solo se veía su actividad)
+                        Button {
+                            casa.servicio("media_player", apagado ? "turn_on" : "turn_off", entidad: entidad)
+                        } label: {
+                            Image(systemName: "power").font(.title3.weight(.semibold))
+                                .foregroundStyle(apagado ? Color.secondary : Color.white)
+                                .frame(width: 42, height: 42)
+                                .background(apagado ? AnyShapeStyle(.quaternary) : AnyShapeStyle(Color.hogar("blue")), in: Circle())
+                        }
+                        .buttonStyle(.plain)
+                        .sensoryFeedback(.impact, trigger: apagado)
+                        .accessibilityLabel(apagado ? "Encender" : "Apagar")
+                    }
+                }
+                if !apagado, let fuentes = e?.attrs["source_list"] as? [String], !fuentes.isEmpty {
+                    Picker("Entrada", selection: Binding(get: { e?.texto("source") ?? "" },
+                                                         set: { casa.servicio("media_player", "select_source", entidad: entidad, datos: ["source": $0]) })) {
+                        if !fuentes.contains(e?.texto("source") ?? "") { Text(e?.texto("source") ?? "–").tag(e?.texto("source") ?? "") }
+                        ForEach(fuentes, id: \.self) { Text($0).tag($0) }
+                    }
+                    .pickerStyle(.menu)
+                    .frame(maxWidth: .infinity, alignment: .leading)
                 }
                 if !apagado {
                     HStack(spacing: 18) {
                         Button { casa.servicio("media_player", "media_previous_track", entidad: entidad) } label: { Image(systemName: "backward.fill") }
-                        Button { casa.alternar(entidad) } label: { Image(systemName: sonando ? "pause.fill" : "play.fill").font(.title2) }
+                        Button { casa.servicio("media_player", "media_play_pause", entidad: entidad) } label: { Image(systemName: sonando ? "pause.fill" : "play.fill").font(.title2) }
                         Button { casa.servicio("media_player", "media_next_track", entidad: entidad) } label: { Image(systemName: "forward.fill") }
                         Image(systemName: "speaker.wave.2").foregroundStyle(.secondary)
                         Slider(value: Binding(get: { volumen ?? (e?.num("volume_level") ?? 0) }, set: { volumen = $0 }), in: 0...1) { ed in

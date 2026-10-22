@@ -20,7 +20,6 @@ enum Dinamica {
     as_timestamp(s.last_changed)]] %}{% endfor %}{{ ns.l | sort(attribute=3, reverse=true) | tojson }}
     """
 
-    static let favoritos = "{{ label_entities('Favorito') | tojson }}"
 
     static let porPieza = """
     {% set ns = namespace(l=[]) %}{% for s in states.sensor | selectattr('entity_id', 'match', 'sensor.hogar_potencia_') \

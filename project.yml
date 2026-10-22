@@ -9,7 +9,7 @@ options:
 settings:
   base:
     SWIFT_VERSION: "5.0"
-    MARKETING_VERSION: "0.6.0"
+    MARKETING_VERSION: "0.6.1"
     CURRENT_PROJECT_VERSION: "1"
     DEVELOPMENT_TEAM: W4A848659B  # Personal Team gratuito (firma de 7 días); cambiar al Team ID de la cuenta pagada
     CODE_SIGN_STYLE: Automatic

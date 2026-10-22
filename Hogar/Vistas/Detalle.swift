@@ -103,7 +103,18 @@ struct DetalleEntidad: View {
             }
             .navigationTitle(e?.nombre ?? entidad)
             .navigationBarTitleDisplayMode(.inline)
-            .toolbar { Button("Listo") { cerrar() } }
+            .toolbar {
+                ToolbarItem(placement: .topBarLeading) {
+                    // ★ como en las hojas del web: pone o quita la etiqueta «Favorito»
+                    let fav = casa.esFavorito(entidad)
+                    Button { Task { await casa.alternarFavorito(entidad) } } label: {
+                        Image(systemName: fav ? "star.fill" : "star").foregroundStyle(fav ? Color.hogar("amber") : .secondary)
+                    }
+                    .accessibilityLabel(fav ? "Quitar de Favoritos" : "Agregar a Favoritos")
+                }
+                ToolbarItem(placement: .confirmationAction) { Button("Listo") { cerrar() } }
+            }
+            .task { await casa.cargarRegistro() }
             .task(id: rango) {
                 if numerico {
                     puntos = nil

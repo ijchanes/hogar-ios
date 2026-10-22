@@ -482,6 +482,7 @@ struct FichaNodo: View {
             }
         }
         .buttonStyle(.plain)
+        .menuEntidad(e)
         .task(id: e) {
             for k in ["p", "s", "i", "c"] { if let t = n.s(k) { await casa.suscribirPlantilla(t, entidad: e) } }
         }

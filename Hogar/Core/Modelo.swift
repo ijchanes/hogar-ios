@@ -33,6 +33,9 @@ struct Entidad {
     var disponible: Bool { estado != "unavailable" && estado != "unknown" && !estado.isEmpty }
     var encendido: Bool { ["on", "open", "playing", "heat", "cool", "heat_cool", "auto", "dry", "fan_only", "armed_away",
                            "armed_home", "armed_night", "triggered"].contains(estado) }
+    var esTV: Bool { dominio == "media_player" && texto("device_class") == "tv" }
+    /// media_player con turn_on y turn_off (supported_features 128 | 256)
+    var seApaga: Bool { dominio == "media_player" && (Int(num("supported_features") ?? 0) & 384) == 384 }
     var unidad: String { attrs["unit_of_measurement"] as? String ?? "" }
     func num(_ k: String) -> Double? {
         if let d = attrs[k] as? Double { return d }
