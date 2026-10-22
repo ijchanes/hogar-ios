@@ -197,6 +197,11 @@ struct ClimaView: View {
                         }
                     }
                 }
+                // lo propio del sitio que vivía en «Aire» del web: Marbella, el deshumidificador (humedad, consumo y
+                // potencia); Terralta, uso y costos del A/C — las mismas tarjetas del web (vistas.json «clima-extra»)
+                if let extra = casa.vistas["clima-extra"] {
+                    ForEach(NodoID.lista(extra.ns("secciones"))) { s in BloqueNodos(nodos: s.nodo.ns("c")) }
+                }
             }
             .padding()
         }

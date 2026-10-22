@@ -109,7 +109,10 @@ struct PestanaNav<C: View>: View {
         NavigationStack(path: $nav.ruta) {
             raiz()
                 // lo último de cada pantalla no queda bajo el menú inferior (vale para todo ScrollView y List adentro)
-                .contentMargins(.bottom, 24, for: .scrollContent)
+                // el menú no reserva espacio solo (el inset no llega a las pilas de cada sección): margen = su alto + aire
+                .contentMargins(.bottom, 112, for: .scrollContent)
+                // DEBUG (capturas): HOGAR_FONDO=1 abre todo desplazado hasta el final
+                .defaultScrollAnchor(ProcessInfo.processInfo.environment["HOGAR_FONDO"] == "1" ? .bottom : nil)
                 .navigationDestination(for: Ruta.self) { r in
                     switch r {
                     case .vista(let k): VistaGenerica(clave: k)

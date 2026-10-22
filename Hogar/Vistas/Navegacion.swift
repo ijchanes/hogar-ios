@@ -96,7 +96,8 @@ struct Pestanas: View {
         case "movimiento": MovimientoView()
         case "baterias": BateriasView()
         case "wallbox": ScrollView { WallboxPanel().padding() }.navigationTitle("Wallbox")
-        default: VistaGenerica(clave: id)
+        default:
+            if id.hasPrefix("#") { PopupGenerico(hash: id) } else { VistaGenerica(clave: id) }
         }
     }
 

@@ -100,13 +100,15 @@ struct GrafNodo: View {
                     }
                 }
                 if let datos, !datos.isEmpty {
+                    let dom = dominio(datos)
                     Chart(datos) { p in
                         if series.first(where: { ($0.s("n") ?? $0.s("e")) == p.serie })?.s("tipo") == "bar" {
                             BarMark(x: .value("t", p.t, unit: Rango.unidad(periodo)), y: .value("v", p.v))
                                 .foregroundStyle(by: .value("Serie", p.serie))
                         } else {
                             if series.first(where: { ($0.s("n") ?? $0.s("e")) == p.serie })?.b("fill") == true, series.count == 1 {
-                                AreaMark(x: .value("t", p.t), y: .value("v", p.v))
+                                // el área parte del piso del eje (no de 0): si no, se pinta fuera de la tarjeta
+                                AreaMark(x: .value("t", p.t), yStart: .value("v", dom.lowerBound), yEnd: .value("v", p.v))
                                     .foregroundStyle(colores.first!.opacity(0.18).gradient)
                                     .interpolationMethod(.monotone)
                             }
@@ -117,7 +119,8 @@ struct GrafNodo: View {
                     }
                     .chartForegroundStyleScale(domain: nombres, range: colores)
                     .chartLegend(n.b("leyenda") && series.count > 1 ? .visible : .hidden)
-                    .chartYScale(domain: dominio(datos))
+                    .chartYScale(domain: dom)
+                    .clipped()
                     .chartYAxis {
                         let paso = (dominio(datos).upperBound - dominio(datos).lowerBound) / 4
                         AxisMarks { v in AxisGridLine(); AxisValueLabel { Text(Fmt.num(v.as(Double.self), paso < 2 ? 1 : 0)) } }
