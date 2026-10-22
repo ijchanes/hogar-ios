@@ -1,0 +1,187 @@
+import SwiftUI
+
+// MARK: íconos Material Design (los mismos de HA: mdi:nombre → glifo de la fuente)
+
+enum MDI {
+    private static let mapa: [String: String] = {
+        guard let url = Bundle.main.url(forResource: "mdi", withExtension: "json"),
+              let d = try? Data(contentsOf: url),
+              let m = try? JSONSerialization.jsonObject(with: d) as? [String: String] else { return [:] }
+        return m
+    }()
+
+    static func glifo(_ nombre: String) -> String? {
+        let n = nombre.hasPrefix("mdi:") ? String(nombre.dropFirst(4)) : nombre
+        guard let hex = mapa[n], let v = UInt32(hex, radix: 16), let u = Unicode.Scalar(v) else { return nil }
+        return String(Character(u))
+    }
+}
+
+struct Icono: View {
+    let nombre: String
+    var tam: CGFloat = 20
+
+    var body: some View {
+        if let g = MDI.glifo(nombre) {
+            Text(g).font(.custom("Material Design Icons", size: tam))
+        } else {
+            Image(systemName: "circle.dashed").font(.system(size: tam * 0.8))
+        }
+    }
+}
+
+// MARK: colores (nombres de mushroom/Hogar o #hex)
+
+extension Color {
+    static func hogar(_ nombre: String?) -> Color {
+        guard let n = nombre?.trimmingCharacters(in: .whitespacesAndNewlines), !n.isEmpty else { return .secondary }
+        if n.hasPrefix("#"), n.count == 7, let v = UInt32(n.dropFirst(), radix: 16) {
+            return Color(red: Double((v >> 16) & 0xFF) / 255, green: Double((v >> 8) & 0xFF) / 255, blue: Double(v & 0xFF) / 255)
+        }
+        switch n {
+        case "green": return Color(red: 0.19, green: 0.82, blue: 0.35)
+        case "red": return Color(red: 1, green: 0.27, blue: 0.23)
+        case "amber", "yellow": return Color(red: 1, green: 0.70, blue: 0)
+        case "orange": return Color(red: 1, green: 0.62, blue: 0.04)
+        case "blue": return Color(red: 0.04, green: 0.52, blue: 1)
+        case "purple": return Color(red: 0.75, green: 0.35, blue: 0.95)
+        case "teal", "cyan": return Color(red: 0.19, green: 0.69, blue: 0.78)
+        case "indigo": return Color(red: 0.37, green: 0.36, blue: 0.90)
+        case "pink": return Color(red: 1, green: 0.22, blue: 0.37)
+        case "grey", "gray", "disabled": return .gray
+        default: return .secondary
+        }
+    }
+}
+
+// MARK: formato es-CL
+
+enum Fmt {
+    private static func f(_ d: Int) -> NumberFormatter {
+        let n = NumberFormatter()
+        n.locale = Locale(identifier: "es_CL")
+        n.numberStyle = .decimal
+        n.minimumFractionDigits = d
+        n.maximumFractionDigits = d
+        return n
+    }
+    private static let f0 = f(0), f1 = f(1), f2 = f(2)
+
+    static func num(_ v: Double?, _ dec: Int = 0) -> String {
+        guard let v else { return "–" }
+        return (dec == 0 ? f0 : dec == 1 ? f1 : f2).string(from: NSNumber(value: v)) ?? "–"
+    }
+    static func watts(_ w: Double?) -> String {
+        guard let w else { return "–" }
+        return w >= 1000 ? "\(num(w / 1000, 1)) kW" : "\(num(w)) W"
+    }
+    static func kwh(_ v: Double?) -> String {
+        guard let v else { return "–" }
+        return "\(num(v, v < 10 ? 2 : 1)) kWh"
+    }
+    static func pesos(_ v: Double?) -> String { v.map { "$\(num($0))" } ?? "–" }
+    static func grados(_ v: Double?) -> String { v.map { "\(num($0, 1))°" } ?? "–" }
+
+    /// «hace 5 min», «hace 2 h», «hace 3 d»
+    static func hace(_ d: Date) -> String {
+        let s = Int(Date().timeIntervalSince(d))
+        if s < 60 { return "recién" }
+        if s < 3600 { return "hace \(s / 60) min" }
+        if s < 86400 { return "hace \(s / 3600) h" }
+        return "hace \(s / 86400) d"
+    }
+}
+
+// MARK: piezas visuales
+
+struct Tarjeta<C: View>: View {
+    var padding: CGFloat = 14
+    @ViewBuilder let contenido: C
+    var body: some View {
+        contenido
+            .padding(padding)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(.background.secondary, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+    }
+}
+
+/// Ficha estilo Homey: ícono en círculo de color, valor y etiqueta.
+struct Ficha: View {
+    let icono: String
+    let valor: String
+    let etiqueta: String
+    var color: Color = .accentColor
+    var activa = true
+
+    var body: some View {
+        Tarjeta(padding: 12) {
+            VStack(alignment: .leading, spacing: 8) {
+                Icono(nombre: icono, tam: 20)
+                    .foregroundStyle(activa ? color : .secondary)
+                    .frame(width: 36, height: 36)
+                    .background((activa ? color : .gray).opacity(0.16), in: Circle())
+                Text(valor).font(.headline).lineLimit(1).minimumScaleFactor(0.7)
+                Text(etiqueta).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+            }
+        }
+    }
+}
+
+struct Seccion<C: View>: View {
+    let titulo: String
+    var icono: String?
+    @ViewBuilder let contenido: C
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(spacing: 6) {
+                if let icono { Icono(nombre: icono, tam: 17).foregroundStyle(.secondary) }
+                Text(titulo).font(.title3.weight(.semibold))
+            }
+            .padding(.horizontal, 4)
+            contenido
+        }
+    }
+}
+
+/// Barra horizontal 0–tope con etiqueta y valor (Homelab, distribución).
+struct BarraValor: View {
+    let nombre: String
+    let texto: String
+    let fraccion: Double
+    var color: Color = .accentColor
+    var icono: String?
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 5) {
+            HStack(spacing: 8) {
+                if let icono { Icono(nombre: icono, tam: 16).foregroundStyle(color).frame(width: 20) }
+                Text(nombre).font(.subheadline).lineLimit(1)
+                Spacer()
+                Text(texto).font(.subheadline.weight(.semibold)).monospacedDigit()
+            }
+            GeometryReader { g in
+                ZStack(alignment: .leading) {
+                    Capsule().fill(.quaternary)
+                    Capsule().fill(color).frame(width: max(4, g.size.width * min(1, max(0, fraccion))))
+                }
+            }
+            .frame(height: 6)
+            .animation(.easeOut(duration: 0.4), value: fraccion)
+        }
+    }
+}
+
+struct EstadoConexion: View {
+    @Environment(Casa.self) private var casa
+    var body: some View {
+        switch casa.fase {
+        case .conectada:
+            EmptyView()
+        case .error(let m):
+            Label(m, systemImage: "wifi.exclamationmark").font(.footnote).foregroundStyle(.orange)
+                .frame(maxWidth: .infinity).padding(8).background(.orange.opacity(0.12), in: Capsule())
+        default:
+            ProgressView().frame(maxWidth: .infinity).padding(8)
+        }
+    }
+}

@@ -1,0 +1,104 @@
+import Foundation
+
+/// Estado de una entidad de HA tal como llega por subscribe_entities (formato comprimido: s / a / lc / lu).
+struct Entidad {
+    let id: String
+    var estado: String
+    var attrs: [String: Any]
+    var cambio: Date
+
+    init(id: String, comprimida c: [String: Any]) {
+        self.id = id
+        estado = c["s"] as? String ?? ""
+        attrs = c["a"] as? [String: Any] ?? [:]
+        cambio = Date(timeIntervalSince1970: (c["lc"] as? Double) ?? (c["lu"] as? Double) ?? Date().timeIntervalSince1970)
+    }
+
+    /// Aplica un diff `{"+": {...}, "-": {"a": [claves]}}`.
+    mutating func aplicar(_ diff: [String: Any]) {
+        if let mas = diff["+"] as? [String: Any] {
+            if let s = mas["s"] as? String { estado = s }
+            if let a = mas["a"] as? [String: Any] { attrs.merge(a) { _, b in b } }
+            if let lc = mas["lc"] as? Double { cambio = Date(timeIntervalSince1970: lc) }
+            else if mas["s"] != nil, let lu = mas["lu"] as? Double { cambio = Date(timeIntervalSince1970: lu) }
+        }
+        if let menos = diff["-"] as? [String: Any], let claves = menos["a"] as? [String] {
+            claves.forEach { attrs[$0] = nil }
+        }
+    }
+
+    var dominio: Substring { id.split(separator: ".").first ?? "" }
+    var nombre: String { attrs["friendly_name"] as? String ?? id }
+    var numero: Double? { Double(estado) }
+    var disponible: Bool { estado != "unavailable" && estado != "unknown" && !estado.isEmpty }
+    var encendido: Bool { ["on", "open", "playing", "heat", "cool", "heat_cool", "auto", "dry", "fan_only", "armed_away",
+                           "armed_home", "armed_night", "triggered"].contains(estado) }
+    var unidad: String { attrs["unit_of_measurement"] as? String ?? "" }
+    func num(_ k: String) -> Double? {
+        if let d = attrs[k] as? Double { return d }
+        if let i = attrs[k] as? Int { return Double(i) }
+        if let s = attrs[k] as? String { return Double(s) }
+        return nil
+    }
+    func texto(_ k: String) -> String? { attrs[k] as? String }
+}
+
+// MARK: manifiesto (ha_dashboards/hogar_app.py → /local/hogar-app/manifest.json)
+
+struct Manifiesto: Decodable {
+    let version: Int
+    let sitio: String
+    let nombre: String
+    let resumen: Resumen
+    let piezas: [Pieza]
+    let energia: Energia
+    let homelab: [Servidor]
+    let entidades: [String]
+
+    struct Resumen: Decodable {
+        let potencia, kwh_hoy, gasto_hoy, precio, temp, hum, ventanas, luces: String?
+        let personas, alarma, puerta, agua, clima, wallbox: String?
+    }
+
+    struct Par: Decodable, Hashable { let n: String; let e: String }
+    struct ConIcono: Decodable, Hashable { let n: String; let e: String; let i: String }
+
+    struct Pieza: Decodable, Identifiable, Hashable {
+        let id, nombre, titulo, icono: String
+        let dentro_de: String?
+        let exterior: Bool
+        let luces: [Par]
+        let temp, hum, co2: String?
+        let ventanas, puertas: [String]
+        let termostatos: [Par]
+        let ac, purificador, extractor: String?
+        let interruptores, equipos: [ConIcono]
+        let parlante, tv: Par?
+    }
+
+    struct Energia: Decodable {
+        let tarifa, total, total_hoy: String
+        let red, red_kwh: String?
+        let always: [Item]
+        let items: [Item]
+        struct Item: Decodable, Hashable {
+            let n: String
+            let e: [String]      // potencia (W)
+            let k: [String]      // energía acumulada (kWh) → cambio del día por estadísticas
+            let i: String?
+            let c: String?
+        }
+    }
+
+    struct Servidor: Decodable, Hashable {
+        let titulo, icono: String
+        let barras: [Barra]
+        let fichas: [Ficha]
+        struct Barra: Decodable, Hashable { let n, e, color, unidad: String }
+        /// Ficha-plantilla: p/s/i/c son plantillas Jinja (o texto) que HA renderiza (render_template)
+        struct Ficha: Decodable, Hashable { let e: String?; let p, s, i, c: String }
+    }
+
+    var principales: [Pieza] { piezas.filter { $0.dentro_de == nil } }
+    func hijas(de p: Pieza) -> [Pieza] { piezas.filter { $0.dentro_de == p.id } }
+}

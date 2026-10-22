@@ -1,0 +1,32 @@
+# Hogar — app nativa para iOS
+
+App SwiftUI (iOS 17+) para los HA de Terralta y Marbella. Empezó el 2026-10-22 a pedido del dueño ("opción 4": nativa
+de verdad, no un envoltorio web). Distribución: Apple Developer Program → instalación directa y TestFlight.
+
+## Cómo funciona
+- **Sin entidades escritas en la app.** Al conectarse baja `/local/hogar-app/manifest.json` de cada HA, que genera
+  `stacks/ha_dashboards/hogar_app.py` con las mismas fuentes del dashboard Hogar (`hogar_sitios.SITES`, `energia.SITES`,
+  la distribución de `hogar_vistas` y el resumen del Homelab). Cambiar una pieza = `python3 hogar_app.py` (sin recompilar)
+- **API WebSocket de HA** propia (`Core/Conexion.swift`, sin dependencias): `subscribe_entities` (estados en vivo),
+  `call_service`, `render_template` (fichas del Homelab: las mismas plantillas Jinja del dashboard),
+  `recorder/statistics_during_period` (gráficos con Swift Charts) y `recorder/statistic_during_period` (kWh de hoy)
+- **Sesión:** usuario y contraseña de HA por el login flow nativo (`Core/Auth.swift`, client_id `https://hogar.terralta.app/`);
+  el refresh token queda en el llavero, por sitio
+- **Red:** prueba la IP local (`10.10.31.6` / `10.10.71.6`, 2,5 s) y si no responde usa Cloudflare
+  (`haos.globalhomelab.com` / `haos-marbella.globalhomelab.com`), que exige el **certificado de cliente** (mTLS):
+  se importa una vez en Ajustes (`appdata/cloudflare-mtls/iphone-ignacio.p12` + su contraseña) y queda en el llavero
+- **Íconos:** la fuente Material Design Icons 7.4.47 (la misma de HA) + `mdi.json` (nombre → código)
+
+## Pantallas (fase 1)
+Inicio («Ahora» + luces prendidas) · Habitaciones (fichas estilo Homey → pieza con luces regulables, termostatos, A/C,
+purificador, extractor, enchufes, equipos, aperturas, parlantes y temperatura 24 h) · Energía (tarifa animada,
+distribución En vivo | Hoy con Always On aparte, potencia 1 h/24 h/7 d) · Homelab (HA, NAS, MS-01 + UPS; solo Terralta)
+
+## Compilar
+Desde el LXC, por SSH al Mac Studio (`10.10.21.163`): `./mac.sh preparar` (una vez), `./mac.sh compilar` (simulador,
+revisa errores), `./mac.sh iphone` (instala en el iPhone), `./mac.sh testflight`. El proyecto Xcode se genera con
+XcodeGen desde `project.yml` (no se versiona el `.xcodeproj`). Falta poner el `DEVELOPMENT_TEAM` en `project.yml`.
+
+## Próximas fases
+Seguridad y cámaras (alarma Ajax, timbre, UniFi Protect) · widgets de pantalla de inicio/bloqueo · Live Activity del
+Wallbox cargando · Face ID al abrir · notificaciones propias (hoy siguen en la app Companion)

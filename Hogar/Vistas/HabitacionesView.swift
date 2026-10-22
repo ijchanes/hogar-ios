@@ -1,0 +1,422 @@
+import SwiftUI
+import Charts
+
+struct HabitacionesView: View {
+    @Environment(Casa.self) private var casa
+    private let cols = [GridItem(.flexible(), spacing: 12), GridItem(.flexible(), spacing: 12)]
+
+    var body: some View {
+        NavigationStack {
+            ScrollView {
+                EstadoConexion().padding(.horizontal)
+                LazyVGrid(columns: cols, spacing: 12) {
+                    ForEach(casa.manifiesto?.principales ?? []) { p in
+                        NavigationLink(value: p) { FichaPieza(pieza: p) }.buttonStyle(.plain)
+                    }
+                }
+                .padding()
+            }
+            .navigationTitle("Habitaciones")
+            .navigationDestination(for: Manifiesto.Pieza.self) { PiezaView(pieza: $0) }
+        }
+    }
+}
+
+/// Ficha de pieza estilo Homey: ícono, nombre, temperatura · humedad, luces prendidas, ventana abierta y punto de CO₂.
+struct FichaPieza: View {
+    @Environment(Casa.self) private var casa
+    let pieza: Manifiesto.Pieza
+
+    var body: some View {
+        let todas = ([pieza] + (casa.manifiesto?.hijas(de: pieza) ?? []))
+        let luces = todas.flatMap(\.luces)
+        let on = luces.filter { casa.e($0.e)?.estado == "on" }.count
+        let abierta = todas.flatMap { $0.ventanas + $0.puertas }.contains { casa.e($0)?.estado == "on" }
+        let co2 = casa.e(pieza.co2)?.numero
+        Tarjeta(padding: 12) {
+            VStack(alignment: .leading, spacing: 10) {
+                HStack(alignment: .top) {
+                    Icono(nombre: pieza.icono, tam: 22)
+                        .foregroundStyle(on > 0 ? Color.hogar("amber") : .secondary)
+                        .frame(width: 40, height: 40)
+                        .background((on > 0 ? Color.hogar("amber") : .gray).opacity(0.16), in: Circle())
+                    Spacer()
+                    if abierta { Icono(nombre: "mdi:window-open-variant", tam: 16).foregroundStyle(Color.hogar("orange")) }
+                    if let co2 { Circle().fill(Self.colorCO2(co2)).frame(width: 10, height: 10) }
+                }
+                Text(pieza.nombre).font(.headline).lineLimit(1)
+                HStack(spacing: 6) {
+                    if let t = casa.e(pieza.temp)?.numero { Text(Fmt.grados(t)) }
+                    if let h = casa.e(pieza.hum)?.numero { Text("· \(Fmt.num(h)) %") }
+                    if pieza.temp == nil && pieza.hum == nil { Text(" ") }
+                }
+                .font(.subheadline).foregroundStyle(.secondary)
+                Text(luces.isEmpty ? "Sin luces" : on == 0 ? "Luces apagadas" : "\(on) de \(luces.count) prendida\(on == 1 ? "" : "s")")
+                    .font(.caption).foregroundStyle(on > 0 ? Color.hogar("amber") : .secondary)
+            }
+        }
+    }
+
+    static func colorCO2(_ v: Double) -> Color {
+        v < 800 ? .hogar("green") : v < 1000 ? .hogar("yellow") : v < 1500 ? .hogar("orange") : .hogar("red")
+    }
+}
+
+struct PiezaView: View {
+    @Environment(Casa.self) private var casa
+    let pieza: Manifiesto.Pieza
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 22) {
+                EstadoConexion()
+                ContenidoPieza(pieza: pieza)
+                ForEach(casa.manifiesto?.hijas(de: pieza) ?? []) { h in
+                    Divider()
+                    Text(h.titulo).font(.title2.weight(.semibold))
+                    ContenidoPieza(pieza: h)
+                }
+            }
+            .padding()
+        }
+        .navigationTitle(pieza.titulo)
+        .navigationBarTitleDisplayMode(.large)
+    }
+}
+
+struct ContenidoPieza: View {
+    @Environment(Casa.self) private var casa
+    let pieza: Manifiesto.Pieza
+    private let cols = [GridItem(.flexible(), spacing: 10), GridItem(.flexible(), spacing: 10), GridItem(.flexible(), spacing: 10)]
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 22) {
+            if pieza.temp != nil || pieza.hum != nil || pieza.co2 != nil {
+                LazyVGrid(columns: cols, spacing: 10) {
+                    if let t = pieza.temp {
+                        Ficha(icono: "mdi:thermometer", valor: Fmt.grados(casa.e(t)?.numero), etiqueta: "Temperatura", color: .hogar("green"))
+                    }
+                    if let h = pieza.hum {
+                        Ficha(icono: "mdi:water-percent", valor: "\(Fmt.num(casa.e(h)?.numero)) %", etiqueta: "Humedad", color: .hogar("blue"))
+                    }
+                    if let c = pieza.co2, let v = casa.e(c)?.numero {
+                        Ficha(icono: "mdi:molecule-co2", valor: "\(Fmt.num(v)) ppm", etiqueta: "CO₂", color: FichaPieza.colorCO2(v))
+                    }
+                }
+                if let t = pieza.temp {
+                    GraficoSensor(titulo: "Temperatura 24 h", entidad: t, unidad: "°", color: .hogar("green"))
+                }
+            }
+            if !pieza.luces.isEmpty {
+                Seccion(titulo: "Luces", icono: "mdi:lightbulb-outline") {
+                    Tarjeta {
+                        VStack(spacing: 0) {
+                            ForEach(pieza.luces, id: \.e) { l in
+                                FilaLuz(nombre: l.n, entidad: l.e)
+                                if l.e != pieza.luces.last?.e { Divider() }
+                            }
+                        }
+                    }
+                }
+            }
+            let hayClima = !pieza.termostatos.isEmpty || pieza.ac != nil || pieza.purificador != nil || pieza.extractor != nil
+            if hayClima {
+                Seccion(titulo: "Clima", icono: "mdi:thermostat") {
+                    VStack(spacing: 10) {
+                        ForEach(pieza.termostatos, id: \.e) { Termostato(nombre: $0.n, entidad: $0.e) }
+                        if let ac = pieza.ac { AireAcondicionado(entidad: ac) }
+                        if let f = pieza.purificador { FilaInterruptor(nombre: "Purificador", entidad: f, icono: "mdi:air-purifier") }
+                        if let f = pieza.extractor { FilaInterruptor(nombre: "Extractor", entidad: f, icono: "mdi:fan") }
+                    }
+                }
+            }
+            if !pieza.interruptores.isEmpty {
+                Seccion(titulo: "Enchufes", icono: "mdi:power-socket") {
+                    VStack(spacing: 10) {
+                        ForEach(pieza.interruptores, id: \.e) { FilaInterruptor(nombre: $0.n, entidad: $0.e, icono: $0.i) }
+                    }
+                }
+            }
+            if !pieza.equipos.isEmpty {
+                Seccion(titulo: "Equipos", icono: "mdi:power-plug-outline") {
+                    LazyVGrid(columns: cols, spacing: 10) {
+                        ForEach(pieza.equipos, id: \.e) { q in
+                            let (v, activo) = Self.equipo(casa.e(q.e))
+                            Ficha(icono: q.i, valor: v, etiqueta: q.n, color: .hogar("blue"), activa: activo)
+                        }
+                    }
+                }
+            }
+            let aperturas = pieza.ventanas + pieza.puertas
+            if !aperturas.isEmpty {
+                Seccion(titulo: "Ventanas y puertas", icono: "mdi:window-closed-variant") {
+                    Tarjeta {
+                        VStack(spacing: 10) {
+                            ForEach(aperturas, id: \.self) { id in
+                                let e = casa.e(id)
+                                HStack {
+                                    Icono(nombre: e?.estado == "on" ? "mdi:window-open-variant" : "mdi:window-closed-variant", tam: 18)
+                                        .foregroundStyle(e?.estado == "on" ? Color.hogar("orange") : .secondary)
+                                    Text(Self.nombreApertura(e)).lineLimit(1)
+                                    Spacer()
+                                    Text(e?.estado == "on" ? "Abierta" : e?.disponible == false ? "Sin señal" : "Cerrada")
+                                        .foregroundStyle(e?.estado == "on" ? Color.hogar("orange") : .secondary)
+                                    if let e { Text(Fmt.hace(e.cambio)).font(.caption).foregroundStyle(.tertiary) }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            let medios = [pieza.parlante, pieza.tv].compactMap { $0 }
+            if !medios.isEmpty {
+                Seccion(titulo: "Música y TV", icono: "mdi:speaker") {
+                    VStack(spacing: 10) { ForEach(medios, id: \.e) { Medio(nombre: $0.n, entidad: $0.e) } }
+                }
+            }
+        }
+    }
+
+    static func equipo(_ e: Entidad?) -> (String, Bool) {
+        guard let e, e.disponible else { return ("–", false) }
+        if e.dominio == "sensor", let w = e.numero { return (Fmt.watts(w), w > 5) }
+        if e.dominio == "input_boolean" { return (e.estado == "on" ? "En ciclo" : "Listo", e.estado == "on") }
+        return (e.estado, !["Apagada", "Apagado", "Inactiva", "Lista", "off", "idle"].contains(e.estado))
+    }
+
+    static func nombreApertura(_ e: Entidad?) -> String {
+        guard let n = e?.nombre else { return "–" }
+        return n.replacingOccurrences(of: " Door", with: "").replacingOccurrences(of: " door", with: "")
+    }
+}
+
+// MARK: controles
+
+struct FilaLuz: View {
+    @Environment(Casa.self) private var casa
+    let nombre: String
+    let entidad: String
+    @State private var brillo: Double?
+
+    var body: some View {
+        let e = casa.e(entidad)
+        let on = e?.estado == "on"
+        let modos = (e?.attrs["supported_color_modes"] as? [String]) ?? []
+        let regulable = modos.contains { $0 != "onoff" }
+        VStack(spacing: 6) {
+            HStack(spacing: 12) {
+                Icono(nombre: on ? "mdi:lightbulb" : "mdi:lightbulb-outline", tam: 20)
+                    .foregroundStyle(on ? Color.hogar("amber") : .secondary)
+                    .frame(width: 26)
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(nombre).lineLimit(1)
+                    if e?.disponible == false { Text("Sin conexión").font(.caption).foregroundStyle(.secondary) }
+                    else if on, regulable, let b = e?.num("brightness") {
+                        Text("\(Int((b / 255 * 100).rounded())) %").font(.caption).foregroundStyle(.secondary)
+                    }
+                }
+                Spacer()
+                Toggle("", isOn: Binding(get: { on }, set: { _ in casa.alternar(entidad) }))
+                    .labelsHidden().tint(Color.hogar("amber")).disabled(e?.disponible != true)
+            }
+            if on, regulable {
+                Slider(value: Binding(get: { brillo ?? ((e?.num("brightness") ?? 255) / 255 * 100) },
+                                      set: { brillo = $0 }),
+                       in: 1...100) { editando in
+                    if !editando, let b = brillo {
+                        casa.servicio("light", "turn_on", entidad: entidad, datos: ["brightness_pct": Int(b)])
+                        Task { try? await Task.sleep(nanoseconds: 1_500_000_000); brillo = nil }
+                    }
+                }
+                .tint(Color.hogar("amber"))
+                .padding(.leading, 38)
+            }
+        }
+        .padding(.vertical, 8)
+    }
+}
+
+struct FilaInterruptor: View {
+    @Environment(Casa.self) private var casa
+    let nombre: String
+    let entidad: String
+    let icono: String
+
+    var body: some View {
+        let e = casa.e(entidad)
+        let on = e?.estado == "on"
+        Tarjeta(padding: 12) {
+            HStack(spacing: 12) {
+                Icono(nombre: icono, tam: 20).foregroundStyle(on ? Color.hogar("blue") : .secondary).frame(width: 26)
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(nombre)
+                    if let p = e?.num("percentage"), on { Text("\(Int(p)) %").font(.caption).foregroundStyle(.secondary) }
+                }
+                Spacer()
+                Toggle("", isOn: Binding(get: { on }, set: { _ in casa.alternar(entidad) }))
+                    .labelsHidden().disabled(e?.disponible != true)
+            }
+        }
+    }
+}
+
+struct Termostato: View {
+    @Environment(Casa.self) private var casa
+    let nombre: String
+    let entidad: String
+
+    var body: some View {
+        let e = casa.e(entidad)
+        let objetivo = e?.num("temperature")
+        let calentando = e?.texto("hvac_action") == "heating"
+        Tarjeta(padding: 12) {
+            HStack(spacing: 12) {
+                Icono(nombre: calentando ? "mdi:fire" : "mdi:thermostat", tam: 20)
+                    .foregroundStyle(calentando ? Color.hogar("orange") : .secondary).frame(width: 26)
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(nombre)
+                    Text("Ahora \(Fmt.grados(e?.num("current_temperature")))" + (calentando ? " · calentando" : ""))
+                        .font(.caption).foregroundStyle(.secondary)
+                }
+                Spacer()
+                if e?.estado != "off", let objetivo {
+                    Paso(valor: objetivo, paso: 0.5) { v in
+                        casa.servicio("climate", "set_temperature", entidad: entidad, datos: ["temperature": v])
+                    }
+                } else {
+                    Text("Apagado").foregroundStyle(.secondary)
+                }
+            }
+        }
+    }
+}
+
+struct AireAcondicionado: View {
+    @Environment(Casa.self) private var casa
+    let entidad: String
+    static let modos = ["off": "Apagado", "cool": "Frío", "heat": "Calor", "dry": "Seco", "fan_only": "Ventilador",
+                        "auto": "Auto", "heat_cool": "Auto"]
+
+    var body: some View {
+        let e = casa.e(entidad)
+        let disponibles = ((e?.attrs["hvac_modes"] as? [String]) ?? ["off", "cool", "heat"]).filter { Self.modos[$0] != nil }
+        Tarjeta(padding: 12) {
+            VStack(alignment: .leading, spacing: 10) {
+                HStack(spacing: 12) {
+                    Icono(nombre: "mdi:air-conditioner", tam: 20)
+                        .foregroundStyle(e?.estado == "off" ? .secondary : Color.hogar("teal")).frame(width: 26)
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text("Aire acondicionado")
+                        Text("Ahora \(Fmt.grados(e?.num("current_temperature")))").font(.caption).foregroundStyle(.secondary)
+                    }
+                    Spacer()
+                    if e?.estado != "off", let t = e?.num("temperature") {
+                        Paso(valor: t, paso: 1) { v in
+                            casa.servicio("climate", "set_temperature", entidad: entidad, datos: ["temperature": v])
+                        }
+                    }
+                }
+                Picker("Modo", selection: Binding(get: { e?.estado ?? "off" },
+                                                  set: { casa.servicio("climate", "set_hvac_mode", entidad: entidad, datos: ["hvac_mode": $0]) })) {
+                    ForEach(disponibles, id: \.self) { Text(Self.modos[$0] ?? $0).tag($0) }
+                }
+                .pickerStyle(.segmented)
+            }
+        }
+    }
+}
+
+/// − 21,5° + : cambia al instante en pantalla y manda el valor a HA.
+struct Paso: View {
+    let valor: Double
+    let paso: Double
+    let cambiar: (Double) -> Void
+    @State private var local: Double?
+
+    var body: some View {
+        let v = local ?? valor
+        HStack(spacing: 4) {
+            Button { fijar(v - paso) } label: { Image(systemName: "minus") }
+            Text(Fmt.grados(v)).font(.headline.monospacedDigit()).frame(minWidth: 52)
+            Button { fijar(v + paso) } label: { Image(systemName: "plus") }
+        }
+        .buttonStyle(.bordered)
+        .onChange(of: valor) { _, _ in local = nil }
+    }
+
+    private func fijar(_ v: Double) {
+        local = v
+        cambiar(v)
+    }
+}
+
+struct Medio: View {
+    @Environment(Casa.self) private var casa
+    let nombre: String
+    let entidad: String
+
+    var body: some View {
+        let e = casa.e(entidad)
+        let sonando = e?.estado == "playing"
+        Tarjeta(padding: 12) {
+            HStack(spacing: 12) {
+                Icono(nombre: sonando ? "mdi:music" : "mdi:speaker", tam: 20)
+                    .foregroundStyle(sonando ? Color.hogar("purple") : .secondary).frame(width: 26)
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(nombre)
+                    Text([e?.texto("media_title"), e?.texto("media_artist")].compactMap { $0 }.joined(separator: " · ")
+                         .ifEmpty(e?.disponible == true ? (sonando ? "Sonando" : "En pausa") : "Apagado"))
+                        .font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                }
+                Spacer()
+                if e?.disponible == true, e?.estado != "off" {
+                    Button { casa.alternar(entidad) } label: { Image(systemName: sonando ? "pause.fill" : "play.fill") }
+                        .buttonStyle(.bordered)
+                }
+            }
+        }
+    }
+}
+
+extension String {
+    func ifEmpty(_ otro: String) -> String { isEmpty ? otro : self }
+}
+
+// MARK: gráfico de un sensor (estadísticas del recorder)
+
+struct GraficoSensor: View {
+    @Environment(Casa.self) private var casa
+    let titulo: String
+    let entidad: String
+    let unidad: String
+    let color: Color
+    var horas = 24
+    @State private var puntos: [Casa.Punto]?
+
+    var body: some View {
+        Tarjeta {
+            VStack(alignment: .leading, spacing: 8) {
+                Text(titulo).font(.subheadline.weight(.semibold))
+                if let puntos, !puntos.isEmpty {
+                    Chart(puntos) { p in
+                        AreaMark(x: .value("Hora", p.t), y: .value(unidad, p.v))
+                            .foregroundStyle(color.opacity(0.15).gradient)
+                        LineMark(x: .value("Hora", p.t), y: .value(unidad, p.v))
+                            .foregroundStyle(color).interpolationMethod(.catmullRom)
+                    }
+                    .chartYScale(domain: .automatic(includesZero: false))
+                    .frame(height: 150)
+                } else if puntos != nil {
+                    Text("Sin historial").font(.footnote).foregroundStyle(.secondary).frame(height: 60)
+                } else {
+                    ProgressView().frame(maxWidth: .infinity, minHeight: 150)
+                }
+            }
+        }
+        .task(id: entidad) {
+            let r = await casa.estadisticas([entidad], desde: Date().addingTimeInterval(-Double(horas) * 3600),
+                                            periodo: horas <= 24 ? "5minute" : "hour", tipo: "mean")
+            puntos = r[entidad] ?? []
+        }
+    }
+}
