@@ -108,6 +108,8 @@ struct PestanaNav<C: View>: View {
     var body: some View {
         NavigationStack(path: $nav.ruta) {
             raiz()
+                // lo último de cada pantalla no queda bajo el menú inferior (vale para todo ScrollView y List adentro)
+                .contentMargins(.bottom, 24, for: .scrollContent)
                 .navigationDestination(for: Ruta.self) { r in
                     switch r {
                     case .vista(let k): VistaGenerica(clave: k)
@@ -149,7 +151,8 @@ struct VistaGenerica: View {
     var body: some View {
         let v = casa.vistas[clave] ?? [:]
         ScrollView {
-            VStack(alignment: .leading, spacing: 20) {
+            // perezoso: una vista como Docker o Energía+ tiene 75–110 gráficos; solo se cargan los que aparecen
+            LazyVStack(alignment: .leading, spacing: 20) {
                 EstadoConexion()
                 ForEach(NodoID.lista(Self.filtrar(v.ns("secciones")))) { s in
                     BloqueNodos(nodos: s.nodo.ns("c"))
@@ -200,7 +203,7 @@ struct BloqueNodos: View {
     var body: some View {
         let vis = nodos.filter { visible($0, casa) }
         let filas = Self.filas(vis)
-        VStack(alignment: .leading, spacing: 12) {
+        LazyVStack(alignment: .leading, spacing: 12) {
             ForEach(filas.indices, id: \.self) { i in
                 let fila = filas[i]
                 if fila.count == 1, fila[0].d("w") == nil {
@@ -333,7 +336,7 @@ struct NodoView: View {
             HStack { ForEach(NodoID.lista(n.ns("c"))) { b in BotonNodo(n: b.nodo) } }
         case "auto": AutoNodo(n: n)
         case "secciones":
-            VStack(alignment: .leading, spacing: 20) {
+            LazyVStack(alignment: .leading, spacing: 20) {
                 ForEach(NodoID.lista(VistaGenerica.filtrar(n.ns("s")))) { s in BloqueNodos(nodos: s.nodo.ns("c")) }
             }
         case "nativo": NativoNodo(n: n)

@@ -153,8 +153,10 @@ struct GrafNodo: View {
         if n.d("ymin") == nil, n.ns("series").allSatisfy({ $0.s("tipo") != "bar" }), let mn = vs.min(), mn > 0 {
             lo = max(0, mn - (hi - mn) * 0.15)   // líneas que no parten en 0 (temperaturas, %): eje al rango real
         }
-        if hi <= lo { hi = lo + 1 }
-        return lo...(hi * 1.08)   // margen arriba para la barra más alta
+        hi += abs(hi) * 0.08                 // margen arriba para la barra más alta (también con valores negativos)
+        if !(hi > lo) || !lo.isFinite || !hi.isFinite { hi = (lo.isFinite ? lo : 0) + 1 }
+        if !lo.isFinite { lo = 0 }
+        return lo...hi                       // nunca un rango invertido: Swift aborta la app
     }
 
     private func cargar() async {
@@ -193,6 +195,7 @@ struct GrafNodo: View {
                 }
             } else { continue }
             if let mn = s.d("min") { pts = pts.map { Casa.Punto(t: $0.t, v: max(mn, $0.v)) } }
+            if s.s("tipo") != "bar" { pts = Casa.reducir(pts) }
             out += pts.map { PuntoSerie(serie: nombre, t: $0.t, v: $0.v) }
         }
         datos = out

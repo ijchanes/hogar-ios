@@ -45,7 +45,7 @@ struct DetalleEntidad: View {
                                         LineMark(x: .value("t", p.t), y: .value("v", p.v)).foregroundStyle(Color.hogar("blue")).interpolationMethod(.monotone)
                                     }
                                 }
-                                .chartYScale(domain: energia ? 0...((vs.max() ?? 1) * 1.1) : Self.piso(vs)...((vs.max() ?? 1) + Self.margen(vs)))
+                                .chartYScale(domain: Self.rango(vs, barras: energia))
                                 .chartXAxis {
                                     AxisMarks(values: .automatic(desiredCount: 4)) { v in
                                         AxisGridLine()
@@ -120,6 +120,17 @@ struct DetalleEntidad: View {
             }
         }
         .presentationDetents([.medium, .large])
+    }
+
+    /// Dominio del eje Y siempre válido (lo < hi), también con valores negativos, en cero o no finitos.
+    static func rango(_ vs: [Double], barras: Bool) -> ClosedRange<Double> {
+        let fin = vs.filter(\.isFinite)
+        let mn = fin.min() ?? 0, mx = fin.max() ?? 1
+        var lo = barras ? min(0, mn) : piso(fin)
+        var hi = barras ? max(0, mx) + abs(mx) * 0.1 : mx + margen(fin)
+        if !lo.isFinite { lo = 0 }
+        if !(hi > lo) { hi = lo + 1 }
+        return lo...hi
     }
 
     static func piso(_ vs: [Double]) -> Double {

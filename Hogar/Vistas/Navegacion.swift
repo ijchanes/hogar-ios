@@ -19,6 +19,7 @@ struct Pestanas: View {
     @State private var arrastre: CGFloat = 0
     @State private var mas = false
     @State private var ajustes = false
+    @State private var visitadas: Set<String> = []
 
     static let fila1 = [Destino(id: "inicio", nombre: "Inicio", icono: "mdi:home-variant"),
                         Destino(id: "habitaciones", nombre: "Piezas", icono: "mdi:floor-plan"),
@@ -59,7 +60,9 @@ struct Pestanas: View {
 
     var body: some View {
         ZStack {
-            ForEach(vivas, id: \.self) { id in
+            // se crean recién al abrirlas y desde ahí conservan su navegación (antes se creaban todas al arrancar:
+            // Energía+ y sus ~75 gráficos cargaban aunque nadie las abriera, y una que se colgara colgaba el arranque)
+            ForEach(vivas.filter { visitadas.contains($0) }, id: \.self) { id in
                 PestanaNav { raiz(id) }
                     .opacity(actual == id ? 1 : 0)
                     .allowsHitTesting(actual == id)
@@ -73,6 +76,7 @@ struct Pestanas: View {
             }
         }
         .safeAreaInset(edge: .bottom, spacing: 0) { cajon }
+        .onChange(of: actual, initial: true) { _, a in visitadas.insert(a) }
         .sheet(isPresented: $mas) { hojaMas.presentationDetents([.medium, .large]).presentationDragIndicator(.visible) }
         .sheet(isPresented: $ajustes) { AjustesView() }
     }

@@ -443,8 +443,8 @@ struct GraficoSensor: View {
                 Text(titulo).font(.subheadline.weight(.semibold))
                 if let puntos, !puntos.isEmpty {
                     // eje al rango real (con margen): una temperatura que va de 20 a 22° no debe verse plana
-                    let lo = desdeCero ? 0 : (puntos.map(\.v).min() ?? 0).rounded(.down) - 1
-                    let hi = (puntos.map(\.v).max() ?? 1).rounded(.up) + 1
+                    let lo = desdeCero ? min(0, puntos.map(\.v).min() ?? 0) : (puntos.map(\.v).min() ?? 0).rounded(.down) - 1
+                    let hi = max(lo + 1, (puntos.map(\.v).max() ?? 1).rounded(.up) + 1)
                     Chart(puntos) { p in
                         AreaMark(x: .value("Hora", p.t), yStart: .value(unidad, lo), yEnd: .value(unidad, p.v))
                             .foregroundStyle(color.opacity(0.15).gradient)

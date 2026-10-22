@@ -366,9 +366,12 @@ final class Casa {
 
     /// Historial crudo (para sensores sin estadísticas): puntos numéricos o, si no son números, los cambios de estado.
     func historial(_ id: String, horas: Double) async -> (puntos: [Punto], estados: [(Date, String)]) {
+        // máx. 48 h y solo cambios significativos: el historial crudo de una potencia de 30 días son cientos de miles de
+        // filas y procesarlas colgaba la app (pantalla negra, 2026-10-22)
         let f = ISO8601DateFormatter()
         let r = try? await comando(["type": "history/history_during_period", "entity_ids": [id], "minimal_response": true,
-                                    "no_attributes": true, "start_time": f.string(from: Date().addingTimeInterval(-horas * 3600))])
+                                    "no_attributes": true, "significant_changes_only": true,
+                                    "start_time": f.string(from: Date().addingTimeInterval(-min(horas, 48) * 3600))])
         let filas = ((r as? [String: Any])?[id] as? [[String: Any]]) ?? []
         var pts: [Punto] = [], est: [(Date, String)] = []
         for x in filas {
@@ -376,7 +379,17 @@ final class Casa {
             let s = x["s"] as? String ?? ""
             if let v = Double(s) { pts.append(Punto(t: t, v: v)) } else { est.append((t, s)) }
         }
-        return (pts, est)
+        return (Self.reducir(pts), Array(est.suffix(300)))
+    }
+
+    /// A lo más `max` puntos (promedio por tramo): Swift Charts con decenas de miles de puntos bloquea la pantalla.
+    nonisolated static func reducir(_ pts: [Punto], max: Int = 500) -> [Punto] {
+        guard pts.count > max else { return pts }
+        let paso = Int((Double(pts.count) / Double(max)).rounded(.up))
+        return stride(from: 0, to: pts.count, by: paso).map { i in
+            let tramo = pts[i..<min(i + paso, pts.count)]
+            return Punto(t: tramo.first!.t, v: tramo.reduce(0) { $0 + $1.v } / Double(tramo.count))
+        }
     }
 
     // MARK: acciones
@@ -414,10 +427,11 @@ final class Casa {
                                       "statistic_ids": ids, "period": periodo, "types": [tipo]])
         guard let d = r as? [String: [[String: Any]]] else { return [:] }
         return d.mapValues { filas in
-            filas.compactMap { x in
+            let pts = filas.compactMap { x -> Punto? in
                 guard let ms = x["start"] as? Double, let v = x[tipo] as? Double else { return nil }
                 return Punto(t: Date(timeIntervalSince1970: ms / 1000), v: v)
             }
+            return tipo == "change" ? pts : Self.reducir(pts)   // las barras de energía se suman: no se promedian
         }
     }
 
