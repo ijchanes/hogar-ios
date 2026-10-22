@@ -185,6 +185,12 @@ struct ControlesEntidad: View {
             .buttonStyle(.borderedProminent)
         case "valve":
             PanelAgua(entidad: entidad)
+        case "alarm_control_panel":
+            PanelAlarma(entidad: entidad)
+        case "person":
+            if let pic = e?.texto("entity_picture") {
+                ImagenHA(ruta: pic).frame(width: 90, height: 90).clipShape(Circle()).frame(maxWidth: .infinity)
+            }
         default:
             EmptyView()
         }

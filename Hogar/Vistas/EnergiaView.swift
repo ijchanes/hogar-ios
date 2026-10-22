@@ -315,17 +315,29 @@ struct ConsumoDiario: View {
     }
 }
 
-/// Pestaña Energía: la vista «energia» del Hogar web (en vivo, distribución, potencia, por pieza, gráficos) + Energía+.
+/// Pestaña Energía (2026-10-22): selector [Departamento | Total + Wallbox]. Departamento = la vista «energia» del Hogar
+/// (consumo neto del depto: canal propio, sin wallbox ni bodega); Total = Energía+ (empalme, wallbox, bodega, análisis).
 struct EnergiaTab: View {
     @Environment(Casa.self) private var casa
-    @Environment(Navegador.self) private var nav
+    @AppStorage("energia.total") private var total = false
+
     var body: some View {
+        let hayTotal = casa.vistas["energia-plus"] != nil
         Group {
-            if casa.vistas["energia"] != nil { VistaGenerica(clave: "energia") } else { EnergiaView() }
+            if total && hayTotal { VistaGenerica(clave: "energia-plus") }
+            else if casa.vistas["energia"] != nil { VistaGenerica(clave: "energia") }
+            else { EnergiaView() }
         }
-        .toolbar {
-            if casa.vistas["energia-plus"] != nil {
-                Button { navegar("energia-plus", casa: casa, nav: nav) } label: { Label("Energía+", systemImage: "chart.bar.xaxis") }
+        .id(total)
+        .safeAreaInset(edge: .top, spacing: 0) {
+            if hayTotal {
+                Picker("", selection: $total) {
+                    Text("Departamento").tag(false)
+                    Text(casa.manifiesto?.ahora?.wallbox != nil ? "Total + Wallbox" : "Total").tag(true)
+                }
+                .pickerStyle(.segmented)
+                .padding(.horizontal).padding(.vertical, 8)
+                .background(.bar)
             }
         }
     }

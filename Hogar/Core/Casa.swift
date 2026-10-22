@@ -57,10 +57,19 @@ final class Casa {
 
     func cambiarSitio(_ s: Sitio) async {
         guard s != sitio else { return }
+        // 1) cerrar la conexión y olvidar TODO lo del sitio anterior: el access token vigente es de otro HA
+        //    (presentarlo al nuevo daba «HA rechazó la sesión» hasta reiniciar la app)
         desconectar()
+        tokens = nil
+        usuario = nil
+        fase = .conectando
+        // 2) el sitio nuevo y su refresh token propio (Llavero «refresh.<sitio>»), 3) handshake limpio en arrancar()
         sitio = s
+        base = s.local
         UserDefaults.standard.set(s.id, forKey: "sitio")
         manifiesto = nil
+        vistas = [:]
+        popups = [:]
         estados = [:]
         plantillas = [:]
         origenPlantilla = [:]
@@ -127,6 +136,7 @@ final class Casa {
             try await suscribirEntidades()
             if usuario == nil, let u = try? await c.comando(["type": "auth/current_user"]) as? [String: Any] {
                 usuario = u["name"] as? String
+                await guardarZona(c, idUsuario: u["id"] as? String)
             }
             subsPlantilla = [:]
             for (tpl, ent) in origenPlantilla.values { await suscribirPlantilla(tpl, entidad: ent) }
@@ -179,6 +189,19 @@ final class Casa {
             throw Conexion.Falla.ha("Falta el manifiesto de la app en HA (ha_dashboards/hogar_app.py).")
         }
         manifiesto = try JSONDecoder().decode(Manifiesto.self, from: data)
+    }
+
+    /// Coordenadas de la casa (zone.home) y la persona del usuario de la app, para la geocerca de este sitio.
+    private func guardarZona(_ c: Conexion, idUsuario: String?) async {
+        guard let idUsuario, Geocerca.compartida.zonas[sitio.id] == nil || Geocerca.compartida.activa,
+              let estados = try? await c.comando(["type": "get_states"]) as? [[String: Any]] else { return }
+        let zona = estados.first { $0["entity_id"] as? String == "zone.home" }?["attributes"] as? [String: Any]
+        let persona = estados.first {
+            ($0["entity_id"] as? String)?.hasPrefix("person.") == true && ($0["attributes"] as? [String: Any])?["user_id"] as? String == idUsuario
+        }?["entity_id"] as? String
+        guard let lat = zona?["latitude"] as? Double, let lon = zona?["longitude"] as? Double, let persona else { return }
+        Geocerca.compartida.guardar(.init(sitio: sitio.id, lat: lat, lon: lon, radio: (zona?["radius"] as? Double) ?? 150,
+                                          persona: String(persona.dropFirst("person.".count))))
     }
 
     private func cargarVistas() async {

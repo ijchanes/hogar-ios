@@ -2,7 +2,7 @@ import SwiftUI
 
 /// Hojas que abren las fichas del inicio (como los pop-ups del Hogar web).
 enum Hoja: String, Identifiable {
-    case luces, ventanas, alarma, musica, wallbox, clima, atencion
+    case luces, ventanas, alarma, musica, wallbox, clima, atencion, presencia
     var id: String { rawValue }
 }
 
@@ -39,10 +39,7 @@ struct InicioView: View {
                     }
                     VStack(alignment: .leading, spacing: 10) {
                         encabezado("Clima", "mdi:home-thermometer-outline", destino: "aire")
-                        NavigationLink { ClimaView() } label: {
-                            LazyVGrid(columns: cols, spacing: 10) { clima(m) }
-                        }
-                        .buttonStyle(.plain)
+                        LazyVGrid(columns: cols, spacing: 10) { clima(m) }
                     }
                     Favoritos()
                     Flujos()
@@ -87,6 +84,7 @@ struct InicioView: View {
                     case .wallbox: ScrollView { WallboxPanel().padding() }.navigationTitle("Wallbox")
                     case .clima: ClimaView()
                     case .atencion: ListaAtencion()
+                    case .presencia: PresenciaView()
                     }
                 }
                 .toolbar { Button("Listo") { hoja = nil } }
@@ -125,27 +123,43 @@ struct InicioView: View {
     @ViewBuilder
     private func energia(_ m: Manifiesto) -> some View {
         let r = m.resumen
-        Ficha(icono: "mdi:home-lightning-bolt-outline", valor: Fmt.watts(casa.e(r.potencia)?.numero),
-              etiqueta: casa.e(r.precio)?.numero.map { "$\(Fmt.num($0))/kWh" } ?? "Casa", color: .hogar("amber"))
-        Ficha(icono: "mdi:calendar-today", valor: Fmt.kwh(casa.e(r.kwh_hoy)?.numero),
-              etiqueta: "Hoy " + Fmt.pesos(casa.e(r.gasto_hoy)?.numero), color: .hogar("blue"))
-        Ficha(icono: "mdi:cash-multiple", valor: Fmt.pesos(casa.e(m.ahora?.gasto_mes)?.numero), etiqueta: "Este mes",
-              color: .hogar("green"))
+        abrir(r.potencia) {
+            Ficha(icono: "mdi:home-lightning-bolt-outline", valor: Fmt.watts(casa.e(r.potencia)?.numero),
+                  etiqueta: casa.e(r.precio)?.numero.map { "$\(Fmt.num($0))/kWh" } ?? "Casa", color: .hogar("amber"))
+        }
+        abrir(r.kwh_hoy) {
+            Ficha(icono: "mdi:calendar-today", valor: Fmt.kwh(casa.e(r.kwh_hoy)?.numero),
+                  etiqueta: "Hoy " + Fmt.pesos(casa.e(r.gasto_hoy)?.numero), color: .hogar("blue"))
+        }
+        abrir(m.ahora?.gasto_mes) {
+            Ficha(icono: "mdi:cash-multiple", valor: Fmt.pesos(casa.e(m.ahora?.gasto_mes)?.numero), etiqueta: "Este mes",
+                  color: .hogar("green"))
+        }
     }
 
     @ViewBuilder
     private func clima(_ m: Manifiesto) -> some View {
         let r = m.resumen
-        Ficha(icono: "mdi:home-thermometer-outline", valor: Fmt.grados(casa.e(r.temp)?.numero), etiqueta: "Interior",
-              color: .hogar("green"))
-        Ficha(icono: "mdi:water-percent", valor: "\(Fmt.num(casa.e(r.hum)?.numero)) %", etiqueta: "Humedad", color: .hogar("blue"))
-        let co2 = m.piezas.compactMap { casa.e($0.co2)?.numero }.max()
-        if let co2 {
-            Ficha(icono: "mdi:molecule-co2", valor: "\(Fmt.num(co2)) ppm", etiqueta: "CO₂ máx.", color: FichaPieza.colorCO2(co2))
+        abrir(r.temp) {
+            Ficha(icono: "mdi:home-thermometer-outline", valor: Fmt.grados(casa.e(r.temp)?.numero), etiqueta: "Interior",
+                  color: .hogar("green"))
+        }
+        abrir(r.hum) {
+            Ficha(icono: "mdi:water-percent", valor: "\(Fmt.num(casa.e(r.hum)?.numero)) %", etiqueta: "Humedad", color: .hogar("blue"))
+        }
+        let co2s = m.piezas.compactMap { p in p.co2.flatMap { id in casa.e(id)?.numero.map { (id, $0) } } }
+        if let co2 = co2s.max(by: { $0.1 < $1.1 }) {
+            abrir(co2.0) {
+                Ficha(icono: "mdi:molecule-co2", valor: "\(Fmt.num(co2.1)) ppm", etiqueta: "CO₂ máx.", color: FichaPieza.colorCO2(co2.1))
+            }
         } else if let w = casa.e(r.clima) {
             Ficha(icono: Self.iconoClima(w.estado), valor: Fmt.grados(w.num("temperature")), etiqueta: Self.clima(w.estado),
                   color: .hogar("teal"))
         }
+    }
+
+    private func abrir<C: View>(_ id: String?, @ViewBuilder _ c: () -> C) -> some View {
+        Button { if let id { nav.entidad = id } } label: { c() }.buttonStyle(.plain)
     }
 
     static func alarma(_ s: String) -> String {
@@ -175,6 +189,7 @@ struct InicioView: View {
 /// «Ahora»: mismas reglas de visibilidad que hogar_tarjetas.ahora() del Hogar web.
 struct FichasAhora: View {
     @Environment(Casa.self) private var casa
+    @Environment(Navegador.self) private var nav
     let m: Manifiesto
     @Binding var hoja: Hoja?
 
@@ -182,17 +197,19 @@ struct FichasAhora: View {
         let r = m.resumen
         let a = m.ahora
         if let al = casa.e(r.alarma) {
-            boton(.alarma) {
+            detalle(al.id) {
                 Ficha(icono: "mdi:shield-home-outline", valor: InicioView.alarma(al.estado), etiqueta: "Alarma",
                       color: InicioView.colorAlarma(al.estado))
             }
         }
         if let ag = casa.e(r.agua), ag.estado == "closed" {
-            Ficha(icono: "mdi:water-off", valor: "Cerrada", etiqueta: "Agua", color: .hogar("red"))
+            detalle(ag.id) { Ficha(icono: "mdi:water-off", valor: "Cerrada", etiqueta: "Agua", color: .hogar("red")) }
         }
         if let p = casa.e(r.puerta) {
-            Ficha(icono: p.estado == "on" ? "mdi:door-open" : "mdi:door-closed", valor: p.estado == "on" ? "Abierta" : "Cerrada",
-                  etiqueta: "Puerta", color: p.estado == "on" ? .hogar("orange") : .hogar("green"))
+            detalle(p.id) {
+                Ficha(icono: p.estado == "on" ? "mdi:door-open" : "mdi:door-closed", valor: p.estado == "on" ? "Abierta" : "Cerrada",
+                      etiqueta: "Puerta", color: p.estado == "on" ? .hogar("orange") : .hogar("green"))
+            }
         }
         if let n = casa.e(r.luces)?.numero, n > 0 {
             boton(.luces) {
@@ -207,8 +224,10 @@ struct FichasAhora: View {
             }
         }
         if let pe = casa.e(r.personas) {
-            Ficha(icono: "mdi:account-group-outline", valor: pe.estado == "0" ? "Casa vacía" : "\(pe.estado) en casa",
-                  etiqueta: "Personas", color: .hogar("indigo"))
+            boton(.presencia) {
+                Ficha(icono: "mdi:account-group-outline", valor: pe.estado == "0" ? "Casa vacía" : "\(pe.estado) en casa",
+                      etiqueta: "Personas", color: .hogar("indigo"))
+            }
         }
         if let a {
             if (casa.e(a.parlantes_activos)?.numero ?? 0) > 0 {
@@ -222,24 +241,24 @@ struct FichasAhora: View {
             }
             ForEach(a.lavanderia, id: \.e) { l in
                 if let e = casa.e(l.e), !["Apagada", "unavailable", "unknown"].contains(e.estado) {
-                    Ficha(icono: l.n == "Lavadora" ? "mdi:washing-machine" : "mdi:tumble-dryer",
+                    detalle(l.e) { Ficha(icono: l.n == "Lavadora" ? "mdi:washing-machine" : "mdi:tumble-dryer",
                           valor: ["Terminó": "Lista", "Antiarrugas": "Lista · vueltas"][e.estado] ?? e.estado, etiqueta: l.n,
                           color: .hogar(["Lavando": "blue", "Secando": "orange", "Terminó": "green", "Antiarrugas": "green",
-                                         "Ropa adentro": "orange"][e.estado] ?? "grey"))
+                                         "Ropa adentro": "orange"][e.estado] ?? "grey")) }
                 }
             }
             ForEach(a.cocina, id: \.e) { c in
                 if let w = casa.e(c.e)?.numero, w > 40 {
-                    Ficha(icono: c.i, valor: Fmt.watts(w), etiqueta: c.n, color: .hogar("orange"))
+                    detalle(c.e) { Ficha(icono: c.i, valor: Fmt.watts(w), etiqueta: c.n, color: .hogar("orange")) }
                 }
             }
-            if casa.e(a.lavavajillas)?.estado == "on" {
-                Ficha(icono: "mdi:dishwasher", valor: "Lavando", etiqueta: "Lavavajillas", color: .hogar("blue"))
+            if casa.e(a.lavavajillas)?.estado == "on", let lv = a.lavavajillas {
+                detalle(lv) { Ficha(icono: "mdi:dishwasher", valor: "Lavando", etiqueta: "Lavavajillas", color: .hogar("blue")) }
             }
             if let rb = casa.e(a.aspiradora), !["docked", "unavailable", "unknown"].contains(rb.estado) {
-                Ficha(icono: "mdi:robot-vacuum", valor: ["cleaning": "Limpia", "returning": "Vuelve", "idle": "En pausa",
+                detalle(rb.id) { Ficha(icono: "mdi:robot-vacuum", valor: ["cleaning": "Limpia", "returning": "Vuelve", "idle": "En pausa",
                                                          "error": "Error", "paused": "En pausa"][rb.estado] ?? rb.estado,
-                      etiqueta: "Robot", color: rb.estado == "error" ? .hogar("red") : .hogar("blue"))
+                      etiqueta: "Robot", color: rb.estado == "error" ? .hogar("red") : .hogar("blue")) }
             }
             if let wb = a.wallbox, let w = casa.e(wb.p)?.numero, w > 200 {
                 boton(.wallbox) {
@@ -247,8 +266,8 @@ struct FichasAhora: View {
                           color: .hogar("green"))
                 }
             }
-            if let d = casa.e(a.depto)?.numero {
-                Ficha(icono: "mdi:home-city-outline", valor: Fmt.watts(d), etiqueta: "Depto", color: .hogar("amber"))
+            if let d = casa.e(a.depto)?.numero, let id = a.depto {
+                detalle(id) { Ficha(icono: "mdi:home-city-outline", valor: Fmt.watts(d), etiqueta: "Depto", color: .hogar("amber")) }
             }
         }
         if let c = m.clima {
@@ -264,27 +283,35 @@ struct FichasAhora: View {
         }
         ForEach(m.piezas) { p in
             if let f = p.purificador, casa.e(f)?.estado == "on" {
-                Button { casa.alternar(f) } label: {
+                Button { nav.entidad = f } label: {
                     Ficha(icono: "mdi:air-purifier", valor: casa.e(f)?.texto("preset_mode") ?? "On", etiqueta: p.nombreCorto,
                           color: .hogar("teal"))
                 }
                 .buttonStyle(.plain)
             }
             if let x = p.extractor, casa.e(x)?.estado == "on" {
-                Button { casa.alternar(x) } label: {
+                Button { nav.entidad = x } label: {
                     Ficha(icono: "mdi:fan", valor: "Extractor", etiqueta: p.nombreCorto, color: .hogar("blue"))
                 }
                 .buttonStyle(.plain)
             }
         }
         if let w = casa.e(r.clima) {
-            Ficha(icono: InicioView.iconoClima(w.estado), valor: Fmt.grados(w.num("temperature")),
-                  etiqueta: InicioView.clima(w.estado), color: .hogar("teal"))
+            Button { navegar("aire", casa: casa, nav: nav) } label: {
+                Ficha(icono: InicioView.iconoClima(w.estado), valor: Fmt.grados(w.num("temperature")),
+                      etiqueta: InicioView.clima(w.estado), color: .hogar("teal"))
+            }
+            .buttonStyle(.plain)
         }
     }
 
     private func boton<C: View>(_ h: Hoja, @ViewBuilder _ c: () -> C) -> some View {
         Button { hoja = h } label: { c() }.buttonStyle(.plain)
+    }
+
+    /// Ficha que abre el detalle universal de su entidad (gráfico, extremos, controles o registro).
+    private func detalle<C: View>(_ id: String, @ViewBuilder _ c: () -> C) -> some View {
+        Button { nav.entidad = id } label: { c() }.buttonStyle(.plain)
     }
 }
 

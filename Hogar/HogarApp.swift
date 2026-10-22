@@ -9,6 +9,10 @@ struct HogarApp: App {
     @State private var bloqueada = UserDefaults.standard.bool(forKey: "faceid")
     @State private var salio: Date?
 
+    init() {
+        _ = Geocerca.compartida   // iOS puede lanzar la app solo por un cruce de geocerca: el delegado debe existir ya
+    }
+
     var body: some Scene {
         WindowGroup {
             ZStack {
@@ -68,22 +72,6 @@ struct Raiz: View {
             } else {
                 Pestanas()
             }
-        }
-    }
-}
-
-struct Pestanas: View {
-    @Environment(Casa.self) private var casa
-    // DEBUG: HOGAR_TAB=inicio|habitaciones|energia|homelab abre esa pestaña (capturas del simulador por mac.sh)
-    @State private var pestana = ProcessInfo.processInfo.environment["HOGAR_TAB"] ?? "inicio"
-
-    var body: some View {
-        TabView(selection: $pestana) {
-            PestanaNav { InicioView() }.tabItem { Label("Inicio", systemImage: "house.fill") }.tag("inicio")
-            PestanaNav { HabitacionesView() }.tabItem { Label("Habitaciones", systemImage: "square.grid.2x2.fill") }.tag("habitaciones")
-            PestanaNav { EnergiaTab() }.tabItem { Label("Energía", systemImage: "bolt.fill") }.tag("energia")
-            PestanaNav { HomelabTab() }.tabItem { Label("Homelab", systemImage: "server.rack") }.tag("homelab")
-            PestanaNav { MasView() }.tabItem { Label("Más", systemImage: "ellipsis.circle.fill") }.tag("mas")
         }
     }
 }

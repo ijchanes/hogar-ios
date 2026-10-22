@@ -32,7 +32,7 @@ case "${1:-compilar}" in
   simulador)   # mac.sh simulador [mcp] [captura.png]: abre la app en el simulador con el token de HA del LXC (sin imprimirlo)
     sincronizar
     python3 -c 'import sys; sys.path.insert(0, "/mnt/nas/stacks/ha_automations"); from sismo import ha_creds; print(ha_creds(sys.argv[1])[1], end="")' "${2:-haos-bunker}" \
-      | command ssh "$MAC" "ESPERA=${ESPERA:-10} TAB=${TAB:-inicio} PIEZA=${PIEZA:-} VISTA=${VISTA:-} DETALLE=${DETALLE:-} SITIO=${SITIO:-terralta} ~/Developer/hogar-ios/sim.sh"
+      | command ssh "$MAC" "ESPERA=${ESPERA:-10} TAB=${TAB:-inicio} PIEZA=${PIEZA:-} VISTA=${VISTA:-} DETALLE=${DETALLE:-} CAJON=${CAJON:-} FILTRO=\"${FILTRO:-}\" ARGS=\"${ARGS:-}\" SITIO=${SITIO:-terralta} ~/Developer/hogar-ios/sim.sh"
     command scp -q "$MAC:Developer/hogar-ios/build/captura.png" "${3:-captura.png}"
     ;;
   iphone)      # compila firmado (Debug) e instala en el iPhone físico conectado (cable o misma red, emparejado en Xcode)

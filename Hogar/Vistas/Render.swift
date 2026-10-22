@@ -100,6 +100,7 @@ struct PestanaNav<C: View>: View {
     @Environment(Casa.self) private var casa
     @State private var nav = Navegador()
     @State private var detalleAbierto = false
+    @State private var periodoRaiz = PeriodoEnergia()
     @ViewBuilder let raiz: () -> C
 
     var body: some View {
@@ -113,6 +114,7 @@ struct PestanaNav<C: View>: View {
                 }
         }
         .environment(nav)
+        .environment(periodoRaiz)
         .task(id: casa.fase == .conectada) {   // DEBUG: HOGAR_DETALLE=<entidad> abre su detalle (capturas)
             if casa.fase == .conectada, let e = ProcessInfo.processInfo.environment["HOGAR_DETALLE"], !e.isEmpty,
                ProcessInfo.processInfo.environment["HOGAR_TAB"].map({ _ in true }) ?? false, nav.entidad == nil, !detalleAbierto {
@@ -138,6 +140,7 @@ struct IdTexto: Identifiable { let id: String }
 
 struct VistaGenerica: View {
     @Environment(Casa.self) private var casa
+    @State private var periodo = PeriodoEnergia()
     let clave: String
 
     var body: some View {
@@ -145,19 +148,31 @@ struct VistaGenerica: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 20) {
                 EstadoConexion()
-                ForEach(NodoID.lista(v.ns("secciones"))) { s in
+                ForEach(NodoID.lista(Self.filtrar(v.ns("secciones")))) { s in
                     BloqueNodos(nodos: s.nodo.ns("c"))
                 }
             }
             .padding()
         }
         .refreshable { await casa.recargar() }
+        .environment(periodo)
         .navigationTitle(v.s("titulo") ?? clave)
+    }
+}
+
+extension VistaGenerica {
+    /// DEBUG (capturas): HOGAR_FILTRO=<texto> deja solo las secciones que lo mencionan.
+    static func filtrar(_ ss: [Nodo]) -> [Nodo] {
+        guard let f = ProcessInfo.processInfo.environment["HOGAR_FILTRO"], !f.isEmpty else { return ss }
+        return ss.filter { s in
+            (try? JSONSerialization.data(withJSONObject: s)).map { String(decoding: $0, as: UTF8.self).contains(f) } ?? true
+        }
     }
 }
 
 struct PopupGenerico: View {
     @Environment(Casa.self) private var casa
+    @State private var periodo = PeriodoEnergia()
     let hash: String
 
     var body: some View {
@@ -168,6 +183,7 @@ struct PopupGenerico: View {
             }
             .padding()
         }
+        .environment(periodo)
         .navigationTitle(p.s("titulo") ?? "")
         .navigationBarTitleDisplayMode(.inline)
     }
@@ -302,9 +318,10 @@ struct NodoView: View {
         case "auto": AutoNodo(n: n)
         case "secciones":
             VStack(alignment: .leading, spacing: 20) {
-                ForEach(NodoID.lista(n.ns("s"))) { s in BloqueNodos(nodos: s.nodo.ns("c")) }
+                ForEach(NodoID.lista(VistaGenerica.filtrar(n.ns("s")))) { s in BloqueNodos(nodos: s.nodo.ns("c")) }
             }
         case "nativo": NativoNodo(n: n)
+        case "fechas": FechasNodo()
         default:
             Text("Esta tarjeta todavía no está en la app (\(n.s("tipo") ?? n.s("t") ?? "?")).")
                 .font(.caption).foregroundStyle(.secondary)

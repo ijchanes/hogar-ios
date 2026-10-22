@@ -377,33 +377,94 @@ extension Array {
     subscript(safe i: Int) -> Element? { indices.contains(i) ? self[i] : nil }
 }
 
-/// Últimos eventos en el inicio (con enlace a la actividad completa).
+/// Feed de actividad del inicio (2026-10-22): lo último que pasó en la casa, del más reciente al más antiguo —
+/// presencia, puerta y alarma (reglas del web), aperturas de todas las puertas y ventanas y movimiento—; se actualiza
+/// cada minuto. Cada fila abre el detalle de su entidad.
 struct ActividadReciente: View {
     @Environment(Casa.self) private var casa
-    @State private var eventos: [Casa.Evento] = []
+    @Environment(Navegador.self) private var nav
+    @State private var filas: [Fila] = []
+    @State private var cargado = false
+
+    struct Fila: Identifiable {
+        let id = UUID()
+        let entidad: String
+        let texto: String
+        let icono: String
+        let color: String
+        let cuando: Date
+    }
 
     var body: some View {
-        let reglas = casa.manifiesto?.actividad?.entidades ?? [:]
-        Group {
-            if !eventos.isEmpty {
-                Seccion(titulo: "Actividad", icono: "mdi:timeline-clock-outline") {
-                    NavigationLink { ActividadView() } label: {
-                        Tarjeta(padding: 12) {
-                            VStack(spacing: 10) {
-                                ForEach(eventos.prefix(5)) { FilaEvento(evento: $0, regla: reglas[$0.entidad]) }
-                                HStack { Spacer(); Text("Ver todo").font(.caption.weight(.semibold)); Image(systemName: "chevron.right").font(.caption) }
-                                    .foregroundStyle(Color.accentColor)
-                            }
-                        }
+        VStack(alignment: .leading, spacing: 10) {
+            HStack {
+                Text("Actividad").font(.title3.weight(.semibold))
+                Spacer()
+                NavigationLink { ActividadView() } label: {
+                    HStack(spacing: 2) { Text("Ver todo"); Image(systemName: "chevron.right") }.font(.subheadline)
+                }
+            }
+            .padding(.horizontal, 4)
+            Tarjeta(padding: 12) {
+                VStack(spacing: 0) {
+                    if filas.isEmpty {
+                        Text(cargado ? "Sin actividad en las últimas 24 horas." : "Cargando…").font(.footnote).foregroundStyle(.secondary)
+                            .frame(maxWidth: .infinity, alignment: .leading)
                     }
-                    .buttonStyle(.plain)
+                    ForEach(filas.prefix(12)) { f in
+                        Button { nav.entidad = f.entidad } label: {
+                            HStack(spacing: 12) {
+                                Icono(nombre: f.icono, tam: 17).foregroundStyle(Color.hogar(f.color))
+                                    .frame(width: 32, height: 32).background(Color.hogar(f.color).opacity(0.15), in: Circle())
+                                Text(f.texto).font(.subheadline).lineLimit(2).frame(maxWidth: .infinity, alignment: .leading)
+                                VStack(alignment: .trailing, spacing: 0) {
+                                    Text(f.cuando, format: .dateTime.hour().minute()).font(.caption.weight(.medium))
+                                    Text(Fmt.hace(f.cuando)).font(.caption2).foregroundStyle(.secondary)
+                                }
+                            }
+                            .padding(.vertical, 6)
+                            .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        if f.id != filas.prefix(12).last?.id { Divider().padding(.leading, 44) }
+                    }
                 }
             }
         }
         .task(id: casa.fase == .conectada) {
             guard casa.fase == .conectada else { return }
-            eventos = await casa.registro(Array(reglas.keys), horas: 24).filter { reglas[$0.entidad]?.estados[$0.estado] != nil }
+            await casa.suscribirPlantilla(Dinamica.movimiento)
+            repeat {
+                await cargar()
+                try? await Task.sleep(nanoseconds: 60_000_000_000)
+            } while !Task.isCancelled
         }
+    }
+
+    private func cargar() async {
+        let reglas = casa.manifiesto?.actividad?.entidades ?? [:]
+        var vanos: [String: (String, Bool)] = [:]   // entidad → (texto, es ventana)
+        for p in casa.manifiesto?.piezas ?? [] { for v in p.vanos { vanos[v.e] = ("\(p.nombreCorto) · \(v.n)", v.tipo == "ventana") } }
+        let mov = ((casa.lista(Dinamica.movimiento) as? [[Any]]) ?? []).compactMap { x -> (String, String)? in
+            guard let id = x[safe: 0] as? String else { return nil }
+            return (id, x[safe: 1] as? String ?? id)
+        }
+        let nombresMov = Dictionary(mov, uniquingKeysWith: { a, _ in a })
+        let ids = Array(Set(reglas.keys).union(vanos.keys).union(nombresMov.keys))
+        let ev = await casa.registro(ids, horas: 24)
+        var out: [Fila] = []
+        for e in ev {
+            if let r = reglas[e.entidad]?.estados[e.estado], r.count >= 3 {
+                out.append(Fila(entidad: e.entidad, texto: r[0], icono: r[1], color: r[2], cuando: e.cuando))
+            } else if let (n, ventana) = vanos[e.entidad], e.estado == "on" {
+                out.append(Fila(entidad: e.entidad, texto: "\(ventana ? "Se abrió la ventana" : "Se abrió la puerta") · \(n)",
+                                icono: ventana ? "mdi:window-open-variant" : "mdi:door-open", color: "orange", cuando: e.cuando))
+            } else if let n = nombresMov[e.entidad], e.estado == "on" {
+                out.append(Fila(entidad: e.entidad, texto: "Movimiento · \(n)", icono: "mdi:motion-sensor", color: "amber", cuando: e.cuando))
+            }
+        }
+        filas = out.sorted { $0.cuando > $1.cuando }
+        cargado = true
     }
 }
 

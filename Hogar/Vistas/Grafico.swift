@@ -2,6 +2,32 @@ import SwiftUI
 import Charts
 
 /// Rango de tiempo de Energy Custom Graph ("timespan") → fecha de inicio y agregación por defecto.
+/// Selector de período de una vista con gráficos «energy» (energy-date-selection del web): Hoy · Semana · Mes · Año.
+@MainActor @Observable
+final class PeriodoEnergia {
+    var modo = 0
+    static let nombres = ["Hoy", "Semana", "Mes", "Año"]
+    var inicio: Date {
+        let cal = Calendar.current, hoy = cal.startOfDay(for: .now)
+        switch modo {
+        case 1: return cal.date(byAdding: .day, value: -6, to: hoy)!
+        case 2: return cal.date(from: cal.dateComponents([.year, .month], from: .now))!
+        case 3: return cal.date(from: cal.dateComponents([.year], from: .now))!
+        default: return hoy
+        }
+    }
+    var agregacion: String { ["hour", "day", "day", "month"][modo] }
+}
+
+struct FechasNodo: View {
+    @Environment(PeriodoEnergia.self) private var p
+    var body: some View {
+        @Bindable var p = p
+        Picker("", selection: $p.modo) { ForEach(0..<4, id: \.self) { Text(PeriodoEnergia.nombres[$0]).tag($0) } }
+            .pickerStyle(.segmented)
+    }
+}
+
 enum Rango {
     static func inicio(_ span: Nodo?) -> Date {
         let ahora = Date(), cal = Calendar.current
@@ -46,6 +72,7 @@ struct PuntoSerie: Identifiable {
 /// «stack», colores y ejes del web, y el total del período en las series de barras.
 struct GrafNodo: View {
     @Environment(Casa.self) private var casa
+    @Environment(PeriodoEnergia.self) private var selector
     let n: Nodo
     var alto: CGFloat = 190
     @State private var datos: [PuntoSerie]?
@@ -63,7 +90,10 @@ struct GrafNodo: View {
                     Spacer()
                     if barras, let datos, !datos.isEmpty {
                         let u = casa.e(series.first?.s("e"))?.unidad ?? ""
-                        Text("\(Fmt.num(datos.map(\.v).reduce(0, +), 1)) \(u)").font(.caption.weight(.semibold)).foregroundStyle(.secondary)
+                        let suma = datos.map(\.v).reduce(0, +)
+                        let pesos = u == "CLP" || u == "$" || (series.first?.s("e") ?? "").contains("costo")
+                        Text(pesos ? "$\(Fmt.num(suma))" : "\(Fmt.num(suma, suma < 100 ? 1 : 0)) \(u)")
+                            .font(.caption.weight(.semibold)).foregroundStyle(.secondary)
                     }
                 }
                 if let datos, !datos.isEmpty {
@@ -85,7 +115,10 @@ struct GrafNodo: View {
                     .chartForegroundStyleScale(domain: nombres, range: colores)
                     .chartLegend(n.b("leyenda") && series.count > 1 ? .visible : .hidden)
                     .chartYScale(domain: dominio(datos))
-                    .chartYAxis { AxisMarks { v in AxisGridLine(); AxisValueLabel { Text(Fmt.num(v.as(Double.self), 0)) } } }
+                    .chartYAxis {
+                        let paso = (dominio(datos).upperBound - dominio(datos).lowerBound) / 4
+                        AxisMarks { v in AxisGridLine(); AxisValueLabel { Text(Fmt.num(v.as(Double.self), paso < 2 ? 1 : 0)) } }
+                    }
                     .chartXAxis {
                         AxisMarks(values: .automatic(desiredCount: 4)) { v in
                             AxisGridLine()
@@ -102,39 +135,65 @@ struct GrafNodo: View {
                 }
             }
         }
-        .task(id: n.s("x").map { $0 + "\(n["span"] ?? "")" } ?? "\(n["span"] ?? "")") { await cargar() }
+        .task(id: (n.s("x") ?? "") + "\(n["span"] ?? "")" + (esEnergia ? "·\(selector.modo)" : "")) { await cargar() }
     }
+
+    private var esEnergia: Bool { n.n("span")?.s("mode") == "energy" }
 
     private func dominio(_ d: [PuntoSerie]) -> ClosedRange<Double> {
         let vs = d.map(\.v)
+        // barras apiladas: el máximo es la suma de cada pila, no la barra más alta (si no, se cortan arriba)
+        let series = n.ns("series")
+        let apiladas = Set(series.filter { $0.s("tipo") == "bar" }.map { $0.s("n") ?? $0.s("e") ?? "" })
+        var pila: [Date: Double] = [:]
+        for p in d where apiladas.contains(p.serie) { pila[p.t, default: 0] += max(0, p.v) }
+        let tope = max(vs.max() ?? 1, pila.values.max() ?? 0)
         var lo = n.d("ymin") ?? min(0, vs.min() ?? 0)
-        var hi = n.d("ymax") ?? (vs.max() ?? 1)
+        var hi = n.d("ymax") ?? tope
         if n.d("ymin") == nil, n.ns("series").allSatisfy({ $0.s("tipo") != "bar" }), let mn = vs.min(), mn > 0 {
             lo = max(0, mn - (hi - mn) * 0.15)   // líneas que no parten en 0 (temperaturas, %): eje al rango real
         }
         if hi <= lo { hi = lo + 1 }
-        return lo...(hi * 1.05)
+        return lo...(hi * 1.08)   // margen arriba para la barra más alta
     }
 
     private func cargar() async {
-        let desde = Rango.inicio(n.n("span"))
-        let p = Rango.periodo(n.s("agg"), desde: desde)
+        let desde = esEnergia ? selector.inicio : Rango.inicio(n.n("span"))
+        let p = esEnergia ? (n.s("agg") ?? selector.agregacion) : Rango.periodo(n.s("agg"), desde: desde)
         periodo = p
-        var out: [PuntoSerie] = []
         let series = n.ns("series")
-        for stat in Set(series.map { $0.s("stat") ?? "mean" }) {
-            let grupo = series.filter { ($0.s("stat") ?? "mean") == stat }
-            let ids = grupo.compactMap { $0.s("e") }
-            let r = await casa.estadisticas(ids, desde: desde, periodo: p, tipo: stat == "change" ? "change" : stat)
-            for s in grupo {
-                guard let e = s.s("e") else { continue }
-                let nombre = s.s("n") ?? e
-                var pts = r[e] ?? []
-                if pts.isEmpty, stat == "mean" {   // sensor sin estadísticas: historial crudo
+        // todas las estadísticas que piden las series y sus cálculos, agrupadas por tipo (mean / change)
+        var pedir: [String: Set<String>] = [:]
+        for s in series {
+            if let e = s.s("e") { pedir[s.s("stat") ?? "mean", default: []].insert(e) }
+            for t in s.ns("calc") { if let e = t.s("e") { pedir[t.s("stat") ?? "change", default: []].insert(e) } }
+        }
+        var datosStat: [String: [String: [Casa.Punto]]] = [:]
+        for (tipo, ids) in pedir {
+            datosStat[tipo] = await casa.estadisticas(Array(ids), desde: desde, periodo: p, tipo: tipo)
+        }
+        var out: [PuntoSerie] = []
+        for s in series {
+            let nombre = s.s("n") ?? s.s("e") ?? ""
+            var pts: [Casa.Punto]
+            if let calc = s["calc"] as? [Nodo], !calc.isEmpty {
+                // serie calculada: Σ (± término) por período; constantes sumadas a cada período
+                var acc: [Date: Double] = [:]
+                for t in calc where t.s("e") != nil {
+                    let signo = t.s("op") == "subtract" ? -1.0 : 1.0
+                    for x in datosStat[t.s("stat") ?? "change"]?[t.s("e")!] ?? [] { acc[x.t, default: 0] += signo * x.v }
+                }
+                let k = calc.compactMap { $0.d("k") }.reduce(0, +)
+                pts = acc.sorted { $0.key < $1.key }.map { Casa.Punto(t: $0.key, v: $0.value + k) }
+                if acc.isEmpty, calc.allSatisfy({ $0.s("e") == nil }) { continue }   // línea de referencia «Sin uso»
+            } else if let e = s.s("e") {
+                pts = datosStat[s.s("stat") ?? "mean"]?[e] ?? []
+                if pts.isEmpty, (s.s("stat") ?? "mean") == "mean" {   // sensor sin estadísticas: historial crudo
                     pts = await casa.historial(e, horas: Date().timeIntervalSince(desde) / 3600).puntos
                 }
-                out += pts.map { PuntoSerie(serie: nombre, t: $0.t, v: $0.v) }
-            }
+            } else { continue }
+            if let mn = s.d("min") { pts = pts.map { Casa.Punto(t: $0.t, v: max(mn, $0.v)) } }
+            out += pts.map { PuntoSerie(serie: nombre, t: $0.t, v: $0.v) }
         }
         datos = out
     }

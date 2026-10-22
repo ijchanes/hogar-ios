@@ -28,6 +28,17 @@ de verdad, no un envoltorio web). Distribución: Apple Developer Program → ins
   y sus controles por dominio; las fichas con `hogar_detalle` abren sus pestañas del web
 - Inicio nativo: saludo, fecha, familia (foto, en casa o fuera y desde cuándo), clima con pronóstico de 5 días
 
+## v0.4 (2026-10-22)
+- **Menú inferior desplegable** (`Vistas/Navegacion.swift`): 5 accesos (Inicio, Piezas, Energía, Homelab, Seguridad);
+  deslizando hacia arriba, la grilla con todas las secciones (Luces, Clima, Aire, Cámaras, Música, Actividad,
+  Movimiento, Baterías, Wallbox, Energía+, NOC, Docker, NAS, MS-01, Home Assistant, Ajustes)
+- **Geocerca** (`Core/Geocerca.swift`): llegada y salida aunque la app esté cerrada → `device_tracker.hogar_app_<persona>`
+  en HA. Enrolar a la familia: `ENROLAMIENTO.md`
+- **Energía**: selector Departamento (neto: canal del depto, sin wallbox ni bodega) | Total + Wallbox (Energía+)
+- Gráficos: series calculadas (No medido, grupos de varios medidores), selector Hoy · Semana · Mes · Año de las vistas
+  de energía, pilas sin cortarse; todo tile del «Ahora» abre su detalle; feed de actividad en el inicio
+- Cambio de sitio sin «HA rechazó la sesión» (se descartaba tarde el access token del sitio anterior)
+
 ## Pantallas (fase 1)
 Inicio («Ahora» + luces prendidas) · Habitaciones (fichas estilo Homey → pieza con luces regulables, termostatos, A/C,
 purificador, extractor, enchufes, equipos, aperturas, parlantes y temperatura 24 h) · Energía (tarifa animada,

@@ -9,7 +9,7 @@ options:
 settings:
   base:
     SWIFT_VERSION: "5.0"
-    MARKETING_VERSION: "0.3.0"
+    MARKETING_VERSION: "0.4.0"
     CURRENT_PROJECT_VERSION: "1"
     DEVELOPMENT_TEAM: W4A848659B  # Personal Team gratuito (firma de 7 días); cambiar al Team ID de la cuenta pagada
     CODE_SIGN_STYLE: Automatic
@@ -36,6 +36,8 @@ targets:
         ITSAppUsesNonExemptEncryption: false
         NSLocalNetworkUsageDescription: "Para conectarse a Home Assistant en la red de la casa."
         NSFaceIDUsageDescription: "Para abrir el Hogar con Face ID."
+        NSLocationWhenInUseUsageDescription: "Para avisarle a la casa cuando llegas o te vas."
+        NSLocationAlwaysAndWhenInUseUsageDescription: "Para avisarle a la casa cuando llegas o te vas, aunque la app esté cerrada (prepara el clima antes de que llegues)."
         NSAppTransportSecurity:
           NSAllowsArbitraryLoads: true      # HA local por HTTP (10.10.31.6 / 10.10.71.6)
           NSAllowsLocalNetworking: true

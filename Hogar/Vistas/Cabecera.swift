@@ -199,3 +199,56 @@ struct RedNodo: View {
         .buttonStyle(.plain)
     }
 }
+
+/// Presencia de la familia: estado actual (sin parpadeos, sensor.presencia_<clave>) y sus llegadas/salidas de 7 días.
+struct PresenciaView: View {
+    @Environment(Casa.self) private var casa
+    @State private var eventos: [Casa.Evento] = []
+
+    var body: some View {
+        let personas = Cabecera.familia
+        List {
+            Section {
+                ForEach(NodoID.lista(personas)) { p in
+                    let k = p.nodo.s("clave") ?? ""
+                    let e = casa.e("sensor.presencia_\(k)")
+                    let foto = casa.e(p.nodo.s("entidad"))?.texto("entity_picture")
+                    HStack(spacing: 12) {
+                        Group {
+                            if let foto { ImagenHA(ruta: foto) } else {
+                                Text(p.nodo.s("inicial") ?? "?").font(.headline).foregroundStyle(.white)
+                                    .frame(maxWidth: .infinity, maxHeight: .infinity).background(Color.hogar("indigo"))
+                            }
+                        }
+                        .frame(width: 40, height: 40).clipShape(Circle())
+                        VStack(alignment: .leading) {
+                            Text(p.nodo.s("nombre") ?? "").font(.headline)
+                            Text("\(e?.estado ?? "–") · \(e.map { Fmt.hace($0.cambio) } ?? "")").font(.subheadline).foregroundStyle(.secondary)
+                        }
+                        Spacer()
+                        Image(systemName: e?.estado == "En casa" ? "house.fill" : "figure.walk")
+                            .foregroundStyle(e?.estado == "En casa" ? Color.hogar("green") : .secondary)
+                    }
+                }
+            }
+            Section("Últimos 7 días") {
+                if eventos.isEmpty { Text("Sin cambios.").foregroundStyle(.secondary) }
+                ForEach(eventos.prefix(60)) { ev in
+                    let n = Cabecera.familia.first { "sensor.presencia_\($0.s("clave") ?? "")" == ev.entidad }?.s("nombre") ?? ev.nombre
+                    HStack {
+                        Image(systemName: ev.estado == "En casa" ? "arrow.down.left.circle.fill" : "arrow.up.right.circle.fill")
+                            .foregroundStyle(ev.estado == "En casa" ? Color.hogar("green") : .secondary)
+                        Text("\(n) \(ev.estado == "En casa" ? "llegó" : "salió")")
+                        Spacer()
+                        Text(ev.cuando, format: .dateTime.weekday(.abbreviated).day().hour().minute()).font(.caption).foregroundStyle(.secondary)
+                    }
+                }
+            }
+        }
+        .navigationTitle("Presencia")
+        .task {
+            eventos = await casa.registro(Cabecera.familia.compactMap { $0.s("clave").map { "sensor.presencia_\($0)" } }, horas: 168)
+                .filter { ["En casa", "Fuera"].contains($0.estado) }
+        }
+    }
+}

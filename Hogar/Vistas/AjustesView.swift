@@ -1,5 +1,6 @@
 import SwiftUI
 import UniformTypeIdentifiers
+import CoreLocation
 
 struct AjustesView: View {
     @Environment(Casa.self) private var casa
@@ -10,6 +11,16 @@ struct AjustesView: View {
     @State private var mensaje: String?
     @State private var hayCert = Llavero.hayCertificado
     @AppStorage("faceid") private var faceID = false
+    @AppStorage("geocerca.activa") private var geo = false
+
+    static func permiso(_ a: CLAuthorizationStatus) -> String {
+        switch a {
+        case .authorizedAlways: return "Siempre ✓"
+        case .authorizedWhenInUse: return "Solo al usar la app (cambiar a «Siempre»)"
+        case .denied, .restricted: return "Denegado (Ajustes de iOS)"
+        default: return "Sin pedir"
+        }
+    }
 
     var body: some View {
         NavigationStack {
@@ -47,6 +58,18 @@ struct AjustesView: View {
                     Text("Fuera de casa")
                 } footer: {
                     Text("Cloudflare exige el certificado de cliente del iPhone (appdata/cloudflare-mtls/iphone-ignacio.p12) para entrar a HA desde fuera de casa.")
+                }
+                Section {
+                    Toggle("Avisar llegada y salida", isOn: Binding(get: { geo }, set: { geo = $0; Geocerca.compartida.activar($0) }))
+                    if geo {
+                        LabeledContent("Permiso", value: Self.permiso(Geocerca.compartida.autorizacion))
+                        LabeledContent("Casas vigiladas", value: "\(Geocerca.compartida.regiones)")
+                        if let u = Geocerca.compartida.ultimo { Text(u).font(.footnote).foregroundStyle(.secondary) }
+                    }
+                } header: {
+                    Text("Presencia")
+                } footer: {
+                    Text("Con el permiso de ubicación «Siempre», iOS despierta la app al cruzar el límite de la casa (aunque la hayas cerrado) y la app actualiza device_tracker.hogar_app_<tu nombre> en HA.")
                 }
                 Section {
                     Toggle("Pedir Face ID al abrir", isOn: $faceID)

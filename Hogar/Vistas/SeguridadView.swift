@@ -34,6 +34,7 @@ struct SeguridadView: View {
 /// Armar / desarmar con un toque (la alarma Ajax no pide código), como el tile del Hogar web.
 struct PanelAlarma: View {
     @Environment(Casa.self) private var casa
+    var entidad: String?
     private let modos: [(String, String, String, String)] = [
         ("armed_home", "En casa", "mdi:shield-home", "alarm_arm_home"),
         ("armed_away", "Ausente", "mdi:shield-lock", "alarm_arm_away"),
@@ -41,7 +42,7 @@ struct PanelAlarma: View {
         ("disarmed", "Apagar", "mdi:shield-off-outline", "alarm_disarm")]
 
     var body: some View {
-        if let id = casa.manifiesto?.seguridad?.alarma ?? casa.manifiesto?.resumen.alarma, let e = casa.e(id) {
+        if let id = entidad ?? casa.manifiesto?.seguridad?.alarma ?? casa.manifiesto?.resumen.alarma, let e = casa.e(id) {
             Tarjeta {
                 VStack(alignment: .leading, spacing: 12) {
                     HStack(spacing: 12) {
