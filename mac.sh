@@ -12,8 +12,7 @@ AQUI=$(cd "$(dirname "$0")" && pwd)
 
 sincronizar() {
   ssh "$MAC" "mkdir -p $DIR"
-  rsync -a --delete --exclude .git --exclude '*.xcodeproj' --exclude build "$AQUI/" "$MAC:${DIR/\~/\$HOME}/" 2>/dev/null \
-    || rsync -a --delete --exclude .git --exclude '*.xcodeproj' --exclude build "$AQUI/" "$MAC:Developer/hogar-ios/"
+  rsync -a --delete --exclude .git --exclude '*.xcodeproj' --exclude build "$AQUI/" "$MAC:Developer/hogar-ios/"
   ssh "$MAC" "cd $DIR && /opt/homebrew/bin/xcodegen generate --quiet"
 }
 
