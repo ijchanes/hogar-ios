@@ -10,10 +10,19 @@ struct InicioView: View {
     @Environment(Casa.self) private var casa
     @Environment(Navegador.self) private var nav
     @State private var ajustes = false
+    @State private var personalizar = ProcessInfo.processInfo.environment["HOGAR_PERSONALIZAR"] == "1"   // DEBUG: capturas
     @State private var hoja: Hoja?
     private let cols = [GridItem(.flexible(), spacing: 10), GridItem(.flexible(), spacing: 10), GridItem(.flexible(), spacing: 10)]
 
+    /// Bloques del inicio (en el orden por defecto); Personalizar los reordena, oculta o suma secciones de otras vistas.
+    static let bloques: [Unidad] = [("cabecera", "Saludo y familia"), ("tiempo", "Clima exterior y pronóstico"),
+                                    ("atencion", "Atención (alertas)"), ("ahora", "Ahora"), ("resumen", "Resumen de la casa"),
+                                    ("energia", "Energía"), ("clima", "Clima interior"), ("favoritos", "Favoritos"),
+                                    ("flujos", "Flujos"), ("habitaciones", "Habitaciones"), ("actividad", "Actividad")]
+        .map { Unidad(id: $0.0, titulo: $0.1, nodos: []) }
+
     var body: some View {
+        let p = Diseno.shared.de("inicio")
         ScrollView {
             VStack(alignment: .leading, spacing: 22) {
                 EstadoConexion()
@@ -23,37 +32,8 @@ struct InicioView: View {
                             hoja = h
                         }
                     }
-                Cabecera(cfg: cabeceraWeb)
-                if let w = casa.manifiesto?.resumen.clima { TiempoNodo(entidad: w) }
-                Atencion { hoja = .atencion }
-                if let m = casa.manifiesto {
-                    VStack(alignment: .leading, spacing: 10) {
-                        HStack {
-                            Text("Ahora").font(.title3.weight(.semibold))
-                            Spacer()
-                            NavigationLink { SeguridadView() } label: {
-                                HStack(spacing: 2) { Text("Seguridad"); Image(systemName: "chevron.right") }.font(.subheadline)
-                            }
-                        }
-                        .padding(.horizontal, 4)
-                        LazyVGrid(columns: cols, spacing: 10) { FichasAhora(m: m, hoja: $hoja) }
-                    }
-                    ResumenCasa()
-                    VStack(alignment: .leading, spacing: 10) {
-                        encabezado("Energía", "mdi:lightning-bolt", destino: "energia")
-                        LazyVGrid(columns: cols, spacing: 10) { energia(m) }
-                    }
-                    VStack(alignment: .leading, spacing: 10) {
-                        encabezado("Clima", "mdi:home-thermometer-outline", destino: "aire")
-                        LazyVGrid(columns: cols, spacing: 10) { clima(m) }
-                    }
-                    Favoritos()
-                    Flujos()
-                    VStack(alignment: .leading, spacing: 10) {
-                        Text("Habitaciones").font(.title3.weight(.semibold)).padding(.horizontal, 4)
-                        PiezasMini()
-                    }
-                    ActividadReciente()
+                ForEach(Unidades.ordenar(Self.bloques, p, catalogo: PersonalizarView.catalogo(casa))) { u in
+                    bloque(u, p)
                 }
             }
             .padding(.horizontal)
@@ -75,8 +55,14 @@ struct InicioView: View {
                 }
             }
             ToolbarItem(placement: .topBarTrailing) {
-                Button { ajustes = true } label: { Image(systemName: "gearshape") }
+                HStack {
+                    Button { personalizar = true } label: { Image(systemName: "slider.horizontal.3") }.accessibilityLabel("Personalizar")
+                    Button { ajustes = true } label: { Image(systemName: "gearshape") }
+                }
             }
+        }
+        .sheet(isPresented: $personalizar) {
+            PersonalizarView(vista: "inicio", titulo: "Inicio", base: Self.bloques, permiteTiles: false)
         }
         .sheet(isPresented: $ajustes) { AjustesView() }
         .sheet(item: $hoja) { h in
@@ -97,6 +83,51 @@ struct InicioView: View {
             }
             .environment(nav)   // las hojas no heredan el navegador: sin esto, Clima (menús del A/C) botaba la app
             .presentationDetents([.medium, .large])
+        }
+    }
+
+    @ViewBuilder
+    private func bloque(_ u: Unidad, _ p: PrefsVista) -> some View {
+        if u.id.hasPrefix("x:") {
+            BloqueNodos(nodos: Unidades.conTiles(u.nodos, unidad: u.id, p))
+        } else if let m = casa.manifiesto {
+            switch u.id {
+            case "cabecera": Cabecera(cfg: cabeceraWeb)
+            case "tiempo": if let w = m.resumen.clima { TiempoNodo(entidad: w) }
+            case "atencion": Atencion { hoja = .atencion }
+            case "ahora":
+                    VStack(alignment: .leading, spacing: 10) {
+                        HStack {
+                            Text("Ahora").font(.title3.weight(.semibold))
+                            Spacer()
+                            NavigationLink { SeguridadView() } label: {
+                                HStack(spacing: 2) { Text("Seguridad"); Image(systemName: "chevron.right") }.font(.subheadline)
+                            }
+                        }
+                        .padding(.horizontal, 4)
+                        LazyVGrid(columns: cols, spacing: 10) { FichasAhora(m: m, hoja: $hoja) }
+                    }
+            case "resumen": ResumenCasa()
+            case "energia":
+                    VStack(alignment: .leading, spacing: 10) {
+                        encabezado("Energía", "mdi:lightning-bolt", destino: "energia")
+                        LazyVGrid(columns: cols, spacing: 10) { energia(m) }
+                    }
+            case "clima":
+                    VStack(alignment: .leading, spacing: 10) {
+                        encabezado("Clima", "mdi:home-thermometer-outline", destino: "aire")
+                        LazyVGrid(columns: cols, spacing: 10) { clima(m) }
+                    }
+            case "favoritos": Favoritos()
+            case "flujos": Flujos()
+            case "habitaciones":
+                    VStack(alignment: .leading, spacing: 10) {
+                        Text("Habitaciones").font(.title3.weight(.semibold)).padding(.horizontal, 4)
+                        PiezasMini()
+                    }
+            case "actividad": ActividadReciente()
+            default: EmptyView()
+            }
         }
     }
 

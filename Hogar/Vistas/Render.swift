@@ -165,7 +165,9 @@ struct IdTexto: Identifiable { let id: String }
 struct VistaGenerica: View {
     @Environment(Casa.self) private var casa
     @State private var periodo = PeriodoEnergia()
+    @State private var personalizar = ProcessInfo.processInfo.environment["HOGAR_PERSONALIZAR"] == "1"   // DEBUG: capturas
     let clave: String
+    var cabeza: AnyView? = nil   // contenido nativo al comienzo (p. ej. la tarjeta del HA de Marbella en su Homelab)
 
     var body: some View {
         let v = casa.vistas[clave] ?? [:]
@@ -173,8 +175,12 @@ struct VistaGenerica: View {
             // perezoso: una vista como Docker o Energía+ tiene 75–110 gráficos; solo se cargan los que aparecen
             LazyVStack(alignment: .leading, spacing: 20) {
                 EstadoConexion()
-                ForEach(NodoID.lista(Self.filtrar(v.ns("secciones")))) { s in
-                    BloqueNodos(nodos: s.nodo.ns("c"))
+                if let cabeza { cabeza }
+                // secciones en el orden del usuario (Personalizar), sin las ocultas y con las traídas de otras vistas
+                let p = Diseno.shared.de(clave)
+                let unidades = Unidades.ordenar(Unidades.de(v), p, catalogo: PersonalizarView.catalogo(casa))
+                ForEach(Self.filtrar(unidades)) { u in
+                    BloqueNodos(nodos: Unidades.conTiles(u.nodos, unidad: u.id, p))
                 }
             }
             .padding()
@@ -182,6 +188,15 @@ struct VistaGenerica: View {
         .refreshable { await casa.recargar() }
         .environment(periodo)
         .navigationTitle(v.s("titulo") ?? clave)
+        .toolbar {
+            ToolbarItem(placement: .topBarTrailing) {
+                Button { personalizar = true } label: { Image(systemName: "slider.horizontal.3") }
+                    .accessibilityLabel("Personalizar")
+            }
+        }
+        .sheet(isPresented: $personalizar) {
+            PersonalizarView(vista: clave, titulo: v.s("titulo") ?? clave, base: Unidades.de(v))
+        }
     }
 }
 
@@ -191,6 +206,13 @@ extension VistaGenerica {
         guard let f = ProcessInfo.processInfo.environment["HOGAR_FILTRO"], !f.isEmpty else { return ss }
         return ss.filter { s in
             (try? JSONSerialization.data(withJSONObject: s)).map { String(decoding: $0, as: UTF8.self).contains(f) } ?? true
+        }
+    }
+
+    static func filtrar(_ us: [Unidad]) -> [Unidad] {
+        guard let f = ProcessInfo.processInfo.environment["HOGAR_FILTRO"], !f.isEmpty else { return us }
+        return us.filter { u in
+            (try? JSONSerialization.data(withJSONObject: u.nodos)).map { String(decoding: $0, as: UTF8.self).contains(f) } ?? true
         }
     }
 }
@@ -259,7 +281,13 @@ struct Fraccion: LayoutValueKey { static let defaultValue: Double = 1 }
 /// Fichas y tiles en grillas de 2+ columnas (o filas angostas): formato vertical de alto fijo, igual para todas,
 /// sin importar el largo del texto o el estado del equipo (2026-10-22: antes ViewThatFits alternaba alto y bajo).
 private struct FichaCompactaKey: EnvironmentKey { static let defaultValue = false }
+private struct PestanaIdKey: EnvironmentKey { static let defaultValue: String? = nil }
 extension EnvironmentValues {
+    /// Pestaña a la que pertenece la vista (Actividad.shared pausa el trabajo periódico de las que no se ven)
+    var pestanaId: String? {
+        get { self[PestanaIdKey.self] }
+        set { self[PestanaIdKey.self] = newValue }
+    }
     var fichaCompacta: Bool {
         get { self[FichaCompactaKey.self] }
         set { self[FichaCompactaKey.self] = newValue }

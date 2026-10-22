@@ -470,7 +470,7 @@ struct ActividadReciente: View {
             await casa.suscribirPlantilla(Dinamica.movimiento)
             await casa.suscribirPlantilla(Dinamica.atencion)
             repeat {
-                await cargar()
+                if !cargado || Actividad.shared.activa("inicio") { await cargar() }
                 try? await Task.sleep(nanoseconds: 60_000_000_000)
             } while !Task.isCancelled
         }

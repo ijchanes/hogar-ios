@@ -23,8 +23,9 @@ struct HogarApp: App {
             .task { await casa.arrancar() }
             .onChange(of: fase) { _, f in
                 switch f {
-                case .background: salio = Date()
+                case .background: salio = Date(); Actividad.shared.app = false
                 case .active:
+                    Actividad.shared.app = true
                     // Face ID al volver si pasó más de 1 min fuera de la app
                     if pedirFaceID, let s = salio, Date().timeIntervalSince(s) > 60 { bloqueada = true }
                     salio = nil

@@ -28,6 +28,16 @@ de verdad, no un envoltorio web). Distribución: Apple Developer Program → ins
   y sus controles por dominio; las fichas con `hogar_detalle` abren sus pestañas del web
 - Inicio nativo: saludo, fecha, familia (foto, en casa o fuera y desde cuándo), clima con pronóstico de 5 días
 
+## v0.6 (2026-10-22)
+- **Personalizar** (ícono de controles arriba a la derecha) en Inicio y en todas las vistas del web: reordenar,
+  ocultar y volver a mostrar secciones, traer secciones de otras vistas y, dentro de cada sección, reordenar u ocultar
+  sus tiles. Se guarda por sitio y vista en el teléfono (`Vistas/Diseno.swift`). **Piezas** guarda su orden en HA
+  (`input_number.hogar_orden_*`): igual en el web y en todos los teléfonos
+- Rendimiento (~30 % → 0–3 % de CPU en el simulador): cada entidad y plantilla en su propia caja observable (antes un
+  cambio de cualquier entidad redibujaba la app), trabajo periódico pausado en pestañas ocultas y en segundo plano, JS
+  con estadísticas cada 60 s, sin animaciones infinitas
+- Homelab de Marbella: la tarjeta de su HA (equipo físico) como la de la VM 100 de Terralta; cada sitio solo el suyo
+
 ## v0.5 (2026-10-22)
 - Menú inferior (orden del dueño): fila 1 siempre visible **Inicio · Piezas · Energía · Homelab · Seguridad**; al
   deslizar hacia arriba, fila 2 **Luces · Clima · Wallbox · Energía+ · Más** (en Marbella, Cámaras en vez de Wallbox);

@@ -35,6 +35,7 @@ enum Dinamica {
 /// Imagen de HA con autenticación (camera_proxy, media_player_proxy); se refresca cada `cada` segundos si se indica.
 struct ImagenHA: View {
     @Environment(Casa.self) private var casa
+    @Environment(\.pestanaId) private var pestana
     let ruta: String
     var cada: Double?
     var relleno: ContentMode = .fill
@@ -50,7 +51,8 @@ struct ImagenHA: View {
         }
         .task(id: ruta) {
             repeat {
-                if let d = await casa.datos(ruta), let i = UIImage(data: d) { imagen = i }
+                if imagen == nil || Actividad.shared.activa(pestana),
+                   let d = await casa.datos(ruta), let i = UIImage(data: d) { imagen = i }
                 guard let cada else { break }
                 try? await Task.sleep(nanoseconds: UInt64(cada * 1e9))
             } while !Task.isCancelled

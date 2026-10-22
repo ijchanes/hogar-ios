@@ -64,11 +64,12 @@ struct Pestanas: View {
             // Energía+ y sus ~75 gráficos cargaban aunque nadie las abriera, y una que se colgara colgaba el arranque)
             ForEach(vivas.filter { visitadas.contains($0) }, id: \.self) { id in
                 PestanaNav { raiz(id) }
+                    .environment(\.pestanaId, id)
                     .opacity(actual == id ? 1 : 0)
                     .allowsHitTesting(actual == id)
             }
             if !vivas.contains(actual) {
-                PestanaNav { raiz(actual) }.id(actual)
+                PestanaNav { raiz(actual) }.environment(\.pestanaId, actual).id(actual)
             }
             if abierto {
                 Color.black.opacity(0.2).ignoresSafeArea()
@@ -76,7 +77,8 @@ struct Pestanas: View {
             }
         }
         .safeAreaInset(edge: .bottom, spacing: 0) { cajon }
-        .onChange(of: actual, initial: true) { _, a in visitadas.insert(a) }
+        .onChange(of: actual, initial: true) { _, a in visitadas.insert(a); Actividad.shared.pestana = a }
+        .onChange(of: casa.sitio, initial: true) { _, s in Diseno.shared.cargar(s.id) }
         .sheet(isPresented: $mas) { hojaMas.presentationDetents([.medium, .large]).presentationDragIndicator(.visible) }
         .sheet(isPresented: $ajustes) { AjustesView() }
     }

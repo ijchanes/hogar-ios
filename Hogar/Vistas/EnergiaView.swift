@@ -53,7 +53,6 @@ struct Tarifa: View {
                             Icono(nombre: e.texto("icon") ?? "mdi:transmission-tower", tam: 22)
                                 .foregroundStyle(color).frame(width: 40, height: 40)
                                 .background(color.opacity(0.18), in: Circle())
-                                .symbolEffect(.pulse)
                             VStack(alignment: .leading, spacing: 2) {
                                 Text("Ahora: \(Self.nombre(e.estado))").font(.headline)
                                 Text(falta(e, ahora: ctx.date)).font(.caption).foregroundStyle(.secondary)
@@ -81,7 +80,6 @@ private struct Franja: View {
     let hoy: [String]
     let actual: String
     let hora: Double
-    @State private var brillo = false
 
     var body: some View {
         // tramos contiguos → segmentos con su hora de inicio
@@ -96,13 +94,7 @@ private struct Franja: View {
                         let activo = s.b == actual && Int(hora) >= s.h && Int(hora) < s.h + s.n
                         Rectangle()
                             .fill((Tarifa.colores[s.b] ?? .gray).opacity(activo ? 1 : 0.38))
-                            .overlay {
-                                if activo {
-                                    LinearGradient(colors: [.clear, .white.opacity(0.35), .clear], startPoint: .leading, endPoint: .trailing)
-                                        .offset(x: brillo ? w : -w)
-                                }
-                            }
-                            .clipped()
+                            .overlay { if activo { RoundedRectangle(cornerRadius: 0).stroke(.white.opacity(0.6), lineWidth: 1.5) } }
                             .frame(width: w * Double(s.n) / Double(max(1, hoy.count)))
                             .overlay(alignment: .bottomLeading) {
                                 Text(String(format: "%02d", s.h)).font(.system(size: 10)).foregroundStyle(.secondary).offset(x: 3, y: 15)
@@ -115,12 +107,10 @@ private struct Franja: View {
                 let x = w * hora / 24
                 Capsule().fill(.primary).frame(width: 3, height: 36).offset(x: x - 1.5, y: -5)
                 Circle().fill(.primary).frame(width: 11, height: 11).offset(x: x - 5.5, y: -10)
-                    .phaseAnimator([1.0, 1.6]) { c, f in c.shadow(color: .primary.opacity(f == 1 ? 0.5 : 0), radius: f * 4) }
-                    animation: { _ in .easeOut(duration: 1.8) }
+                    .shadow(color: .primary.opacity(0.35), radius: 3)
             }
         }
         .frame(height: 26)
-        .onAppear { withAnimation(.linear(duration: 3.2).repeatForever(autoreverses: false)) { brillo = true } }
     }
 }
 

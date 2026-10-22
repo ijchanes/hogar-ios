@@ -26,7 +26,7 @@ final class MotorJS {
         // estado de una entidad como objeto JS {entity_id, state, attributes, last_changed}
         let estado: @convention(block) (String) -> Any = { [weak self] id in
             MainActor.assumeIsolated {
-                guard let e = self?.casa?.estados[id] else { return NSNull() }
+                guard let e = self?.casa?.e(id) else { return NSNull() }
                 let iso = ISO8601DateFormatter().string(from: e.cambio)
                 return ["entity_id": id, "state": e.estado, "attributes": e.attrs, "last_changed": iso, "last_updated": iso]
             }

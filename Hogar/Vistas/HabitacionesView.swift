@@ -4,6 +4,7 @@ import Charts
 struct HabitacionesView: View {
     @Environment(Casa.self) private var casa
     @State private var piezaInicial: Manifiesto.Pieza?
+    @State private var ordenar = false
     @State private var abrioInicial = false
     private let cols = [GridItem(.flexible(), spacing: 12), GridItem(.flexible(), spacing: 12)]
 
@@ -20,6 +21,10 @@ struct HabitacionesView: View {
             }
             .refreshable { await casa.recargar() }
             .navigationTitle("Habitaciones")
+            .toolbar {
+                Button { ordenar = true } label: { Image(systemName: "slider.horizontal.3") }.accessibilityLabel("Ordenar piezas")
+            }
+            .sheet(isPresented: $ordenar) { OrdenPiezas() }
         }
         .navigationDestination(isPresented: Binding(get: { piezaInicial != nil }, set: { if !$0 { piezaInicial = nil } })) {
             if let p = piezaInicial { PiezaView(pieza: p) }

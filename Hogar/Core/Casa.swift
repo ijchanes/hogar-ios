@@ -1,6 +1,25 @@
 import Foundation
 import Observation
 
+/// Una entidad (o una plantilla) en su propia caja observable: una vista se redibuja solo cuando cambia lo que lee.
+/// Antes los ~480 estados vivían en un solo diccionario observado y cada cambio (el empalme cambia cada segundo)
+/// invalidaba la app entera: ~30 % de CPU (2026-10-22).
+@MainActor @Observable
+final class CajaEntidad { var e: Entidad? }
+
+@MainActor @Observable
+final class CajaTexto { var v: String? }
+
+/// Qué está a la vista: el trabajo periódico (JS de las fichas, cámaras, actividad) se pausa en pestañas ocultas y con la
+/// app en segundo plano.
+@MainActor
+final class Actividad {
+    static let shared = Actividad()
+    var app = true
+    var pestana = "inicio"
+    func activa(_ id: String?) -> Bool { app && (id == nil || id == pestana) }
+}
+
 /// Estado de la app: sitio elegido, conexión, manifiesto y estados de las entidades (en vivo).
 @MainActor @Observable
 final class Casa {
@@ -9,8 +28,8 @@ final class Casa {
     private(set) var sitio: Sitio
     private(set) var fase: Fase = .iniciando
     private(set) var manifiesto: Manifiesto?
-    private(set) var estados: [String: Entidad] = [:]
-    private(set) var plantillas: [String: String] = [:]
+    @ObservationIgnored private var cajas: [String: CajaEntidad] = [:]
+    @ObservationIgnored private var cajasTpl: [String: CajaTexto] = [:]
     private(set) var remoto = false              // conectado por Cloudflare (fuera de casa)
     private(set) var vistas: [String: [String: Any]] = [:]   // vistas.json: vistas del Hogar web traducidas
     private(set) var popups: [String: [String: Any]] = [:]
@@ -70,8 +89,8 @@ final class Casa {
         manifiesto = nil
         vistas = [:]
         popups = [:]
-        estados = [:]
-        plantillas = [:]
+        cajas.values.forEach { $0.e = nil }
+        cajasTpl.values.forEach { $0.v = nil }
         origenPlantilla = [:]
         extras = []
         await arrancar()
@@ -232,24 +251,36 @@ final class Casa {
     }
 
     private func aplicar(_ ev: [String: Any]) {
-        var nuevos = estados
         if let a = ev["a"] as? [String: [String: Any]] {
-            for (id, c) in a { nuevos[id] = Entidad(id: id, comprimida: c) }
+            for (id, c) in a { caja(id).e = Entidad(id: id, comprimida: c) }
         }
         if let c = ev["c"] as? [String: [String: Any]] {
-            for (id, diff) in c { nuevos[id]?.aplicar(diff) }
+            for (id, diff) in c { cajas[id]?.e?.aplicar(diff) }
         }
-        if let r = ev["r"] as? [String] { r.forEach { nuevos[$0] = nil } }
-        estados = nuevos
+        if let r = ev["r"] as? [String] { r.forEach { cajas[$0]?.e = nil } }
+    }
+
+    private func caja(_ id: String) -> CajaEntidad {
+        if let c = cajas[id] { return c }
+        let c = CajaEntidad()
+        cajas[id] = c
+        return c
+    }
+
+    private func cajaTpl(_ k: String) -> CajaTexto {
+        if let c = cajasTpl[k] { return c }
+        let c = CajaTexto()
+        cajasTpl[k] = c
+        return c
     }
 
     // MARK: lectura
 
-    func e(_ id: String?) -> Entidad? { id.flatMap { estados[$0] } }
+    func e(_ id: String?) -> Entidad? { id.flatMap { caja($0).e } }
 
     /// Plantilla Jinja renderizada por HA (las fichas del Homelab). Llamar `suscribirPlantilla` en `.task` de la vista.
     func plantilla(_ t: String, entidad: String? = nil) -> String? {
-        t.contains("{") ? plantillas[Self.clave(t, entidad)] : t
+        t.contains("{") ? cajaTpl(Self.clave(t, entidad)).v : t
     }
 
     private static func clave(_ t: String, _ e: String?) -> String { e.map { "\($0)|\(t)" } ?? t }
@@ -260,7 +291,7 @@ final class Casa {
         guard tpl.contains("{"), subsPlantilla[t] == nil, let c = conexion else { return }
         subsPlantilla[t] = -1
         origenPlantilla[t] = (tpl, entidad)
-        if plantillas[t] == nil { plantillas[t] = "" }
+        if cajaTpl(t).v == nil { cajaTpl(t).v = "" }
         var msg: [String: Any] = ["type": "render_template", "template": tpl, "report_errors": false]
         if let entidad { msg["variables"] = ["entity": entidad, "config": ["entity": entidad]] }
         do {
@@ -273,7 +304,7 @@ final class Casa {
                 case let x?: r = "\(x)"
                 default: r = ""
                 }
-                Task { @MainActor in self?.plantillas[t] = r }
+                Task { @MainActor in if self?.cajaTpl(t).v != r { self?.cajaTpl(t).v = r } }
             }
             subsPlantilla[t] = id
         } catch {
@@ -283,13 +314,13 @@ final class Casa {
 
     /// Plantilla que devuelve una lista JSON (baterías, movimiento, favoritos…), ya decodificada.
     func lista(_ t: String) -> [Any]? {
-        guard let r = plantillas[t], let d = r.data(using: .utf8) else { return nil }
+        guard let r = cajaTpl(t).v, let d = r.data(using: .utf8) else { return nil }
         return (try? JSONSerialization.jsonObject(with: d)) as? [Any]
     }
 
     /// Suscribe entidades que no vienen en el manifiesto (favoritos de la etiqueta «Favorito»).
     func suscribirExtra(_ ids: [String]) async {
-        let nuevos = ids.filter { estados[$0] == nil && !extras.contains($0) && !(manifiesto?.entidades.contains($0) ?? false) }
+        let nuevos = ids.filter { cajas[$0]?.e == nil && !extras.contains($0) && !(manifiesto?.entidades.contains($0) ?? false) }
         guard !nuevos.isEmpty, let c = conexion else { return }
         nuevos.forEach { extras.insert($0) }
         _ = try? await c.suscribir(["type": "subscribe_entities", "entity_ids": nuevos]) { [weak self] ev in

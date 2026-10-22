@@ -5,6 +5,7 @@ import Charts
 /// («js» + «lib»), que la app ejecuta en el motor JS con el mismo `hass` del navegador.
 struct HogarFichasNodo: View {
     @Environment(Casa.self) private var casa
+    @Environment(\.pestanaId) private var pestana
     let n: Nodo
     @State private var valores: [Int: Any] = [:]
     @State private var total: Any?
@@ -44,8 +45,18 @@ struct HogarFichasNodo: View {
 
     /// Re-evalúa los JS cada «actualizar» segundos (como el web).
     private func refrescar() async {
-        let cada = max(5, n.d("actualizar") ?? 30)
+        // los JS que consultan estadísticas (await, _ST, _COMBO) cada 60 s como mínimo: cada consulta trae miles de filas
+        let pesados = fichas.contains { ($0.s("js").flatMap { casa.motor.resolver($0) } ?? "").contains("await") }
+            || (n.n("total")?.s("js").flatMap { casa.motor.resolver($0) } ?? "").contains("await")
+        let cada = max(pesados ? 60 : 10, n.d("actualizar") ?? 30)
+        var primera = true
         repeat {
+            // pestaña oculta o app en segundo plano: no calcular (la primera vez sí, para no mostrar vacío)
+            if !primera && !Actividad.shared.activa(pestana) {
+                try? await Task.sleep(nanoseconds: 3_000_000_000)
+                continue
+            }
+            primera = false
             var faltan = false
             for (i, f) in fichas.enumerated() where f.s("js") != nil && Self.simple(f.s("js")) == nil {
                 let r = await casa.motor.evaluar(lib: n.s("lib"), js: f.s("js"))
