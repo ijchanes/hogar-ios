@@ -4,6 +4,7 @@
 #   ./mac.sh preparar      instala Homebrew/XcodeGen si faltan y verifica Xcode
 #   ./mac.sh compilar      sincroniza, genera el proyecto y compila para el simulador (revisa errores)
 #   ./mac.sh iphone        compila firmado e instala en el iPhone conectado (cable o misma red, ya emparejado en Xcode)
+#   ./mac.sh simulador     abre la app en el simulador con el token del LXC y trae una captura
 #   ./mac.sh testflight    archiva y sube a TestFlight (requiere la clave de App Store Connect en el Mac)
 set -euo pipefail
 MAC=${MAC:-ijchanes@10.10.21.163}
@@ -26,14 +27,13 @@ case "${1:-compilar}" in
   compilar)
     sincronizar
     ssh "$MAC" "cd $DIR && xcodebuild -project Hogar.xcodeproj -scheme Hogar -destination 'generic/platform=iOS Simulator' \
-      -derivedDataPath build -quiet build 2>&1 | grep -E 'error:|warning: unre|BUILD' | head -60; echo FIN \${PIPESTATUS[0]}"
+      -derivedDataPath build build 2>&1 | grep -E 'error:|warning: |BUILD (SUCCEEDED|FAILED)' | sort -u | head -60"
     ;;
-  iphone)
+  simulador)   # mac.sh simulador [mcp] [captura.png]: abre la app en el simulador con el token de HA del LXC (sin imprimirlo)
     sincronizar
-    ssh "$MAC" "cd $DIR && xcodebuild -project Hogar.xcodeproj -scheme Hogar -destination 'generic/platform=iOS' \
-      -derivedDataPath build -allowProvisioningUpdates -quiet build 2>&1 | grep -E 'error:|BUILD' | head -40 &&
-      ID=\$(xcrun devicectl list devices 2>/dev/null | awk '/iPhone/ && /connected|available/ {print \$3; exit}') &&
-      xcrun devicectl device install app --device \"\$ID\" build/Build/Products/Debug-iphoneos/Hogar.app"
+    python3 -c 'import sys; sys.path.insert(0, "/mnt/nas/stacks/ha_automations"); from sismo import ha_creds; print(ha_creds(sys.argv[1])[1], end="")' "${2:-haos-bunker}" \
+      | command ssh "$MAC" "ESPERA=${ESPERA:-10} TAB=${TAB:-inicio} PIEZA=${PIEZA:-} ~/Developer/hogar-ios/sim.sh"
+    command scp -q "$MAC:Developer/hogar-ios/build/captura.png" "${3:-captura.png}"
     ;;
   testflight)
     sincronizar

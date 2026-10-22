@@ -1,0 +1,21 @@
+#!/bin/bash
+# Corre EN EL MAC (lo llama `mac.sh simulador`): instala la compilación de depuración en un simulador de iPhone, la abre
+# con el token de HA que llega por stdin (variable HOGAR_LLAT, solo DEBUG) y guarda una captura en build/captura.png.
+set -euo pipefail
+export DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer
+cd ~/Developer/hogar-ios
+T=$(cat)
+D=$(xcrun simctl list devices available -j | python3 -c '
+import json, sys
+d = json.load(sys.stdin)["devices"]
+xs = [x for k, v in d.items() if "iOS" in k for x in v if x["name"].startswith("iPhone") and "Pro" in x["name"] and "Max" not in x["name"]]
+xs = xs or [x for k, v in d.items() if "iOS" in k for x in v if x["name"].startswith("iPhone")]
+print(xs[-1]["udid"])')
+xcrun simctl boot "$D" 2>/dev/null || true
+xcrun simctl bootstatus "$D" -b >/dev/null
+xcrun simctl install "$D" build/Build/Products/Debug-iphonesimulator/Hogar.app
+xcrun simctl terminate "$D" cl.terralta.hogar 2>/dev/null || true
+SIMCTL_CHILD_HOGAR_LLAT="$T" SIMCTL_CHILD_HOGAR_TAB="${TAB:-inicio}" SIMCTL_CHILD_HOGAR_PIEZA="${PIEZA:-}" xcrun simctl launch "$D" cl.terralta.hogar >/dev/null
+sleep "${ESPERA:-10}"
+xcrun simctl io "$D" screenshot build/captura.png >/dev/null 2>&1
+echo "$D"

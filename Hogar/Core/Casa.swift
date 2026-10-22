@@ -35,6 +35,14 @@ final class Casa {
     // MARK: ciclo de vida
 
     func arrancar() async {
+        #if DEBUG
+        // pruebas en el simulador (mac.sh simulador): token de larga duración por entorno, sin login
+        if let t = ProcessInfo.processInfo.environment["HOGAR_LLAT"], !t.isEmpty {
+            tokens = Auth.Tokens(access: t, refresh: "", vence: .distantFuture)
+            await conectar()
+            return
+        }
+        #endif
         guard tieneSesion else { fase = .sinSesion; return }
         await conectar()
     }

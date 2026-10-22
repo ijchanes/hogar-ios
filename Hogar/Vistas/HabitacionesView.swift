@@ -3,10 +3,11 @@ import Charts
 
 struct HabitacionesView: View {
     @Environment(Casa.self) private var casa
+    @State private var ruta: [Manifiesto.Pieza] = []
     private let cols = [GridItem(.flexible(), spacing: 12), GridItem(.flexible(), spacing: 12)]
 
     var body: some View {
-        NavigationStack {
+        NavigationStack(path: $ruta) {
             ScrollView {
                 EstadoConexion().padding(.horizontal)
                 LazyVGrid(columns: cols, spacing: 12) {
@@ -18,6 +19,10 @@ struct HabitacionesView: View {
             }
             .navigationTitle("Habitaciones")
             .navigationDestination(for: Manifiesto.Pieza.self) { PiezaView(pieza: $0) }
+        }
+        .task {   // DEBUG: HOGAR_PIEZA=<id> abre esa pieza (capturas del simulador)
+            if let id = ProcessInfo.processInfo.environment["HOGAR_PIEZA"], !id.isEmpty,
+               let p = casa.manifiesto?.piezas.first(where: { $0.id == id }) { ruta = [p] }
         }
     }
 }
@@ -398,13 +403,16 @@ struct GraficoSensor: View {
             VStack(alignment: .leading, spacing: 8) {
                 Text(titulo).font(.subheadline.weight(.semibold))
                 if let puntos, !puntos.isEmpty {
+                    // eje al rango real (con margen): una temperatura que va de 20 a 22° no debe verse plana
+                    let lo = (puntos.map(\.v).min() ?? 0).rounded(.down) - 1
+                    let hi = (puntos.map(\.v).max() ?? 1).rounded(.up) + 1
                     Chart(puntos) { p in
-                        AreaMark(x: .value("Hora", p.t), y: .value(unidad, p.v))
+                        AreaMark(x: .value("Hora", p.t), yStart: .value(unidad, lo), yEnd: .value(unidad, p.v))
                             .foregroundStyle(color.opacity(0.15).gradient)
                         LineMark(x: .value("Hora", p.t), y: .value(unidad, p.v))
                             .foregroundStyle(color).interpolationMethod(.catmullRom)
                     }
-                    .chartYScale(domain: .automatic(includesZero: false))
+                    .chartYScale(domain: lo...hi)
                     .frame(height: 150)
                 } else if puntos != nil {
                     Text("Sin historial").font(.footnote).foregroundStyle(.secondary).frame(height: 60)

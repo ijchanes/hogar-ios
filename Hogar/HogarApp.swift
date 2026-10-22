@@ -40,14 +40,16 @@ struct Raiz: View {
 
 struct Pestanas: View {
     @Environment(Casa.self) private var casa
+    // DEBUG: HOGAR_TAB=inicio|habitaciones|energia|homelab abre esa pestaña (capturas del simulador por mac.sh)
+    @State private var pestana = ProcessInfo.processInfo.environment["HOGAR_TAB"] ?? "inicio"
 
     var body: some View {
-        TabView {
-            InicioView().tabItem { Label("Inicio", systemImage: "house.fill") }
-            HabitacionesView().tabItem { Label("Habitaciones", systemImage: "square.grid.2x2.fill") }
-            EnergiaView().tabItem { Label("Energía", systemImage: "bolt.fill") }
+        TabView(selection: $pestana) {
+            InicioView().tabItem { Label("Inicio", systemImage: "house.fill") }.tag("inicio")
+            HabitacionesView().tabItem { Label("Habitaciones", systemImage: "square.grid.2x2.fill") }.tag("habitaciones")
+            EnergiaView().tabItem { Label("Energía", systemImage: "bolt.fill") }.tag("energia")
             if !(casa.manifiesto?.homelab.isEmpty ?? true) {
-                HomelabView().tabItem { Label("Homelab", systemImage: "server.rack") }
+                HomelabView().tabItem { Label("Homelab", systemImage: "server.rack") }.tag("homelab")
             }
         }
     }
