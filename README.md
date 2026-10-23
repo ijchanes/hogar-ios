@@ -39,9 +39,20 @@ de verdad, no un envoltorio web). Distribución: Apple Developer Program → ins
 - **Live Activity «Consumo en vivo»** (Ajustes → Pantalla bloqueada): pantalla bloqueada + Dynamic Island (compacta:
   W de cada depto). La app la actualiza al abrirse; cerrada, solo por push (APNs). Los tokens van a HA Terralta como
   evento `hogar_push_token` (`tipo`: actividad | inicio | apagada, `token`, `dispositivo`)
-- **Falta (fase 2): servicio `hogar-push`** en el homelab: escucha los dos HA, empuja la Live Activity cuando el consumo
-  cambia (> ~50 W, máx. 1/min) y la vuelve a encender cada 8 h con el token push-to-start. Necesita la clave APNs (.p8)
-  del portal de desarrollador
+- **Servicio `hogar-push`** (homelab, `stacks/hogar-push`, desde 2026-10-23): escucha los dos HA, empuja la Live
+  Activity cuando el consumo cambia (≥ 50 W, máx. 1/min; latido cada 5 min) y la renueva antes de las 8 h con el token
+  push-to-start. La app observa `activityUpdates` para reportar el token de la actividad renovada
+- **Firma por SSH:** llavero `hogar-build` con un certificado Apple Development propio (clave generada por openssl:
+  el de Xcode no se puede exportar), vence 2027-10-23. **TestFlight:** `./mac.sh testflight` con la clave de API de
+  App Store Connect `34D7M8KL8N` (rol Administrador, que la firma en la nube exige; `.p8` solo en el Mac). La app en
+  App Store Connect se llama «Nutella» (`cl.terralta.hogar`); el número de build es la fecha `yyMMddHHmm`
+
+## v0.7.1 (2026-10-23)
+- Solo iPhone también por target (`TARGETED_DEVICE_FAMILY` "1": XcodeGen ponía "1,2" y App Store Connect exigía las
+  orientaciones de iPad)
+- `EnVivo.arrancar` observa `Activity.activityUpdates`: la actividad que enciende hogar-push por push-to-start reporta
+  su token
+- Primera subida a TestFlight
 
 ## v0.6.5 (2026-10-23)
 - Menú inferior, fila 2: **NOC** (`mdi:server-network`) en lugar de Energía+, que sigue en Energía → «Total» y en «Más»

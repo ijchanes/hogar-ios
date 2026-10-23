@@ -17,6 +17,8 @@ final class EnVivo {
     /// Al abrir la app: retoma la observación de tokens de la actividad viva y del push-to-start.
     func arrancar() {
         Activity<ConsumoAtributos>.activities.forEach(observar)
+        // las que enciende hogar-push por push-to-start (al renovarla a las 8 h): iOS despierta la app y llegan aquí
+        Task { for await a in Activity<ConsumoAtributos>.activityUpdates { observar(a) } }
         if #available(iOS 17.2, *), !inicioObservado {
             inicioObservado = true
             Task { for await t in Activity<ConsumoAtributos>.pushToStartTokenUpdates { await registrar("inicio", t) } }

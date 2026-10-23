@@ -5,13 +5,16 @@
 #   ./mac.sh compilar      sincroniza, genera el proyecto y compila para el simulador (revisa errores)
 #   ./mac.sh iphone        compila firmado e instala en el iPhone conectado (cable o misma red, ya emparejado en Xcode)
 #   ./mac.sh simulador     abre la app en el simulador con el token del LXC y trae una captura
-#   ./mac.sh testflight    archiva y sube a TestFlight (requiere la clave de App Store Connect en el Mac)
+#   ./mac.sh testflight    archiva y sube a TestFlight (app «Nutella» en App Store Connect, clave de API en el Mac)
 set -euo pipefail
 MAC=${MAC:-ijchanes@10.10.21.163}
 # Xcode sin `xcode-select -s` (pediría sudo): cada comando remoto lo toma de DEVELOPER_DIR
 X='export DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer;'
 ssh() { command ssh "$1" "$X ${*:2}"; }
 DIR='~/Developer/hogar-ios'
+# clave de API de App Store Connect (de equipo, acceso Administrador: la firma en la nube lo exige; el .p8 vive solo en el Mac, ~/.config/hogar-build)
+ASC_KEY=34D7M8KL8N
+ASC_ISSUER=69a6de88-87b9-47e3-e053-5b8c7c11a4d1
 AQUI=$(cd "$(dirname "$0")" && pwd)
 
 sincronizar() {
@@ -47,12 +50,16 @@ case "${1:-compilar}" in
       test -n \"\$ID\" || { echo 'no hay iPhone conectado'; exit 1; };
       xcrun devicectl device install app --device \$ID build/Build/Products/Debug-iphoneos/Hogar.app 2>&1 | tail -3"
     ;;
-  testflight)
+  testflight)  # archiva y sube a TestFlight; build = fecha (siempre creciente); firma de distribución en la nube de Apple
     sincronizar
-    ssh "$MAC" "cd $DIR && xcodebuild -project Hogar.xcodeproj -scheme Hogar -destination 'generic/platform=iOS' \
-      -archivePath build/Hogar.xcarchive -allowProvisioningUpdates archive -quiet &&
+    # se arma aquí (bash): el zsh del Mac no separa en palabras una variable sin comillas
+    AUTH="-allowProvisioningUpdates -authenticationKeyPath ~/.config/hogar-build/AuthKey_$ASC_KEY.p8 -authenticationKeyID $ASC_KEY -authenticationKeyIssuerID $ASC_ISSUER"
+    ssh "$MAC" "cd $DIR && security unlock-keychain -p \$(cat ~/.config/hogar-build/clave) ~/Library/Keychains/hogar-build.keychain-db &&
+      xcodebuild -project Hogar.xcodeproj -scheme Hogar -configuration Release -destination 'generic/platform=iOS' \
+        OTHER_CODE_SIGN_FLAGS='--keychain \$HOME/Library/Keychains/hogar-build.keychain-db' CURRENT_PROJECT_VERSION=\$(date +%y%m%d%H%M) \
+        -archivePath build/Hogar.xcarchive $AUTH archive 2>&1 | grep -E 'error:|ARCHIVE (SUCCEEDED|FAILED)' | sort -u | head -40 &&
       xcodebuild -exportArchive -archivePath build/Hogar.xcarchive -exportOptionsPlist ExportOptions.plist \
-      -exportPath build/export -allowProvisioningUpdates"
+        -exportPath build/export $AUTH 2>&1 | grep -E 'error|Upload|EXPORT (SUCCEEDED|FAILED)|Progress' | tail -20"
     ;;
   *) echo "uso: $0 preparar|compilar|iphone|testflight"; exit 2 ;;
 esac
