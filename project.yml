@@ -9,9 +9,9 @@ options:
 settings:
   base:
     SWIFT_VERSION: "5.0"
-    MARKETING_VERSION: "0.6.5"
+    MARKETING_VERSION: "0.7.0"
     CURRENT_PROJECT_VERSION: "1"
-    DEVELOPMENT_TEAM: W4A848659B  # Personal Team gratuito (firma de 7 días); cambiar al Team ID de la cuenta pagada
+    DEVELOPMENT_TEAM: W4A848659B  # Ignacio Chanes, Apple Developer Program (desde 2026-10-23; el mismo ID del equipo personal)
     CODE_SIGN_STYLE: Automatic
     TARGETED_DEVICE_FAMILY: "1"   # solo iPhone por ahora
 targets:
@@ -20,6 +20,15 @@ targets:
     platform: iOS
     sources:
       - Hogar
+      - Compartido
+    dependencies:
+      - target: HogarWidgets      # widget «Consumo» + Live Activity «Consumo en vivo» (se incrusta en la app)
+    entitlements:
+      path: Hogar/Hogar.entitlements
+      properties:
+        com.apple.security.application-groups: [group.cl.terralta.hogar]
+        keychain-access-groups: ["$(AppIdentifierPrefix)cl.terralta.hogar"]   # = grupo por omisión de la app: lo ya guardado sigue ahí
+        aps-environment: development   # al exportar para TestFlight Xcode lo pasa a production
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: cl.terralta.hogar
@@ -35,9 +44,40 @@ targets:
         UIAppFonts: [materialdesignicons-webfont.ttf]
         ITSAppUsesNonExemptEncryption: false
         NSLocalNetworkUsageDescription: "Para conectarse a Home Assistant en la red de la casa."
+        NSSupportsLiveActivities: true
+        NSSupportsLiveActivitiesFrequentUpdates: true
         NSFaceIDUsageDescription: "Para abrir el Hogar con Face ID."
         NSLocationWhenInUseUsageDescription: "Para avisarle a la casa cuando llegas o te vas."
         NSLocationAlwaysAndWhenInUseUsageDescription: "Para avisarle a la casa cuando llegas o te vas, aunque la app esté cerrada (prepara el clima antes de que llegues)."
         NSAppTransportSecurity:
           NSAllowsArbitraryLoads: true      # HA local por HTTP (10.10.31.6 / 10.10.71.6)
+          NSAllowsLocalNetworking: true
+  HogarWidgets:
+    type: app-extension
+    platform: iOS
+    sources:
+      - Widgets
+      - Compartido
+      # lo mínimo del núcleo para leer HA por REST con la sesión de la app
+      - Hogar/Core/Llavero.swift
+      - Hogar/Core/Auth.swift
+      - Hogar/Core/Red.swift
+      - Hogar/Core/Sitio.swift
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: cl.terralta.hogar.widgets
+        INFOPLIST_KEY_CFBundleDisplayName: Hogar
+    entitlements:
+      path: Widgets/HogarWidgets.entitlements
+      properties:
+        com.apple.security.application-groups: [group.cl.terralta.hogar]
+        keychain-access-groups: ["$(AppIdentifierPrefix)cl.terralta.hogar"]
+    info:
+      path: Widgets/Info.plist
+      properties:
+        CFBundleDisplayName: Hogar
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.widgetkit-extension
+        NSAppTransportSecurity:
+          NSAllowsArbitraryLoads: true
           NSAllowsLocalNetworking: true

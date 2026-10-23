@@ -12,6 +12,8 @@ struct AjustesView: View {
     @State private var hayCert = Llavero.hayCertificado
     @AppStorage("faceid") private var faceID = false
     @AppStorage("geocerca.activa") private var geo = false
+    @State private var enVivo = EnVivo.shared.encendida
+    @State private var errorEnVivo: String?
 
     static func permiso(_ a: CLAuthorizationStatus) -> String {
         switch a {
@@ -70,6 +72,26 @@ struct AjustesView: View {
                     Text("Presencia")
                 } footer: {
                     Text("Con el permiso de ubicación «Siempre», iOS despierta la app al cruzar el límite de la casa (aunque la hayas cerrado) y la app actualiza device_tracker.hogar_app_<tu nombre> en HA.")
+                }
+                Section {
+                    Toggle("Consumo en vivo", isOn: Binding(get: { enVivo }, set: { v in
+                        enVivo = v
+                        errorEnVivo = nil
+                        Task {
+                            if v {
+                                do { try await EnVivo.shared.encender() } catch {
+                                    enVivo = false
+                                    errorEnVivo = EnVivo.shared.permitida ? error.localizedDescription
+                                        : "Las Actividades en vivo están desactivadas (Ajustes de iOS → Hogar)."
+                                }
+                            } else { await EnVivo.shared.apagar() }
+                        }
+                    }))
+                    if let errorEnVivo { Text(errorEnVivo).font(.footnote).foregroundStyle(.orange) }
+                } header: {
+                    Text("Pantalla bloqueada")
+                } footer: {
+                    Text("Muestra el consumo de los dos departamentos en la pantalla bloqueada y en la Dynamic Island, actualizado desde la casa. El widget «Consumo» (bajo el reloj) se agrega manteniendo apretada la pantalla bloqueada → Personalizar.")
                 }
                 Section {
                     Toggle("Pedir Face ID al abrir", isOn: $faceID)

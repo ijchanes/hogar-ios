@@ -28,6 +28,21 @@ de verdad, no un envoltorio web). Distribución: Apple Developer Program → ins
   y sus controles por dominio; las fichas con `hogar_detalle` abren sus pestañas del web
 - Inicio nativo: saludo, fecha, familia (foto, en casa o fuera y desde cuándo), clima con pronóstico de 5 días
 
+## v0.7.0 (2026-10-23) — cuenta pagada, widget y Live Activity (sin compilar aún)
+- **Apple Developer Program** activo: el Team ID es el mismo del equipo personal (`W4A848659B`); la firma dura 1 año y
+  se puede repartir por TestFlight
+- **Extensión `HogarWidgets`** (`Widgets/`): widget **«Consumo»** para la pantalla bloqueada (rectangular bajo el reloj:
+  los dos deptos en W + gasto de hoy o el auto cargando; en línea; circular con el total) y de inicio (pequeño). Lee por
+  REST (`Compartido/Lector.swift`): las entidades salen del `resumen` del manifiesto público, la sesión es el refresh
+  token de la app (llavero compartido `$(AppIdentifierPrefix)cl.terralta.hogar` + App Group `group.cl.terralta.hogar`)
+  y fuera de casa el certificado mTLS. iOS lo refresca cada ~15–30 min
+- **Live Activity «Consumo en vivo»** (Ajustes → Pantalla bloqueada): pantalla bloqueada + Dynamic Island (compacta:
+  W de cada depto). La app la actualiza al abrirse; cerrada, solo por push (APNs). Los tokens van a HA Terralta como
+  evento `hogar_push_token` (`tipo`: actividad | inicio | apagada, `token`, `dispositivo`)
+- **Falta (fase 2): servicio `hogar-push`** en el homelab: escucha los dos HA, empuja la Live Activity cuando el consumo
+  cambia (> ~50 W, máx. 1/min) y la vuelve a encender cada 8 h con el token push-to-start. Necesita la clave APNs (.p8)
+  del portal de desarrollador
+
 ## v0.6.5 (2026-10-23)
 - Menú inferior, fila 2: **NOC** (`mdi:server-network`) en lugar de Energía+, que sigue en Energía → «Total» y en «Más»
 - Energía: el selector Departamento | Total va al comienzo del contenido (en un `safeAreaInset` arriba montaba el título)
@@ -109,7 +124,7 @@ distribución En vivo | Hoy con Always On aparte, potencia 1 h/24 h/7 d) · Home
 ## Compilar
 Desde el LXC, por SSH al Mac Studio (`10.10.21.163`): `./mac.sh preparar` (una vez), `./mac.sh compilar` (simulador,
 revisa errores), `./mac.sh iphone` (instala en el iPhone), `./mac.sh testflight`, `./mac.sh simulador` (capturas; variables TAB, VISTA, PIEZA, DETALLE, SITIO). El proyecto Xcode se genera con
-XcodeGen desde `project.yml` (no se versiona el `.xcodeproj`). Falta poner el `DEVELOPMENT_TEAM` en `project.yml`.
+XcodeGen desde `project.yml` (no se versiona el `.xcodeproj`). 
 
 ## Próximas fases
 Seguridad y cámaras (alarma Ajax, timbre, UniFi Protect) · widgets de pantalla de inicio/bloqueo · Live Activity del

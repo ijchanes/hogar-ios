@@ -11,6 +11,7 @@ struct HogarApp: App {
 
     init() {
         _ = Geocerca.compartida   // iOS puede lanzar la app solo por un cruce de geocerca: el delegado debe existir ya
+        EnVivo.shared.arrancar()  // tokens de push de la Live Activity (y push-to-start) → HA
     }
 
     var body: some Scene {
@@ -33,6 +34,7 @@ struct HogarApp: App {
                     if pedirFaceID, let s = salio, Date().timeIntervalSince(s) > 60 { bloqueada = true }
                     salio = nil
                     Task { await casa.activa() }
+                    Task { await EnVivo.shared.actualizar() }
                 default: break
                 }
             }
