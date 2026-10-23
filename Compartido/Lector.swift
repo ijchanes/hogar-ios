@@ -49,11 +49,12 @@ enum Lector {
                             alarma: j["alarma"] as? String, casa: (j["casa"] as? NSNumber)?.intValue)
     }
 
-    /// Dispara un evento en el HA del sitio (POST /api/events/<tipo>; HA lo exige de un usuario administrador).
+    /// Corre un script del paquete Hogar en el HA del sitio, que reemite su evento (2026-10-23). No se usa
+    /// POST /api/events: HA lo exige de un administrador y Antonia y Francisca no lo son.
     @discardableResult
-    static func evento(_ tipo: String, datos: [String: Any], sitio: Sitio) async -> Bool {
+    static func script(_ nombre: String, datos: [String: Any], sitio: Sitio) async -> Bool {
         guard let c = await conectar(sitio) else { return false }
-        return (try? await pedir(c, "api/events/\(tipo)", cuerpo: datos)) != nil
+        return (try? await pedir(c, "api/services/script/\(nombre)", cuerpo: datos)) != nil
     }
 
     // MARK: última lectura (si no hay red, el widget muestra la anterior marcada como vieja)

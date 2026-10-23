@@ -197,6 +197,11 @@ final class Casa {
         } catch Auth.Falla.credenciales {
             cerrarSesion()       // el refresh token fue revocado en HA
         } catch {
+            // una conexión a medias (WebSocket abierto pero falló el manifiesto o la suscripción) se cierra: si no,
+            // activa() la ve viva y no reconecta al volver a la app
+            conexion?.alCerrar = nil
+            conexion?.cerrar()
+            conexion = nil
             fase = .error(error.localizedDescription)
             programarReintento()
         }
@@ -226,8 +231,11 @@ final class Casa {
         let espera = min(30.0, pow(2.0, Double(min(intentos, 5))))
         reintento = Task { [weak self] in
             try? await Task.sleep(nanoseconds: UInt64(espera * 1e9))
-            guard !Task.isCancelled else { return }
-            await self?.conectar()
+            guard !Task.isCancelled, let self else { return }
+            // conectar() cancela `reintento`, y esa es esta misma tarea: sin soltarla antes, cada petición del reintento
+            // fallaba con «operación cancelada» y volvía a programar otro igual, para siempre (arreglo 2026-10-23)
+            self.reintento = nil
+            await self.conectar()
         }
     }
 

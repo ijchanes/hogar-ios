@@ -3,9 +3,10 @@
 ## Cómo funciona
 1. La app vigila una **región circular** alrededor de cada casa (centro y radio de `zone.home` de cada HA; mínimo 150 m).
 2. Al cruzar el límite, **iOS despierta la app en segundo plano** —también si se cerró a la fuerza (comportamiento de iOS
-   desde 7.1 para el monitoreo de regiones)— y la app llama a `device_tracker.see` en el HA de esa casa:
-   `dev_id: hogar_app_<persona>`, `location_name: home | not_home`, `gps` y su precisión.
-3. HA crea y actualiza **`device_tracker.hogar_app_<persona>`** (Ignacio → `device_tracker.hogar_app_ignacio`).
+   desde 7.1 para el monitoreo de regiones)— y la app llama al script `hogar_app_presencia` del HA de esa casa (`persona`, `dentro`, `lat`/`lon` y
+   `precision`); el script reemite un evento que actualiza el tracker de plantilla (desde 2026-10-23: `device_tracker.see`
+   está obsoleta y un usuario no administrador no puede disparar eventos directo).
+3. HA actualiza **`device_tracker.hogar_app_<persona>`** (plantilla con disparador, `ha_dashboards/hogar_paquete.py`) (Ignacio → `device_tracker.hogar_app_ignacio`).
 4. La autenticación es la sesión de la app (refresh token en el llavero, por sitio) y, fuera de casa, el certificado mTLS
    importado en la app. **No hay URL de webhook**: un webhook es una contraseña en la URL y el manifiesto de la app es
    público en `/local/`, así que se descartó a propósito.

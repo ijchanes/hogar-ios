@@ -4,7 +4,7 @@ import UIKit
 
 /// Presencia que sobrevive al cierre forzado (2026-10-22): monitoreo de regiones (CLCircularRegion) alrededor de cada
 /// casa. iOS despierta a la app en segundo plano al cruzar el límite —también tras cerrarla a la fuerza, desde iOS 7.1—
-/// y la app avisa a HA con `device_tracker.see` (dev_id «hogar_app_<persona>»), con la sesión guardada en el llavero:
+/// y la app avisa a HA con el script `hogar_app_presencia` (→ device_tracker.hogar_app_<persona>), con la sesión del llavero:
 /// refresh token del sitio + certificado mTLS si está fuera de casa. Sin URL de webhook secreta que proteger.
 @MainActor
 final class Geocerca: NSObject, CLLocationManagerDelegate {
@@ -94,13 +94,15 @@ final class Geocerca: NSObject, CLLocationManagerDelegate {
         // al llegar casi siempre se está en el Wi-Fi de la casa; al salir, por Cloudflare
         for base in (dentro ? [sitio.local, sitio.remota] : [sitio.remota, sitio.local]) {
             guard let t = try? await Auth.refrescar(base: base, refresh: refresh, sesion: sesion) else { continue }
-            var datos: [String: Any] = ["dev_id": "hogar_app_\(z.persona)", "location_name": dentro ? "home" : "not_home",
-                                        "source_type": "gps", "host_name": "Hogar · \(z.persona.capitalized)"]
+            // script del paquete Hogar → evento → device_tracker.hogar_app_<persona> de plantilla (device_tracker.see
+            // está obsoleta desde HA 2026.10 y se elimina en 2027.5)
+            var datos: [String: Any] = ["persona": z.persona, "dentro": dentro]
             if let u = ubicacion {
-                datos["gps"] = [u.coordinate.latitude, u.coordinate.longitude]
-                datos["gps_accuracy"] = Int(u.horizontalAccuracy)
+                datos["lat"] = u.coordinate.latitude
+                datos["lon"] = u.coordinate.longitude
+                datos["precision"] = Int(u.horizontalAccuracy)
             }
-            var r = URLRequest(url: base.appendingPathComponent("api/services/device_tracker/see"))
+            var r = URLRequest(url: base.appendingPathComponent("api/services/script/hogar_app_presencia"))
             r.httpMethod = "POST"
             r.setValue("Bearer \(t.access)", forHTTPHeaderField: "Authorization")
             r.setValue("application/json", forHTTPHeaderField: "Content-Type")

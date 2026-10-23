@@ -37,8 +37,8 @@ de verdad, no un envoltorio web). Distribución: Apple Developer Program → ins
   token de la app (llavero compartido `$(AppIdentifierPrefix)cl.terralta.hogar` + App Group `group.cl.terralta.hogar`)
   y fuera de casa el certificado mTLS. iOS lo refresca cada ~15–30 min
 - **Live Activity «Consumo en vivo»** (Ajustes → Pantalla bloqueada): pantalla bloqueada + Dynamic Island (compacta:
-  W de cada depto). La app la actualiza al abrirse; cerrada, solo por push (APNs). Los tokens van a HA Terralta como
-  evento `hogar_push_token` (`tipo`: actividad | inicio | apagada, `token`, `dispositivo`)
+  W de cada depto). La app la actualiza al abrirse; cerrada, solo por push (APNs). Los tokens van a HA Terralta por el
+  script `hogar_app_push_token` (reemite el evento `hogar_push_token`) (`tipo`: actividad | inicio | apagada, `token`, `dispositivo`)
 - **Servicio `hogar-push`** (homelab, `stacks/hogar-push`, desde 2026-10-23): escucha los dos HA, empuja la Live
   Activity cuando el consumo cambia (≥ 50 W, máx. 1/min; latido cada 5 min) y la renueva antes de las 8 h con el token
   push-to-start. La app observa `activityUpdates` para reportar el token de la actividad renovada
@@ -46,6 +46,16 @@ de verdad, no un envoltorio web). Distribución: Apple Developer Program → ins
   el de Xcode no se puede exportar), vence 2027-10-23. **TestFlight:** `./mac.sh testflight` con la clave de API de
   App Store Connect `34D7M8KL8N` (rol Administrador, que la firma en la nube exige; `.p8` solo en el Mac). La app en
   App Store Connect se llama «Nutella» (`cl.terralta.hogar`); el número de build es la fecha `yyMMddHHmm`
+
+## v0.7.2 (2026-10-23)
+- **Reconexión arreglada:** el reintento se cancelaba a sí mismo (`conectar()` cancela `reintento`, que era la tarea
+  que lo corría) → «operación cancelada» en bucle con el ícono sin red hasta salir y volver a la app. Una conexión a
+  medias se cierra al fallar, para que `activa()` reconecte
+- **Presencia sin `device_tracker.see`** (obsoleta en HA 2026.10, se elimina en 2027.5): la geocerca llama al script
+  `hogar_app_presencia` → evento → `device_tracker.hogar_app_<persona>` de plantilla (paquete Hogar,
+  `stacks/ha_dashboards/hogar_paquete.py`). Mismos `entity_id` de antes
+- **Tokens de la Live Activity por el script `hogar_app_push_token`**: `POST /api/events` exige administrador, así que
+  los de Antonia y Francisca nunca habrían llegado a hogar-push
 
 ## v0.7.1 (2026-10-23)
 - Solo iPhone también por target (`TARGETED_DEVICE_FAMILY` "1": XcodeGen ponía "1,2" y App Store Connect exigía las
