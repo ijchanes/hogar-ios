@@ -128,6 +128,8 @@ struct Manifiesto: Decodable {
         let cocina: [ConIcono]
         let lavavajillas, aspiradora, plex, parlante_activo, parlantes_activos, depto, red, gasto_mes: String?
         let wallbox: Wallbox?
+        let deshumidificador: String?
+        let estacion: [String: String]?   // WeatherFlow: temp, hum, viento, rafaga, lluvia, intensidad, uv, rayos…
         struct Wallbox: Decodable {
             let p: String
             let v, max, sesion_kwh, sesion_km, estado, kwh: String?

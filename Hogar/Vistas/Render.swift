@@ -112,7 +112,7 @@ struct PestanaNav<C: View>: View {
                 // el menú no reserva espacio solo (el inset no llega a las pilas de cada sección): margen = su alto + aire
                 .contentMargins(.bottom, 112, for: .scrollContent)
                 // DEBUG (capturas): HOGAR_FONDO=1 abre todo desplazado hasta el final
-                .defaultScrollAnchor(ProcessInfo.processInfo.environment["HOGAR_FONDO"] == "1" ? .bottom : nil)
+                .defaultScrollAnchor(ProcessInfo.processInfo.environment["HOGAR_FONDO"] == "1" ? .bottom : ProcessInfo.processInfo.environment["HOGAR_FONDO"] == "medio" ? .center : nil)
                 .navigationDestination(for: Ruta.self) { r in
                     switch r {
                     case .vista(let k): VistaGenerica(clave: k)
@@ -593,7 +593,9 @@ struct ActividadNodo: View {
         let reglas = ent.mapValues { Manifiesto.Actividad.Regla(cat: $0["cat"] as? String ?? "", estados: $0["estados"] as? [String: [String]] ?? [:]) }
         Tarjeta(padding: 12) {
             VStack(alignment: .leading, spacing: 10) {
-                if let ev {
+                if let todos = ev {
+                    // mismas categorías apagadas que el web (Configuración de la app → Timeline)
+                    let ev = todos.filter { n["avisos"] != nil ? casa.muestra("avisos") : casa.muestra(reglas[$0.entidad]?.cat) }
                     if ev.isEmpty { Text(n.s("vacio") ?? "Sin eventos.").font(.footnote).foregroundStyle(.secondary) }
                     ForEach(ev.prefix(Int(n.d("max") ?? 30))) { FilaEvento(evento: $0, regla: reglas[$0.entidad]) }
                 } else { ProgressView().frame(maxWidth: .infinity) }

@@ -28,6 +28,16 @@ de verdad, no un envoltorio web). Distribución: Apple Developer Program → ins
   y sus controles por dominio; las fichas con `hogar_detalle` abren sus pestañas del web
 - Inicio nativo: saludo, fecha, familia (foto, en casa o fuera y desde cuándo), clima con pronóstico de 5 días
 
+## v0.6.2 (2026-10-22)
+- «Ahora» de Marbella: **Deshumidificador** (arriba la humedad de la pieza más húmeda; abajo cuántas pasan la meta del
+  equipo y si está prendido) y **Estación** (WeatherFlow: temperatura y lo más relevante del momento —rayos, lluvia,
+  ráfagas ≥ 30 km/h, UV ≥ 6; si no, humedad y viento—; reemplaza la ficha del pronóstico y abre todas las mediciones)
+- «Total» del empalme con el auto cargando (Terralta), como el web
+- Actividad: ⚙️ elige qué categorías se ven (presencia, seguridad, aperturas, movimiento, equipos, flujos, avisos). Es la
+  misma configuración del web (`input_text.hogar_config_app`), compartida por todos los teléfonos
+- Foto de la casa en el botón de cambio de sitio (menú → Agregar foto), guardada solo en el teléfono
+- TVs: «Encendida» en la ficha (antes salía la entrada «digital_tv»); entradas con nombre legible y selector solo si hay más de una
+
 ## v0.6.1 (2026-10-22)
 - **Mantener apretado** cualquier tile, ficha, luz o interruptor = el menú contextual del web: abrir detalle,
   ★ Favoritos, renombrar, cambiar ícono, mover de habitación, Siempre encendido / Crítico (interruptores) y esconder

@@ -2,7 +2,7 @@ import SwiftUI
 
 /// Hojas que abren las fichas del inicio (como los pop-ups del Hogar web).
 enum Hoja: String, Identifiable {
-    case luces, ventanas, alarma, musica, wallbox, clima, atencion, presencia
+    case luces, ventanas, alarma, musica, wallbox, clima, atencion, presencia, estacion
     var id: String { rawValue }
 }
 
@@ -32,7 +32,9 @@ struct InicioView: View {
                             hoja = h
                         }
                     }
-                ForEach(Unidades.ordenar(Self.bloques, p, catalogo: PersonalizarView.catalogo(casa))) { u in
+                // DEBUG (capturas): HOGAR_BLOQUE=ahora dibuja solo ese bloque
+                ForEach(Unidades.ordenar(Self.bloques, p, catalogo: PersonalizarView.catalogo(casa))
+                    .filter { b in ProcessInfo.processInfo.environment["HOGAR_BLOQUE"].map { $0.isEmpty || $0 == b.id } ?? true }) { u in
                     bloque(u, p)
                 }
             }
@@ -44,15 +46,7 @@ struct InicioView: View {
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .topBarLeading) {
-                Menu {
-                    ForEach(Sitio.todos) { s in
-                        Button { Task { await casa.cambiarSitio(s) } } label: {
-                            Label(s.nombre, systemImage: s == casa.sitio ? "checkmark" : "house")
-                        }
-                    }
-                } label: {
-                    Image(systemName: casa.remoto ? "globe" : "house.and.flag").accessibilityLabel("Cambiar de casa")
-                }
+                BotonCasa()
             }
             ToolbarItem(placement: .topBarTrailing) {
                 HStack {
@@ -73,6 +67,7 @@ struct InicioView: View {
                     case .ventanas: VentanasAbiertas()
                     case .alarma: ScrollView { PanelAlarma().padding() }.navigationTitle("Alarma")
                     case .musica: MusicaView()
+                    case .estacion: EstacionView()
                     case .wallbox: ScrollView { WallboxPanel().padding() }.navigationTitle("Wallbox")
                     case .clima: ClimaView()
                     case .atencion: ListaAtencion()
@@ -304,8 +299,34 @@ struct FichasAhora: View {
                           color: .hogar("green"))
                 }
             }
+            if let dh = a.deshumidificador, let e = casa.e(dh) {
+                // las piezas húmedas arriba (sobre la meta del equipo); si ninguna lo está, la más húmeda
+                let meta = e.num("humidity") ?? 60
+                let hums = m.piezas.filter { !$0.exterior }.compactMap { p in casa.e(p.hum)?.numero.map { (p.nombreCorto, $0) } }
+                    .sorted { $0.1 > $1.1 }
+                let humedas = hums.filter { $0.1 > meta }
+                let on = e.estado == "on" ? "On" : e.disponible ? "Off" : "sin señal"
+                let tope = (humedas.first ?? hums.first).map { "\(Int($0.1.rounded())) %" } ?? "–"
+                let sub = humedas.count == 1 ? "\(humedas[0].0) · \(on)" : humedas.count > 1 ? "\(humedas.count) húmedas · \(on)" : "Deshum. · \(on)"
+                detalle(dh) {
+                    Ficha(icono: "mdi:air-humidifier", valor: tope, etiqueta: sub,
+                          color: humedas.isEmpty ? .hogar("teal") : .hogar("blue"), activa: e.estado == "on" || !humedas.isEmpty)
+                }
+            }
+            if let st = a.estacion, let t = casa.e(st["temp"])?.numero {
+                boton(.estacion) {
+                    // la estación reemplaza a la ficha del pronóstico: su ícono es la condición de ahora
+                    let (icono, sub) = EstacionView.relevante(casa, st)
+                    let cond = casa.e(r.clima).map { InicioView.iconoClima($0.estado) }
+                    Ficha(icono: icono == "mdi:weather-partly-cloudy" ? (cond ?? icono) : icono, valor: Fmt.grados(t), etiqueta: sub, color: .hogar("teal"))
+                }
+            }
             if let d = casa.e(a.depto)?.numero, let id = a.depto {
                 detalle(id) { Ficha(icono: "mdi:home-city-outline", valor: Fmt.watts(d), etiqueta: "Depto", color: .hogar("amber")) }
+            }
+            // con el auto cargando, también el total del empalme (como el web)
+            if let wb = a.wallbox, (casa.e(wb.p)?.numero ?? 0) > 200, let rd = a.red, let t = casa.e(rd)?.numero {
+                detalle(rd) { Ficha(icono: "mdi:transmission-tower", valor: Fmt.watts(t), etiqueta: "Total", color: .hogar("orange")) }
             }
         }
         if let c = m.clima {
@@ -334,7 +355,7 @@ struct FichasAhora: View {
                 .buttonStyle(.plain)
             }
         }
-        if let w = casa.e(r.clima) {
+        if let w = casa.e(r.clima), m.ahora?.estacion == nil {
             Button { navegar("aire", casa: casa, nav: nav) } label: {
                 Ficha(icono: InicioView.iconoClima(w.estado), valor: Fmt.grados(w.num("temperature")),
                       etiqueta: InicioView.clima(w.estado), color: .hogar("teal"))
@@ -435,7 +456,7 @@ struct FichaEntidad: View {
             guard let e, e.disponible else { return "Sin señal" }
             if dom == "sensor", let v = e.numero { return "\(Fmt.num(v, v < 10 && v != v.rounded() ? 1 : 0)) \(e.unidad)" }
             if dom == "climate" { return Fmt.grados(e.num("current_temperature")) }
-            if dom == "media_player" { return e.estado == "off" ? "Apagado" : e.esTV ? (e.texto("source") ?? "Encendida") : e.estado == "playing" ? "Sonando" : "En pausa" }
+            if dom == "media_player" { return e.estado == "off" ? "Apagado" : e.esTV ? "Encendida" : e.estado == "playing" ? "Sonando" : "En pausa" }
             if alternable || dom == "binary_sensor" { return on ? "Encendido" : "Apagado" }
             return e.estado
         }()

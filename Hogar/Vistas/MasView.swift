@@ -297,6 +297,14 @@ struct MusicaView: View {
 }
 
 struct ReproductorView: View {
+    /// Entrada de la TV legible: «digital_tv» → «TV digital», «HDMI1» → «HDMI 1».
+    static func fuente(_ s: String) -> String {
+        let fijos = ["digital_tv": "TV digital", "tv": "TV", "dtv": "TV digital", "atv": "TV analógica"]
+        if let f = fijos[s.lowercased()] { return f }
+        return s.replacingOccurrences(of: "_", with: " ")
+            .replacingOccurrences(of: #"(?i)^hdmi\s*(\d)"#, with: "HDMI $1", options: .regularExpression)
+    }
+
     @Environment(Casa.self) private var casa
     let pieza: String
     let nombre: String
@@ -340,11 +348,11 @@ struct ReproductorView: View {
                         .accessibilityLabel(apagado ? "Encender" : "Apagar")
                     }
                 }
-                if !apagado, let fuentes = e?.attrs["source_list"] as? [String], !fuentes.isEmpty {
+                if !apagado, let fuentes = e?.attrs["source_list"] as? [String], fuentes.count > 1 {
                     Picker("Entrada", selection: Binding(get: { e?.texto("source") ?? "" },
                                                          set: { casa.servicio("media_player", "select_source", entidad: entidad, datos: ["source": $0]) })) {
-                        if !fuentes.contains(e?.texto("source") ?? "") { Text(e?.texto("source") ?? "–").tag(e?.texto("source") ?? "") }
-                        ForEach(fuentes, id: \.self) { Text($0).tag($0) }
+                        if !fuentes.contains(e?.texto("source") ?? "") { Text(Self.fuente(e?.texto("source") ?? "–")).tag(e?.texto("source") ?? "") }
+                        ForEach(fuentes, id: \.self) { Text(Self.fuente($0)).tag($0) }
                     }
                     .pickerStyle(.menu)
                     .frame(maxWidth: .infinity, alignment: .leading)
@@ -376,10 +384,11 @@ struct ActividadView: View {
     @State private var avisos = false
     @State private var filtro: String?
     @State private var eventos: [Casa.Evento]?
+    @State private var ajustes = false
 
     var body: some View {
         let reglas = casa.manifiesto?.actividad?.entidades ?? [:]
-        let cats = Array(Set(reglas.values.map(\.cat))).sorted()
+        let cats = Array(Set(reglas.values.map(\.cat))).filter { casa.muestra($0) }.sorted()
         List {
             Picker("", selection: $avisos) { Text("Eventos").tag(false); Text("Avisos").tag(true) }.pickerStyle(.segmented)
             if !avisos {
@@ -391,7 +400,8 @@ struct ActividadView: View {
                 }
             }
             if let eventos {
-                let lista = eventos.filter { avisos || filtro == nil || reglas[$0.entidad]?.cat == filtro }
+                let lista = eventos.filter { avisos ? casa.muestra("avisos")
+                    : casa.muestra(reglas[$0.entidad]?.cat) && (filtro == nil || reglas[$0.entidad]?.cat == filtro) }
                 if lista.isEmpty { Text(avisos ? "Sin avisos en 3 días." : "Nada en las últimas 24 horas.").foregroundStyle(.secondary) }
                 ForEach(lista) { FilaEvento(evento: $0, regla: reglas[$0.entidad]) }
             } else {
@@ -399,6 +409,9 @@ struct ActividadView: View {
             }
         }
         .navigationTitle("Actividad")
+        .toolbar { Button { ajustes = true } label: { Image(systemName: "gearshape") }.accessibilityLabel("Qué mostrar") }
+        .sheet(isPresented: $ajustes) { ActividadAjustes() }
+        .task { await casa.suscribirExtra([CatActividad.entidad]) }
         .refreshable { await cargar() }
         .task(id: avisos) { await cargar() }
     }
@@ -456,9 +469,11 @@ struct ActividadReciente: View {
     @State private var avisos: [Casa.Evento] = []
     @State private var cargado = false
     @State private var verAvisos = false
+    @State private var ajustes = false
 
     struct Fila: Identifiable {
         let id = UUID()
+        let cat: String
         let entidad: String
         let texto: String
         let icono: String
@@ -478,8 +493,11 @@ struct ActividadReciente: View {
                 }
                 .pickerStyle(.segmented)
                 .frame(width: 200)
+                Button { ajustes = true } label: { Image(systemName: "gearshape").foregroundStyle(.secondary) }
+                    .accessibilityLabel("Qué mostrar en Actividad")
             }
             .padding(.horizontal, 4)
+            .sheet(isPresented: $ajustes) { ActividadAjustes() }
             Tarjeta(padding: 12) {
                 VStack(spacing: 0) {
                     if verAvisos { listaAvisos(activas) } else { listaEventos }
@@ -492,6 +510,7 @@ struct ActividadReciente: View {
             guard casa.fase == .conectada else { return }
             await casa.suscribirPlantilla(Dinamica.movimiento)
             await casa.suscribirPlantilla(Dinamica.atencion)
+            await casa.suscribirExtra([CatActividad.entidad])
             repeat {
                 if !cargado || Actividad.shared.activa("inicio") { await cargar() }
                 try? await Task.sleep(nanoseconds: 60_000_000_000)
@@ -500,6 +519,7 @@ struct ActividadReciente: View {
     }
 
     @ViewBuilder private var listaEventos: some View {
+        let filas = self.filas.filter { casa.muestra($0.cat) }
         if filas.isEmpty {
             Text(cargado ? "Sin actividad en las últimas 24 horas." : "Cargando…").font(.footnote).foregroundStyle(.secondary)
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -515,6 +535,7 @@ struct ActividadReciente: View {
 
     /// Avisos: las alertas activas ahora (sensor.hogar_atencion) y los avisos enviados en 72 h (input_boolean.hogar_avisos).
     @ViewBuilder private func listaAvisos(_ activas: [String]) -> some View {
+        let avisos = casa.muestra("avisos") ? self.avisos : []
         if activas.isEmpty && avisos.isEmpty {
             Text("Sin avisos en 3 días.").font(.footnote).foregroundStyle(.secondary).frame(maxWidth: .infinity, alignment: .leading)
         }
@@ -563,12 +584,12 @@ struct ActividadReciente: View {
         var out: [Fila] = []
         for e in ev {
             if let r = reglas[e.entidad]?.estados[e.estado], r.count >= 3 {
-                out.append(Fila(entidad: e.entidad, texto: r[0], icono: r[1], color: r[2], cuando: e.cuando))
+                out.append(Fila(cat: reglas[e.entidad]?.cat ?? "", entidad: e.entidad, texto: r[0], icono: r[1], color: r[2], cuando: e.cuando))
             } else if let (n, ventana) = vanos[e.entidad], e.estado == "on" {
-                out.append(Fila(entidad: e.entidad, texto: "\(ventana ? "Se abrió la ventana" : "Se abrió la puerta") · \(n)",
+                out.append(Fila(cat: "aperturas", entidad: e.entidad, texto: "\(ventana ? "Se abrió la ventana" : "Se abrió la puerta") · \(n)",
                                 icono: ventana ? "mdi:window-open-variant" : "mdi:door-open", color: "orange", cuando: e.cuando))
             } else if let n = nombresMov[e.entidad], e.estado == "on" {
-                out.append(Fila(entidad: e.entidad, texto: "Movimiento · \(n)", icono: "mdi:motion-sensor", color: "amber", cuando: e.cuando))
+                out.append(Fila(cat: "movimiento", entidad: e.entidad, texto: "Movimiento · \(n)", icono: "mdi:motion-sensor", color: "amber", cuando: e.cuando))
             }
         }
         filas = out.sorted { $0.cuando > $1.cuando }
