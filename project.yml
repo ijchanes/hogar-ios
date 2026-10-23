@@ -39,6 +39,8 @@ targets:
       path: Hogar/Info.plist
       properties:
         CFBundleDisplayName: Hogar
+        CFBundleShortVersionString: "$(MARKETING_VERSION)"   # XcodeGen pone 1.0 / 1 fijos si no se dice
+        CFBundleVersion: "$(CURRENT_PROJECT_VERSION)"         # mac.sh testflight lo pasa como fecha yyMMddHHmm
         CFBundleDevelopmentRegion: es
         UILaunchScreen: {}
         UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]
@@ -78,6 +80,8 @@ targets:
       path: Widgets/Info.plist
       properties:
         CFBundleDisplayName: Hogar
+        CFBundleShortVersionString: "$(MARKETING_VERSION)"   # XcodeGen pone 1.0 / 1 fijos si no se dice
+        CFBundleVersion: "$(CURRENT_PROJECT_VERSION)"         # mac.sh testflight lo pasa como fecha yyMMddHHmm
         NSExtension:
           NSExtensionPointIdentifier: com.apple.widgetkit-extension
         NSAppTransportSecurity:
