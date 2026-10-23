@@ -20,8 +20,8 @@ La persona se reconoce sola: la app busca la `person.*` cuyo `user_id` es el usu
 3. **Ajustes de la app → Presencia → «Avisar llegada y salida»** y aceptar la ubicación **«Siempre»** con
    **Ubicación exacta** activada. Si iOS solo da «Al usar la app», cambiarlo en Ajustes de iOS → Hogar → Ubicación.
 4. **Fuera de casa** (para que la salida y la llegada lleguen también por datos móviles): importar en la app
-   un certificado de cliente de Cloudflare propio de ese teléfono. Hoy existen solo `iPhone Ignacio 2026` y
-   `Mac Ignacio` (`appdata/cloudflare-mtls/`); para cada teléfono nuevo se emite uno (procedimiento en
+   un certificado de cliente de Cloudflare propio de ese teléfono. Existen `iPhone Ignacio 2026`, `Mac Ignacio`,
+   `iPhone Antonia 2026` y `iPhone Francisca 2026` (`appdata/cloudflare-mtls/iphone-<nombre>.p12`); para cada teléfono nuevo se emite uno (procedimiento en
    `stacks/.claude/rules/cloudflare.md`: CSR local → API de Cloudflare → `.p12` con PBE-SHA1-3DES). No hace falta un
    `.mobileconfig`: la app guarda el `.p12` en su propio llavero (un perfil solo serviría para Safari).
 5. Probar: Ajustes de la app → Presencia muestra «Casas vigiladas: 2» (o 1) y, tras salir y volver, el último aviso.
