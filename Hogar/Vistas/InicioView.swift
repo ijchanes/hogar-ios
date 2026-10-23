@@ -235,6 +235,13 @@ struct FichasAhora: View {
                       color: InicioView.colorAlarma(al.estado))
             }
         }
+        if let sm = m.seguridad?.sismografo, casa.e(sm["n1"])?.estado == "on" {   // mientras dura el evento
+            let fuerte = casa.e(sm["n2"])?.estado == "on"
+            detalle(sm["n1"]!) {
+                Ficha(icono: "mdi:pulse", valor: fuerte ? "Sismo fuerte" : "Sismo en curso", etiqueta: "Sismógrafo",
+                      color: .hogar(fuerte ? "red" : "orange"))
+            }
+        }
         if let ag = casa.e(r.agua), ag.estado == "closed" {
             detalle(ag.id) { Ficha(icono: "mdi:water-off", valor: "Cerrada", etiqueta: "Agua", color: .hogar("red")) }
         }

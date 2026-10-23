@@ -12,6 +12,7 @@ struct SeguridadView: View {
                         PanelAlarma()
                         PanelAgua(entidad: s.agua)
                         if !s.detectores.isEmpty { Detectores(detectores: s.detectores) }
+                        if let sm = s.sismografo { Sismografo(sm: sm) }
                     }
                     let cams = casa.manifiesto?.camarasTodas ?? []
                     if !cams.isEmpty {
@@ -122,6 +123,69 @@ struct Detectores: View {
                           etiqueta: d.n, color: alerta ? .hogar("red") : .hogar("green"))
                 }
             }
+        }
+    }
+}
+
+/// Sismógrafo (ESPHome AtomS3): estado en vivo, último evento y sus eventos de 30 días. Los golpes al mueble también son
+/// eventos; el aviso de sismo real lo decide la automatización (ha_automations/sismo.py).
+struct Sismografo: View {
+    @Environment(Casa.self) private var casa
+    @Environment(Navegador.self) private var nav: Navegador?
+    let sm: [String: String]
+    @State private var eventos: [Casa.Evento]?
+    private let cols = [GridItem(.flexible(), spacing: 10), GridItem(.flexible(), spacing: 10)]
+
+    var body: some View {
+        let n = { (k: String) in casa.e(sm[k])?.numero }
+        let fuerte = casa.e(sm["n2"])?.estado == "on", activo = casa.e(sm["n1"])?.estado == "on"
+        Seccion(titulo: "Sismógrafo", icono: "mdi:pulse") {
+            VStack(spacing: 10) {
+                Tarjeta(padding: 12) {
+                    HStack(spacing: 12) {
+                        Icono(nombre: "mdi:pulse", tam: 22).foregroundStyle(Color.hogar(fuerte ? "red" : activo ? "orange" : "green"))
+                            .frame(width: 40, height: 40).background(Color.hogar(fuerte ? "red" : activo ? "orange" : "green").opacity(0.15), in: Circle())
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(fuerte ? "¡Sismo fuerte!" : activo ? "Sismo en curso" : "Tranquilo").font(.headline)
+                            Text(activo ? "Onda \(Fmt.num(n("onda"), 1)) gal" : n("pga") == nil ? "Sin eventos desde el último reinicio"
+                                 : "Último: \(Fmt.num(n("pga"), 1)) gal · MM \(Int(n("mm") ?? 0)) · \(Fmt.num(n("dur"), 1)) s")
+                                .font(.caption).foregroundStyle(.secondary)
+                        }
+                        Spacer(minLength: 0)
+                    }
+                }
+                LazyVGrid(columns: cols, spacing: 10) {
+                    ForEach([("PGA pico", "pga", "mdi:chart-bell-curve", "gal"), ("Mercalli", "mm", "mdi:stairs-up", ""),
+                             ("Duración", "dur", "mdi:timer-outline", "s"), ("Eventos", "eventos", "mdi:counter", "")], id: \.1) { t, k, i, u in
+                        Button { if let e = sm[k] { nav?.entidad = e } } label: {
+                            Ficha(icono: i, valor: n(k).map { "\(Fmt.num($0, k == "pga" || k == "dur" ? 1 : 0))\(u.isEmpty ? "" : " \(u)")" } ?? "–",
+                                  etiqueta: t, color: .hogar("orange"), activa: n(k) != nil)
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+                Tarjeta(padding: 12) {
+                    VStack(alignment: .leading, spacing: 8) {
+                        Text("Eventos · 30 días").font(.subheadline.weight(.semibold))
+                        if let eventos {
+                            if eventos.isEmpty { Text("Sin eventos.").font(.footnote).foregroundStyle(.secondary) }
+                            ForEach(eventos.prefix(15)) { ev in
+                                HStack {
+                                    Icono(nombre: ev.entidad == sm["n2"] ? "mdi:alert-octagram" : "mdi:pulse", tam: 16)
+                                        .foregroundStyle(Color.hogar(ev.entidad == sm["n2"] ? "red" : "orange"))
+                                    Text(ev.entidad == sm["n2"] ? "Sismo fuerte (nivel 2)" : "Evento sísmico").font(.subheadline)
+                                    Spacer()
+                                    Text(ev.cuando, format: .dateTime.day().month(.abbreviated).hour().minute()).font(.caption).foregroundStyle(.secondary)
+                                }
+                            }
+                        } else { ProgressView().frame(maxWidth: .infinity) }
+                    }
+                }
+            }
+        }
+        .task {
+            let ids = [sm["n1"], sm["n2"]].compactMap { $0 }
+            eventos = await casa.registro(ids, horas: 720).filter { $0.estado == "on" }.sorted { $0.cuando > $1.cuando }
         }
     }
 }

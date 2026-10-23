@@ -28,6 +28,11 @@ de verdad, no un envoltorio web). Distribución: Apple Developer Program → ins
   y sus controles por dominio; las fichas con `hogar_detalle` abren sus pestañas del web
 - Inicio nativo: saludo, fecha, familia (foto, en casa o fuera y desde cuándo), clima con pronóstico de 5 días
 
+## v0.6.3 (2026-10-22)
+- **Sismógrafo** en Seguridad (los dos sitios): estado en vivo, último evento (PGA, Mercalli, duración), conteo y eventos
+  de 30 días; ficha en «Ahora» mientras dura un evento; eventos en la Actividad (categoría seguridad)
+- Barras con `ordenar: true` (Reparto del mes de Energía+ → Análisis) de mayor a menor, como el web
+
 ## v0.6.2 (2026-10-22)
 - «Ahora» de Marbella: **Deshumidificador** (arriba la humedad de la pieza más húmeda; abajo cuántas pasan la meta del
   equipo y si está prendido) y **Estación** (WeatherFlow: temperatura y lo más relevante del momento —rayos, lluvia,

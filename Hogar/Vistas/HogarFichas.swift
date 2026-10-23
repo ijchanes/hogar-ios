@@ -173,11 +173,13 @@ struct HogarFichasNodo: View {
     private var barras: some View {
         let vs = fichas.indices.map { valor($0) ?? 0 }
         let tope = max(n.d("max") ?? (vs.max() ?? 1), 0.0001)
+        // «ordenar: true» (Reparto del mes de Energía+): de mayor a menor después de calcular, como el web
+        let orden = n.b("ordenar") ? fichas.indices.sorted { vs[$0] > vs[$1] } : Array(fichas.indices)
         return VStack(alignment: .leading, spacing: 8) {
             titulo
             Tarjeta {
                 VStack(spacing: 12) {
-                    ForEach(fichas.indices, id: \.self) { i in
+                    ForEach(orden, id: \.self) { i in
                         BotonDetalle(ficha: fichas[i]) {
                             BarraValor(nombre: fichas[i].s("nombre") ?? "", texto: texto(valor(i), fichas[i]), fraccion: vs[i] / tope,
                                        color: .hogar(fichas[i].s("color")), icono: fichas[i].s("icono"))

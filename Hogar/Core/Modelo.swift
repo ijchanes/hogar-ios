@@ -141,6 +141,7 @@ struct Manifiesto: Decodable {
         let timbre: String?
         let detectores: [Par]
         let camaras: [Par]
+        let sismografo: [String: String]?   // n1, n2, pga, dur, mm, onda, eventos (ha_automations/sismo.py)
     }
 
     struct Flujo: Decodable, Hashable { let n: String; let e: String; let i: String; let prende: Bool }
