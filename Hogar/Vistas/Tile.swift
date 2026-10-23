@@ -14,7 +14,9 @@ struct TileNodo: View {
         let e = casa.e(id)
         let on = e?.encendido ?? false
         let color = Color.hogar(Self.color(n.s("c"), dominio: String(id.split(separator: ".").first ?? "")))
-        let icono = n.s("i") ?? (e != nil ? FichaEntidad.icono(e) : FichaEntidad.iconoDominio(String(id.split(separator: ".").first ?? ""), on: on))
+        // el elegido por el dueño en el registro gana al fijo de la tarjeta web
+        let icono = casa.registro[id]?.icono ?? n.s("i")
+            ?? (e != nil ? FichaEntidad.icono(e) : FichaEntidad.iconoDominio(String(id.split(separator: ".").first ?? ""), on: on))
         let nombre = n.s("n") ?? e?.nombre ?? id
         let estado = n.b("hide") ? nil : Self.estado(e, atributo: n.s("sc"))
         let feats = n.ns("f")

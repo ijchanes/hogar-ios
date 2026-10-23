@@ -66,23 +66,84 @@ struct MasView: View {
 
 struct LucesView: View {
     @Environment(Casa.self) private var casa
+    private let columnas = Array(repeating: GridItem(.flexible(), spacing: 8), count: 3)
 
+    /// Mosaicos de 3 por fila (2026-10-23, pedido del dueño: con filas e interruptores había que desplazarse mucho).
+    /// Tocar = encender/apagar; mantener = menú (detalle con brillo, ícono, nombre…). Por pieza, un botón para todas.
     var body: some View {
         let piezas = casa.piezasOrdenadas.flatMap { [$0] + (casa.manifiesto?.hijas(de: $0) ?? []) }.filter { !$0.luces.isEmpty }
         let prendidas = piezas.flatMap(\.luces).filter { casa.e($0.e)?.estado == "on" }.map(\.e)
-        List {
-            if !prendidas.isEmpty {
-                Button(role: .destructive) {
-                    casa.servicio("light", "turn_off", entidad: nil, datos: ["entity_id": prendidas])
-                } label: { Label("Apagar las \(prendidas.count) prendidas", systemImage: "lightbulb.slash") }
-            }
-            ForEach(piezas) { p in
-                Section(p.titulo) {
-                    ForEach(p.luces, id: \.e) { FilaLuz(nombre: $0.n, entidad: $0.e) }
+        ScrollView {
+            VStack(alignment: .leading, spacing: 18) {
+                if !prendidas.isEmpty {
+                    Button {
+                        casa.servicio("light", "turn_off", entidad: nil, datos: ["entity_id": prendidas])
+                    } label: {
+                        Label("Apagar las \(prendidas.count) prendidas", systemImage: "lightbulb.slash")
+                            .font(.subheadline.weight(.semibold)).frame(maxWidth: .infinity).padding(.vertical, 10)
+                    }
+                    .buttonStyle(.bordered).tint(.red)
+                }
+                ForEach(piezas) { p in
+                    let ids = p.luces.map(\.e)
+                    let on = ids.filter { casa.e($0)?.estado == "on" }
+                    VStack(alignment: .leading, spacing: 8) {
+                        HStack {
+                            Text(p.titulo).font(.headline)
+                            if !on.isEmpty { Text("\(on.count) de \(ids.count)").font(.caption).foregroundStyle(.secondary) }
+                            Spacer()
+                            Button(on.isEmpty ? "Prender" : "Apagar") {
+                                casa.servicio("light", on.isEmpty ? "turn_on" : "turn_off", entidad: nil,
+                                              datos: ["entity_id": on.isEmpty ? ids : on])
+                            }
+                            .font(.caption.weight(.semibold)).buttonStyle(.bordered).controlSize(.small)
+                            .tint(on.isEmpty ? Color.hogar("amber") : .secondary)
+                        }
+                        .padding(.horizontal, 4)
+                        LazyVGrid(columns: columnas, spacing: 8) {
+                            ForEach(p.luces, id: \.e) { TileLuz(nombre: $0.n, entidad: $0.e) }
+                        }
+                    }
                 }
             }
+            .padding(.horizontal)
         }
         .navigationTitle("Luces")
+    }
+}
+
+/// Mosaico de una luz: ícono (el elegido en «Cambiar ícono», si hay), nombre y brillo.
+struct TileLuz: View {
+    @Environment(Casa.self) private var casa
+    let nombre: String
+    let entidad: String
+
+    var body: some View {
+        let e = casa.e(entidad)
+        let on = e?.estado == "on"
+        let disponible = e?.disponible ?? false
+        let ambar = Color.hogar("amber")
+        Button { casa.alternar(entidad) } label: {
+            VStack(alignment: .leading, spacing: 6) {
+                Icono(nombre: casa.icono(entidad), tam: 18).foregroundStyle(on ? ambar : .secondary)
+                    .frame(width: 30, height: 30).background((on ? ambar : .gray).opacity(0.16), in: Circle())
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(nombre).font(.footnote.weight(.semibold)).lineLimit(1).minimumScaleFactor(0.7)   // mismo alto en toda la fila
+                    Text(!disponible ? "Sin señal" : on ? (e?.num("brightness").map { "\(Int(($0 / 255 * 100).rounded())) %" } ?? "Prendida") : "Apagada")
+                        .font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                }
+            }
+            .frame(maxWidth: .infinity, minHeight: 78, alignment: .topLeading)
+            .padding(9)
+            .background(on ? AnyShapeStyle(ambar.opacity(0.14)) : AnyShapeStyle(.background.secondary),
+                        in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+        }
+        .buttonStyle(.plain)
+        .disabled(!disponible)
+        .opacity(disponible ? 1 : 0.55)
+        .sensoryFeedback(.selection, trigger: on)
+        .menuEntidad(entidad)
+        .ocultable(entidad)
     }
 }
 

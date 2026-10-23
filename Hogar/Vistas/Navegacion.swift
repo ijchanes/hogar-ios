@@ -1,8 +1,8 @@
 import SwiftUI
 
-/// Menú inferior (2026-10-22, orden del dueño):
-///   fila 1, siempre visible: Inicio · Piezas · Energía · Homelab · Seguridad
-///   fila 2, al deslizar hacia arriba (o tocar la manija): Luces · Clima · Wallbox · NOC · Más
+/// Menú inferior (orden del dueño, 2026-10-23):
+///   fila 1, siempre visible: Inicio · Piezas · Luces · Energía · Homelab
+///   fila 2, al deslizar hacia arriba (o tocar la manija): Seguridad · Clima · Wallbox · NOC · Más
 /// «Más» abre una hoja con el resto (Energía+, Cámaras, Música, Actividad, Movimiento, Baterías, Docker, NAS, MS-01, HA,
 /// Ajustes). Cada sección conserva su navegación al ir y volver.
 struct Destino: Identifiable, Hashable {
@@ -22,16 +22,17 @@ struct Pestanas: View {
     @State private var visitadas: Set<String> = []
     @State private var altoMenu: CGFloat = 0
 
+    // Luces en el 3.er lugar y Seguridad a la fila 2 (2026-10-23, pedido del dueño)
     static let fila1 = [Destino(id: "inicio", nombre: "Inicio", icono: "mdi:home-variant"),
                         Destino(id: "habitaciones", nombre: "Piezas", icono: "mdi:floor-plan"),
+                        Destino(id: "luces", nombre: "Luces", icono: "mdi:lightbulb-group"),
                         Destino(id: "energia", nombre: "Energía", icono: "mdi:lightning-bolt"),
-                        Destino(id: "homelab", nombre: "Homelab", icono: "mdi:server"),
-                        Destino(id: "seguridad", nombre: "Seguridad", icono: "mdi:shield-home")]
+                        Destino(id: "homelab", nombre: "Homelab", icono: "mdi:server")]
 
-    /// Fila 2: Luces · Clima · Wallbox · NOC (+ el botón Más). Sin wallbox (Marbella), Cámaras en su lugar.
+    /// Fila 2: Seguridad · Clima · Wallbox · NOC (+ el botón Más). Sin wallbox (Marbella), Cámaras en su lugar.
     /// NOC reemplazó a Energía+ (2026-10-23, pedido del dueño): Energía+ sigue en Energía → «Total» y en «Más».
     private var fila2: [Destino] {
-        [Destino(id: "luces", nombre: "Luces", icono: "mdi:lightbulb-group"),
+        [Destino(id: "seguridad", nombre: "Seguridad", icono: "mdi:shield-home"),
          Destino(id: "clima", nombre: "Clima", icono: "mdi:home-thermometer-outline"),
          casa.manifiesto?.ahora?.wallbox != nil ? Destino(id: "wallbox", nombre: "Wallbox", icono: "mdi:ev-station")
                                                : Destino(id: "camaras", nombre: "Cámaras", icono: "mdi:cctv"),

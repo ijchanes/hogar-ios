@@ -402,26 +402,110 @@ struct FlujoEnergia: View {
 }
 
 /// Panel UniFi de Internet: estado WAN, IP, uptime, latencias y clientes.
+/// Panel UniFi de Internet, como el «unifi» de hogar-fichas.js (2026-10-23, pedido del dueño: faltaba la barra verde):
+/// estado, IP y uptime de la WAN, disponibilidad de 24 h en 48 bloques de 30 min (rojo = caída, ámbar = latencia
+/// > 85 ms), latencias y clientes Wi-Fi/LAN. «unavailable»/«unknown» no cuentan como caída (reinicios de HA o UniFi).
 struct UnifiNodo: View {
     @Environment(Casa.self) private var casa
     let n: Nodo
+    @State private var tramos: [Int] = []   // 0 ok · 1 latencia alta · 2 caída
+
     var body: some View {
         let wan = n.n("wan") ?? [:]
         let lat = (wan["latencias"] as? [[String]]) ?? []
         let wifi = ((n["wifi_ents"] as? [String]) ?? []).reduce(0) { $0 + (casa.e($1)?.numero ?? 0) }
         let lan = ((n["lan_ents"] as? [String]) ?? []).reduce(0) { $0 + (casa.e($1)?.numero ?? 0) }
-        let online = casa.e(wan.s("internet"))?.estado == "on"
+        let online = Self.sinCaida.contains(casa.e(wan.s("internet") ?? wan.s("state"))?.estado ?? "unknown")
+        let verde = Color.hogar("green"), rojo = Color.hogar("red"), ambar = Color.hogar("orange")
+        let caidas = tramos.filter { $0 == 2 }.count
+        let eventos = tramos.filter { $0 > 0 }.count
         VStack(alignment: .leading, spacing: 8) {
             if let t = n.s("titulo") { Text(t).font(.subheadline.weight(.semibold)).padding(.horizontal, 4) }
-            LazyVGrid(columns: [GridItem(.flexible(), spacing: 10), GridItem(.flexible(), spacing: 10), GridItem(.flexible(), spacing: 10)], spacing: 10) {
-                Ficha(icono: online ? "mdi:web-check" : "mdi:web-off", valor: online ? "En línea" : "Sin Internet",
-                      etiqueta: casa.e(wan.s("ip"))?.estado ?? "WAN", color: online ? .hogar("green") : .hogar("red"))
-                Ficha(icono: "mdi:wifi", valor: "\(Int(wifi))", etiqueta: "Clientes Wi-Fi", color: .hogar("blue"))
-                Ficha(icono: "mdi:lan", valor: "\(Int(lan))", etiqueta: "Clientes LAN", color: .hogar("indigo"))
-                ForEach(lat, id: \.self) { l in
-                    Ficha(icono: "mdi:timer-outline", valor: "\(Fmt.num(casa.e(l.first)?.numero)) ms", etiqueta: l.last ?? "", color: .hogar("teal"))
+            Tarjeta(padding: 12) {
+                VStack(alignment: .leading, spacing: 10) {
+                    HStack(alignment: .top, spacing: 10) {
+                        Circle().fill(online ? verde : rojo).frame(width: 10, height: 10)
+                            .background(Circle().fill((online ? verde : rojo).opacity(0.2)).frame(width: 16, height: 16))
+                            .padding(.top, 5)
+                        VStack(alignment: .leading, spacing: 1) {
+                            Text(online ? "Internet activo" : "Internet sin conexión").font(.subheadline.weight(.semibold))
+                            // la IP solo si el sensor existe (hoy ninguno de los dos sitios lo tiene)
+                            Text(((casa.e(wan.s("ip"))?.estado).map { "WAN \($0) · " } ?? "") + "Uptime \(uptime(wan.s("uptime")))")
+                                .font(.caption).foregroundStyle(.secondary).lineLimit(1).minimumScaleFactor(0.8)
+                        }
+                        Spacer(minLength: 0)
+                        VStack(alignment: .trailing, spacing: 1) {
+                            Text(tramos.isEmpty ? "–" : Fmt.num(Double(48 - caidas) / 48 * 100, caidas == 0 ? 0 : 1) + " %")
+                                .font(.subheadline.weight(.bold)).foregroundStyle(eventos == 0 ? verde : ambar)
+                            Text(eventos == 0 ? "sin interrupciones" : "\(eventos) eventos").font(.caption2).foregroundStyle(.secondary)
+                        }
+                    }
+                    VStack(spacing: 4) {
+                        HStack(spacing: 2) {
+                            ForEach(0..<48, id: \.self) { i in
+                                let v = tramos.isEmpty ? (online ? 0 : 2) : tramos[i]
+                                RoundedRectangle(cornerRadius: 2).fill(v == 0 ? verde : v == 1 ? ambar : rojo).opacity(0.92)
+                            }
+                        }
+                        .frame(height: 16)
+                        HStack { Text("Hace 24 h"); Spacer(); Text("Ahora") }.font(.caption2).foregroundStyle(.secondary)
+                    }
+                    if !lat.isEmpty {
+                        HStack(spacing: 6) {
+                            ForEach(lat, id: \.self) { l in
+                                HStack {
+                                    Text(l.last ?? "").foregroundStyle(.secondary).lineLimit(1).minimumScaleFactor(0.7)
+                                    Spacer(minLength: 2)
+                                    Text("\(Fmt.num(casa.e(l.first)?.numero)) ms").fontWeight(.semibold).monospacedDigit()
+                                }
+                                .font(.caption2).padding(.horizontal, 8).padding(.vertical, 5)
+                                .background(Color.primary.opacity(0.05), in: RoundedRectangle(cornerRadius: 9))
+                            }
+                        }
+                    }
                 }
             }
+            LazyVGrid(columns: [GridItem(.flexible(), spacing: 10), GridItem(.flexible(), spacing: 10)], spacing: 10) {
+                Ficha(icono: "mdi:wifi", valor: "\(Int(wifi))", etiqueta: "Clientes Wi-Fi", color: .hogar("blue"))
+                Ficha(icono: "mdi:lan", valor: "\(Int(lan))", etiqueta: "Clientes LAN", color: .hogar("indigo"))
+            }
         }
+        .task {
+            // como el web: se recalcula cada 5 min mientras la vista está abierta
+            while !Task.isCancelled {
+                await cargar(wan, latencias: lat.compactMap(\.first))
+                try? await Task.sleep(nanoseconds: 300_000_000_000)
+            }
+        }
+    }
+
+    static let sinCaida: Set<String> = ["on", "connected", "unavailable", "unknown"]
+
+    private func cargar(_ wan: [String: Any], latencias: [String]) async {
+        guard let id = wan.s("internet") ?? wan.s("state") else { return }
+        let ahora = Date(), inicio = ahora.addingTimeInterval(-86_400)
+        let est = await casa.historial(id, horas: 24).estados
+        var t = Array(repeating: 0, count: 48)
+        for b in 0..<48 {
+            let t0 = inicio.addingTimeInterval(Double(b) * 1800), t1 = t0.addingTimeInterval(1800)
+            for (k, ev) in est.enumerated() {
+                let fin = k + 1 < est.count ? est[k + 1].0 : ahora
+                if ev.0 <= t1, fin >= t0, !Self.sinCaida.contains(ev.1) { t[b] = 2; break }
+            }
+        }
+        for l in latencias {
+            for p in await casa.historial(l, horas: 24).puntos where p.v > 85 {
+                let b = Int(p.t.timeIntervalSince(inicio) / 1800)
+                if (0..<48).contains(b), t[b] == 0 { t[b] = 1 }
+            }
+        }
+        tramos = t
+    }
+
+    private func uptime(_ id: String?) -> String {
+        guard let s = casa.e(id)?.estado, let d = ISO8601DateFormatter().date(from: s) else { return "–" }
+        let seg = max(0, Date().timeIntervalSince(d))
+        let dias = Int(seg / 86_400), h = Int(seg.truncatingRemainder(dividingBy: 86_400) / 3600)
+        return dias > 0 ? "\(dias) d \(h) h" : "\(h) h \(Int(seg.truncatingRemainder(dividingBy: 3600) / 60)) m"
     }
 }

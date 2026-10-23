@@ -373,10 +373,13 @@ final class Casa {
     /// Suscribe una plantilla Jinja; `entidad` llena las variables `entity` / `config.entity` (como mushroom).
     func suscribirPlantilla(_ tpl: String, entidad: String? = nil) async {
         let t = Self.clave(tpl, entidad)
-        guard tpl.contains("{"), subsPlantilla[t] == nil, let c = conexion else { return }
-        subsPlantilla[t] = -1
+        guard tpl.contains("{"), subsPlantilla[t] == nil else { return }
+        // se anota aunque todavía no haya conexión: conectar() suscribe todo `origenPlantilla`. Antes salía sin anotarla
+        // y una pantalla abierta durante la conexión (p. ej. el NOC al arrancar) quedaba con las fichas vacías (2026-10-23)
         origenPlantilla[t] = (tpl, entidad)
         if cajaTpl(t).v == nil { cajaTpl(t).v = "" }
+        guard let c = conexion else { return }
+        subsPlantilla[t] = -1
         var msg: [String: Any] = ["type": "render_template", "template": tpl, "report_errors": false]
         if let entidad { msg["variables"] = ["entity": entidad, "config": ["entity": entidad]] }
         do {
@@ -634,6 +637,10 @@ final class Casa {
         guard let r = registro[id] else { return nil }
         return r.area ?? r.dispositivo.flatMap { areaDispositivo[$0] }
     }
+
+    /// Ícono de una entidad: el elegido con «Cambiar ícono» (registro; también llega como atributo `icon`) o el de su
+    /// clase/dominio. Lo usan los tiles para que el ícono elegido se mantenga (2026-10-23).
+    func icono(_ id: String) -> String { registro[id]?.icono ?? FichaEntidad.icono(e(id)) }
 
     func tiene(_ id: String, etiqueta: String) -> Bool { registro[id]?.etiquetas.contains(etiqueta) ?? false }
 

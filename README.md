@@ -47,6 +47,21 @@ de verdad, no un envoltorio web). Distribución: Apple Developer Program → ins
   App Store Connect `34D7M8KL8N` (rol Administrador, que la firma en la nube exige; `.p8` solo en el Mac). La app en
   App Store Connect se llama «Nutella» (`cl.terralta.hogar`); el número de build es la fecha `yyMMddHHmm`
 
+## v0.7.3 (2026-10-23)
+- **Bienvenida al llegar** (geocerca): notificación local en el teléfono de quien llega, «Ignacio, bienvenido a
+  Terralta 🏡» / «Antonia, bienvenida a Bahía Bonita 🌊» (Marbella = la casa de la playa), con la temperatura de
+  adentro. No se repite si salió hace menos de 15 min (rebote del borde). El permiso se pide al vigilar las casas
+- **Luces en mosaicos** de 3 por fila (tocar = encender/apagar, mantener = menú con detalle/brillo, ícono, nombre),
+  botón Prender/Apagar por pieza; ~10 luces por pantalla en vez de 5
+- **Íconos elegidos se mantienen**: `Casa.icono(_:)` y los tiles usan el ícono del registro antes que el fijo del web
+  (la fila de luz siempre dibujaba una ampolleta)
+- **Menú:** fila 1 Inicio · Piezas · **Luces** · Energía · Homelab; fila 2 **Seguridad** · Clima · Wallbox · NOC · Más
+- **NOC:** tarjeta WAN nativa con la **barra de disponibilidad de 24 h** (48 bloques de 30 min, rojo = caída, ámbar =
+  latencia > 85 ms), uptime y latencias, como el web. En el web y la app: CPU y RAM del switch (Terralta), sin
+  «Tendencias» ni «Clientes por AP»
+- **Plantillas pedidas antes de conectar** quedaban sin suscribir (fichas vacías al abrir la app directo en una vista
+  web como el NOC): ahora se anotan y `conectar()` las suscribe
+
 ## v0.7.2 (2026-10-23)
 - **Reconexión arreglada:** el reintento se cancelaba a sí mismo (`conectar()` cancela `reintento`, que era la tarea
   que lo corría) → «operación cancelada» en bucle con el ícono sin red hasta salir y volver a la app. Una conexión a

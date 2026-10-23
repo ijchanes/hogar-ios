@@ -242,7 +242,7 @@ struct FilaLuz: View {
         let regulable = modos.contains { $0 != "onoff" }
         VStack(spacing: 6) {
             HStack(spacing: 12) {
-                Icono(nombre: on ? "mdi:lightbulb" : "mdi:lightbulb-outline", tam: 20)
+                Icono(nombre: casa.registro[entidad]?.icono ?? (on ? "mdi:lightbulb" : "mdi:lightbulb-outline"), tam: 20)
                     .foregroundStyle(on ? Color.hogar("amber") : .secondary)
                     .frame(width: 26)
                 VStack(alignment: .leading, spacing: 1) {
