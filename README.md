@@ -28,6 +28,16 @@ de verdad, no un envoltorio web). Distribución: Apple Developer Program → ins
   y sus controles por dominio; las fichas con `hogar_detalle` abren sus pestañas del web
 - Inicio nativo: saludo, fecha, familia (foto, en casa o fuera y desde cuándo), clima con pronóstico de 5 días
 
+## v0.6.5 (2026-10-23)
+- Menú inferior, fila 2: **NOC** (`mdi:server-network`) en lugar de Energía+, que sigue en Energía → «Total» y en «Más»
+- Energía: el selector Departamento | Total va al comienzo del contenido (en un `safeAreaInset` arriba montaba el título)
+- Margen inferior medido del menú (alto real + aire) en la raíz **y en las pantallas empujadas** (antes solo la raíz)
+- **Sensores cada 15 s**: los cambios de `sensor.*` se juntan y se aplican de una vez (`Casa.esperaSensores`); luces,
+  interruptores y binary_sensor al instante; tirar para refrescar los aplica ya
+- Arranque: dibuja desde la **última copia del manifiesto y las vistas** (Caches, por sitio) mientras conecta; en datos
+  móviles sin VPN no prueba la IP local (2,5 s menos); `get_states` de la geocerca en segundo plano
+- Pantalla: nada la mantiene encendida (`isIdleTimerDisabled = false` al volver); la cámara en vivo suelta el AVPlayer al cerrar
+
 ## v0.6.4 (2026-10-22)
 - Arreglo del congelamiento al pasar a **Total + Wallbox**: los resultados del JS (series de energía) se guardaban como
   arreglo crudo de JavaScriptCore y se convertían en cada redibujo, con puntos de id nuevo cada vez (Swift Charts rehacía

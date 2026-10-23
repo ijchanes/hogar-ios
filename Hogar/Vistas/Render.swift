@@ -100,25 +100,32 @@ func visible(_ n: Nodo, _ casa: Casa) -> Bool {
 /// Contenedor de una pestaña: pila de navegación + hojas de detalle + confirmaciones.
 struct PestanaNav<C: View>: View {
     @Environment(Casa.self) private var casa
+    @Environment(\.altoMenu) private var altoMenu
     @State private var nav = Navegador()
     @State private var detalleAbierto = false
     @State private var periodoRaiz = PeriodoEnergia()
     @ViewBuilder let raiz: () -> C
 
+    /// Lo último de cada pantalla no queda bajo el menú inferior (todo ScrollView y List de la raíz y de las pantallas
+    /// empujadas; antes solo la raíz: los destinos de la pila quedaban tapados). El menú no reserva espacio solo (el
+    /// inset no llega a las pilas de cada sección): margen = su alto medido + aire (2026-10-23). Las hojas no lo llevan.
+    private var margenMenu: CGFloat { max(112, altoMenu + 28) }
+
     var body: some View {
         NavigationStack(path: $nav.ruta) {
             raiz()
-                // lo último de cada pantalla no queda bajo el menú inferior (vale para todo ScrollView y List adentro)
-                // el menú no reserva espacio solo (el inset no llega a las pilas de cada sección): margen = su alto + aire
-                .contentMargins(.bottom, 112, for: .scrollContent)
+                .contentMargins(.bottom, margenMenu, for: .scrollContent)
                 // DEBUG (capturas): HOGAR_FONDO=1 abre todo desplazado hasta el final
                 .defaultScrollAnchor(ProcessInfo.processInfo.environment["HOGAR_FONDO"] == "1" ? .bottom : ProcessInfo.processInfo.environment["HOGAR_FONDO"] == "medio" ? .center : nil)
                 .navigationDestination(for: Ruta.self) { r in
-                    switch r {
-                    case .vista(let k): VistaGenerica(clave: k)
-                    case .popup(let h): PopupGenerico(hash: h)
-                    case .nativa: ClimaView()
+                    Group {
+                        switch r {
+                        case .vista(let k): VistaGenerica(clave: k)
+                        case .popup(let h): PopupGenerico(hash: h)
+                        case .nativa: ClimaView()
+                        }
                     }
+                    .contentMargins(.bottom, margenMenu, for: .scrollContent)
                 }
         }
         .environment(nav)
@@ -282,7 +289,13 @@ struct Fraccion: LayoutValueKey { static let defaultValue: Double = 1 }
 /// sin importar el largo del texto o el estado del equipo (2026-10-22: antes ViewThatFits alternaba alto y bajo).
 private struct FichaCompactaKey: EnvironmentKey { static let defaultValue = false }
 private struct PestanaIdKey: EnvironmentKey { static let defaultValue: String? = nil }
+private struct AltoMenuKey: EnvironmentKey { static let defaultValue: CGFloat = 0 }
 extension EnvironmentValues {
+    /// Alto del menú inferior cerrado (lo mide Pestanas): margen inferior de cada pantalla
+    var altoMenu: CGFloat {
+        get { self[AltoMenuKey.self] }
+        set { self[AltoMenuKey.self] = newValue }
+    }
     /// Pestaña a la que pertenece la vista (Actividad.shared pausa el trabajo periódico de las que no se ven)
     var pestanaId: String? {
         get { self[PestanaIdKey.self] }

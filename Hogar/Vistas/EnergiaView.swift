@@ -313,22 +313,19 @@ struct EnergiaTab: View {
 
     var body: some View {
         let hayTotal = casa.vistas["energia-plus"] != nil
+        // el selector va al comienzo del contenido (antes en un safeAreaInset arriba: el título grande quedaba montado
+        // o cortado bajo la barra, 2026-10-23)
+        let selector = hayTotal ? AnyView(
+            Picker("", selection: $total) {
+                Text("Departamento").tag(false)
+                Text(casa.manifiesto?.ahora?.wallbox != nil ? "Total + Wallbox" : "Total").tag(true)
+            }
+            .pickerStyle(.segmented)) : nil
         Group {
-            if total && hayTotal { VistaGenerica(clave: "energia-plus") }
-            else if casa.vistas["energia"] != nil { VistaGenerica(clave: "energia") }
+            if total && hayTotal { VistaGenerica(clave: "energia-plus", cabeza: selector) }
+            else if casa.vistas["energia"] != nil { VistaGenerica(clave: "energia", cabeza: selector) }
             else { EnergiaView() }
         }
         .id(total)
-        .safeAreaInset(edge: .top, spacing: 0) {
-            if hayTotal {
-                Picker("", selection: $total) {
-                    Text("Departamento").tag(false)
-                    Text(casa.manifiesto?.ahora?.wallbox != nil ? "Total + Wallbox" : "Total").tag(true)
-                }
-                .pickerStyle(.segmented)
-                .padding(.horizontal).padding(.vertical, 8)
-                .background(.bar)
-            }
-        }
     }
 }

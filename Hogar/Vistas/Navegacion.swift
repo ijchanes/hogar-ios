@@ -2,8 +2,8 @@ import SwiftUI
 
 /// Menú inferior (2026-10-22, orden del dueño):
 ///   fila 1, siempre visible: Inicio · Piezas · Energía · Homelab · Seguridad
-///   fila 2, al deslizar hacia arriba (o tocar la manija): Luces · Clima · Wallbox · Energía+ · Más
-/// «Más» abre una hoja con el resto (NOC, Cámaras, Música, Actividad, Movimiento, Baterías, Docker, NAS, MS-01, HA,
+///   fila 2, al deslizar hacia arriba (o tocar la manija): Luces · Clima · Wallbox · NOC · Más
+/// «Más» abre una hoja con el resto (Energía+, Cámaras, Música, Actividad, Movimiento, Baterías, Docker, NAS, MS-01, HA,
 /// Ajustes). Cada sección conserva su navegación al ir y volver.
 struct Destino: Identifiable, Hashable {
     let id: String
@@ -20,6 +20,7 @@ struct Pestanas: View {
     @State private var mas = false
     @State private var ajustes = false
     @State private var visitadas: Set<String> = []
+    @State private var altoMenu: CGFloat = 0
 
     static let fila1 = [Destino(id: "inicio", nombre: "Inicio", icono: "mdi:home-variant"),
                         Destino(id: "habitaciones", nombre: "Piezas", icono: "mdi:floor-plan"),
@@ -27,20 +28,22 @@ struct Pestanas: View {
                         Destino(id: "homelab", nombre: "Homelab", icono: "mdi:server"),
                         Destino(id: "seguridad", nombre: "Seguridad", icono: "mdi:shield-home")]
 
-    /// Fila 2: Luces · Clima · Wallbox · Energía+ (+ el botón Más). Sin wallbox (Marbella), Cámaras en su lugar.
+    /// Fila 2: Luces · Clima · Wallbox · NOC (+ el botón Más). Sin wallbox (Marbella), Cámaras en su lugar.
+    /// NOC reemplazó a Energía+ (2026-10-23, pedido del dueño): Energía+ sigue en Energía → «Total» y en «Más».
     private var fila2: [Destino] {
         [Destino(id: "luces", nombre: "Luces", icono: "mdi:lightbulb-group"),
          Destino(id: "clima", nombre: "Clima", icono: "mdi:home-thermometer-outline"),
          casa.manifiesto?.ahora?.wallbox != nil ? Destino(id: "wallbox", nombre: "Wallbox", icono: "mdi:ev-station")
                                                : Destino(id: "camaras", nombre: "Cámaras", icono: "mdi:cctv"),
-         Destino(id: "energia-plus", nombre: "Energía+", icono: "mdi:lightning-bolt-circle")]
+         Destino(id: "noc", nombre: "NOC", icono: "mdi:server-network")]
     }
 
     /// Lo que se mantiene vivo (con su pila de navegación): las dos filas
     private var vivas: [String] { Self.fila1.map(\.id) + fila2.map(\.id) }
 
     private var resto: [Destino] {
-        let todas = [Destino(id: "noc", nombre: "NOC · red", icono: "mdi:server-network"),
+        let todas = [Destino(id: "energia-plus", nombre: "Energía+", icono: "mdi:lightning-bolt-circle"),
+                     Destino(id: "noc", nombre: "NOC · red", icono: "mdi:server-network"),
                      Destino(id: "camaras", nombre: "Cámaras", icono: "mdi:cctv"),
                      Destino(id: "musica", nombre: "Música", icono: "mdi:speaker"),
                      Destino(id: "actividad", nombre: "Actividad", icono: "mdi:timeline-clock-outline"),
@@ -76,6 +79,7 @@ struct Pestanas: View {
                     .onTapGesture { withAnimation(.spring(duration: 0.35)) { abierto = false } }
             }
         }
+        .environment(\.altoMenu, altoMenu)
         .safeAreaInset(edge: .bottom, spacing: 0) { cajon }
         .onChange(of: actual, initial: true) { _, a in visitadas.insert(a); Actividad.shared.pestana = a }
         .onChange(of: casa.sitio, initial: true) { _, s in Diseno.shared.cargar(s.id) }
@@ -121,6 +125,8 @@ struct Pestanas: View {
         }
         .padding(.horizontal, 6)
         .padding(.bottom, 2)
+        // alto del menú cerrado (sin la zona del indicador de inicio): margen inferior de todas las pantallas
+        .onGeometryChange(for: CGFloat.self, of: \.size.height) { h in if !abierto { altoMenu = h } }
         .offset(y: max(-30, min(60, arrastre)))
         .background {
             UnevenRoundedRectangle(topLeadingRadius: 24, topTrailingRadius: 24)

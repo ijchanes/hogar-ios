@@ -1,4 +1,5 @@
 import Foundation
+import Network
 import Observation
 
 /// Una entidad (o una plantilla) en su propia caja observable: una vista se redibuja solo cuando cambia lo que lee.
@@ -53,6 +54,15 @@ final class Casa {
     private(set) var areasHA: [(id: String, nombre: String)] = []
     @ObservationIgnored private var areaDispositivo: [String: String] = [:]
     @ObservationIgnored private var cargaRegistro: Task<Void, Never>?
+    /// Cambios de `sensor.*` en espera: se aplican juntos cada `esperaSensores` s (2026-10-23, pedido del dueño: el
+    /// empalme y los medidores cambian cada segundo y cada cambio redibujaba fichas y gráficos mientras se desplazaba).
+    /// Luces, interruptores y binary_sensor siguen al instante.
+    static let esperaSensores: Double = 15
+    @ObservationIgnored private var pendientes: [String: [[String: Any]]] = [:]
+    @ObservationIgnored private var descarga: Task<Void, Never>?
+    /// ¿Hay Wi-Fi, cable o VPN? En datos móviles la IP local no responde: no esperar sus 2,5 s
+    private let ruta = NWPathMonitor()
+    @ObservationIgnored nonisolated(unsafe) private var redLocalPosible = true
 
     init() {
         let s = Sitio.porId(UserDefaults.standard.string(forKey: "sitio"))
@@ -60,6 +70,11 @@ final class Casa {
         base = s.local
         (sesion, delegado) = Red.sesion(identidad: Llavero.identidadGuardada())
         motor = MotorJS(casa: self)
+        ruta.pathUpdateHandler = { [weak self] r in
+            self?.redLocalPosible = r.status == .satisfied
+                && (r.usesInterfaceType(.wifi) || r.usesInterfaceType(.wiredEthernet) || r.usesInterfaceType(.other))
+        }
+        ruta.start(queue: .global(qos: .utility))
     }
 
     private var cuentaToken: String { "refresh.\(sitio.id)" }
@@ -141,7 +156,7 @@ final class Casa {
     // MARK: conexión
 
     private func elegirBase() async -> URL {
-        if await Red.responde(sitio.local, sesion: sesion) { remoto = false; return sitio.local }
+        if redLocalPosible, await Red.responde(sitio.local, sesion: sesion) { remoto = false; return sitio.local }
         remoto = true
         return sitio.remota
     }
@@ -149,6 +164,8 @@ final class Casa {
     private func conectar() async {
         reintento?.cancel()
         fase = .conectando
+        // la última copia del manifiesto y las vistas: la app se dibuja al tiro y los estados llegan después
+        if manifiesto == nil { cargarDeCache() }
         do {
             base = await elegirBase()
             if tokens == nil || tokens!.vence < Date() {
@@ -164,7 +181,8 @@ final class Casa {
             try await suscribirEntidades()
             if usuario == nil, let u = try? await c.comando(["type": "auth/current_user"]) as? [String: Any] {
                 usuario = u["name"] as? String
-                await guardarZona(c, idUsuario: u["id"] as? String)
+                // get_states trae todo HA (~480 estados): en segundo plano, no antes de mostrar «conectada»
+                Task { await guardarZona(c, idUsuario: u["id"] as? String) }
             }
             subsPlantilla = [:]
             for (tpl, ent) in origenPlantilla.values { await suscribirPlantilla(tpl, entidad: ent) }
@@ -190,6 +208,9 @@ final class Casa {
         conexion?.cerrar()
         conexion = nil
         subsPlantilla = [:]
+        descarga?.cancel()
+        descarga = nil
+        pendientes = [:]
     }
 
     private func cayo() {
@@ -218,6 +239,25 @@ final class Casa {
             throw Conexion.Falla.ha("Falta el manifiesto de la app en HA (ha_dashboards/hogar_app.py).")
         }
         manifiesto = try JSONDecoder().decode(Manifiesto.self, from: data)
+        guardarEnCache(data, "manifest")
+    }
+
+    // MARK: caché del manifiesto y las vistas (por sitio, en Caches: iOS puede borrarla, se vuelve a bajar)
+
+    private func archivoCache(_ nombre: String) -> URL? {
+        FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask).first?
+            .appendingPathComponent("hogar-\(sitio.id)-\(nombre).json")
+    }
+
+    private func guardarEnCache(_ d: Data, _ nombre: String) {
+        if let u = archivoCache(nombre) { try? d.write(to: u, options: .atomic) }
+    }
+
+    private func cargarDeCache() {
+        guard let u = archivoCache("manifest"), let d = try? Data(contentsOf: u),
+              let m = try? JSONDecoder().decode(Manifiesto.self, from: d) else { return }
+        if let u = archivoCache("vistas"), let v = try? Data(contentsOf: u) { aplicarVistas(v) }
+        manifiesto = m
     }
 
     /// Coordenadas de la casa (zone.home) y la persona del usuario de la app, para la geocerca de este sitio.
@@ -237,6 +277,11 @@ final class Casa {
         var r = URLRequest(url: base.appendingPathComponent("local/hogar-app/vistas.json"))
         r.cachePolicy = .reloadIgnoringLocalCacheData
         guard let (data, resp) = try? await sesion.data(for: r), (resp as? HTTPURLResponse)?.statusCode == 200 else { return }
+        aplicarVistas(data)
+        guardarEnCache(data, "vistas")
+    }
+
+    private func aplicarVistas(_ data: Data) {
         let j = Red.json(data)
         vistas = j["vistas"] as? [String: [String: Any]] ?? [:]
         popups = j["popups"] as? [String: [String: Any]] ?? [:]
@@ -262,12 +307,34 @@ final class Casa {
 
     private func aplicar(_ ev: [String: Any]) {
         if let a = ev["a"] as? [String: [String: Any]] {
-            for (id, c) in a { caja(id).e = Entidad(id: id, comprimida: c) }
+            for (id, c) in a { pendientes[id] = nil; caja(id).e = Entidad(id: id, comprimida: c) }
         }
         if let c = ev["c"] as? [String: [String: Any]] {
-            for (id, diff) in c { cajas[id]?.e?.aplicar(diff) }
+            for (id, diff) in c {
+                if id.hasPrefix("sensor."), cajas[id]?.e != nil { pendientes[id, default: []].append(diff) }
+                else { cajas[id]?.e?.aplicar(diff) }
+            }
+            if !pendientes.isEmpty, descarga == nil {
+                descarga = Task { [weak self] in
+                    try? await Task.sleep(nanoseconds: UInt64(Self.esperaSensores * 1e9))
+                    guard !Task.isCancelled else { return }
+                    self?.aplicarPendientes()
+                }
+            }
         }
-        if let r = ev["r"] as? [String] { r.forEach { cajas[$0]?.e = nil } }
+        if let r = ev["r"] as? [String] { r.forEach { pendientes[$0] = nil; cajas[$0]?.e = nil } }
+    }
+
+    /// Un solo redibujo por sensor con todos sus cambios en espera.
+    private func aplicarPendientes() {
+        descarga = nil
+        let p = pendientes
+        pendientes = [:]
+        for (id, diffs) in p {
+            guard var e = cajas[id]?.e else { continue }
+            diffs.forEach { e.aplicar($0) }
+            cajas[id]?.e = e
+        }
     }
 
     private func caja(_ id: String) -> CajaEntidad {
@@ -380,6 +447,8 @@ final class Casa {
 
     /// Volver a bajar el manifiesto (tirar hacia abajo para actualizar).
     func recargar() async {
+        descarga?.cancel()
+        aplicarPendientes()   // tirar para refrescar = los valores al día, sin esperar los 15 s
         guard conexion != nil else { await conectar(); return }
         try? await cargarManifiesto()
         try? await suscribirEntidades()

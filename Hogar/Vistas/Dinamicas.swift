@@ -107,6 +107,9 @@ struct CamaraEnVivo: View {
             .task {
                 if let u = await casa.hls(entidad) { player = AVPlayer(url: u) } else { sinVideo = true }
             }
+            // al cerrar, soltar el stream: un AVPlayer vivo con el video en pausa o detenido puede seguir impidiendo
+            // que la pantalla se apague (preventsDisplaySleepDuringVideoPlayback)
+            .onDisappear { player?.pause(); player = nil }
         }
     }
 }

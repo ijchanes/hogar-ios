@@ -26,6 +26,9 @@ struct HogarApp: App {
                 case .background: salio = Date(); Actividad.shared.app = false
                 case .active:
                     Actividad.shared.app = true
+                    // la pantalla se apaga sola con el bloqueo automático de iOS (2026-10-23): la app nunca la mantiene
+                    // encendida; solo el video de una cámara a pantalla completa mientras se reproduce (AVPlayer)
+                    UIApplication.shared.isIdleTimerDisabled = false
                     // Face ID al volver si pasó más de 1 min fuera de la app
                     if pedirFaceID, let s = salio, Date().timeIntervalSince(s) > 60 { bloqueada = true }
                     salio = nil
