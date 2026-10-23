@@ -6,13 +6,14 @@ struct HabitacionesView: View {
     @State private var piezaInicial: Manifiesto.Pieza?
     @State private var ordenar = false
     @State private var abrioInicial = false
-    private let cols = [GridItem(.flexible(), spacing: 12), GridItem(.flexible(), spacing: 12)]
+    // 3 por fila y fichas compactas (2026-10-23, pedido del dueño: en 2 columnas sobraba espacio vacío)
+    private let cols = Array(repeating: GridItem(.flexible(), spacing: 8), count: 3)
 
     var body: some View {
         Group {
             ScrollView {
                 EstadoConexion().padding(.horizontal)
-                LazyVGrid(columns: cols, spacing: 12) {
+                LazyVGrid(columns: cols, spacing: 8) {
                     ForEach(casa.piezasOrdenadas) { p in
                         NavigationLink { PiezaView(pieza: p) } label: { FichaPieza(pieza: p) }.buttonStyle(.plain)
                     }
@@ -36,7 +37,7 @@ struct HabitacionesView: View {
     }
 }
 
-/// Ficha de pieza estilo Homey: ícono, nombre, temperatura · humedad, luces prendidas, ventana abierta y punto de CO₂.
+/// Ficha de pieza compacta (3 por fila): ícono, nombre, temperatura · humedad · luces prendidas, ventana abierta y CO₂.
 struct FichaPieza: View {
     @Environment(Casa.self) private var casa
     let pieza: Manifiesto.Pieza
@@ -47,28 +48,37 @@ struct FichaPieza: View {
         let on = luces.filter { casa.e($0.e)?.estado == "on" }.count
         let abierta = todas.flatMap(\.vanos).contains { casa.e($0.e)?.estado == "on" }
         let co2 = casa.e(pieza.co2)?.numero
-        Tarjeta(padding: 12) {
-            VStack(alignment: .leading, spacing: 10) {
-                HStack(alignment: .top) {
-                    Icono(nombre: pieza.icono, tam: 22)
-                        .foregroundStyle(on > 0 ? Color.hogar("amber") : .secondary)
-                        .frame(width: 40, height: 40)
-                        .background((on > 0 ? Color.hogar("amber") : .gray).opacity(0.16), in: Circle())
-                    Spacer()
-                    if abierta { Icono(nombre: "mdi:window-open-variant", tam: 16).foregroundStyle(Color.hogar("orange")) }
-                    if let co2 { Circle().fill(Self.colorCO2(co2)).frame(width: 10, height: 10) }
-                }
-                Text(pieza.nombreCorto).font(.headline).lineLimit(1)
-                HStack(spacing: 6) {
-                    if let t = casa.e(pieza.temp)?.numero { Text(Fmt.grados(t)) }
-                    if let h = casa.e(pieza.hum)?.numero { Text("· \(Fmt.num(h)) %") }
-                    if pieza.temp == nil && pieza.hum == nil { Text(" ") }
-                }
-                .font(.subheadline).foregroundStyle(.secondary)
-                Text(luces.isEmpty ? "Sin luces" : on == 0 ? "Luces apagadas" : "\(on) de \(luces.count) prendida\(on == 1 ? "" : "s")")
-                    .font(.caption).foregroundStyle(on > 0 ? Color.hogar("amber") : .secondary)
+        let ambar = Color.hogar("amber")
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(alignment: .top, spacing: 4) {
+                Icono(nombre: pieza.icono, tam: 18)
+                    .foregroundStyle(on > 0 ? ambar : .secondary)
+                    .frame(width: 30, height: 30)
+                    .background((on > 0 ? ambar : .gray).opacity(0.16), in: Circle())
+                Spacer(minLength: 0)
+                if abierta { Icono(nombre: "mdi:window-open-variant", tam: 14).foregroundStyle(Color.hogar("orange")) }
+                if let co2 { Circle().fill(Self.colorCO2(co2)).frame(width: 8, height: 8).padding(.top, 3) }
             }
+            Text(pieza.nombreCorto).font(.footnote.weight(.semibold)).lineLimit(1).minimumScaleFactor(0.75)
+            // temperatura · humedad y, si hay, las luces prendidas en ámbar (💡 n/total)
+            HStack(spacing: 4) {
+                if let t = casa.e(pieza.temp)?.numero { Text(Fmt.grados(t)) }
+                if let h = casa.e(pieza.hum)?.numero { Text("\(Fmt.num(h)) %") }
+                if on > 0 {
+                    HStack(spacing: 1) {
+                        Icono(nombre: "mdi:lightbulb", tam: 11)
+                        Text("\(on)/\(luces.count)")
+                    }
+                    .foregroundStyle(ambar)
+                }
+                if pieza.temp == nil && pieza.hum == nil && on == 0 { Text(luces.isEmpty ? " " : "Apagadas") }
+            }
+            .font(.caption2).foregroundStyle(.secondary).lineLimit(1).minimumScaleFactor(0.7)
         }
+        .frame(maxWidth: .infinity, minHeight: 78, alignment: .topLeading)
+        .padding(9)
+        .background(on > 0 ? AnyShapeStyle(ambar.opacity(0.10)) : AnyShapeStyle(.background.secondary),
+                    in: RoundedRectangle(cornerRadius: 16, style: .continuous))
     }
 
     static func colorCO2(_ v: Double) -> Color {

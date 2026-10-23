@@ -136,7 +136,7 @@ struct TiempoNodo: View {
 struct PiezasMini: View {
     @Environment(Casa.self) private var casa
     var body: some View {
-        LazyVGrid(columns: [GridItem(.flexible(), spacing: 10), GridItem(.flexible(), spacing: 10)], spacing: 10) {
+        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: 3), spacing: 8) {
             ForEach(casa.piezasOrdenadas) { p in
                 NavigationLink { PiezaView(pieza: p) } label: { FichaPieza(pieza: p) }.buttonStyle(.plain)
             }

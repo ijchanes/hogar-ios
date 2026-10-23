@@ -47,6 +47,14 @@ de verdad, no un envoltorio web). Distribución: Apple Developer Program → ins
   App Store Connect `34D7M8KL8N` (rol Administrador, que la firma en la nube exige; `.p8` solo en el Mac). La app en
   App Store Connect se llama «Nutella» (`cl.terralta.hogar`); el número de build es la fecha `yyMMddHHmm`
 
+## v0.7.4 (2026-10-23)
+- **Cambio de casa con tres dedos** (deslizar a la izquierda o la derecha, como la app de HA): reconocedor
+  `TresDedos` en la ventana (SwiftUI no tiene gestos de varios dedos), vibración y cápsula con el nombre de la casa
+  («Bahía Bonita» para Marbella)
+- **Habitaciones compactas:** fichas de 3 por fila (también en el inicio), una línea con temperatura · humedad ·
+  💡 prendidas/total; las 12 piezas de Terralta caben en una pantalla
+- NOC (web y app): sin gráficos de clientes LAN ni de latencia WAN (la barra de 24 h ya marca la latencia alta)
+
 ## v0.7.3 (2026-10-23)
 - **Bienvenida al llegar** (geocerca): notificación local en el teléfono de quien llega, «Ignacio, bienvenido a
   Terralta 🏡» / «Antonia, bienvenida a Bahía Bonita 🌊» (Marbella = la casa de la playa), con la temperatura de
