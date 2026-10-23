@@ -102,7 +102,7 @@ final class MotorJS {
     }
 
     /// Último valor numérico de un resultado (número o serie [[t, v]]).
-    static func numero(_ r: Any?) -> Double? {
+    nonisolated static func numero(_ r: Any?) -> Double? {
         if let d = r as? Double { return d.isFinite ? d : nil }
         if let n = r as? NSNumber { return n.doubleValue.isFinite ? n.doubleValue : nil }
         if let a = r as? [Any], let u = a.last {
@@ -113,7 +113,7 @@ final class MotorJS {
     }
 
     /// Serie [[t(ms), v]] → puntos.
-    static func serie(_ r: Any?) -> [Casa.Punto] {
+    nonisolated static func serie(_ r: Any?) -> [Casa.Punto] {
         guard let a = r as? [Any] else { return [] }
         return a.compactMap { x in
             guard let p = x as? [Any], p.count > 1, let t = numero(p[0]), let v = numero(p[1]) else { return nil }

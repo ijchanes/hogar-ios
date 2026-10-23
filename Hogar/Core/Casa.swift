@@ -473,7 +473,13 @@ final class Casa {
 
     // MARK: estadísticas (recorder)
 
-    struct Punto: Identifiable { let id = UUID(); let t: Date; let v: Double }
+    /// id = el instante: estable entre recálculos (con UUID cada conversión creaba puntos «nuevos» y Swift Charts
+    /// rehacía el gráfico entero en cada redibujo).
+    struct Punto: Identifiable, Equatable {
+        let t: Date
+        let v: Double
+        var id: Date { t }
+    }
 
     /// Serie de estadísticas: `tipo` = "mean" (potencia, temperatura) o "change" (energía por período).
     func estadisticas(_ ids: [String], desde: Date, periodo: String, tipo: String) async -> [String: [Punto]] {

@@ -7,8 +7,21 @@ struct HogarFichasNodo: View {
     @Environment(Casa.self) private var casa
     @Environment(\.pestanaId) private var pestana
     let n: Nodo
-    @State private var valores: [Int: Any] = [:]
-    @State private var total: Any?
+    // resultados del JS ya convertidos (2026-10-22: guardar el NSArray crudo y convertirlo en cada redibujo —con puntos de
+    // id nuevo cada vez— congelaba la pestaña Total + Wallbox en el iPhone)
+    @State private var valores: [Int: Resultado] = [:]
+    @State private var total: Double?
+
+    enum Resultado: Equatable {
+        case numero(Double?)
+        case serie([Casa.Punto], ultimo: Double?)
+        var valor: Double? { switch self { case .numero(let v): return v; case .serie(_, let u): return u } }
+        var puntos: [Casa.Punto] { if case .serie(let p, _) = self { return p }; return [] }
+        static func de(_ r: Any?) -> Resultado {
+            let s = MotorJS.serie(r)
+            return s.isEmpty ? .numero(MotorJS.numero(r)) : .serie(s, ultimo: MotorJS.numero(r))
+        }
+    }
     @State private var dinamicas: [Nodo]?   // dona por «areas» (consumo de una pieza)
 
     var body: some View {
@@ -33,7 +46,7 @@ struct HogarFichasNodo: View {
         if let e = f.s("entidad") { return casa.e(e)?.numero }
         if let v = f.d("valor") { return v }
         if let (e, div) = Self.simple(f.s("js")) { return casa.e(e)?.numero.map { $0 / div } }   // en vivo, sin JS
-        return MotorJS.numero(valores[i])
+        return valores[i]?.valor
     }
 
     /// Los JS más comunes del web solo leen un estado: «hass.states['X']?.state … parseFloat» (÷1000 a veces).
@@ -66,13 +79,14 @@ struct HogarFichasNodo: View {
                 reintentos += 1
             }
             for (i, f) in fichas.enumerated() where f.s("js") != nil && Self.simple(f.s("js")) == nil {
-                let r = await casa.motor.evaluar(lib: n.s("lib"), js: f.s("js"))
-                valores[i] = r
-                if MotorJS.numero(r) == nil && MotorJS.serie(r).isEmpty { faltan = true }
+                let r = Resultado.de(await casa.motor.evaluar(lib: n.s("lib"), js: f.s("js")))
+                if valores[i] != r { valores[i] = r }   // sin cambios: no redibujar
+                if r.valor == nil && r.puntos.isEmpty { faltan = true }
             }
             if let t = n.n("total"), t.s("js") != nil {
-                total = await casa.motor.evaluar(lib: n.s("lib"), js: t.s("js"))
-                if MotorJS.numero(total) == nil { faltan = true }
+                let v = MotorJS.numero(await casa.motor.evaluar(lib: n.s("lib"), js: t.s("js")))
+                if total != v { total = v }
+                if v == nil { faltan = true }
             }
             // recién conectado los estados pueden no haber llegado: reintentar pronto
             try? await Task.sleep(nanoseconds: UInt64((faltan ? 3 : cada) * 1e9))
@@ -196,7 +210,7 @@ struct HogarFichasNodo: View {
         var items = fichas.indices.map { (i: $0, f: fichas[$0], v: max(0, valor($0) ?? 0)) }.filter { $0.v > 0 }
             .sorted { $0.v > $1.v }
         var suma = items.reduce(0) { $0 + $1.v }
-        let tot = max(n.n("total").flatMap { t in t.s("entidad").flatMap { casa.e($0)?.numero } } ?? MotorJS.numero(total) ?? suma, suma)
+        let tot = max(n.n("total").flatMap { t in t.s("entidad").flatMap { casa.e($0)?.numero } } ?? total ?? suma, suma)
         let f0 = fichas.first ?? (n["areas"] != nil ? ["unidad": n.s("clase") == "energy" ? "kWh" : "W", "decimales": 2] : [:])
         // como el web: lo que el total tiene y los equipos no, «Sin asignar» (al final); se ocultan las partes < 0,5 %
         if n.n("total") != nil, tot - suma > 1e-6 {
@@ -245,7 +259,7 @@ struct HogarFichasNodo: View {
     // MARK: columnas
 
     private var columnas: some View {
-        let serie = fichas.count == 1 ? MotorJS.serie(valores[0]) : []
+        let serie = fichas.count == 1 ? (valores[0]?.puntos ?? []) : []
         let unidad = fichas.first ?? [:]
         let porFicha = fichas.indices.map { (i: $0, n: fichas[$0].s("nombre") ?? "", v: valor($0) ?? 0, c: fichas[$0].s("color")) }
         let diario = n.s("etiqueta") == "dia"

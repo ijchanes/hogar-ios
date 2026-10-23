@@ -28,6 +28,11 @@ de verdad, no un envoltorio web). Distribución: Apple Developer Program → ins
   y sus controles por dominio; las fichas con `hogar_detalle` abren sus pestañas del web
 - Inicio nativo: saludo, fecha, familia (foto, en casa o fuera y desde cuándo), clima con pronóstico de 5 días
 
+## v0.6.4 (2026-10-22)
+- Arreglo del congelamiento al pasar a **Total + Wallbox**: los resultados del JS (series de energía) se guardaban como
+  arreglo crudo de JavaScriptCore y se convertían en cada redibujo, con puntos de id nuevo cada vez (Swift Charts rehacía
+  todo). Ahora se convierten una vez al calcular y solo se redibuja si cambian; `Casa.Punto` usa su fecha como id
+
 ## v0.6.3 (2026-10-22)
 - **Sismógrafo** en Seguridad (los dos sitios): estado en vivo, último evento (PGA, Mercalli, duración), conteo y eventos
   de 30 días; ficha en «Ahora» mientras dura un evento; eventos en la Actividad (categoría seguridad)

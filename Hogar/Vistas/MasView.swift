@@ -259,7 +259,9 @@ struct GraficoMulti: View {
                 Text(titulo).font(.subheadline.weight(.semibold))
                 if let datos, !datos.isEmpty {
                     let vs = datos.map(\.1.v)
-                    Chart(datos, id: \.1.id) { n, p in
+                    // id = posición: varias series comparten instantes (el id de Punto es su fecha)
+                    Chart(Array(datos.enumerated()), id: \.offset) { _, x in
+                        let (n, p) = x
                         LineMark(x: .value("Hora", p.t), y: .value("°C", p.v)).foregroundStyle(by: .value("Pieza", n))
                             .interpolationMethod(.catmullRom)
                     }
