@@ -179,10 +179,16 @@ struct VistaGenerica: View {
 
     /// Vistas web que en la app van como pestañas de una misma pantalla (2026-10-23: el NAS en una sola hoja era muy
     /// largo y el desplazamiento se trababa).
-    static let pestanas: [String: [(String, String)]] = {
+    /// Marbella (sin resumen de servidores): Homelab = Servidor | Energía (2026-10-23).
+    static func pestanas(_ clave: String, sitio: Sitio) -> [(String, String)]? {
         let nas = [("homelab-nas", "Servidor"), ("homelab-discos", "Discos")]
-        return ["homelab-nas": nas, "homelab-discos": nas]
-    }()
+        let marbella = [("homelab", "Servidor"), ("homelab-energia", "Energía")]
+        switch clave {
+        case "homelab-nas", "homelab-discos": return nas
+        case "homelab", "homelab-energia": return sitio == .marbella ? marbella : nil
+        default: return nil
+        }
+    }
 
     var body: some View {
         let clave = pestana ?? self.clave
@@ -191,13 +197,13 @@ struct VistaGenerica: View {
             // perezoso: una vista como Docker o Energía+ tiene 75–110 gráficos; solo se cargan los que aparecen
             LazyVStack(alignment: .leading, spacing: 20) {
                 EstadoConexion()
-                if let ps = Self.pestanas[self.clave] {
+                if let ps = Self.pestanas(self.clave, sitio: casa.sitio) {
                     Picker("", selection: Binding(get: { clave }, set: { pestana = $0 })) {
                         ForEach(ps, id: \.0) { Text($0.1).tag($0.0) }
                     }
                     .pickerStyle(.segmented)
                 }
-                if let cabeza { cabeza }
+                if let cabeza, clave == self.clave { cabeza }   // la tarjeta nativa va solo en su pestaña
                 // secciones en el orden del usuario (Personalizar), sin las ocultas y con las traídas de otras vistas
                 let p = Diseno.shared.de(clave)
                 let unidades = Unidades.ordenar(Unidades.de(v), p, catalogo: PersonalizarView.catalogo(casa))
@@ -209,7 +215,7 @@ struct VistaGenerica: View {
         }
         .refreshable { await casa.recargar() }
         .environment(periodo)
-        .navigationTitle(Self.pestanas[self.clave] != nil ? (casa.vistas[self.clave]?.s("titulo") ?? clave) : (v.s("titulo") ?? clave))
+        .navigationTitle(Self.pestanas(self.clave, sitio: casa.sitio) != nil ? (casa.vistas[self.clave]?.s("titulo") ?? clave) : (v.s("titulo") ?? clave))
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
                 Button { personalizar = true } label: { Image(systemName: "slider.horizontal.3") }

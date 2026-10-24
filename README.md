@@ -47,6 +47,15 @@ de verdad, no un envoltorio web). Distribución: Apple Developer Program → ins
   App Store Connect `34D7M8KL8N` (rol Administrador, que la firma en la nube exige; `.p8` solo en el Mac). La app en
   App Store Connect se llama «Nutella» (`cl.terralta.hogar`); el número de build es la fecha `yyMMddHHmm`
 
+## v0.7.6 (2026-10-23)
+- **Foto de la casa con lente redondo** (`RecorteCircular`): tras elegirla, pellizcar = zoom y arrastrar = encuadrar
+  (la foto siempre cubre el círculo); se guarda lo que se ve en el lente a 512 × 512. El botón del inicio es de 42 pt
+  y sin la cápsula de vidrio de iOS 26 (`sinFondoDeVidrio`), que la dejaba chica y con sombra negra
+- **Homelab de Marbella en pestañas Servidor | Energía** (`VistaGenerica.pestanas(_:sitio:)`); la tarjeta nativa de
+  Home Assistant solo en Servidor
+- Lo marcado `solo_web` en los generadores (secciones y tarjetas) no llega a la app: el «Servidor HAOS (baremetal)»
+  de Marbella (repetía la tarjeta nativa) y el enlace «Discos y protección de datos ›» del NAS (ya hay pestañas)
+
 ## v0.7.5 (2026-10-23)
 - **NAS en pestañas Servidor | Discos** (`VistaGenerica.pestanas`: homelab-nas / homelab-discos, segmentado arriba):
   la hoja única era muy larga y el desplazamiento se trababa en el ventilador del chasis

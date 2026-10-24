@@ -48,6 +48,7 @@ struct InicioView: View {
             ToolbarItem(placement: .topBarLeading) {
                 BotonCasa()
             }
+            .sinFondoDeVidrio()   // sin la cápsula de vidrio de iOS 26 (dejaba la foto chica y con sombra negra)
             ToolbarItem(placement: .topBarTrailing) {
                 HStack {
                     Button { personalizar = true } label: { Image(systemName: "slider.horizontal.3") }.accessibilityLabel("Personalizar")
