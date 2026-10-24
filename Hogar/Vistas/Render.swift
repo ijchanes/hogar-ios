@@ -175,13 +175,28 @@ struct VistaGenerica: View {
     @State private var personalizar = ProcessInfo.processInfo.environment["HOGAR_PERSONALIZAR"] == "1"   // DEBUG: capturas
     let clave: String
     var cabeza: AnyView? = nil   // contenido nativo al comienzo (p. ej. la tarjeta del HA de Marbella en su Homelab)
+    @State private var pestana: String?
+
+    /// Vistas web que en la app van como pestañas de una misma pantalla (2026-10-23: el NAS en una sola hoja era muy
+    /// largo y el desplazamiento se trababa).
+    static let pestanas: [String: [(String, String)]] = {
+        let nas = [("homelab-nas", "Servidor"), ("homelab-discos", "Discos")]
+        return ["homelab-nas": nas, "homelab-discos": nas]
+    }()
 
     var body: some View {
+        let clave = pestana ?? self.clave
         let v = casa.vistas[clave] ?? [:]
         ScrollView {
             // perezoso: una vista como Docker o Energía+ tiene 75–110 gráficos; solo se cargan los que aparecen
             LazyVStack(alignment: .leading, spacing: 20) {
                 EstadoConexion()
+                if let ps = Self.pestanas[self.clave] {
+                    Picker("", selection: Binding(get: { clave }, set: { pestana = $0 })) {
+                        ForEach(ps, id: \.0) { Text($0.1).tag($0.0) }
+                    }
+                    .pickerStyle(.segmented)
+                }
                 if let cabeza { cabeza }
                 // secciones en el orden del usuario (Personalizar), sin las ocultas y con las traídas de otras vistas
                 let p = Diseno.shared.de(clave)
@@ -194,7 +209,7 @@ struct VistaGenerica: View {
         }
         .refreshable { await casa.recargar() }
         .environment(periodo)
-        .navigationTitle(v.s("titulo") ?? clave)
+        .navigationTitle(Self.pestanas[self.clave] != nil ? (casa.vistas[self.clave]?.s("titulo") ?? clave) : (v.s("titulo") ?? clave))
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
                 Button { personalizar = true } label: { Image(systemName: "slider.horizontal.3") }

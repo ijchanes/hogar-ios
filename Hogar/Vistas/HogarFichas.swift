@@ -33,6 +33,8 @@ struct HogarFichasNodo: View {
             case "flujo": FlujoEnergia(n: n)
             case "estado": estado
             case "unifi": UnifiNodo(n: n)
+            case "discos": DiscosNodo(n: n)
+            case "tareas": TareasNodo(n: n)
             default: fichasKPI
             }
         }
@@ -507,5 +509,195 @@ struct UnifiNodo: View {
         let seg = max(0, Date().timeIntervalSince(d))
         let dias = Int(seg / 86_400), h = Int(seg.truncatingRemainder(dividingBy: 86_400) / 3600)
         return dias > 0 ? "\(dias) d \(h) h" : "\(h) h \(Int(seg.truncatingRemainder(dividingBy: 3600) / 60)) m"
+    }
+}
+
+/// Discos como íconos (2026-10-23, pedido del dueño: «más gráfico»), como el modo «discos» de hogar-fichas.js: verde =
+/// girando / activo, negro = en reposo (atributo `exos_discos` del publicador, por serial), temperatura en ámbar o rojo
+/// sobre sus umbrales; tocar = su gráfico. Arriba, la barra de 24 h de los Exos (verde todos girando, negro dormidos).
+struct DiscosNodo: View {
+    @Environment(Casa.self) private var casa
+    let n: Nodo
+    @State private var tramos: [Int] = []   // 0 sin datos · 1 girando · 2 algunos · 3 en reposo
+
+    private static let verde = Color(red: 0.19, green: 0.82, blue: 0.35)
+    private static let negro = Color(red: 0.11, green: 0.11, blue: 0.12)
+
+    var body: some View {
+        let fichas = n.ns("fichas")
+        let rep = (casa.e(n.s("reposo"))?.attrs["exos_discos"] as? [[String: Any]]) ?? []
+        let grupos = fichas.reduce(into: [String]()) { r, f in if let g = f.s("grupo"), !r.contains(g) { r.append(g) } }
+        let dormido: (Nodo) -> Bool = { f in
+            guard let ser = casa.e(f.s("entidad"))?.attrs["serial"] as? String else { return false }
+            return rep.contains { ($0["s"] as? String) == ser && ($0["reposo"] as? Bool) == true }
+        }
+        let activos = fichas.filter { casa.e($0.s("entidad"))?.numero != nil && !dormido($0) }.count
+        Tarjeta(padding: 12) {
+            VStack(alignment: .leading, spacing: 12) {
+                barra(activos: activos, total: fichas.count)
+                ForEach(grupos, id: \.self) { g in
+                    let fs = fichas.filter { $0.s("grupo") == g }
+                    Divider()
+                    HStack(alignment: .center, spacing: 8) {
+                        VStack(alignment: .leading, spacing: 1) {
+                            let partes = g.components(separatedBy: " · ")
+                            Text(partes.first ?? g).font(.caption.weight(.semibold))
+                            Text(partes.dropFirst().joined(separator: " · ")).font(.caption2).foregroundStyle(.secondary).lineLimit(2)
+                            Text("\(fs.filter { casa.e($0.s("entidad"))?.numero != nil && !dormido($0) }.count)/\(fs.count) activos")
+                                .font(.caption2).foregroundStyle(.secondary).monospacedDigit()
+                        }
+                        .frame(width: 92, alignment: .leading)
+                        HStack(spacing: 6) {
+                            ForEach(fs.indices, id: \.self) { i in disco(fs[i], dormido: dormido(fs[i])) }
+                        }
+                        Spacer(minLength: 0)
+                    }
+                }
+            }
+        }
+        .task {
+            // sin datos (todavía conectando) reintenta a los 5 s; con datos, cada 5 min
+            while !Task.isCancelled {
+                await cargar()
+                try? await Task.sleep(nanoseconds: tramos.contains { $0 > 0 } ? 300_000_000_000 : 5_000_000_000)
+            }
+        }
+    }
+
+    private func disco(_ f: Nodo, dormido: Bool) -> some View {
+        let t = casa.e(f.s("entidad"))?.numero
+        let sin = t == nil
+        let icono = f.s("tipo") == "nvme" ? "mdi:expansion-card-variant" : "mdi:harddisk"
+        let tc: Color = sin ? .secondary : (t! >= (f.d("critico") ?? 99) ? .hogar("red") : t! >= (f.d("aviso") ?? 99) ? .hogar("orange") : .primary)
+        return BotonDetalle(ficha: f) {
+            VStack(spacing: 2) {
+                Icono(nombre: icono, tam: 24)
+                    .foregroundStyle(sin ? Color.secondary : dormido ? Color(white: 0.82) : Self.verde)
+                    .frame(width: 42, height: 42)
+                    .background(sin ? AnyShapeStyle(Color.gray.opacity(0.15)) : dormido ? AnyShapeStyle(Self.negro) : AnyShapeStyle(Self.verde.opacity(0.18)),
+                                in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                Text(t.map { "\(Int($0.rounded()))°" } ?? "–").font(.footnote.weight(.bold)).monospacedDigit().foregroundStyle(tc)
+                Text(f.s("nombre") ?? "").font(.caption2).foregroundStyle(.secondary).lineLimit(1).minimumScaleFactor(0.7)
+            }
+            .frame(width: 54)
+        }
+    }
+
+    private func barra(activos: Int, total: Int) -> some View {
+        let dormidos = tramos.filter { $0 == 3 }.count
+        return VStack(spacing: 4) {
+            HStack {
+                Text("\(activos)/\(total) activos").font(.subheadline.weight(.semibold))
+                Spacer()
+                Text("Exos 24 h · \(Int((Double(dormidos) / 48 * 100).rounded())) % en reposo").font(.caption2).foregroundStyle(.secondary)
+            }
+            HStack(spacing: 2) {
+                ForEach(0..<48, id: \.self) { i in
+                    let v = tramos.isEmpty ? 0 : tramos[i]
+                    RoundedRectangle(cornerRadius: 2)
+                        .fill(v == 1 ? Self.verde : v == 2 ? Self.verde.opacity(0.45) : v == 3 ? Self.negro : Color.gray.opacity(0.15))
+                }
+            }
+            .frame(height: 14)
+            HStack { Text("Hace 24 h"); Spacer(); Text("Ahora") }.font(.caption2).foregroundStyle(.secondary)
+        }
+    }
+
+    /// Historial del texto «N/T encendidos»: por bloque de 30 min, todos girando · algunos · todos dormidos.
+    private func cargar() async {
+        guard let id = n.s("historia") else { return }
+        let ahora = Date(), inicio = ahora.addingTimeInterval(-86_400)
+        // «3/3 encendidos» = girando; «2/3 apagados · 14 min» = dormidos → se pasa a girando
+        let ev: [(Date, Int, Int)] = await casa.historial(id, horas: 24).estados.compactMap { t, s in
+            let p = s.split(separator: " ").first?.split(separator: "/").compactMap { Int($0) } ?? []
+            guard p.count == 2 else { return nil }
+            return (t, s.contains("apagad") ? p[1] - p[0] : p[0], p[1])
+        }
+        var r = Array(repeating: 0, count: 48)
+        for b in 0..<48 {
+            let t0 = inicio.addingTimeInterval(Double(b) * 1800), t1 = t0.addingTimeInterval(1800)
+            var mn: Int?, mx: Int?, tot = 0
+            for (k, e) in ev.enumerated() {
+                let fin = k + 1 < ev.count ? ev[k + 1].0 : ahora
+                guard e.0 <= t1, fin >= t0 else { continue }
+                mn = min(mn ?? e.1, e.1); mx = max(mx ?? e.1, e.1); tot = e.2
+            }
+            if let mn, let mx { r[b] = mn == tot ? 1 : mx == 0 ? 3 : 2 }
+        }
+        tramos = r
+    }
+}
+
+/// Protección de datos en fichas chicas (2026-10-23, modo «tareas» de hogar-fichas.js): nombre y n/total con el color
+/// del peor estado; tocar despliega debajo la lista ordenada (problemas primero) con estado y hace cuánto.
+struct TareasNodo: View {
+    @Environment(Casa.self) private var casa
+    let n: Nodo
+    @State private var abierto: Int?
+
+    private struct Fila { let nombre: String; let nivel: Int; let texto: String; let orden: Int }
+
+    var body: some View {
+        let grupos = n.ns("grupos")
+        let filas = grupos.map(filasDe)
+        let colores = [Color.hogar("green"), Color.hogar("orange"), Color.hogar("red")]
+        VStack(alignment: .leading, spacing: 8) {
+            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: 3), spacing: 8) {
+                ForEach(grupos.indices, id: \.self) { i in
+                    let peor = filas[i].map(\.nivel).max() ?? 0
+                    Button { withAnimation(.snappy) { abierto = abierto == i ? nil : i } } label: {
+                        HStack(spacing: 6) {
+                            Icono(nombre: grupos[i].s("icono") ?? "mdi:check", tam: 14).foregroundStyle(colores[peor])
+                                .frame(width: 26, height: 26).background(colores[peor].opacity(0.16), in: Circle())
+                            VStack(alignment: .leading, spacing: 0) {
+                                // mismo tamaño en las tres (con minimumScaleFactor cada una se achicaba distinto)
+                                Text(grupos[i].s("nombre") ?? "").font(.caption.weight(.bold)).lineLimit(1)
+                                Text("\(filas[i].filter { $0.nivel < 2 }.count)/\(filas[i].count)").font(.caption2).foregroundStyle(.secondary).monospacedDigit()
+                            }
+                            Spacer(minLength: 0)
+                        }
+                        .padding(8)
+                        .background(.background.secondary, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                        .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous)
+                            .strokeBorder(abierto == i ? Color.primary.opacity(0.25) : .clear, lineWidth: 1.5))
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+            if let a = abierto, a < filas.count {
+                Tarjeta(padding: 12) {
+                    VStack(spacing: 0) {
+                        let lista = filas[a].sorted { ($0.nivel, -$0.orden) > ($1.nivel, -$1.orden) }
+                        ForEach(lista.indices, id: \.self) { k in
+                            if k > 0 { Divider() }
+                            HStack(spacing: 8) {
+                                Circle().fill(colores[lista[k].nivel]).frame(width: 8, height: 8)
+                                Text(lista[k].nombre).font(.footnote).lineLimit(1)
+                                Spacer(minLength: 4)
+                                Text(lista[k].texto).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                            }
+                            .padding(.vertical, 7)
+                        }
+                    }
+                }
+                .transition(.opacity)
+            }
+        }
+    }
+
+    private func filasDe(_ g: Nodo) -> [Fila] {
+        let ok = (g["ok"] as? [String]) ?? [], curso = (g["curso"] as? [String]) ?? []
+        let nombres = ["SUCCESS": "OK", "FINISHED": "OK", "on": "activo", "off": "detenido", "FAILED": "falló", "ERROR": "error", "ABORTED": "abortada"]
+        return g.ns("items").enumerated().map { k, it in
+            let e = casa.e(it.s("e"))
+            let s = e?.estado ?? "unknown"
+            let nivel = ok.contains(s) ? 0 : curso.contains(s) ? 1 : 2
+            var texto = nivel == 1 ? "en curso" : (nombres[s] ?? s.lowercased())
+            if let a = g.s("hora"), let iso = e?.attrs[a] as? String, let d = ISO8601DateFormatter().date(from: iso) {
+                let m = max(0, Date().timeIntervalSince(d) / 60)
+                texto += " · hace " + (m < 60 ? "\(Int(m)) min" : m < 2880 ? "\(Int((m / 60).rounded())) h" : "\(Int((m / 1440).rounded())) d")
+            }
+            return Fila(nombre: it.s("n") ?? "", nivel: nivel, texto: texto, orden: k)
+        }
     }
 }

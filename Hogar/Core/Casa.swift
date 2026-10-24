@@ -500,7 +500,8 @@ final class Casa {
             let s = x["s"] as? String ?? ""
             if let v = Double(s) { pts.append(Punto(t: t, v: v)) } else { est.append((t, s)) }
         }
-        return (Self.reducir(pts), Array(est.suffix(300)))
+        // 24 h de un estado de texto que cambia cada minuto (reposo de los Exos) son ~500 filas: no recortar a 300
+        return (Self.reducir(pts), Array(est.suffix(1500)))
     }
 
     /// A lo más `max` puntos (promedio por tramo): Swift Charts con decenas de miles de puntos bloquea la pantalla.

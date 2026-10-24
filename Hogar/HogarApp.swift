@@ -8,7 +8,6 @@ struct HogarApp: App {
     @AppStorage("faceid") private var pedirFaceID = false
     @State private var bloqueada = UserDefaults.standard.bool(forKey: "faceid")
     @State private var salio: Date?
-    @State private var aviso: String?
 
     init() {
         _ = Geocerca.compartida   // iOS puede lanzar la app solo por un cruce de geocerca: el delegado debe existir ya
@@ -23,10 +22,6 @@ struct HogarApp: App {
             }
             .environment(casa)
             .task { await casa.arrancar() }
-            .onAppear { TresDedos.compartido.instalar { dir in cambiarCasa(dir) } }
-            .overlay(alignment: .top) {
-                if let aviso { AvisoCasa(texto: aviso).padding(.top, 6).transition(.move(edge: .top).combined(with: .opacity)) }
-            }
             .onChange(of: fase) { _, f in
                 switch f {
                 case .background: salio = Date(); Actividad.shared.app = false
@@ -38,7 +33,6 @@ struct HogarApp: App {
                     // Face ID al volver si pasó más de 1 min fuera de la app
                     if pedirFaceID, let s = salio, Date().timeIntervalSince(s) > 60 { bloqueada = true }
                     salio = nil
-                    TresDedos.compartido.instalar { dir in cambiarCasa(dir) }   // si al aparecer aún no había ventana
                     Task { await casa.activa() }
                     Task { await EnVivo.shared.actualizar() }
                 default: break
@@ -46,60 +40,6 @@ struct HogarApp: App {
             }
         }
     }
-}
-
-extension HogarApp {
-    /// Deslizar con tres dedos = la otra casa, como la app de HA (2026-10-23, pedido del dueño). Con dos sitios da lo
-    /// mismo la dirección; se respeta igual (izquierda = siguiente) por si se suma otro.
-    func cambiarCasa(_ dir: UISwipeGestureRecognizer.Direction) {
-        let todos = Sitio.todos
-        guard let i = todos.firstIndex(of: casa.sitio), todos.count > 1 else { return }
-        let s = todos[(i + (dir == .left ? 1 : todos.count - 1)) % todos.count]
-        UIImpactFeedbackGenerator(style: .medium).impactOccurred()
-        withAnimation(.snappy) { aviso = s.id == "marbella" ? "Bahía Bonita" : s.nombre }
-        Task {
-            await casa.cambiarSitio(s)
-            try? await Task.sleep(nanoseconds: 1_400_000_000)
-            withAnimation(.easeOut) { aviso = nil }
-        }
-    }
-}
-
-/// Cápsula breve con el nombre de la casa a la que se cambió.
-struct AvisoCasa: View {
-    let texto: String
-    var body: some View {
-        Label(texto, systemImage: "house.fill")
-            .font(.subheadline.weight(.semibold))
-            .padding(.horizontal, 16).padding(.vertical, 9)
-            .background(.regularMaterial, in: Capsule())
-            .shadow(color: .black.opacity(0.12), radius: 8, y: 2)
-    }
-}
-
-/// Reconocedor de tres dedos en la ventana: SwiftUI no tiene gestos de varios dedos. Convive con los demás gestos.
-final class TresDedos: NSObject, UIGestureRecognizerDelegate {
-    static let compartido = TresDedos()
-    private var accion: ((UISwipeGestureRecognizer.Direction) -> Void)?
-    private var instalado = false
-
-    func instalar(_ accion: @escaping (UISwipeGestureRecognizer.Direction) -> Void) {
-        self.accion = accion
-        guard !instalado, let w = UIApplication.shared.connectedScenes
-            .compactMap({ ($0 as? UIWindowScene)?.keyWindow }).first else { return }
-        for d in [UISwipeGestureRecognizer.Direction.left, .right] {
-            let g = UISwipeGestureRecognizer(target: self, action: #selector(deslizo(_:)))
-            g.numberOfTouchesRequired = 3
-            g.direction = d
-            g.delegate = self
-            w.addGestureRecognizer(g)
-        }
-        instalado = true
-    }
-
-    @objc private func deslizo(_ g: UISwipeGestureRecognizer) { accion?(g.direction) }
-
-    func gestureRecognizer(_ g: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith otro: UIGestureRecognizer) -> Bool { true }
 }
 
 struct Bloqueo: View {

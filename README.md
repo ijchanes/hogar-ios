@@ -47,10 +47,19 @@ de verdad, no un envoltorio web). Distribución: Apple Developer Program → ins
   App Store Connect `34D7M8KL8N` (rol Administrador, que la firma en la nube exige; `.p8` solo en el Mac). La app en
   App Store Connect se llama «Nutella» (`cl.terralta.hogar`); el número de build es la fecha `yyMMddHHmm`
 
+## v0.7.5 (2026-10-23)
+- **NAS en pestañas Servidor | Discos** (`VistaGenerica.pestanas`: homelab-nas / homelab-discos, segmentado arriba):
+  la hoja única era muy larga y el desplazamiento se trababa en el ventilador del chasis
+- **Discos gráficos** (`DiscosNodo`, modo «discos» de hogar-fichas): ícono por disco verde (activo) o negro (en
+  reposo, por serial desde `exos_discos`), temperatura en ámbar/rojo sobre su umbral, tocar = gráfico; barra de
+  reposo de los Exos de 24 h. Reemplazó los gráficos de temperatura y de horas en reposo
+- **Protección de datos** (`TareasNodo`, modo «tareas»): Cloud Sync · Snapshots · Servicios en fichas chicas;
+  tocar despliega la lista ordenada (problemas primero) con estado y hace cuánto
+- Salud del NAS: tres fichas chicas bajo «Servidor CF56-Pro»
+- Sin el gesto de tres dedos (no funcionó; pedido del dueño). `historial` ya no recorta los estados a 300
+
 ## v0.7.4 (2026-10-23)
-- **Cambio de casa con tres dedos** (deslizar a la izquierda o la derecha, como la app de HA): reconocedor
-  `TresDedos` en la ventana (SwiftUI no tiene gestos de varios dedos), vibración y cápsula con el nombre de la casa
-  («Bahía Bonita» para Marbella)
+- ~~Cambio de casa con tres dedos~~ (retirado en la 0.7.5: no funcionó)
 - **Habitaciones compactas:** fichas de 3 por fila (también en el inicio), una línea con temperatura · humedad ·
   💡 prendidas/total; las 12 piezas de Terralta caben en una pantalla
 - NOC (web y app): sin gráficos de clientes LAN ni de latencia WAN (la barra de 24 h ya marca la latencia alta)
