@@ -49,6 +49,20 @@ enum Lector {
                             alarma: j["alarma"] as? String, casa: (j["casa"] as? NSNumber)?.intValue)
     }
 
+    /// Sesión del Wallbox para la Live Activity (sitio con `resumen.wallbox`); nil si el sitio no tiene o no responde.
+    static func leerWallbox(_ s: Sitio) async -> WallboxAtributos.ContentState? {
+        guard let c = await conectar(s), let res = await resumen(s, c), let wb = res.wallbox else { return nil }
+        func num(_ e: String?) -> String { e.map { "states('\($0)')|float(none)" } ?? "none" }
+        let tpl = "{{ {'w': \(num(wb)), 'kwh': \(num(res.wallbox_kwh)), 'km': \(num(res.wallbox_km)), "
+            + "'precio': \(num(res.precio)), 'estado': \(res.wallbox_estado.map { "states('\($0)')" } ?? "none")} | tojson }}"
+        guard let d = try? await pedir(c, "api/template", cuerpo: ["template": tpl]),
+              let j = try? JSONSerialization.jsonObject(with: d) as? [String: Any] else { return nil }
+        let n = { (k: String) in j[k] as? Double }
+        let clp = n("kwh").flatMap { k in n("precio").map { (k * $0).rounded() } }
+        return .init(w: n("w"), kwh: n("kwh"), km: n("km"), clp: clp, estado: j["estado"] as? String,
+                     t: Date().timeIntervalSince1970)
+    }
+
     /// Corre un script del paquete Hogar en el HA del sitio, que reemite su evento (2026-10-23). No se usa
     /// POST /api/events: HA lo exige de un administrador y Antonia y Francisca no lo son.
     @discardableResult
@@ -97,11 +111,14 @@ enum Lector {
     }
 
     /// Entidades del resumen del manifiesto, guardadas un día en el grupo compartido.
-    private struct Resumen: Codable { let potencia, kwh_hoy, gasto_hoy, wallbox, alarma, personas: String? }
+    private struct Resumen: Codable {
+        let potencia, kwh_hoy, gasto_hoy, wallbox, alarma, personas: String?
+        let precio, wallbox_kwh, wallbox_km, wallbox_estado: String?   // Live Activity del Wallbox (2026-10-24)
+    }
     private struct SoloResumen: Decodable { let resumen: Resumen }
 
     private static func resumen(_ s: Sitio, _ c: Cliente) async -> Resumen? {
-        let clave = "resumen.\(s.id)"
+        let clave = "resumen2.\(s.id)"   // 2: con las entidades del Wallbox
         if let d = compartidos.data(forKey: clave), let r = try? JSONDecoder().decode(Resumen.self, from: d),
            Date().timeIntervalSince1970 - compartidos.double(forKey: clave + ".t") < 86_400 { return r }
         guard let bajada = try? await c.sesion.data(from: c.base.appendingPathComponent("local/hogar-app/manifest.json")),

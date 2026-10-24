@@ -14,6 +14,7 @@ struct AjustesView: View {
     @AppStorage("geocerca.activa") private var geo = false
     @State private var enVivo = EnVivo.shared.encendida
     @State private var errorEnVivo: String?
+    @State private var wallbox = EnVivo.shared.wallboxAuto
 
     static func permiso(_ a: CLAuthorizationStatus) -> String {
         switch a {
@@ -88,10 +89,15 @@ struct AjustesView: View {
                         }
                     }))
                     if let errorEnVivo { Text(errorEnVivo).font(.footnote).foregroundStyle(.orange) }
+                    // 2026-10-24: segunda Live Activity, independiente de la de consumo (se puede tener una, otra o las dos)
+                    Toggle("Wallbox al cargar", isOn: Binding(get: { wallbox }, set: { v in
+                        wallbox = v
+                        EnVivo.shared.wallboxAuto = v
+                    }))
                 } header: {
                     Text("Pantalla bloqueada")
                 } footer: {
-                    Text("Muestra el consumo de los dos departamentos en la pantalla bloqueada y en la Dynamic Island, actualizado desde la casa. El widget «Consumo» (bajo el reloj) se agrega manteniendo apretada la pantalla bloqueada → Personalizar.")
+                    Text("«Consumo en vivo» muestra el consumo de los dos departamentos en la pantalla bloqueada y en la Dynamic Island. «Wallbox al cargar» aparece sola cuando el auto empieza a cargar (potencia, kWh, km, costo y tiempo de la carga) y se va 30 min después de terminar. Se pueden tener las dos. El widget «Consumo» (bajo el reloj) se agrega manteniendo apretada la pantalla bloqueada → Personalizar.")
                 }
                 Section {
                     Toggle("Pedir Face ID al abrir", isOn: $faceID)

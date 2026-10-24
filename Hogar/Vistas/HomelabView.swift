@@ -100,7 +100,7 @@ struct ServidorHA: View {
     {% set c = 'sensor.hogar_dispositivos_caidos' %}{% set r = states.binary_sensor | selectattr('entity_id', 'search', '_running$') | list %}\
     {{ {"cpu": states('sensor.system_monitor_processor_use') | float(-1), "ram": states('sensor.system_monitor_memory_usage') | float(-1), \
     "disco": states('sensor.system_monitor_disk_usage') | float(-1), "salud": states('sensor.system_ha_global_health_score') | float(-1), \
-    "caidos": states(c) | int(0), "total": state_attr(c, 'total') | int(0), \
+    "caidos": states(c) | int(0), "total": state_attr(c, 'total') | int(0), "detalle": state_attr(c, 'detalle') or [], \
     "respaldo": as_timestamp(states('sensor.backup_last_successful_automatic_backup'), 0), \
     "arranque": as_timestamp(states('sensor.system_monitor_last_boot'), 0), \
     "addons_on": r | selectattr('state', 'eq', 'on') | list | count, "addons": r | count, \
@@ -139,6 +139,15 @@ struct ServidorHA: View {
                     ficha("mdi:clock-check-outline", arranque.map { Self.uptime($0) } ?? "—", "Uptime", "blue")
                     ficha("mdi:puzzle", "\(on)/\(tot)", "Add-ons", on == tot ? "green" : "red")
                 }
+                // cuáles y de qué integración (2026-10-24, pedido del dueño: «veo cuántos, no cuál»)
+                if let caidas = d["detalle"] as? [[String: Any]], !caidas.isEmpty {
+                    Tarjeta(padding: 12) {
+                        VStack(alignment: .leading, spacing: 8) {
+                            ForEach(caidas.indices, id: \.self) { i in Self.filaCaido(caidas[i]) }
+                        }
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                    }
+                }
             } else {
                 Tarjeta(padding: 12) {
                     ProgressView().frame(maxWidth: .infinity)
@@ -166,6 +175,26 @@ struct ServidorHA: View {
             }
             .frame(minHeight: 40)
         }
+    }
+
+    /// «⛔ Bodega · Ajax · Bodega · hace 2 h»
+    static func filaCaido(_ d: [String: Any]) -> some View {
+        let desde = (d["desde"] as? String).flatMap { ISO8601DateFormatter.conFraccion($0) }
+        let area = (d["area"] as? String) ?? ""
+        let resto = [(d["integracion"] as? String) ?? "", area, desde.map { "hace " + Self.hace($0) } ?? ""]
+            .filter { !$0.isEmpty }.joined(separator: " · ")
+        return HStack(alignment: .firstTextBaseline, spacing: 8) {
+            Icono(nombre: "mdi:lan-disconnect", tam: 15).foregroundStyle(Color.hogar("red"))
+            VStack(alignment: .leading, spacing: 1) {
+                Text((d["nombre"] as? String) ?? "–").font(.subheadline.weight(.semibold))
+                Text(resto).font(.caption).foregroundStyle(.secondary)
+            }
+        }
+    }
+
+    static func hace(_ d: Date) -> String {
+        let m = max(0, Int(Date().timeIntervalSince(d)) / 60)
+        return m < 60 ? "\(m) min" : (m < 1440 ? "\(m / 60) h" : "\(m / 1440) d")
     }
 
     static let fecha: DateFormatter = { let f = DateFormatter(); f.dateFormat = "dd/MM HH:mm"; return f }()

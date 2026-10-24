@@ -47,6 +47,18 @@ de verdad, no un envoltorio web). Distribución: Apple Developer Program → ins
   App Store Connect `34D7M8KL8N` (rol Administrador, que la firma en la nube exige; `.p8` solo en el Mac). La app en
   App Store Connect se llama «Nutella» (`cl.terralta.hogar`); el número de build es la fecha `yyMMddHHmm`
 
+## v0.7.8 (2026-10-24)
+- **Live Activity «Wallbox cargando»** (`Compartido/WallboxEnVivo.swift`, `WallboxAtributos`), aparte de «Consumo en
+  vivo»: en Ajustes → Pantalla bloqueada cada una se activa por separado (se pueden tener las dos). hogar-push la
+  enciende sola por push-to-start cuando el Wallbox pasa de 200 W por 60 s y la termina tras 5 min bajo el umbral con
+  el resumen (kWh, km, costo, duración), que queda 30 min. Con la app abierta y el auto cargando la enciende la app.
+  Tokens `actividad_wb` / `inicio_wb`, preferencia `wb_si` / `wb_no` por el mismo script `hogar_app_push_token`
+- **Tocar otra vez la pestaña activa** del menú inferior: vuelve a la raíz de su navegación y, si ya está ahí, sube al
+  comienzo (`Desplazamiento.alComienzo`, por UIKit: el scroll del centro de la pantalla)
+- Homelab de Marbella: lista de **dispositivos caídos** con integración, área y hace cuánto (atributo `detalle` de
+  `sensor.hogar_dispositivos_caidos`); en Terralta la lista sale del web
+- Home Office con el Qingping (temperatura, humedad, CO₂) y «Ambiente · Home Office» en NAS y MS-01 (vienen del web)
+
 ## v0.7.7 (2026-10-23)
 - Energía: un solo selector Depto | Total | Wallbox | Infra (Marbella: Casa | Total | Infra); Energía+ desde «Más» con las mismas pestañas
 - Franja de tarifa compacta (una línea + barra fina), igual que el web
@@ -195,5 +207,4 @@ revisa errores), `./mac.sh iphone` (instala en el iPhone), `./mac.sh testflight`
 XcodeGen desde `project.yml` (no se versiona el `.xcodeproj`). 
 
 ## Próximas fases
-Seguridad y cámaras (alarma Ajax, timbre, UniFi Protect) · widgets de pantalla de inicio/bloqueo · Live Activity del
-Wallbox cargando · Face ID al abrir · notificaciones propias (hoy siguen en la app Companion)
+Seguridad y cámaras (alarma Ajax, timbre, UniFi Protect) · widgets de pantalla de inicio/bloqueo · Face ID al abrir · notificaciones propias (hoy siguen en la app Companion)

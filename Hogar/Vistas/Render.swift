@@ -97,10 +97,30 @@ func visible(_ n: Nodo, _ casa: Casa) -> Bool {
     return true
 }
 
+/// Lleva al comienzo el ScrollView que se ve (el del centro de la pantalla: las pestañas ocultas no reciben toques).
+/// SwiftUI (iOS 17) no tiene un «ir arriba» sin poner un ScrollViewReader en cada vista, así que va por UIKit.
+@MainActor
+enum Desplazamiento {
+    static func alComienzo() {
+        guard let w = UIApplication.shared.connectedScenes.compactMap({ ($0 as? UIWindowScene)?.keyWindow }).first else { return }
+        let centro = CGPoint(x: w.bounds.midX, y: w.bounds.midY)
+        guard let tocado = w.hitTest(centro, with: nil) else { return }
+        var v: UIView? = tocado
+        while let x = v {   // de lo tocado hacia afuera: todos los scroll verticales que lo contienen
+            if let s = x as? UIScrollView, !(s is UITextView), s.contentSize.height > s.bounds.height + 1 {
+                let tope = -s.adjustedContentInset.top
+                if s.contentOffset.y > tope { s.setContentOffset(CGPoint(x: s.contentOffset.x, y: tope), animated: true) }
+            }
+            v = x.superview
+        }
+    }
+}
+
 /// Contenedor de una pestaña: pila de navegación + hojas de detalle + confirmaciones.
 struct PestanaNav<C: View>: View {
     @Environment(Casa.self) private var casa
     @Environment(\.altoMenu) private var altoMenu
+    @Environment(\.volverArriba) private var volverArriba
     @State private var nav = Navegador()
     @State private var detalleAbierto = false
     @State private var periodoRaiz = PeriodoEnergia()
@@ -130,6 +150,10 @@ struct PestanaNav<C: View>: View {
         }
         .environment(nav)
         .environment(periodoRaiz)
+        // pestaña activa tocada otra vez (2026-10-24, pedido del dueño): primero vuelve a la raíz; en la raíz, arriba
+        .onChange(of: volverArriba) {
+            if nav.ruta.isEmpty { Desplazamiento.alComienzo() } else { nav.ruta.removeAll() }
+        }
         .task(id: casa.vistas.count) {   // DEBUG: HOGAR_DET=<texto> abre la hoja de detalle de la ficha que empieza así
             guard let t = ProcessInfo.processInfo.environment["HOGAR_DET"], !t.isEmpty, !casa.vistas.isEmpty, nav.det == nil,
                   !detalleAbierto else { return }
@@ -317,7 +341,13 @@ struct Fraccion: LayoutValueKey { static let defaultValue: Double = 1 }
 private struct FichaCompactaKey: EnvironmentKey { static let defaultValue = false }
 private struct PestanaIdKey: EnvironmentKey { static let defaultValue: String? = nil }
 private struct AltoMenuKey: EnvironmentKey { static let defaultValue: CGFloat = 0 }
+private struct VolverArribaKey: EnvironmentKey { static let defaultValue = 0 }
 extension EnvironmentValues {
+    /// Sube cada vez que se toca la pestaña ya activa del menú inferior: PestanaNav vuelve a la raíz y arriba
+    var volverArriba: Int {
+        get { self[VolverArribaKey.self] }
+        set { self[VolverArribaKey.self] = newValue }
+    }
     /// Alto del menú inferior cerrado (lo mide Pestanas): margen inferior de cada pantalla
     var altoMenu: CGFloat {
         get { self[AltoMenuKey.self] }

@@ -3,12 +3,14 @@ import SwiftUI
 import WidgetKit
 
 /// Extensión de widgets (2026-10-23): «Consumo» para la pantalla bloqueada (bajo el reloj) y de inicio, y la UI de
-/// la Live Activity «Consumo en vivo» (pantalla bloqueada + Dynamic Island).
+/// la Live Activity «Consumo en vivo» (pantalla bloqueada + Dynamic Island). Desde 2026-10-24 también la Live
+/// Activity «Wallbox cargando».
 @main
 struct HogarWidgets: WidgetBundle {
     var body: some Widget {
         ConsumoWidget()
         ConsumoEnVivoWidget()
+        WallboxEnVivoWidget()
     }
 }
 
@@ -199,5 +201,108 @@ private struct PieEnVivo: View {
             Text(Date(timeIntervalSince1970: estado.t), style: .time).foregroundStyle(vieja ? .orange : .secondary)
         }
         .font(.caption2)
+    }
+}
+
+// MARK: - Live Activity «Wallbox cargando» (2026-10-24)
+
+struct WallboxEnVivoWidget: Widget {
+    var body: some WidgetConfiguration {
+        ActivityConfiguration(for: WallboxAtributos.self) { ctx in
+            BloqueoWallbox(atr: ctx.attributes, estado: ctx.state, vieja: ctx.isStale)
+                .padding(.horizontal, 16).padding(.vertical, 12)
+                .activityBackgroundTint(Color.black.opacity(0.55))
+                .activitySystemActionForegroundColor(.white)
+        } dynamicIsland: { ctx in
+            let e = ctx.state, fin = e.estado == "Terminada"
+            return DynamicIsland {
+                DynamicIslandExpandedRegion(.leading) {
+                    Label(fin ? "Terminada" : WallboxTexto.estado(e.estado), systemImage: "bolt.car.fill")
+                        .font(.caption).foregroundStyle(.green)
+                }
+                DynamicIslandExpandedRegion(.trailing) {
+                    Text(fin ? Formato.kwh(e.kwh) : Formato.potencia(e.w)).font(.title3.weight(.semibold)).monospacedDigit()
+                }
+                DynamicIslandExpandedRegion(.bottom) { PieWallbox(atr: ctx.attributes, estado: e) }
+            } compactLeading: {
+                Image(systemName: "bolt.car.fill").foregroundStyle(.green)
+            } compactTrailing: {
+                // en la isla compacta no caben unidades largas: kW cargando, kWh al terminar
+                Text(fin ? (e.kwh.map { String(format: "%.0f", $0) + "kWh" } ?? "—")
+                         : (e.w.map { String(format: "%.1fk", $0 / 1000).replacingOccurrences(of: ".", with: ",") } ?? "—"))
+                    .monospacedDigit().foregroundStyle(.green)
+            } minimal: {
+                Image(systemName: "bolt.car.fill").foregroundStyle(.green)
+            }
+        }
+    }
+}
+
+enum WallboxTexto {
+    /// Los mismos textos del Hogar (WallboxPanel.estados)
+    static let estados = ["Charging": "Cargando", "Ready": "Listo", "Disconnected": "Desconectado",
+                          "Connected: waiting car demand": "Esperando al auto", "Paused by user": "En pausa",
+                          "Scheduled": "Programado", "Waiting for next schedule": "Programado", "Locked": "Bloqueado",
+                          "Error": "Error", "Terminada": "Carga terminada"]
+    static func estado(_ e: String?) -> String { e.map { estados[$0] ?? $0 } ?? "Cargando" }
+
+    static func km(_ v: Double?) -> String? { v.map { "+\(Int($0.rounded())) km" } }
+}
+
+private struct BloqueoWallbox: View {
+    let atr: WallboxAtributos
+    let estado: WallboxAtributos.ContentState
+    let vieja: Bool
+
+    var body: some View {
+        let fin = estado.estado == "Terminada"
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 6) {
+                Image(systemName: "bolt.car.fill").foregroundStyle(.green)
+                Text("Wallbox · \(atr.sitio)").font(.caption).foregroundStyle(.secondary)
+                Spacer()
+                Text(WallboxTexto.estado(estado.estado)).font(.caption.weight(.semibold))
+                    .foregroundStyle(fin ? .secondary : Color.green)
+            }
+            HStack(alignment: .firstTextBaseline) {
+                Text(Formato.kwh(estado.kwh)).font(.system(.title, design: .rounded).weight(.semibold)).monospacedDigit()
+                    .contentTransition(.numericText())
+                if let km = WallboxTexto.km(estado.km) { Text(km).font(.subheadline).foregroundStyle(.secondary) }
+                Spacer()
+                if !fin {
+                    Text(Formato.potencia(estado.w)).font(.system(.title3, design: .rounded).weight(.semibold))
+                        .monospacedDigit().foregroundStyle(.green)
+                }
+            }
+            PieWallbox(atr: atr, estado: estado)
+                .foregroundStyle(vieja && !fin ? .orange : .secondary)
+        }
+        .foregroundStyle(.white)
+    }
+}
+
+private struct PieWallbox: View {
+    let atr: WallboxAtributos
+    let estado: WallboxAtributos.ContentState
+
+    var body: some View {
+        let inicio = Date(timeIntervalSince1970: atr.inicio)
+        HStack {
+            if estado.estado == "Terminada" {
+                // duración total, fija
+                Text("\(Self.duracion(Date(timeIntervalSince1970: estado.t).timeIntervalSince(inicio))) · \(Formato.pesos(estado.clp))")
+            } else {
+                Text(inicio, style: .timer).monospacedDigit()   // corre solo, sin pushes
+                Text("· \(Formato.pesos(estado.clp))")
+            }
+            Spacer()
+            Text("desde \(inicio.formatted(date: .omitted, time: .shortened))")
+        }
+        .font(.caption2)
+    }
+
+    static func duracion(_ s: TimeInterval) -> String {
+        let m = max(0, Int(s) / 60)
+        return m >= 60 ? "\(m / 60) h \(m % 60) min" : "\(m) min"
     }
 }

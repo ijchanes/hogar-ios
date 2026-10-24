@@ -21,6 +21,7 @@ struct Pestanas: View {
     @State private var ajustes = false
     @State private var visitadas: Set<String> = []
     @State private var altoMenu: CGFloat = 0
+    @State private var arriba: [String: Int] = [:]   // toques a la pestaña ya activa (volver arriba)
 
     // Luces en el 3.er lugar y Seguridad a la fila 2 (2026-10-23, pedido del dueño)
     static let fila1 = [Destino(id: "inicio", nombre: "Inicio", icono: "mdi:home-variant"),
@@ -69,11 +70,12 @@ struct Pestanas: View {
             ForEach(vivas.filter { visitadas.contains($0) }, id: \.self) { id in
                 PestanaNav { raiz(id) }
                     .environment(\.pestanaId, id)
+                    .environment(\.volverArriba, arriba[id] ?? 0)
                     .opacity(actual == id ? 1 : 0)
                     .allowsHitTesting(actual == id)
             }
             if !vivas.contains(actual) {
-                PestanaNav { raiz(actual) }.environment(\.pestanaId, actual).id(actual)
+                PestanaNav { raiz(actual) }.environment(\.pestanaId, actual).environment(\.volverArriba, arriba[actual] ?? 0).id(actual)
             }
             if abierto {
                 Color.black.opacity(0.2).ignoresSafeArea()
@@ -150,6 +152,7 @@ struct Pestanas: View {
     }
 
     private func ir(_ id: String) {
+        if actual == id { arriba[id, default: 0] += 1 }   // segundo toque (o doble toque) = raíz y arriba
         actual = id
         withAnimation(.spring(duration: 0.35)) { abierto = false }
     }
