@@ -368,9 +368,13 @@ struct FlujoEnergia: View {
                         .background(Color.hogar(o.s("color") ?? "orange").opacity(0.10), in: RoundedRectangle(cornerRadius: 14))
                     }
                     .buttonStyle(.plain)
+                    // «resto» (Casa en Marbella, sin medidor propio) = empalme − las ramas medidas
+                    let medidas = n.ns("fichas").filter { $0["resto"] as? Bool != true }
+                        .reduce(0.0) { $0 + max(0, casa.e($1.s("entidad"))?.numero ?? 0) }
                     ForEach(NodoID.lista(n.ns("fichas"))) { x in
                         let f = x.nodo
-                        let w = max(0, casa.e(f.s("entidad"))?.numero ?? 0)
+                        let w = f["resto"] as? Bool == true ? max(0, (casa.e(o.s("entidad"))?.numero ?? 0) - medidas)
+                                                            : max(0, casa.e(f.s("entidad"))?.numero ?? 0)
                         Button { nav.entidad = f.s("abrir") ?? f.s("entidad") } label: {
                             HStack(alignment: .top, spacing: 10) {
                                 Rectangle().fill(Color.hogar(f.s("color")).opacity(w > 5 ? 0.8 : 0.25)).frame(width: 2).padding(.leading, 17)

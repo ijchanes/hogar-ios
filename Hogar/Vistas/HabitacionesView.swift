@@ -191,7 +191,11 @@ struct ContenidoPieza: View {
                     LazyVGrid(columns: cols, spacing: 10) {
                         ForEach(pieza.equipos, id: \.e) { q in
                             let (v, activo) = Self.equipo(casa.e(q.e))
-                            Ficha(icono: q.i, valor: v, etiqueta: q.n, color: .hogar("blue"), activa: activo)
+                            // tocar abre su gráfico de consumo (2026-10-23: refri y freezer salieron del Homelab de Marbella)
+                            Button { Presentador.hoja(casa) { DetalleEntidad(entidad: q.e) } } label: {
+                                Ficha(icono: q.i, valor: v, etiqueta: q.n, color: .hogar("blue"), activa: activo)
+                            }
+                            .buttonStyle(.plain)
                         }
                     }
                 }

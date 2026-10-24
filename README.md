@@ -47,6 +47,12 @@ de verdad, no un envoltorio web). Distribución: Apple Developer Program → ins
   App Store Connect `34D7M8KL8N` (rol Administrador, que la firma en la nube exige; `.p8` solo en el Mac). La app en
   App Store Connect se llama «Nutella» (`cl.terralta.hogar`); el número de build es la fecha `yyMMddHHmm`
 
+## v0.7.7 (2026-10-23)
+- Energía: un solo selector Depto | Total | Wallbox | Infra (Marbella: Casa | Total | Infra); Energía+ desde «Más» con las mismas pestañas
+- Franja de tarifa compacta (una línea + barra fina), igual que el web
+- Fichas de equipos de cada pieza (refri, freezer, horno…) abren su gráfico de consumo
+- Distribución en vivo: la rama «resto» (Casa en Marbella) se calcula (antes 0 W); Marbella suma Infraestructura (Datacenter)
+
 ## v0.7.6 (2026-10-23)
 - **Foto de la casa con lente redondo** (`RecorteCircular`): tras elegirla, pellizcar = zoom y arrastrar = encuadrar
   (la foto siempre cubre el círculo); se guarda lo que se ve en el lente a 512 × 512. El botón del inicio es de 42 pt

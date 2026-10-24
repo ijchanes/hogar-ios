@@ -31,7 +31,9 @@ struct EnergiaView: View {
     }
 }
 
-// MARK: tarifa — franja de 24 h por tramo con el marcador «ahora» animado
+// MARK: tarifa — franja de 24 h por tramo con el marcador «ahora»
+// Compacta (2026-10-23, pedido del dueño: «muy grotesca y grande, más elegante y pequeña»): una línea con punto de color,
+// tramo, cuenta regresiva y precio; debajo una barra fina con las horas de cambio. Igual que hogar-tarifa del web.
 
 struct Tarifa: View {
     @Environment(Casa.self) private var casa
@@ -47,23 +49,20 @@ struct Tarifa: View {
             TimelineView(.periodic(from: .now, by: 30)) { ctx in
                 let cal = Calendar.current
                 let h = Double(cal.component(.hour, from: ctx.date)) + Double(cal.component(.minute, from: ctx.date)) / 60
-                Tarjeta {
-                    VStack(alignment: .leading, spacing: 14) {
-                        HStack(spacing: 12) {
-                            Icono(nombre: e.texto("icon") ?? "mdi:transmission-tower", tam: 22)
-                                .foregroundStyle(color).frame(width: 40, height: 40)
-                                .background(color.opacity(0.18), in: Circle())
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text("Ahora: \(Self.nombre(e.estado))").font(.headline)
-                                Text(falta(e, ahora: ctx.date)).font(.caption).foregroundStyle(.secondary)
-                            }
-                            Spacer()
-                            Text("$\(Fmt.num(e.num("precio")))").font(.title2.bold()).foregroundStyle(color)
-                            + Text(" /kWh").font(.caption).foregroundStyle(.secondary)
+                Tarjeta(padding: 12) {
+                    VStack(alignment: .leading, spacing: 9) {
+                        HStack(spacing: 7) {
+                            Circle().fill(color).frame(width: 8, height: 8)
+                                .background(Circle().fill(color.opacity(0.22)).frame(width: 14, height: 14))
+                            Text(Self.nombre(e.estado)).font(.subheadline.weight(.semibold))
+                            Text("· " + falta(e, ahora: ctx.date)).font(.subheadline).foregroundStyle(.secondary).lineLimit(1)
+                            Spacer(minLength: 4)
+                            (Text("$\(Fmt.num(e.num("precio")))").font(.subheadline.weight(.semibold)).foregroundStyle(color)
+                             + Text("/kWh").font(.caption2).foregroundStyle(.secondary))
+                                .monospacedDigit()
                         }
                         if !hoy.isEmpty { Franja(hoy: hoy, actual: e.estado, hora: h) }
                     }
-                    .padding(.bottom, 10)
                 }
             }
         }
@@ -88,29 +87,28 @@ private struct Franja: View {
         }
         GeometryReader { g in
             let w = g.size.width
+            let hueco = 2.0
+            let util = w - hueco * Double(max(0, seg.count - 1))
             ZStack(alignment: .topLeading) {
-                HStack(spacing: 0) {
+                HStack(spacing: hueco) {
                     ForEach(Array(seg.enumerated()), id: \.offset) { _, s in
                         let activo = s.b == actual && Int(hora) >= s.h && Int(hora) < s.h + s.n
-                        Rectangle()
-                            .fill((Tarifa.colores[s.b] ?? .gray).opacity(activo ? 1 : 0.38))
-                            .overlay { if activo { RoundedRectangle(cornerRadius: 0).stroke(.white.opacity(0.6), lineWidth: 1.5) } }
-                            .frame(width: w * Double(s.n) / Double(max(1, hoy.count)))
-                            .overlay(alignment: .bottomLeading) {
-                                Text(String(format: "%02d", s.h)).font(.system(size: 10)).foregroundStyle(.secondary).offset(x: 3, y: 15)
+                        Capsule()
+                            .fill((Tarifa.colores[s.b] ?? .gray).opacity(activo ? 1 : 0.3))
+                            .frame(width: util * Double(s.n) / Double(max(1, hoy.count)), height: 6)
+                            .overlay(alignment: .topLeading) {
+                                if s.h > 0 {
+                                    Text(String(format: "%02d", s.h)).font(.system(size: 9)).monospacedDigit()
+                                        .foregroundStyle(.secondary).offset(y: 9)
+                                }
                             }
                     }
                 }
-                .frame(height: 26)
-                .clipShape(RoundedRectangle(cornerRadius: 9))
                 // marcador «ahora»
-                let x = w * hora / 24
-                Capsule().fill(.primary).frame(width: 3, height: 36).offset(x: x - 1.5, y: -5)
-                Circle().fill(.primary).frame(width: 11, height: 11).offset(x: x - 5.5, y: -10)
-                    .shadow(color: .primary.opacity(0.35), radius: 3)
+                Capsule().fill(.primary).frame(width: 2, height: 14).offset(x: w * hora / 24 - 1, y: -4)
             }
         }
-        .frame(height: 26)
+        .frame(height: 20)
     }
 }
 
@@ -305,27 +303,26 @@ struct ConsumoDiario: View {
     }
 }
 
-/// Pestaña Energía (2026-10-22): selector [Departamento | Total + Wallbox]. Departamento = la vista «energia» del Hogar
-/// (consumo neto del depto: canal propio, sin wallbox ni bodega); Total = Energía+ (empalme, wallbox, bodega, análisis).
+/// Pestaña Energía (2026-10-22): selector [Depto | Total | Wallbox | Infra]. Depto = la vista «energia» del Hogar
+/// (consumo neto del depto: canal propio, sin wallbox ni bodega); Total = Energía+ (empalme, bodega, análisis), y
+/// Wallbox / Infraestructura sus subvistas (2026-10-23, pedido del dueño: «total + wallbox es muy largo, divide en tabs»).
 struct EnergiaTab: View {
     @Environment(Casa.self) private var casa
-    @AppStorage("energia.total") private var total = false
+    @AppStorage("energia.vista") private var vista = "energia"
 
     var body: some View {
-        let hayTotal = casa.vistas["energia-plus"] != nil
+        let ps = [("energia", casa.sitio == .marbella ? "Casa" : "Depto")] + VistaGenerica.energiaPlus
+        let hay = ps.filter { casa.vistas[$0.0] != nil }
+        let actual = hay.contains { $0.0 == vista } ? vista : (hay.first?.0 ?? "energia")
         // el selector va al comienzo del contenido (antes en un safeAreaInset arriba: el título grande quedaba montado
         // o cortado bajo la barra, 2026-10-23)
-        let selector = hayTotal ? AnyView(
-            Picker("", selection: $total) {
-                Text("Departamento").tag(false)
-                Text(casa.manifiesto?.ahora?.wallbox != nil ? "Total + Wallbox" : "Total").tag(true)
-            }
-            .pickerStyle(.segmented)) : nil
+        let selector = hay.count > 1 ? AnyView(
+            Picker("", selection: $vista) { ForEach(hay, id: \.0) { Text($0.1).tag($0.0) } }
+                .pickerStyle(.segmented)) : nil
         Group {
-            if total && hayTotal { VistaGenerica(clave: "energia-plus", cabeza: selector) }
-            else if casa.vistas["energia"] != nil { VistaGenerica(clave: "energia", cabeza: selector) }
+            if casa.vistas[actual] != nil { VistaGenerica(clave: actual, cabeza: selector, conPestanas: false) }
             else { EnergiaView() }
         }
-        .id(total)
+        .id(actual)
     }
 }
