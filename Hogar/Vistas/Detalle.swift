@@ -225,6 +225,7 @@ struct DetalleNodos: View {
     @Environment(\.dismiss) private var cerrar
     let hoja: HojaDet
     @State private var i = 0
+    @State private var sub = Navegador()   // lo que se toca adentro (dona de luces → su gráfico): una hoja encima de esta
 
     var body: some View {
         let e = casa.e(hoja.entidad)
@@ -251,6 +252,11 @@ struct DetalleNodos: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { Button("Listo") { cerrar() } }
         }
+        .environment(sub)
+        .sheet(item: Binding(get: { sub.entidad.map(IdTexto.init) }, set: { sub.entidad = $0?.id })) { x in
+            DetalleEntidad(entidad: x.id).environment(sub)
+        }
+        .sheet(item: $sub.det) { d in DetalleNodos(hoja: d) }
         .presentationDetents([.medium, .large])
         .onAppear {   // como el web: abre en «24 h» si existe
             if let k = hoja.tabs.firstIndex(where: { ($0.s("n") ?? "").hasSuffix("24 h") }), k > 0 { i = k }

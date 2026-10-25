@@ -84,7 +84,7 @@ struct Pestanas: View {
         }
         .environment(\.altoMenu, altoMenu)
         .safeAreaInset(edge: .bottom, spacing: 0) { cajon }
-        .onChange(of: actual, initial: true) { _, a in visitadas.insert(a); Actividad.shared.pestana = a }
+        .onChange(of: actual, initial: true) { _, a in visitadas.insert(a); Actividad.shared.pestana = a; Desplazamiento.acotarLuego() }
         .onChange(of: casa.sitio, initial: true) { _, s in Diseno.shared.cargar(s.id) }
         .sheet(isPresented: $mas) { hojaMas.presentationDetents([.medium, .large]).presentationDragIndicator(.visible) }
         .sheet(isPresented: $ajustes) { AjustesView() }

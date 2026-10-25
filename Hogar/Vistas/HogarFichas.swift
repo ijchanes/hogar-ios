@@ -115,14 +115,18 @@ struct HogarFichasNodo: View {
             let resL = luces.compactMap { energia($0.id) }
             let hoy = await casa.cambioDeHoy(Array(Set(res.map(\.1) + resL)))
             if !resL.isEmpty {
-                lista.append(["nombre": "Luces", "unidad": "kWh", "decimales": 2, "color": "#FFB300", "valor": resL.reduce(0) { $0 + (hoy[$1] ?? 0) }])
+                let cada: [Nodo] = luces.compactMap { e in energia(e.id).map { ["nombre": Self.limpiar(e.nombre), "unidad": "kWh", "decimales": 3, "valor": hoy[$0] ?? 0, "abrir": $0] } }
+                lista.append(["nombre": "Luces", "unidad": "kWh", "decimales": 2, "color": "#FFB300", "valor": resL.reduce(0) { $0 + (hoy[$1] ?? 0) },
+                              "detalle": Self.detalleLuces(cada, "hoy")])
             }
             for (e, eid) in res {
                 lista.append(["nombre": Self.limpiar(e.nombre), "unidad": "kWh", "decimales": 2, "valor": hoy[eid] ?? 0, "abrir": eid])
             }
         } else {
             if !luces.isEmpty {
-                lista.append(["nombre": "Luces", "unidad": "W", "decimales": 0, "color": "#FFB300", "valor": luces.reduce(0) { $0 + ($1.numero ?? 0) }])
+                let cada: [Nodo] = luces.map { ["nombre": Self.limpiar($0.nombre), "entidad": $0.id, "unidad": "W", "decimales": 0] }
+                lista.append(["nombre": "Luces", "unidad": "W", "decimales": 0, "color": "#FFB300", "valor": luces.reduce(0) { $0 + ($1.numero ?? 0) },
+                              "detalle": Self.detalleLuces(cada, "ahora")])
             }
             for e in otros { lista.append(["nombre": Self.limpiar(e.nombre), "entidad": e.id, "unidad": "W", "decimales": 0]) }
         }
@@ -140,6 +144,12 @@ struct HogarFichasNodo: View {
         }
         if pid.hasSuffix("_charging_power") { cands.append(String(pid.dropLast("_charging_power".count)) + "_added_energy") }
         return cands.first(where: existe)
+    }
+
+    /// «Luces» de la dona de una pieza: al tocarla, la dona de cada luz y de ahí su gráfico (2026-10-25, pedido del dueño:
+    /// el último toque siempre llega a un gráfico, nunca a una ficha sin acción).
+    static func detalleLuces(_ cada: [Nodo], _ centro: String) -> Nodo {
+        ["titulo": "Luces", "tabs": [["n": "Luces", "c": [["t": "hf", "modo": "dona", "titulo": "Por luz", "centro": centro, "fichas": cada] as Nodo]] as Nodo]]
     }
 
     static func esLuz(_ e: Entidad) -> Bool {
@@ -216,7 +226,9 @@ struct HogarFichasNodo: View {
         let f0 = fichas.first ?? (n["areas"] != nil ? ["unidad": n.s("clase") == "energy" ? "kWh" : "W", "decimales": 2] : [:])
         // como el web: lo que el total tiene y los equipos no, «Sin asignar» (al final); se ocultan las partes < 0,5 %
         if n.n("total") != nil, tot - suma > 1e-6 {
-            items.append((i: 999, f: ["nombre": "Sin asignar", "color": "#8E8E93", "unidad": f0.s("unidad") ?? "", "decimales": f0.d("decimales") ?? 0], v: tot - suma))
+            var f: Nodo = ["nombre": "Sin asignar", "color": "#8E8E93", "unidad": f0.s("unidad") ?? "", "decimales": f0.d("decimales") ?? 0]
+            if let e = n.n("total")?.s("entidad") { f["abrir"] = e }   // el gráfico del total
+            items.append((i: 999, f: f, v: tot - suma))
             suma = tot
         }
         items = items.filter { tot > 0 && $0.v / tot >= 0.005 }

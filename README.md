@@ -47,6 +47,18 @@ de verdad, no un envoltorio web). Distribución: Apple Developer Program → ins
   App Store Connect `34D7M8KL8N` (rol Administrador, que la firma en la nube exige; `.p8` solo en el Mac). La app en
   App Store Connect se llama «Nutella» (`cl.terralta.hogar`); el número de build es la fecha `yyMMddHHmm`
 
+## v0.7.9 (2026-10-25)
+- **Energía → por habitación:** tocar una pieza abre su pop-up (el `#this.entity_id` de auto-entities no se sustituía
+  y el toque no hacía nada); el pop-up suma la pestaña **Gráfico** (potencia 24 h + kWh por día de 14 días). En las donas,
+  «Luces» abre la dona de cada luz (y de ahí su gráfico) y «Sin asignar» el gráfico del total: el último toque siempre
+  llega a un gráfico. Lo que se toca dentro de una hoja de detalle abre otra hoja encima (antes no abría nada)
+- **Iluminación** en Energía (viene del web): kWh por luz este mes y hoy (de mayor a menor, tocar = gráfico) y por día (30 d)
+- **Pantalla negra al volver a una sección** (sobre todo Energía): al cambiar de pestaña, volver de una pantalla o
+  cambiar de pestaña interna, el desplazamiento se acota al final real del contenido (`Desplazamiento.acotar`)
+- Enlaces `url` del web (Abrir Arcane / Dockge) abren Safari; Docker: tocar «Con actualización» = actualizar ahora
+  (botón MQTT → Watchtower), con confirmación
+- Homelab: el UPS ya no sale como «Sección 4» en Personalizar
+
 ## v0.7.8 (2026-10-24)
 - **Live Activity «Wallbox cargando»** (`Compartido/WallboxEnVivo.swift`, `WallboxAtributos`), aparte de «Consumo en
   vivo»: en Ajustes → Pantalla bloqueada cada una se activa por separado (se pueden tener las dos). hogar-push la

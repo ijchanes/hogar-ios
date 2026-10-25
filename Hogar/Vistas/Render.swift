@@ -57,7 +57,10 @@ func ejecutar(_ a: Nodo?, entidad: String?, casa: Casa, nav: Navegador) {
         return
     }
     if a.b("none") { return }
-    if let r = a.s("nav") { navegar(r, casa: casa, nav: nav); return }
+    if let u = a.s("url").flatMap(URL.init(string:)) { UIApplication.shared.open(u); return }   // Arcane, Dockge (solo LAN)
+    if let r = a.s("nav") {   // «#this.entity_id» de auto-entities (pop-up de cada pieza en Energía): no abría nada
+        navegar(entidad.map { r.replacingOccurrences(of: "this.entity_id", with: $0) } ?? r, casa: casa, nav: nav); return
+    }
     if let d = a.n("det") {
         nav.det = HojaDet(titulo: d.s("titulo"), entidad: d.s("entidad") ?? entidad, tabs: d.ns("tabs"))
         return
@@ -113,6 +116,31 @@ enum Desplazamiento {
             }
             v = x.superview
         }
+    }
+}
+
+extension Desplazamiento {
+    /// Pantalla negra al volver a una pestaña (2026-10-25, pedido del dueño, sobre todo en Energía): el ScrollView
+    /// conservaba un desplazamiento de cuando el contenido era más largo (LazyVStack re-mide al recrear gráficos, el
+    /// selector cambia de vista) y quedaba mirando más allá del final. Lo devuelve al último tramo con contenido.
+    static func acotar() {
+        for escena in UIApplication.shared.connectedScenes {
+            guard let w = (escena as? UIWindowScene)?.keyWindow else { continue }
+            var pila: [UIView] = [w]
+            while let v = pila.popLast() {
+                if let s = v as? UIScrollView, !(s is UITextView), s.window != nil {
+                    let tope = -s.adjustedContentInset.top
+                    let fin = max(tope, s.contentSize.height - s.bounds.height + s.adjustedContentInset.bottom)
+                    if s.contentOffset.y > fin + 1 { s.setContentOffset(CGPoint(x: s.contentOffset.x, y: fin), animated: false) }
+                }
+                pila.append(contentsOf: v.subviews)
+            }
+        }
+    }
+
+    /// Ahora y otra vez cuando los perezosos terminan de medirse.
+    static func acotarLuego() {
+        for t in [0.1, 0.6, 1.5] { DispatchQueue.main.asyncAfter(deadline: .now() + t) { acotar() } }
     }
 }
 
@@ -244,6 +272,8 @@ struct VistaGenerica: View {
             .padding()
         }
         .refreshable { await casa.recargar() }
+        .onAppear { Desplazamiento.acotarLuego() }   // al volver de una pantalla empujada
+        .onChange(of: pestana) { Desplazamiento.acotarLuego() }
         .environment(periodo)
         .navigationTitle(Self.pestanas(self.clave, sitio: casa.sitio, vistas: casa.vistas) != nil ? (casa.vistas[self.clave]?.s("titulo") ?? clave) : (v.s("titulo") ?? clave))
         .toolbar {
@@ -585,6 +615,7 @@ struct TabsNodo: View {
             }
             if tabs.indices.contains(i) { BloqueNodos(nodos: tabs[i].ns("c")).id(i) }
         }
+        .onChange(of: i) { Desplazamiento.acotarLuego() }   // una pestaña más corta no deja la pantalla en negro
     }
 }
 
