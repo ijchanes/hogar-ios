@@ -3,6 +3,7 @@ import LocalAuthentication
 
 @main
 struct HogarApp: App {
+    @UIApplicationDelegateAdaptor(AppDelegado.self) private var delegado   // token y botones de los avisos push
     @State private var casa = Casa()
     @Environment(\.scenePhase) private var fase
     @AppStorage("faceid") private var pedirFaceID = false

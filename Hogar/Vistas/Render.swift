@@ -246,6 +246,12 @@ struct VistaGenerica: View {
         default: return nil
         }
     }
+    /// Cuántos nodos tiene una vista (para decidir si se arma perezosa).
+    static func nodos(_ x: Any) -> Int {
+        if let d = x as? [String: Any] { return (d["t"] != nil ? 1 : 0) + d.values.reduce(0) { $0 + nodos($1) } }
+        if let a = x as? [Any] { return a.reduce(0) { $0 + nodos($1) } }
+        return 0
+    }
     static let energiaPlus = [("energia-plus", "Total"), ("energia-plus-wallbox", "Wallbox"), ("energia-plus-infra", "Infra")]
 
     var body: some View {
@@ -253,7 +259,7 @@ struct VistaGenerica: View {
         let v = casa.vistas[clave] ?? [:]
         ScrollView {
             // perezoso: una vista como Docker o Energía+ tiene 75–110 gráficos; solo se cargan los que aparecen
-            LazyVStack(alignment: .leading, spacing: 20) {
+            Pila(espacio: 20) {
                 EstadoConexion()
                 if conPestanas, let ps = Self.pestanas(self.clave, sitio: casa.sitio, vistas: casa.vistas) {
                     Picker("", selection: Binding(get: { clave }, set: { pestana = $0 })) {
@@ -271,6 +277,7 @@ struct VistaGenerica: View {
             }
             .padding()
         }
+        .environment(\.perezoso, Self.nodos(v) > 100)
         .refreshable { await casa.recargar() }
         .onAppear { Desplazamiento.acotarLuego() }   // al volver de una pantalla empujada
         .onChange(of: pestana) { Desplazamiento.acotarLuego() }
@@ -332,7 +339,7 @@ struct BloqueNodos: View {
     var body: some View {
         let vis = nodos.filter { visible($0, casa) }
         let filas = Self.filas(vis)
-        LazyVStack(alignment: .leading, spacing: 12) {
+        Pila(espacio: 12) {
             ForEach(filas.indices, id: \.self) { i in
                 let fila = filas[i]
                 if fila.count == 1, fila[0].d("w") == nil {
@@ -366,13 +373,31 @@ struct BloqueNodos: View {
 
 struct Fraccion: LayoutValueKey { static let defaultValue: Double = 1 }
 
+/// Pila vertical: perezosa solo si la vista lo pide (`\.perezoso`).
+struct Pila<C: View>: View {
+    @Environment(\.perezoso) private var perezoso
+    var espacio: CGFloat
+    @ViewBuilder let contenido: () -> C
+    var body: some View {
+        if perezoso { LazyVStack(alignment: .leading, spacing: espacio, content: contenido) }
+        else { VStack(alignment: .leading, spacing: espacio, content: contenido) }
+    }
+}
+
 /// Fichas y tiles en grillas de 2+ columnas (o filas angostas): formato vertical de alto fijo, igual para todas,
 /// sin importar el largo del texto o el estado del equipo (2026-10-22: antes ViewThatFits alternaba alto y bajo).
 private struct FichaCompactaKey: EnvironmentKey { static let defaultValue = false }
 private struct PestanaIdKey: EnvironmentKey { static let defaultValue: String? = nil }
 private struct AltoMenuKey: EnvironmentKey { static let defaultValue: CGFloat = 0 }
 private struct VolverArribaKey: EnvironmentKey { static let defaultValue = 0 }
+private struct PerezosoKey: EnvironmentKey { static let defaultValue = false }
 extension EnvironmentValues {
+    /// Solo las vistas muy grandes (Docker, > 100 nodos) se arman perezosas: en LazyVStack anidados, los gráficos que cambian
+    /// de alto al cargar dejaban la pantalla en negro hasta desplazarse (Energía, 2026-10-25)
+    var perezoso: Bool {
+        get { self[PerezosoKey.self] }
+        set { self[PerezosoKey.self] = newValue }
+    }
     /// Sube cada vez que se toca la pestaña ya activa del menú inferior: PestanaNav vuelve a la raíz y arriba
     var volverArriba: Int {
         get { self[VolverArribaKey.self] }
@@ -483,7 +508,7 @@ struct NodoView: View {
             HStack { ForEach(NodoID.lista(n.ns("c"))) { b in BotonNodo(n: b.nodo) } }
         case "auto": AutoNodo(n: n)
         case "secciones":
-            LazyVStack(alignment: .leading, spacing: 20) {
+            Pila(espacio: 20) {
                 ForEach(NodoID.lista(VistaGenerica.filtrar(n.ns("s")))) { s in BloqueNodos(nodos: s.nodo.ns("c")) }
             }
         case "nativo": NativoNodo(n: n)

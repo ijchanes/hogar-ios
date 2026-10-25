@@ -47,6 +47,19 @@ de verdad, no un envoltorio web). Distribución: Apple Developer Program → ins
   App Store Connect `34D7M8KL8N` (rol Administrador, que la firma en la nube exige; `.p8` solo en el Mac). La app en
   App Store Connect se llama «Nutella» (`cl.terralta.hogar`); el número de build es la fecha `yyMMddHHmm`
 
+## v0.8.0 (2026-10-25)
+- **Avisos push propios** (pedido del dueño: «HA solo como backend»): la app pide permiso de notificaciones y registra su
+  token de alertas (`hogar_app_push_token`, tipo `alerta` + persona). HA manda todo por `script.hogar_aviso` → evento
+  `hogar_aviso` → `stacks/hogar-push` → APNs (topic `cl.terralta.hogar`): título, texto, nivel (pasivo/activo/
+  time-sensitive), agrupado por `group` o sitio y reemplazo por `tag`. Mientras ningún teléfono tenga la app registrada,
+  hogar-push los reenvía a la app de HA
+- **Botones en los avisos** (sismo «Apagar hall», deshumidificador): extensión `HogarAvisos` (Notification Service)
+  registra la categoría de cada aviso; el botón llama `script.hogar_app_accion` del HA de origen, que emite el mismo
+  `mobile_app_notification_action` de siempre
+- **Energía en negro hasta desplazarse:** las vistas se arman con `VStack` y solo las de > 100 nodos (Docker) son
+  perezosas (`Pila` + `\.perezoso`): los `LazyVStack` anidados dejaban sin dibujar lo que cambiaba de alto al cargar
+- Iluminación (viene del web): solo fichas, con la potencia en vivo
+
 ## v0.7.10 (2026-10-25)
 - **Tocar el cuerpo = detalle, tocar el ícono = acción** (pedido del dueño: el Sonos no hacía nada al tocarlo): tiles de
   pieza (viene del web: parlantes, interruptores, luces), Favoritos, mosaicos de Luces y filas de parlante. El ícono

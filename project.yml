@@ -9,7 +9,7 @@ options:
 settings:
   base:
     SWIFT_VERSION: "5.0"
-    MARKETING_VERSION: "0.7.10"
+    MARKETING_VERSION: "0.8.0"
     CURRENT_PROJECT_VERSION: "1"
     DEVELOPMENT_TEAM: W4A848659B  # Ignacio Chanes, Apple Developer Program (desde 2026-10-23; el mismo ID del equipo personal)
     CODE_SIGN_STYLE: Automatic
@@ -23,6 +23,7 @@ targets:
       - Compartido
     dependencies:
       - target: HogarWidgets      # widget «Consumo» + Live Activity «Consumo en vivo» (se incrusta en la app)
+      - target: HogarAvisos       # botones de los avisos push (registra la categoría de cada aviso)
     entitlements:
       path: Hogar/Hogar.entitlements
       properties:
@@ -87,3 +88,21 @@ targets:
         NSAppTransportSecurity:
           NSAllowsArbitraryLoads: true
           NSAllowsLocalNetworking: true
+  HogarAvisos:
+    type: app-extension
+    platform: iOS
+    sources:
+      - Avisos
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: cl.terralta.hogar.avisos
+        TARGETED_DEVICE_FAMILY: "1"
+    info:
+      path: Avisos/Info.plist
+      properties:
+        CFBundleDisplayName: Hogar
+        CFBundleShortVersionString: "$(MARKETING_VERSION)"
+        CFBundleVersion: "$(CURRENT_PROJECT_VERSION)"
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.usernotifications.service
+          NSExtensionPrincipalClass: "$(PRODUCT_MODULE_NAME).NotificationService"
