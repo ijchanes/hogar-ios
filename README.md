@@ -47,6 +47,14 @@ de verdad, no un envoltorio web). Distribución: Apple Developer Program → ins
   App Store Connect `34D7M8KL8N` (rol Administrador, que la firma en la nube exige; `.p8` solo en el Mac). La app en
   App Store Connect se llama «Nutella» (`cl.terralta.hogar`); el número de build es la fecha `yyMMddHHmm`
 
+## v0.7.10 (2026-10-25)
+- **Tocar el cuerpo = detalle, tocar el ícono = acción** (pedido del dueño: el Sonos no hacía nada al tocarlo): tiles de
+  pieza (viene del web: parlantes, interruptores, luces), Favoritos, mosaicos de Luces y filas de parlante. El ícono
+  enciende/apaga o hace play/pausa; el resto abre los controles del parlante, la hoja de la luz o la potencia del enchufe
+- **Iluminación con peso** (viene del web): kWh y costo del mes, % del depto (Marbella: de la casa), kWh por día y año
+  proyectado en kWh y $ (ritmo de 30 días); barras por pieza (tocar = sus luces y su gráfico por día), por luz y hoy,
+  con el % de cada una (`pct: true` en el modo barras)
+
 ## v0.7.9 (2026-10-25)
 - **Energía → por habitación:** tocar una pieza abre su pop-up (el `#this.entity_id` de auto-entities no se sustituía
   y el toque no hacía nada); el pop-up suma la pestaña **Gráfico** (potencia 24 h + kWh por día de 14 días). En las donas,

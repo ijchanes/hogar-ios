@@ -112,18 +112,28 @@ struct Ficha: View {
     let etiqueta: String
     var color: Color = .accentColor
     var activa = true
+    /// tocar el ícono = esta acción (encender/apagar, play/pausa); el resto de la ficha sigue con el botón que la envuelve
+    var alIcono: (() -> Void)?
 
     var body: some View {
         Tarjeta(padding: 12) {
             VStack(alignment: .leading, spacing: 8) {
-                Icono(nombre: icono, tam: 20)
-                    .foregroundStyle(activa ? color : .secondary)
-                    .frame(width: 36, height: 36)
-                    .background((activa ? color : .gray).opacity(0.16), in: Circle())
+                if let alIcono {
+                    Button(action: alIcono) { circulo }.buttonStyle(.plain)
+                } else {
+                    circulo
+                }
                 Text(valor).font(.headline).lineLimit(1).minimumScaleFactor(0.7)
                 Text(etiqueta).font(.caption).foregroundStyle(.secondary).lineLimit(1)
             }
         }
+    }
+
+    private var circulo: some View {
+        Icono(nombre: icono, tam: 20)
+            .foregroundStyle(activa ? color : .secondary)
+            .frame(width: 36, height: 36)
+            .background((activa ? color : .gray).opacity(0.16), in: Circle())
     }
 }
 

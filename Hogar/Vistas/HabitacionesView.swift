@@ -417,6 +417,7 @@ struct Paso: View {
 
 struct Medio: View {
     @Environment(Casa.self) private var casa
+    @Environment(Navegador.self) private var nav
     let nombre: String
     let entidad: String
 
@@ -440,6 +441,8 @@ struct Medio: View {
                 }
             }
         }
+        .contentShape(Rectangle())
+        .onTapGesture { nav.entidad = entidad }   // el resto de la fila = controles del parlante (2026-10-25)
     }
 }
 

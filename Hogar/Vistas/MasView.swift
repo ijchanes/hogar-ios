@@ -115,6 +115,7 @@ struct LucesView: View {
 /// Mosaico de una luz: ícono (el elegido en «Cambiar ícono», si hay), nombre y brillo.
 struct TileLuz: View {
     @Environment(Casa.self) private var casa
+    @Environment(Navegador.self) private var nav
     let nombre: String
     let entidad: String
 
@@ -123,10 +124,14 @@ struct TileLuz: View {
         let on = e?.estado == "on"
         let disponible = e?.disponible ?? false
         let ambar = Color.hogar("amber")
-        Button { casa.alternar(entidad) } label: {
+        // cuerpo = hoja de la luz (brillo, tonos); ícono = encender/apagar (2026-10-25, como los tiles)
+        Button { nav.entidad = entidad } label: {
             VStack(alignment: .leading, spacing: 6) {
-                Icono(nombre: casa.icono(entidad), tam: 18).foregroundStyle(on ? ambar : .secondary)
-                    .frame(width: 30, height: 30).background((on ? ambar : .gray).opacity(0.16), in: Circle())
+                Button { casa.alternar(entidad) } label: {
+                    Icono(nombre: casa.icono(entidad), tam: 18).foregroundStyle(on ? ambar : .secondary)
+                        .frame(width: 30, height: 30).background((on ? ambar : .gray).opacity(0.16), in: Circle())
+                }
+                .buttonStyle(.plain)
                 VStack(alignment: .leading, spacing: 1) {
                     Text(nombre).font(.footnote.weight(.semibold)).lineLimit(1).minimumScaleFactor(0.7)   // mismo alto en toda la fila
                     Text(!disponible ? "Sin señal" : on ? (e?.num("brightness").map { "\(Int(($0 / 255 * 100).rounded())) %" } ?? "Prendida") : "Apagada")

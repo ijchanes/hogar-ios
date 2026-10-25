@@ -451,6 +451,7 @@ struct Favoritos: View {
 /// Ficha genérica para cualquier entidad: alterna lo que se puede encender, muestra el valor de lo demás.
 struct FichaEntidad: View {
     @Environment(Casa.self) private var casa
+    @Environment(Navegador.self) private var nav
     let entidad: String
     var nombre: String?
 
@@ -468,9 +469,10 @@ struct FichaEntidad: View {
             if alternable || dom == "binary_sensor" { return on ? "Encendido" : "Apagado" }
             return e.estado
         }()
-        Button { if alternable { casa.alternar(entidad) } } label: {
+        // cuerpo = detalle (controles del parlante, W del enchufe…); ícono = encender/apagar o play/pausa (2026-10-25)
+        Button { nav.entidad = entidad } label: {
             Ficha(icono: icono, valor: valor, etiqueta: nombre ?? e?.nombre ?? entidad, color: .hogar("amber"),
-                  activa: on || !alternable)
+                  activa: on || !alternable, alIcono: alternable ? { casa.alternar(entidad) } : nil)
         }
         .buttonStyle(.plain)
         .sensoryFeedback(.selection, trigger: on)
