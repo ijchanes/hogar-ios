@@ -47,6 +47,13 @@ de verdad, no un envoltorio web). Distribución: Apple Developer Program → ins
   App Store Connect `34D7M8KL8N` (rol Administrador, que la firma en la nube exige; `.p8` solo en el Mac). La app en
   App Store Connect se llama «Nutella» (`cl.terralta.hogar`); el número de build es la fecha `yyMMddHHmm`
 
+## v0.8.1 (2026-10-25, TestFlight)
+- **Consumo en W de cada equipo funcionando** (pedido del dueño): el manifiesto trae `potencias` (equipo → su sensor de
+  W, `ha_dashboards/potencias.py`); `Casa.consumo()` lo agrega en tiles, fichas, luces y la hoja de detalle
+  («70 % · 8 W», solo «60 W» si el estado era «Encendido»)
+- **Semáforo único**: verde bien, ámbar alerta, rojo alarma (antes naranja); CO₂ en tres niveles (≤ 1.000 / ≤ 1.500)
+- `%` (CPU, RAM, disco) sin decimales
+
 ## v0.8.0 (2026-10-25)
 - **Avisos push propios** (pedido del dueño: «HA solo como backend»): la app pide permiso de notificaciones y registra su
   token de alertas (`hogar_app_push_token`, tipo `alerta` + persona). HA manda todo por `script.hogar_aviso` → evento
