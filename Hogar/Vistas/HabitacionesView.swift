@@ -82,7 +82,8 @@ struct FichaPieza: View {
     }
 
     static func colorCO2(_ v: Double) -> Color {
-        v < 800 ? .hogar("green") : v < 1000 ? .hogar("yellow") : v < 1500 ? .hogar("orange") : .hogar("red")
+        // semáforo único (2026-10-25): verde bien, ámbar alerta, rojo alarma
+        v <= 1000 ? .hogar("green") : v <= 1500 ? .hogar("amber") : .hogar("red")
     }
 }
 
@@ -262,8 +263,8 @@ struct FilaLuz: View {
                 VStack(alignment: .leading, spacing: 1) {
                     Text(nombre).lineLimit(1)
                     if e?.disponible == false { Text("Sin conexión").font(.caption).foregroundStyle(.secondary) }
-                    else if on, regulable, let b = e?.num("brightness") {
-                        Text("\(Int((b / 255 * 100).rounded())) %").font(.caption).foregroundStyle(.secondary)
+                    else if on, let t = casa.conConsumo(regulable ? e?.num("brightness").map { "\(Int(($0 / 255 * 100).rounded())) %" } : nil, entidad) {
+                        Text(t).font(.caption).foregroundStyle(.secondary)
                     }
                 }
                 Spacer()

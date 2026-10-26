@@ -363,6 +363,24 @@ final class Casa {
 
     func e(_ id: String?) -> Entidad? { id.flatMap { caja($0).e } }
 
+    /// Consumo en W de un equipo funcionando («45 W», «1,2 kW»), o nil si está apagado, sin medidor o bajo 1 W
+    /// (2026-10-25, pedido del dueño: «si hay un dispositivo funcionando quiero que muestre su consumo en watts»).
+    func consumo(_ id: String) -> String? {
+        guard let p = manifiesto?.potencias?[id], let eq = e(id), eq.disponible,
+              !["off", "idle", "standby", "docked", "paused", "closed"].contains(eq.estado),
+              let m = e(p), var w = m.numero else { return nil }
+        if m.unidad == "kW" { w *= 1000 }
+        return w >= 1 ? Fmt.watts(w) : nil
+    }
+
+    /// estado + « · 45 W» si el equipo está funcionando
+    func conConsumo(_ estado: String?, _ id: String) -> String? {
+        guard let w = consumo(id) else { return estado }
+        // «Encendido · 60 W» no cabe en el tile: si el estado es solo «encendido», van solo los W
+        guard let estado, !["Encendido", "Encendida", "Prendida", "Prendido"].contains(estado) else { return w }
+        return "\(estado) · \(w)"
+    }
+
     /// Plantilla Jinja renderizada por HA (las fichas del Homelab). Llamar `suscribirPlantilla` en `.task` de la vista.
     func plantilla(_ t: String, entidad: String? = nil) -> String? {
         t.contains("{") ? cajaTpl(Self.clave(t, entidad)).v : t

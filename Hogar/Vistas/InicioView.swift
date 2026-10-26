@@ -203,7 +203,7 @@ struct InicioView: View {
     }
 
     static func colorAlarma(_ s: String) -> Color {
-        ["triggered", "pending"].contains(s) ? .hogar("red") : s == "arming" ? .hogar("orange")
+        ["triggered", "pending"].contains(s) ? .hogar("red") : s == "arming" ? .hogar("amber")
             : s.hasPrefix("armed") ? .hogar("green") : .hogar("grey")
     }
 
@@ -240,7 +240,7 @@ struct FichasAhora: View {
             let fuerte = casa.e(sm["n2"])?.estado == "on"
             detalle(sm["n1"]!) {
                 Ficha(icono: "mdi:pulse", valor: fuerte ? "Sismo fuerte" : "Sismo en curso", etiqueta: "Sismógrafo",
-                      color: .hogar(fuerte ? "red" : "orange"))
+                      color: .hogar(fuerte ? "red" : "amber"))
             }
         }
         if let ag = casa.e(r.agua), ag.estado == "closed" {
@@ -249,7 +249,7 @@ struct FichasAhora: View {
         if let p = casa.e(r.puerta) {
             detalle(p.id) {
                 Ficha(icono: p.estado == "on" ? "mdi:door-open" : "mdi:door-closed", valor: p.estado == "on" ? "Abierta" : "Cerrada",
-                      etiqueta: "Puerta", color: p.estado == "on" ? .hogar("orange") : .hogar("green"))
+                      etiqueta: "Puerta", color: p.estado == "on" ? .hogar("amber") : .hogar("green"))
             }
         }
         if let n = casa.e(r.luces)?.numero, n > 0 {
@@ -285,7 +285,7 @@ struct FichasAhora: View {
                     detalle(l.e) { Ficha(icono: l.n == "Lavadora" ? "mdi:washing-machine" : "mdi:tumble-dryer",
                           valor: ["Terminó": "Lista", "Antiarrugas": "Lista · vueltas"][e.estado] ?? e.estado, etiqueta: l.n,
                           color: .hogar(["Lavando": "blue", "Secando": "orange", "Terminó": "green", "Antiarrugas": "green",
-                                         "Ropa adentro": "orange"][e.estado] ?? "grey")) }
+                                         "Ropa adentro": "amber"][e.estado] ?? "grey")) }
                 }
             }
             ForEach(a.cocina, id: \.e) { c in
@@ -394,7 +394,7 @@ struct Atencion: View {
                 Button(action: abrir) {
                     Tarjeta(padding: 12) {
                         HStack(alignment: .top, spacing: 12) {
-                            Icono(nombre: "mdi:alert-circle-outline", tam: 22).foregroundStyle(Color.hogar("orange"))
+                            Icono(nombre: "mdi:alert-circle-outline", tam: 22).foregroundStyle(Color.hogar("amber"))
                             VStack(alignment: .leading, spacing: 3) {
                                 Text(items.count == 1 ? "Atención" : "\(items.count) cosas requieren atención").font(.headline)
                                 ForEach(items.prefix(3), id: \.self) { Text($0).font(.subheadline) }
@@ -403,7 +403,7 @@ struct Atencion: View {
                             Spacer(minLength: 0)
                         }
                     }
-                    .overlay(RoundedRectangle(cornerRadius: 18).stroke(Color.hogar("orange").opacity(0.5)))
+                    .overlay(RoundedRectangle(cornerRadius: 18).stroke(Color.hogar("amber").opacity(0.5)))
                 }
                 .buttonStyle(.plain)
             }
@@ -463,15 +463,16 @@ struct FichaEntidad: View {
         let icono = e?.texto("icon") ?? (e?.esTV == true ? "mdi:television" : Self.iconoDominio(dom, on: on))
         let valor: String = {
             guard let e, e.disponible else { return "Sin señal" }
-            if dom == "sensor", let v = e.numero { return "\(Fmt.num(v, v < 10 && v != v.rounded() ? 1 : 0)) \(e.unidad)" }
+            if dom == "sensor", let v = e.numero { return "\(Fmt.num(v, v < 10 && v != v.rounded() && e.unidad != "%" ? 1 : 0)) \(e.unidad)" }
             if dom == "climate" { return Fmt.grados(e.num("current_temperature")) }
             if dom == "media_player" { return e.estado == "off" ? "Apagado" : e.esTV ? "Encendida" : e.estado == "playing" ? "Sonando" : "En pausa" }
             if alternable || dom == "binary_sensor" { return on ? "Encendido" : "Apagado" }
             return e.estado
         }()
+        let conW = casa.conConsumo(valor, entidad) ?? valor
         // cuerpo = detalle (controles del parlante, W del enchufe…); ícono = encender/apagar o play/pausa (2026-10-25)
         Button { nav.entidad = entidad } label: {
-            Ficha(icono: icono, valor: valor, etiqueta: nombre ?? e?.nombre ?? entidad, color: .hogar("amber"),
+            Ficha(icono: icono, valor: conW, etiqueta: nombre ?? e?.nombre ?? entidad, color: .hogar("amber"),
                   activa: on || !alternable, alIcono: alternable ? { casa.alternar(entidad) } : nil)
         }
         .buttonStyle(.plain)

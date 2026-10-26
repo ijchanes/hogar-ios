@@ -18,7 +18,7 @@ struct TileNodo: View {
         let icono = casa.registro[id]?.icono ?? n.s("i")
             ?? (e != nil ? FichaEntidad.icono(e) : FichaEntidad.iconoDominio(String(id.split(separator: ".").first ?? ""), on: on))
         let nombre = n.s("n") ?? e?.nombre ?? id
-        let estado = n.b("hide") ? nil : Self.estado(e, atributo: n.s("sc"))
+        let estado = n.b("hide") ? nil : casa.conConsumo(Self.estado(e, atributo: n.s("sc")), id)
         let feats = n.ns("f")
         Tarjeta(padding: 10) {
             VStack(alignment: .leading, spacing: 10) {
@@ -100,7 +100,8 @@ struct TileNodo: View {
         case "valve", "cover": return ["open": "Abierta", "closed": "Cerrada", "opening": "Abriendo", "closing": "Cerrando"][e.estado] ?? e.estado
         case "script", "scene", "button": return nil
         case "sensor":
-            if let v = e.numero { return "\(Fmt.num(v, v.rounded() == v ? 0 : 1)) \(e.unidad)".trimmingCharacters(in: .whitespaces) }
+            // % (CPU, RAM, disco, batería) sin decimales (2026-10-25, pedido del dueño)
+            if let v = e.numero { return "\(Fmt.num(v, v.rounded() == v || e.unidad == "%" ? 0 : 1)) \(e.unidad)".trimmingCharacters(in: .whitespaces) }
             return e.estado
         default:
             if let v = e.numero { return "\(Fmt.num(v, 1)) \(e.unidad)" }

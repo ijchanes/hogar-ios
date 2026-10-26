@@ -134,7 +134,7 @@ struct TileLuz: View {
                 .buttonStyle(.plain)
                 VStack(alignment: .leading, spacing: 1) {
                     Text(nombre).font(.footnote.weight(.semibold)).lineLimit(1).minimumScaleFactor(0.7)   // mismo alto en toda la fila
-                    Text(!disponible ? "Sin señal" : on ? (e?.num("brightness").map { "\(Int(($0 / 255 * 100).rounded())) %" } ?? "Prendida") : "Apagada")
+                    Text(!disponible ? "Sin señal" : on ? (casa.conConsumo(e?.num("brightness").map { "\(Int(($0 / 255 * 100).rounded())) %" } ?? "Prendida", entidad) ?? "") : "Apagada")
                         .font(.caption).foregroundStyle(.secondary).lineLimit(1)
                 }
             }
@@ -276,12 +276,12 @@ struct ClimaView: View {
 
     static func colorTemp(_ t: Double?) -> Color {
         guard let t else { return .secondary }
-        return t < 17 ? .hogar("blue") : t > 26 ? .hogar("red") : t > 24 ? .hogar("orange") : .primary
+        return t < 17 ? .hogar("blue") : t > 26 ? .hogar("red") : t > 24 ? .hogar("amber") : .primary
     }
 
     static func colorHum(_ h: Double?) -> Color {
         guard let h else { return .secondary }
-        return h > 65 || h < 30 ? .hogar("orange") : .primary
+        return h > 65 || h < 30 ? .hogar("amber") : .primary
     }
 }
 
@@ -608,7 +608,7 @@ struct ActividadReciente: View {
             Text("Sin avisos en 3 días.").font(.footnote).foregroundStyle(.secondary).frame(maxWidth: .infinity, alignment: .leading)
         }
         ForEach(activas, id: \.self) { a in
-            fila(icono: "mdi:alert-circle-outline", color: "orange", texto: a, cuando: nil)
+            fila(icono: "mdi:alert-circle-outline", color: "amber", texto: a, cuando: nil)
             Divider().padding(.leading, 44)
         }
         ForEach(avisos.prefix(12)) { ev in
@@ -701,7 +701,7 @@ struct BateriasView: View {
                 let v = (x[safe: 2] as? Int) ?? Int((x[safe: 2] as? Double) ?? 0)
                 HStack {
                     Icono(nombre: v <= 20 ? "mdi:battery-alert" : v <= 60 ? "mdi:battery-50" : "mdi:battery", tam: 20)
-                        .foregroundStyle(v <= 20 ? Color.hogar("red") : v <= 40 ? Color.hogar("orange") : Color.hogar("green"))
+                        .foregroundStyle(v <= 20 ? Color.hogar("red") : v <= 40 ? Color.hogar("amber") : Color.hogar("green"))
                     VStack(alignment: .leading, spacing: 1) {
                         Text(x[safe: 1] as? String ?? "–").lineLimit(1)
                         if let a = x[safe: 3] as? String, !a.isEmpty { Text(a).font(.caption).foregroundStyle(.secondary) }

@@ -26,6 +26,7 @@ struct DetalleEntidad: View {
                             .frame(width: 50, height: 50).background(.quaternary, in: Circle())
                         VStack(alignment: .leading, spacing: 2) {
                             Text(TileNodo.estado(e) ?? e?.estado ?? "–").font(.title2.bold())
+                            if let w = casa.consumo(entidad) { Text("Consumiendo \(w)").font(.subheadline).foregroundStyle(.secondary) }
                             if let e { Text("Cambió \(Fmt.hace(e.cambio))").font(.caption).foregroundStyle(.secondary) }
                         }
                     }

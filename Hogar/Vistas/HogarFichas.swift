@@ -437,7 +437,7 @@ struct UnifiNodo: View {
         let wifi = ((n["wifi_ents"] as? [String]) ?? []).reduce(0) { $0 + (casa.e($1)?.numero ?? 0) }
         let lan = ((n["lan_ents"] as? [String]) ?? []).reduce(0) { $0 + (casa.e($1)?.numero ?? 0) }
         let online = Self.sinCaida.contains(casa.e(wan.s("internet") ?? wan.s("state"))?.estado ?? "unknown")
-        let verde = Color.hogar("green"), rojo = Color.hogar("red"), ambar = Color.hogar("orange")
+        let verde = Color.hogar("green"), rojo = Color.hogar("red"), ambar = Color.hogar("amber")
         let caidas = tramos.filter { $0 == 2 }.count
         let eventos = tramos.filter { $0 > 0 }.count
         VStack(alignment: .leading, spacing: 8) {
@@ -587,7 +587,7 @@ struct DiscosNodo: View {
         let t = casa.e(f.s("entidad"))?.numero
         let sin = t == nil
         let icono = f.s("tipo") == "nvme" ? "mdi:expansion-card-variant" : "mdi:harddisk"
-        let tc: Color = sin ? .secondary : (t! >= (f.d("critico") ?? 99) ? .hogar("red") : t! >= (f.d("aviso") ?? 99) ? .hogar("orange") : .primary)
+        let tc: Color = sin ? .secondary : (t! >= (f.d("critico") ?? 99) ? .hogar("red") : t! >= (f.d("aviso") ?? 99) ? .hogar("amber") : .primary)
         return BotonDetalle(ficha: f) {
             VStack(spacing: 2) {
                 Icono(nombre: icono, tam: 24)
@@ -659,7 +659,7 @@ struct TareasNodo: View {
     var body: some View {
         let grupos = n.ns("grupos")
         let filas = grupos.map(filasDe)
-        let colores = [Color.hogar("green"), Color.hogar("orange"), Color.hogar("red")]
+        let colores = [Color.hogar("green"), Color.hogar("amber"), Color.hogar("red")]
         VStack(alignment: .leading, spacing: 8) {
             LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: 3), spacing: 8) {
                 ForEach(grupos.indices, id: \.self) { i in
