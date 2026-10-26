@@ -120,7 +120,7 @@ struct Manifiesto: Decodable {
         let titulo, icono: String
         let barras: [Barra]
         let fichas: [Ficha]
-        struct Barra: Decodable, Hashable { let n, e, color, unidad: String }
+        struct Barra: Decodable, Hashable { let n, e, color, unidad: String; let dec: Int? }
         /// Ficha-plantilla: p/s/i/c son plantillas Jinja (o texto) que HA renderiza (render_template)
         struct Ficha: Decodable, Hashable { let e: String?; let p, s, i, c: String }
     }

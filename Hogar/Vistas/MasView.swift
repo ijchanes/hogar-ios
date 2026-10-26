@@ -129,12 +129,12 @@ struct TileLuz: View {
             VStack(alignment: .leading, spacing: 6) {
                 Button { casa.alternar(entidad) } label: {
                     Icono(nombre: casa.icono(entidad), tam: 18).foregroundStyle(on ? ambar : .secondary)
-                        .frame(width: 30, height: 30).background((on ? ambar : .gray).opacity(0.16), in: Circle())
+                        .frame(width: 30, height: 30).background(on ? ambar.opacity(0.16) : Color.gray.opacity(0.08), in: Circle())
                 }
                 .buttonStyle(.plain)
                 VStack(alignment: .leading, spacing: 1) {
                     Text(nombre).font(.footnote.weight(.semibold)).lineLimit(1).minimumScaleFactor(0.7)   // mismo alto en toda la fila
-                    Text(!disponible ? "Sin señal" : on ? (casa.conConsumo(e?.num("brightness").map { "\(Int(($0 / 255 * 100).rounded())) %" } ?? "Prendida", entidad) ?? "") : "Apagada")
+                    Text(!disponible ? "Sin señal" : on ? (e?.num("brightness").map { "\(Int(($0 / 255 * 100).rounded())) %" } ?? "Prendida") : " ")
                         .font(.caption).foregroundStyle(.secondary).lineLimit(1)
                 }
             }
@@ -144,6 +144,7 @@ struct TileLuz: View {
                         in: RoundedRectangle(cornerRadius: 16, style: .continuous))
         }
         .buttonStyle(.plain)
+        .overlay(alignment: .topTrailing) { CirculoConsumo(entidad: entidad) }
         .disabled(!disponible)
         .opacity(disponible ? 1 : 0.55)
         .sensoryFeedback(.selection, trigger: on)

@@ -40,7 +40,7 @@ struct ServidorView: View {
                 VStack(spacing: 12) {
                     ForEach(servidor.barras, id: \.self) { b in
                         let v = casa.e(b.e)?.numero
-                        BarraValor(nombre: b.n, texto: v.map { "\(Fmt.num($0)) \(b.unidad)" } ?? "–",
+                        BarraValor(nombre: b.n, texto: v.map { "\(Fmt.num($0, b.dec ?? 0)) \(b.unidad)" } ?? "–",
                                    fraccion: (v ?? 0) / 100, color: .hogar(b.color))
                     }
                 }
@@ -159,7 +159,7 @@ struct ServidorHA: View {
 
     private func barra(_ n: String, _ v: Any?, _ color: String) -> some View {
         let x = (v as? Double).flatMap { $0 >= 0 ? $0 : nil }
-        return BarraValor(nombre: n, texto: x.map { "\(Fmt.num($0)) %" } ?? "–", fraccion: (x ?? 0) / 100, color: .hogar(color))
+        return BarraValor(nombre: n, texto: x.map { "\(Fmt.num($0, n == "CPU" ? 2 : 0)) %" } ?? "–", fraccion: (x ?? 0) / 100, color: .hogar(color))
     }
 
     private func ficha(_ i: String, _ p: String, _ s: String, _ c: String) -> some View {

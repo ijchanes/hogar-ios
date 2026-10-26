@@ -133,7 +133,26 @@ struct Ficha: View {
         Icono(nombre: icono, tam: 20)
             .foregroundStyle(activa ? color : .secondary)
             .frame(width: 36, height: 36)
-            .background((activa ? color : .gray).opacity(0.16), in: Circle())
+            .background(activa ? color.opacity(0.16) : Color.gray.opacity(0.08), in: Circle())
+    }
+}
+
+/// Consumo de un equipo funcionando en un círculo chico (2026-10-26, pedido del dueño: fuera del texto, simétrico al
+/// botón de encendido del web): «8W», «120W», «1,2k». Nada si está apagado o sin medidor.
+struct CirculoConsumo: View {
+    @Environment(Casa.self) private var casa
+    let entidad: String
+
+    var body: some View {
+        if let w = casa.consumoW(entidad) {
+            Text(w >= 1000 ? "\(Fmt.num(w / 1000, 1))k" : "\(Int(w.rounded()))W")
+                .font(.system(size: 7, weight: .bold)).lineLimit(1).minimumScaleFactor(0.6)
+                .foregroundStyle(Color(red: 0.78, green: 0.42, blue: 0))
+                .frame(width: 21, height: 21)
+                .background(Color.hogar("orange").opacity(0.18), in: Circle())
+                .padding(6)
+                .allowsHitTesting(false)
+        }
     }
 }
 

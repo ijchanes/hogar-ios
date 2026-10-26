@@ -47,6 +47,13 @@ de verdad, no un envoltorio web). Distribución: Apple Developer Program → ins
   App Store Connect `34D7M8KL8N` (rol Administrador, que la firma en la nube exige; `.p8` solo en el Mac). La app en
   App Store Connect se llama «Nutella» (`cl.terralta.hogar`); el número de build es la fecha `yyMMddHHmm`
 
+## v0.8.2 (2026-10-26, TestFlight)
+- Consumo en un **círculo chico** (`CirculoConsumo`, 21 pt, arriba a la derecha del tile; en las filas de luz, junto al
+  interruptor) en vez del texto; sin «Apagado/Apagada» en tiles, fichas y luces (el gris ya lo dice); fondo gris de lo
+  apagado más claro (8 % en vez de 16 %)
+- Precisión de cada sensor desde el registro de HA (`dp` de `list_for_display`): CPU con 2 decimales; barras del Homelab
+  con los decimales del manifiesto (`dec`)
+
 ## v0.8.1 (2026-10-25, TestFlight)
 - **Consumo en W de cada equipo funcionando** (pedido del dueño): el manifiesto trae `potencias` (equipo → su sensor de
   W, `ha_dashboards/potencias.py`); `Casa.consumo()` lo agrega en tiles, fichas, luces y la hoja de detalle

@@ -463,19 +463,22 @@ struct FichaEntidad: View {
         let icono = e?.texto("icon") ?? (e?.esTV == true ? "mdi:television" : Self.iconoDominio(dom, on: on))
         let valor: String = {
             guard let e, e.disponible else { return "Sin señal" }
-            if dom == "sensor", let v = e.numero { return "\(Fmt.num(v, v < 10 && v != v.rounded() && e.unidad != "%" ? 1 : 0)) \(e.unidad)" }
+            if dom == "sensor", let v = e.numero {
+                return "\(Fmt.num(v, casa.registro[entidad]?.dp.map { min($0, 2) } ?? (v < 10 && v != v.rounded() ? 1 : 0))) \(e.unidad)"
+            }
             if dom == "climate" { return Fmt.grados(e.num("current_temperature")) }
-            if dom == "media_player" { return e.estado == "off" ? "Apagado" : e.esTV ? "Encendida" : e.estado == "playing" ? "Sonando" : "En pausa" }
-            if alternable || dom == "binary_sensor" { return on ? "Encendido" : "Apagado" }
+            if dom == "media_player" { return e.estado == "off" ? " " : e.esTV ? "Encendida" : e.estado == "playing" ? "Sonando" : "En pausa" }
+            if alternable { return on ? "Encendido" : " " }   // «Apagado» no: el gris ya lo dice (2026-10-26)
+            if dom == "binary_sensor" { return on ? "Encendido" : "Apagado" }
             return e.estado
         }()
-        let conW = casa.conConsumo(valor, entidad) ?? valor
         // cuerpo = detalle (controles del parlante, W del enchufe…); ícono = encender/apagar o play/pausa (2026-10-25)
         Button { nav.entidad = entidad } label: {
-            Ficha(icono: icono, valor: conW, etiqueta: nombre ?? e?.nombre ?? entidad, color: .hogar("amber"),
+            Ficha(icono: icono, valor: valor, etiqueta: nombre ?? e?.nombre ?? entidad, color: .hogar("amber"),
                   activa: on || !alternable, alIcono: alternable ? { casa.alternar(entidad) } : nil)
         }
         .buttonStyle(.plain)
+        .overlay(alignment: .topTrailing) { CirculoConsumo(entidad: entidad) }
         .sensoryFeedback(.selection, trigger: on)
         .menuEntidad(entidad)
         .ocultable(entidad)

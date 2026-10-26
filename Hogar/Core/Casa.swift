@@ -363,23 +363,16 @@ final class Casa {
 
     func e(_ id: String?) -> Entidad? { id.flatMap { caja($0).e } }
 
-    /// Consumo en W de un equipo funcionando («45 W», «1,2 kW»), o nil si está apagado, sin medidor o bajo 1 W
-    /// (2026-10-25, pedido del dueño: «si hay un dispositivo funcionando quiero que muestre su consumo en watts»).
-    func consumo(_ id: String) -> String? {
+    /// Consumo en W de un equipo funcionando, o nil si está apagado, sin medidor o bajo 1 W (2026-10-25, pedido del
+    /// dueño: «si hay un dispositivo funcionando quiero que muestre su consumo en watts»).
+    func consumoW(_ id: String) -> Double? {
         guard let p = manifiesto?.potencias?[id], let eq = e(id), eq.disponible,
               !["off", "idle", "standby", "docked", "paused", "closed"].contains(eq.estado),
               let m = e(p), var w = m.numero else { return nil }
         if m.unidad == "kW" { w *= 1000 }
-        return w >= 1 ? Fmt.watts(w) : nil
+        return w >= 1 ? w : nil
     }
-
-    /// estado + « · 45 W» si el equipo está funcionando
-    func conConsumo(_ estado: String?, _ id: String) -> String? {
-        guard let w = consumo(id) else { return estado }
-        // «Encendido · 60 W» no cabe en el tile: si el estado es solo «encendido», van solo los W
-        guard let estado, !["Encendido", "Encendida", "Prendida", "Prendido"].contains(estado) else { return w }
-        return "\(estado) · \(w)"
-    }
+    func consumo(_ id: String) -> String? { consumoW(id).map { Fmt.watts($0) } }
 
     /// Plantilla Jinja renderizada por HA (las fichas del Homelab). Llamar `suscribirPlantilla` en `.task` de la vista.
     func plantilla(_ t: String, entidad: String? = nil) -> String? {
@@ -621,6 +614,7 @@ final class Casa {
         var etiquetas: [String]
         var nombre: String?
         var icono: String?
+        var dp: Int? = nil   // display_precision del registro (CPU con 2 decimales)
     }
 
     func cargarRegistro() async {
@@ -634,7 +628,7 @@ final class Casa {
             for x in ((ents as? [String: Any])?["entities"] as? [[String: Any]]) ?? [] {
                 guard let id = x["ei"] as? String else { continue }
                 reg[id] = Reg(area: x["ai"] as? String, dispositivo: x["di"] as? String, etiquetas: x["lb"] as? [String] ?? [],
-                              nombre: x["en"] as? String, icono: x["ic"] as? String)
+                              nombre: x["en"] as? String, icono: x["ic"] as? String, dp: x["dp"] as? Int)
             }
             var ad: [String: String] = [:]
             for d in (devs as? [[String: Any]]) ?? [] {

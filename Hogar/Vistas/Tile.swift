@@ -18,7 +18,7 @@ struct TileNodo: View {
         let icono = casa.registro[id]?.icono ?? n.s("i")
             ?? (e != nil ? FichaEntidad.icono(e) : FichaEntidad.iconoDominio(String(id.split(separator: ".").first ?? ""), on: on))
         let nombre = n.s("n") ?? e?.nombre ?? id
-        let estado = n.b("hide") ? nil : casa.conConsumo(Self.estado(e, atributo: n.s("sc")), id)
+        let estado = n.b("hide") ? nil : Self.estado(e, atributo: n.s("sc"), dp: casa.registro[id]?.dp)
         let feats = n.ns("f")
         Tarjeta(padding: 10) {
             VStack(alignment: .leading, spacing: 10) {
@@ -48,6 +48,7 @@ struct TileNodo: View {
                 ForEach(NodoID.lista(feats)) { f in Rasgo(f: f.nodo, id: id) }
             }
         }
+        .overlay(alignment: .topTrailing) { CirculoConsumo(entidad: id) }
         .opacity(e?.disponible == false ? 0.55 : 1)
         .menuEntidad(id)
         .ocultable(id)
@@ -56,7 +57,7 @@ struct TileNodo: View {
     private func botonIcono(_ icono: String, on: Bool, color: Color, id: String) -> some View {
         Button { ejecutar(n.n("itap"), entidad: id, casa: casa, nav: nav) } label: {
             Icono(nombre: icono, tam: 20).foregroundStyle(on ? color : .secondary)
-                .frame(width: 36, height: 36).background((on ? color : .gray).opacity(0.16), in: Circle())
+                .frame(width: 36, height: 36).background(on ? color.opacity(0.16) : Color.gray.opacity(0.08), in: Circle())
         }
         .buttonStyle(.plain)
         .sensoryFeedback(.selection, trigger: on)
@@ -68,7 +69,8 @@ struct TileNodo: View {
     }
 
     /// Estado en palabras (o el atributo pedido por «state_content»).
-    static func estado(_ e: Entidad?, atributo: String? = nil) -> String? {
+    /// «Apagado» ya no se escribe (2026-10-26, pedido del dueño: el gris ya lo dice); `dp` = precisión del registro de HA.
+    static func estado(_ e: Entidad?, atributo: String? = nil, dp: Int? = nil) -> String? {
         guard let e else { return "Sin datos" }
         if !e.disponible { return "Sin señal" }
         if let a = atributo, let v = e.attrs[a] {
@@ -80,15 +82,15 @@ struct TileNodo: View {
         switch e.dominio {
         case "light":
             if e.estado == "on", let b = e.num("brightness") { return "\(Int((b / 255 * 100).rounded())) %" }
-            return e.estado == "on" ? "Encendida" : "Apagada"
+            return e.estado == "on" ? "Encendida" : nil
         case "switch", "fan", "input_boolean", "humidifier":
-            return e.estado == "on" ? (e.num("percentage").map { "\(Int($0)) %" } ?? "Encendido") : "Apagado"
+            return e.estado == "on" ? (e.num("percentage").map { "\(Int($0)) %" } ?? "Encendido") : nil
         case "climate":
             let modo = AireAcondicionado.modos[e.estado] ?? e.estado
-            return e.estado == "off" ? "Apagado · \(Fmt.grados(e.num("current_temperature")))"
+            return e.estado == "off" ? Fmt.grados(e.num("current_temperature"))
                 : "\(modo) · \(Fmt.grados(e.num("temperature"))) (ahora \(Fmt.grados(e.num("current_temperature"))))"
         case "media_player":
-            return ["playing": "Sonando", "paused": "En pausa", "idle": "Inactivo", "off": "Apagado", "on": "Encendido",
+            return ["playing": "Sonando", "paused": "En pausa", "idle": "Inactivo", "on": "Encendido",
                     "standby": "En espera"][e.estado] ?? e.estado
         case "binary_sensor":
             let dc = e.texto("device_class") ?? ""
@@ -100,8 +102,7 @@ struct TileNodo: View {
         case "valve", "cover": return ["open": "Abierta", "closed": "Cerrada", "opening": "Abriendo", "closing": "Cerrando"][e.estado] ?? e.estado
         case "script", "scene", "button": return nil
         case "sensor":
-            // % (CPU, RAM, disco, batería) sin decimales (2026-10-25, pedido del dueño)
-            if let v = e.numero { return "\(Fmt.num(v, v.rounded() == v || e.unidad == "%" ? 0 : 1)) \(e.unidad)".trimmingCharacters(in: .whitespaces) }
+            if let v = e.numero { return "\(Fmt.num(v, dp.map { min($0, 2) } ?? (v.rounded() == v ? 0 : 1))) \(e.unidad)".trimmingCharacters(in: .whitespaces) }
             return e.estado
         default:
             if let v = e.numero { return "\(Fmt.num(v, 1)) \(e.unidad)" }
