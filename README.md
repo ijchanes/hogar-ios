@@ -47,6 +47,15 @@ de verdad, no un envoltorio web). Distribución: Apple Developer Program → ins
   App Store Connect `34D7M8KL8N` (rol Administrador, que la firma en la nube exige; `.p8` solo en el Mac). La app en
   App Store Connect se llama «Nutella» (`cl.terralta.hogar`); el número de build es la fecha `yyMMddHHmm`
 
+## v0.8.3 (2026-10-26, TestFlight)
+- Sin «Encendido/Encendida/Prendida» ni «Inactivo/En espera» (como ya no decía «Apagado»): solo queda texto útil
+  (brillo, velocidad, «Sonando», temperatura); la ficha sin valor muestra el nombre con más peso; tiles más bajos
+- **Contraste encendido/apagado** (`Tarjeta(encendido:)`): encendido = fondo teñido con su color (18 %), apagado =
+  `Color.fondoApagado` (casi blanco / casi negro) con borde fino; antes los dos tenían el mismo gris de tarjeta
+- **Medidores de potencia como equipos** (encimera, horno, lavavajillas…): los W van en el círculo y el tile se pinta
+  encendido desde 5 W (`Casa.consumoW` con el propio sensor)
+- Capturas del simulador: con `HOGAR_LLAT` no se piden permisos de notificaciones (el diálogo tapaba la vista)
+
 ## v0.8.2 (2026-10-26, TestFlight)
 - Consumo en un **círculo chico** (`CirculoConsumo`, 21 pt, arriba a la derecha del tile; en las filas de luz, junto al
   interruptor) en vez del texto; sin «Apagado/Apagada» en tiles, fichas y luces (el gris ya lo dice); fondo gris de lo

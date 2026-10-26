@@ -12,15 +12,18 @@ struct TileNodo: View {
     var body: some View {
         let id = (n.s("e") == "this.entity_id" ? entidadVar : n.s("e")) ?? ""
         let e = casa.e(id)
-        let on = e?.encendido ?? false
-        let color = Color.hogar(Self.color(n.s("c"), dominio: String(id.split(separator: ".").first ?? "")))
+        let medidor = e?.dominio == "sensor" && e?.texto("device_class") == "power"
+        let on = medidor ? casa.consumoW(id) != nil : (e?.encendido ?? false)
+        let color = medidor ? Color.hogar("orange") : Color.hogar(Self.color(n.s("c"), dominio: String(id.split(separator: ".").first ?? "")))
         // el elegido por el dueño en el registro gana al fijo de la tarjeta web
         let icono = casa.registro[id]?.icono ?? n.s("i")
             ?? (e != nil ? FichaEntidad.icono(e) : FichaEntidad.iconoDominio(String(id.split(separator: ".").first ?? ""), on: on))
         let nombre = n.s("n") ?? e?.nombre ?? id
         let estado = n.b("hide") ? nil : Self.estado(e, atributo: n.s("sc"), dp: casa.registro[id]?.dp)
         let feats = n.ns("f")
-        Tarjeta(padding: 10) {
+        let equipo = medidor || ["light", "switch", "fan", "input_boolean", "humidifier", "media_player", "climate"]
+            .contains(e?.dominio ?? "")
+        Tarjeta(padding: 10, encendido: equipo ? on : nil, tinte: color) {
             VStack(alignment: .leading, spacing: 10) {
                 Button { ejecutar(n.n("tap"), entidad: id, casa: casa, nav: nav) } label: {
                     if n.b("v") || compacta {
@@ -32,7 +35,7 @@ struct TileNodo: View {
                                 Text(estado ?? " ").font(.caption).foregroundStyle(.secondary).lineLimit(1).minimumScaleFactor(0.8)
                             }
                         }
-                        .frame(maxWidth: .infinity, minHeight: 84, alignment: .topLeading)
+                        .frame(maxWidth: .infinity, minHeight: 74, alignment: .topLeading)   // sin «Encendido/Apagado» (2026-10-26) sobraba alto
                     } else {
                         HStack(spacing: 10) {
                             botonIcono(icono, on: on, color: color, id: id)
@@ -81,17 +84,17 @@ struct TileNodo: View {
         }
         switch e.dominio {
         case "light":
+            // ni «Encendida» ni «Apagada» (2026-10-26, pedido del dueño): el color del tile ya lo dice
             if e.estado == "on", let b = e.num("brightness") { return "\(Int((b / 255 * 100).rounded())) %" }
-            return e.estado == "on" ? "Encendida" : nil
+            return nil
         case "switch", "fan", "input_boolean", "humidifier":
-            return e.estado == "on" ? (e.num("percentage").map { "\(Int($0)) %" } ?? "Encendido") : nil
+            return e.estado == "on" ? e.num("percentage").map { "\(Int($0)) %" } : nil
         case "climate":
             let modo = AireAcondicionado.modos[e.estado] ?? e.estado
             return e.estado == "off" ? Fmt.grados(e.num("current_temperature"))
                 : "\(modo) · \(Fmt.grados(e.num("temperature"))) (ahora \(Fmt.grados(e.num("current_temperature"))))"
         case "media_player":
-            return ["playing": "Sonando", "paused": "En pausa", "idle": "Inactivo", "on": "Encendido",
-                    "standby": "En espera"][e.estado] ?? e.estado
+            return ["playing": "Sonando", "paused": "En pausa"][e.estado]
         case "binary_sensor":
             let dc = e.texto("device_class") ?? ""
             if ["door", "window", "opening", "garage_door"].contains(dc) { return e.estado == "on" ? "Abierta" : "Cerrada" }
@@ -102,6 +105,7 @@ struct TileNodo: View {
         case "valve", "cover": return ["open": "Abierta", "closed": "Cerrada", "opening": "Abriendo", "closing": "Cerrando"][e.estado] ?? e.estado
         case "script", "scene", "button": return nil
         case "sensor":
+            if e.texto("device_class") == "power" { return nil }   // los W van en el círculo
             if let v = e.numero { return "\(Fmt.num(v, dp.map { min($0, 2) } ?? (v.rounded() == v ? 0 : 1))) \(e.unidad)".trimmingCharacters(in: .whitespaces) }
             return e.estado
         default:

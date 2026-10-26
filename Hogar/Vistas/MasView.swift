@@ -134,14 +134,15 @@ struct TileLuz: View {
                 .buttonStyle(.plain)
                 VStack(alignment: .leading, spacing: 1) {
                     Text(nombre).font(.footnote.weight(.semibold)).lineLimit(1).minimumScaleFactor(0.7)   // mismo alto en toda la fila
-                    Text(!disponible ? "Sin señal" : on ? (e?.num("brightness").map { "\(Int(($0 / 255 * 100).rounded())) %" } ?? "Prendida") : " ")
+                    Text(!disponible ? "Sin señal" : on ? (e?.num("brightness").map { "\(Int(($0 / 255 * 100).rounded())) %" } ?? " ") : " ")
                         .font(.caption).foregroundStyle(.secondary).lineLimit(1)
                 }
             }
-            .frame(maxWidth: .infinity, minHeight: 78, alignment: .topLeading)
+            .frame(maxWidth: .infinity, minHeight: 68, alignment: .topLeading)
             .padding(9)
-            .background(on ? AnyShapeStyle(ambar.opacity(0.14)) : AnyShapeStyle(.background.secondary),
+            .background(on ? AnyShapeStyle(ambar.opacity(0.18)) : AnyShapeStyle(Color.fondoApagado),
                         in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+            .overlay { if !on { RoundedRectangle(cornerRadius: 16, style: .continuous).stroke(Color.primary.opacity(0.06), lineWidth: 0.5) } }
         }
         .buttonStyle(.plain)
         .overlay(alignment: .topTrailing) { CirculoConsumo(entidad: entidad) }

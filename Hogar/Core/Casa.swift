@@ -366,6 +366,11 @@ final class Casa {
     /// Consumo en W de un equipo funcionando, o nil si está apagado, sin medidor o bajo 1 W (2026-10-25, pedido del
     /// dueño: «si hay un dispositivo funcionando quiero que muestre su consumo en watts»).
     func consumoW(_ id: String) -> Double? {
+        if let m = e(id), m.dominio == "sensor", m.texto("device_class") == "power" {   // el tile es el propio medidor
+            guard m.disponible, var w = m.numero else { return nil }
+            if m.unidad == "kW" { w *= 1000 }
+            return w >= 5 ? w : nil   // desde 5 W: el standby del horno o la encimera no cuenta
+        }
         guard let p = manifiesto?.potencias?[id], let eq = e(id), eq.disponible,
               !["off", "idle", "standby", "docked", "paused", "closed"].contains(eq.estado),
               let m = e(p), var w = m.numero else { return nil }

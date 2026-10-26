@@ -459,23 +459,27 @@ struct FichaEntidad: View {
         let e = casa.e(entidad)
         let dom = String(entidad.split(separator: ".").first ?? "")
         let alternable = ["light", "switch", "fan", "input_boolean", "humidifier", "media_player"].contains(dom)
-        let on = (e?.encendido ?? false) || (e?.esTV == true && e?.estado != "off" && e?.disponible == true)
+        let medidor = dom == "sensor" && e?.texto("device_class") == "power"
+        let on = medidor ? casa.consumoW(entidad) != nil
+            : (e?.encendido ?? false) || (e?.esTV == true && e?.estado != "off" && e?.disponible == true)
         let icono = e?.texto("icon") ?? (e?.esTV == true ? "mdi:television" : Self.iconoDominio(dom, on: on))
         let valor: String = {
             guard let e, e.disponible else { return "Sin señal" }
+            if medidor { return " " }   // los W van en el círculo
             if dom == "sensor", let v = e.numero {
                 return "\(Fmt.num(v, casa.registro[entidad]?.dp.map { min($0, 2) } ?? (v < 10 && v != v.rounded() ? 1 : 0))) \(e.unidad)"
             }
             if dom == "climate" { return Fmt.grados(e.num("current_temperature")) }
-            if dom == "media_player" { return e.estado == "off" ? " " : e.esTV ? "Encendida" : e.estado == "playing" ? "Sonando" : "En pausa" }
-            if alternable { return on ? "Encendido" : " " }   // «Apagado» no: el gris ya lo dice (2026-10-26)
+            // ni «Encendido» ni «Apagado» (2026-10-26, pedido del dueño): el color de la ficha ya lo dice
+            if dom == "media_player" { return e.estado == "playing" ? "Sonando" : e.estado == "paused" ? "En pausa" : " " }
+            if alternable { return " " }
             if dom == "binary_sensor" { return on ? "Encendido" : "Apagado" }
             return e.estado
         }()
         // cuerpo = detalle (controles del parlante, W del enchufe…); ícono = encender/apagar o play/pausa (2026-10-25)
         Button { nav.entidad = entidad } label: {
-            Ficha(icono: icono, valor: valor, etiqueta: nombre ?? e?.nombre ?? entidad, color: .hogar("amber"),
-                  activa: on || !alternable, alIcono: alternable ? { casa.alternar(entidad) } : nil)
+            Ficha(icono: icono, valor: valor, etiqueta: nombre ?? e?.nombre ?? entidad, color: .hogar(medidor ? "orange" : "amber"),
+                  activa: on || !(alternable || medidor), alIcono: alternable ? { casa.alternar(entidad) } : nil, equipo: alternable || medidor)
         }
         .buttonStyle(.plain)
         .overlay(alignment: .topTrailing) { CirculoConsumo(entidad: entidad) }

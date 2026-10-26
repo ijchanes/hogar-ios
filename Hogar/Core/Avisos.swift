@@ -12,6 +12,8 @@ final class Avisos: NSObject, UNUserNotificationCenterDelegate {
     func arrancar() {
         let c = UNUserNotificationCenter.current()
         c.delegate = self
+        // capturas del simulador (mac.sh simulador, token por HOGAR_LLAT): sin el diálogo de permisos tapando la vista
+        if ProcessInfo.processInfo.environment["HOGAR_LLAT"] != nil { return }
         Task {
             if (try? await c.requestAuthorization(options: [.alert, .sound, .badge])) == true {
                 UIApplication.shared.registerForRemoteNotifications()

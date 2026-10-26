@@ -59,7 +59,9 @@ final class Geocerca: NSObject, CLLocationManagerDelegate {
 
     private func monitorear() {
         // permiso para la bienvenida al llegar (iOS lo pregunta una sola vez)
-        UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound]) { _, _ in }
+        if ProcessInfo.processInfo.environment["HOGAR_LLAT"] == nil {   // no en las capturas del simulador
+            UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound]) { _, _ in }
+        }
         guard CLLocationManager.isMonitoringAvailable(for: CLCircularRegion.self) else { return }
         let ids = Set(zonas.keys.map { "hogar.\($0)" })
         lm.monitoredRegions.filter { !ids.contains($0.identifier) }.forEach { lm.stopMonitoring(for: $0) }

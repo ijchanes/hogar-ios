@@ -96,13 +96,26 @@ enum Fmt {
 
 struct Tarjeta<C: View>: View {
     var padding: CGFloat = 14
+    /// equipos (luz, interruptor, medidor…): nil = tarjeta normal; true = encendido (fondo teñido con su color);
+    /// false = apagado (gris más claro y un borde fino). 2026-10-26, pedido del dueño: más contraste encendido/apagado
+    var encendido: Bool? = nil
+    var tinte: Color = .hogar("amber")
     @ViewBuilder let contenido: C
     var body: some View {
+        let forma = RoundedRectangle(cornerRadius: 18, style: .continuous)
         contenido
             .padding(padding)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(.background.secondary, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+            .background(encendido == true ? AnyShapeStyle(tinte.opacity(0.18))
+                        : encendido == false ? AnyShapeStyle(Color.fondoApagado) : AnyShapeStyle(.background.secondary), in: forma)
+            .overlay { if encendido == false { forma.stroke(Color.primary.opacity(0.06), lineWidth: 0.5) } }
     }
+}
+
+extension Color {
+    /// fondo de un equipo apagado: gris más claro que el de las tarjetas (`secondarySystemBackground`)
+    static let fondoApagado = Color(UIColor { $0.userInterfaceStyle == .dark ? UIColor(white: 0.10, alpha: 1)
+                                                                             : UIColor(white: 0.985, alpha: 1) })
 }
 
 /// Ficha estilo Homey: ícono en círculo de color, valor y etiqueta.
@@ -114,17 +127,24 @@ struct Ficha: View {
     var activa = true
     /// tocar el ícono = esta acción (encender/apagar, play/pausa); el resto de la ficha sigue con el botón que la envuelve
     var alIcono: (() -> Void)?
+    /// equipos: fondo de encendido / apagado (ver Tarjeta)
+    var equipo = false
 
     var body: some View {
-        Tarjeta(padding: 12) {
+        Tarjeta(padding: 12, encendido: equipo ? activa : nil, tinte: color) {
             VStack(alignment: .leading, spacing: 8) {
                 if let alIcono {
                     Button(action: alIcono) { circulo }.buttonStyle(.plain)
                 } else {
                     circulo
                 }
-                Text(valor).font(.headline).lineLimit(1).minimumScaleFactor(0.7)
-                Text(etiqueta).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                if valor.trimmingCharacters(in: .whitespaces).isEmpty {
+                    // sin «Encendido/Apagado» (2026-10-26): solo el nombre, con el peso del valor
+                    Text(etiqueta).font(.subheadline.weight(.semibold)).lineLimit(2).minimumScaleFactor(0.8)
+                } else {
+                    Text(valor).font(.headline).lineLimit(1).minimumScaleFactor(0.7)
+                    Text(etiqueta).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                }
             }
         }
     }
