@@ -143,15 +143,7 @@ struct ServidorHA: View {
                     }
                     .buttonStyle(.plain)
                 }
-                // cuáles y de qué integración (2026-10-24, pedido del dueño: «veo cuántos, no cuál»)
-                if let caidas = d["detalle"] as? [[String: Any]], !caidas.isEmpty {
-                    Tarjeta(padding: 12) {
-                        VStack(alignment: .leading, spacing: 8) {
-                            ForEach(caidas.indices, id: \.self) { i in Self.filaCaido(caidas[i]) }
-                        }
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                    }
-                }
+                // cuáles y de qué integración: en la sección «Dispositivos» de la misma pestaña (DispositivosCaidos)
             } else {
                 Tarjeta(padding: 12) {
                     ProgressView().frame(maxWidth: .infinity)
@@ -182,18 +174,18 @@ struct ServidorHA: View {
         }
     }
 
-    /// «⛔ Bodega · Ajax · Bodega · hace 2 h»
+    /// «⛔ Bodega   Ajax · Bodega   hace 2 h»: qué es, de qué integración (y dónde) y desde cuándo
     static func filaCaido(_ d: [String: Any]) -> some View {
         let desde = (d["desde"] as? String).flatMap { ISO8601DateFormatter.conFraccion($0) }
-        let area = (d["area"] as? String) ?? ""
-        let resto = [(d["integracion"] as? String) ?? "", area, desde.map { "hace " + Self.hace($0) } ?? ""]
-            .filter { !$0.isEmpty }.joined(separator: " · ")
+        let resto = [(d["integracion"] as? String) ?? "", (d["area"] as? String) ?? ""].filter { !$0.isEmpty }.joined(separator: " · ")
         return HStack(alignment: .firstTextBaseline, spacing: 8) {
-            Icono(nombre: "mdi:lan-disconnect", tam: 15).foregroundStyle(Color.hogar("red"))
+            Icono(nombre: "mdi:lan-disconnect", tam: 15).foregroundStyle(Color.hogar("red")).frame(width: 18)
             VStack(alignment: .leading, spacing: 1) {
                 Text((d["nombre"] as? String) ?? "–").font(.subheadline.weight(.semibold))
                 Text(resto).font(.caption).foregroundStyle(.secondary)
             }
+            Spacer(minLength: 4)
+            if let desde { Text("hace " + Self.hace(desde)).font(.caption).foregroundStyle(.secondary).monospacedDigit() }
         }
     }
 
@@ -211,130 +203,34 @@ struct ServidorHA: View {
     }
 }
 
-// MARK: entidades caídas (2026-10-28, pedido del dueño: lista de auditoría, sin gráficos ni resúmenes)
+// MARK: dispositivos caídos (2026-10-28, pedido del dueño: qué dispositivo es y de qué integración; ni entidades ni gráficos)
 
-/// Entidades `unavailable` y `restored` (la integración ya no las informa) con su integración, dispositivo y desde
-/// cuándo. La calcula HA con una plantilla en vivo (HA la limita a 1 vez por minuto por recorrer todos los estados).
-/// Compacta (resumen de Homelab): las 8 más recientes y «Ver todas» abre la lista completa por integración.
-struct EntidadesCaidas: View {
+/// Dispositivos caídos de `sensor.hogar_dispositivos_caidos` (paquete Hogar: caído = todas sus entidades `unavailable`),
+/// atributo `detalle` = [{nombre, integracion, area, desde}]. Va donde el web tiene `noc_comun.caidos_lista()` (bajo la
+/// tarjeta de HA del resumen de Terralta y en la sección Dispositivos de los dos sitios), como nodo nativo `caidos`.
+struct DispositivosCaidos: View {
     @Environment(Casa.self) private var casa
-    @Environment(Navegador.self) private var nav
-    var compacta = true
-    @State private var todas = false
-
-    struct Caida: Identifiable {
-        let id, nombre, integracion, dispositivo: String
-        let desde: Date?
-        let huerfana: Bool
-    }
-
-    static let plantilla = """
-    {% set ns = namespace(l=[]) %}{% for s in states %}{% set r = s.attributes.restored is defined %}\
-    {% if s.state == 'unavailable' or r %}{% set ce = config_entry_id(s.entity_id) %}{% set d = device_id(s.entity_id) %}\
-    {% set ns.l = ns.l + [{'e': s.entity_id, 'n': s.name, 'i': (config_entry_attr(ce, 'domain') if ce else s.domain) | string, \
-    'dv': ((device_attr(d, 'name_by_user') or device_attr(d, 'name')) if d else '') or '', 'c': s.last_changed.isoformat(), 'r': r}] %}\
-    {% endif %}{% endfor %}{{ ns.l | tojson }}
-    """
-
-    static func lista(_ casa: Casa) -> [Caida]? {
-        guard let t = casa.plantilla(plantilla), let d = t.data(using: .utf8),
-              let xs = try? JSONSerialization.jsonObject(with: d) as? [[String: Any]] else { return nil }
-        return xs.map { x in
-            let i = (x["i"] as? String) ?? ""
-            return Caida(id: (x["e"] as? String) ?? "", nombre: (x["n"] as? String) ?? "", integracion: nombreIntegracion(i, casa),
-                         dispositivo: (x["dv"] as? String) ?? "", desde: (x["c"] as? String).flatMap { ISO8601DateFormatter.conFraccion($0) },
-                         huerfana: (x["r"] as? Bool) ?? false)
-        }
-        .sorted { ($0.desde ?? .distantPast) > ($1.desde ?? .distantPast) }
-    }
-
-    /// «shelly» → «Shelly» (nombres de hogar_paquete.INTEGRACIONES vía el manifiesto; lo demás, el dominio legible)
-    static func nombreIntegracion(_ d: String, _ casa: Casa) -> String {
-        casa.manifiesto?.integraciones?[d] ?? d.replacingOccurrences(of: "_", with: " ").capitalized
-    }
+    static let sensor = "sensor.hogar_dispositivos_caidos"
 
     var body: some View {
-        let l = Self.lista(casa)
-        VStack(alignment: .leading, spacing: 10) {
-            HStack(spacing: 8) {
-                Icono(nombre: "mdi:lan-disconnect", tam: 19).foregroundStyle(.secondary)
-                Text("Entidades caídas").font(.title3.weight(.semibold))
-                if let l { Text("\(l.count)").font(.subheadline.weight(.bold)).foregroundStyle(.white)
-                        .padding(.horizontal, 8).padding(.vertical, 2)
-                        .background(Color.hogar(l.isEmpty ? "green" : "red"), in: Capsule()) }
-                Spacer()
-            }
-            .padding(.horizontal, 4)
-            Tarjeta(padding: 12) {
-                if let l {
-                    if l.isEmpty {
-                        Label("Todas las entidades responden", systemImage: "checkmark.circle.fill").foregroundStyle(Color.hogar("green"))
-                    } else {
-                        let vistas = compacta ? Array(l.prefix(8)) : l
-                        VStack(alignment: .leading, spacing: 0) {
-                            ForEach(vistas) { c in
-                                Button { nav.entidad = c.id } label: { Self.fila(c) }.buttonStyle(.plain)
-                                if c.id != vistas.last?.id { Divider().padding(.leading, 30) }
-                            }
-                            if compacta && l.count > vistas.count {
-                                Button { todas = true } label: {
-                                    Text("Ver las \(l.count) por integración").font(.subheadline.weight(.semibold)).frame(maxWidth: .infinity)
-                                }
-                                .buttonStyle(.bordered).padding(.top, 10)
-                            }
-                        }
-                    }
-                } else {
-                    ProgressView().frame(maxWidth: .infinity)
-                }
-            }
-        }
-        .task { await casa.suscribirPlantilla(Self.plantilla) }
-        .sheet(isPresented: $todas) {
-            NavigationStack { CaidasPorIntegracion().toolbar { Button("Listo") { todas = false } } }
-                .environment(nav)
-        }
-    }
-
-    /// «⛔ Sensor X · Shelly · Enchufe living · hace 2 h»
-    static func fila(_ c: Caida) -> some View {
-        HStack(alignment: .firstTextBaseline, spacing: 10) {
-            Icono(nombre: c.huerfana ? "mdi:ghost-outline" : "mdi:lan-disconnect", tam: 16)
-                .foregroundStyle(Color.hogar(c.huerfana ? "amber" : "red")).frame(width: 20)
-            VStack(alignment: .leading, spacing: 2) {
-                Text(c.nombre.isEmpty ? c.id : c.nombre).font(.subheadline.weight(.semibold)).lineLimit(1)
-                let dv = c.nombre.localizedCaseInsensitiveContains(c.dispositivo) ? "" : c.dispositivo
-                Text([c.integracion, dv, c.huerfana ? "ya no la informa" : ""].filter { !$0.isEmpty }.joined(separator: " · "))
-                    .font(.caption).foregroundStyle(.secondary).lineLimit(1)
-            }
-            Spacer(minLength: 4)
-            if let d = c.desde { Text(Fmt.hace(d)).font(.caption).foregroundStyle(.secondary).monospacedDigit() }
-        }
-        .padding(.vertical, 7)
-        .contentShape(Rectangle())
-    }
-}
-
-/// Lista completa de entidades caídas, agrupada por integración (las de más caídas primero).
-struct CaidasPorIntegracion: View {
-    @Environment(Casa.self) private var casa
-    @Environment(Navegador.self) private var nav
-
-    var body: some View {
-        let l = EntidadesCaidas.lista(casa) ?? []
-        let grupos = Dictionary(grouping: l, by: \.integracion).sorted { $0.value.count > $1.value.count }
-        List {
-            if l.isEmpty { Text("Todas las entidades responden.").foregroundStyle(.secondary) }
-            ForEach(grupos, id: \.key) { g in
-                Section("\(g.key) · \(g.value.count)") {
-                    ForEach(g.value) { c in
-                        Button { nav.entidad = c.id } label: { EntidadesCaidas.fila(c) }.buttonStyle(.plain)
+        let e = casa.e(Self.sensor)
+        let l = (e?.attrs["detalle"] as? [[String: Any]]) ?? []
+        Tarjeta(padding: 12) {
+            if e == nil {
+                ProgressView().frame(maxWidth: .infinity)
+            } else if l.isEmpty {
+                Label("Todos los dispositivos en línea", systemImage: "checkmark.circle.fill")
+                    .font(.subheadline).foregroundStyle(Color.hogar("green"))
+            } else {
+                VStack(alignment: .leading, spacing: 0) {
+                    ForEach(l.indices, id: \.self) { i in
+                        ServidorHA.filaCaido(l[i]).padding(.vertical, 6)
+                        if i < l.count - 1 { Divider().padding(.leading, 26) }
                     }
                 }
             }
         }
-        .navigationTitle("Entidades caídas")
-        .task { await casa.suscribirPlantilla(EntidadesCaidas.plantilla) }
+        .task { await casa.suscribirExtra([Self.sensor]) }
     }
 }
 

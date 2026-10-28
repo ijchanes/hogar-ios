@@ -66,8 +66,6 @@ struct Manifiesto: Decodable {
     let atencion: String?
     /// equipo → su sensor de potencia (ha_dashboards/potencias.py): «Encendida · 45 W» en fichas y tiles
     let potencias: [String: String]?
-    /// dominio → nombre legible de la integración (hogar_paquete.INTEGRACIONES): lista de entidades caídas
-    let integraciones: [String: String]?
 
     struct Resumen: Decodable {
         let potencia, kwh_hoy, gasto_hoy, precio, temp, hum, ventanas, luces: String?

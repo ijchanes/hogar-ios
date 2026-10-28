@@ -276,8 +276,6 @@ struct VistaGenerica: View {
                 ForEach(Self.filtrar(unidades)) { u in
                     BloqueNodos(nodos: Unidades.conTiles(u.nodos, unidad: u.id, p))
                 }
-                // lista de auditoría de entidades caídas (2026-10-28, pedido del dueño), en los dos sitios
-                if clave == "homelab" || clave == "homelab-haos" { EntidadesCaidas() }
             }
             .padding()
         }
@@ -833,6 +831,7 @@ struct NativoNodo: View {
         case "piezas": PiezasMini()
         case "resumen": ResumenCasa()
         case "red": RedNodo(cfg: cfg)
+        case "caidos": DispositivosCaidos()
         default: EmptyView()
         }
     }

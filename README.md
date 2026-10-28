@@ -47,12 +47,15 @@ de verdad, no un envoltorio web). Distribución: Apple Developer Program → ins
   App Store Connect `34D7M8KL8N` (rol Administrador, que la firma en la nube exige; `.p8` solo en el Mac). La app en
   App Store Connect se llama «Nutella» (`cl.terralta.hogar`); el número de build es la fecha `yyMMddHHmm`
 
+## v0.9.1 (2026-10-28)
+- **Dispositivos caídos, no entidades** (corrección del dueño: las entidades caídas «siempre hay y es irrelevante»):
+  `DispositivosCaídos` = nodo nativo `caidos` (el web lo marca con `app_nativo` en `noc_comun.caidos_lista()`), lee el
+  atributo `detalle` de `sensor.hogar_dispositivos_caidos`: qué dispositivo, de qué integración, área y hace cuánto.
+  Va bajo la tarjeta de HA del resumen (Terralta) y en la sección Dispositivos (los dos sitios). Antes el markdown del
+  web no se veía en la app (su visibilidad dependía de una entidad que la app no suscribía). Sin gráfico de caídos
+  (web y app): la sección queda fichas + lista + Historia
+
 ## v0.9.0 (2026-10-28)
-- **Homelab → Entidades caídas** (los dos sitios, al final de Homelab y de la subvista de Home Assistant): lista de
-  auditoría de toda entidad `unavailable` o `restored` (👻 «ya no la informa») con nombre, integración (nombres de
-  `hogar_paquete.INTEGRACIONES`, que viajan en el manifiesto como `integraciones`), dispositivo y hace cuánto; las 8
-  más recientes y «Ver las N por integración» abre la lista completa agrupada. Tocar una fila = su detalle. La calcula HA
-  con una plantilla en vivo (`EntidadesCaidas.plantilla`; HA la limita a 1/min por recorrer todos los estados)
 - **Add-ons de HAOS** (`AddonsLista`): arriba de la subvista `homelab-haos` (adonde lleva «Add-ons» del resumen) y en
   una hoja desde la ficha «Add-ons» de Marbella: nombre, versión instalada → disponible, en marcha / detenido, CPU y RAM
   del contenedor, Reiniciar (con confirmación) / Iniciar. Por `supervisor/api` del WebSocket, cada 15 s, **solo usuarios
