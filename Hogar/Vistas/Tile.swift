@@ -14,7 +14,8 @@ struct TileNodo: View {
         let e = casa.e(id)
         let medidor = e?.dominio == "sensor" && e?.texto("device_class") == "power"
         let on = medidor ? casa.consumoW(id) != nil : (e?.encendido ?? false)
-        let color = medidor ? Color.hogar("orange") : Color.hogar(Self.color(n.s("c"), dominio: String(id.split(separator: ".").first ?? "")))
+        let color = medidor ? Color.hogar("orange")
+            : Climatizacion.color(e) ?? Color.hogar(Self.color(n.s("c"), dominio: String(id.split(separator: ".").first ?? "")))
         // el elegido por el dueño en el registro gana al fijo de la tarjeta web
         let icono = casa.registro[id]?.icono ?? n.s("i")
             ?? (e != nil ? FichaEntidad.icono(e) : FichaEntidad.iconoDominio(String(id.split(separator: ".").first ?? ""), on: on))

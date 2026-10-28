@@ -268,15 +268,21 @@ struct VistaGenerica: View {
                     .pickerStyle(.segmented)
                 }
                 if let cabeza, clave == self.clave { cabeza }   // la tarjeta nativa va solo en su pestaña
+                // «Add-ons» del resumen lleva aquí: la lista del Supervisor (2026-10-28, antes la vista no los mostraba)
+                if clave == "homelab-haos" { AddonsLista() }
                 // secciones en el orden del usuario (Personalizar), sin las ocultas y con las traídas de otras vistas
                 let p = Diseno.shared.de(clave)
                 let unidades = Unidades.ordenar(Unidades.de(v), p, catalogo: PersonalizarView.catalogo(casa))
                 ForEach(Self.filtrar(unidades)) { u in
                     BloqueNodos(nodos: Unidades.conTiles(u.nodos, unidad: u.id, p))
                 }
+                // lista de auditoría de entidades caídas (2026-10-28, pedido del dueño), en los dos sitios
+                if clave == "homelab" || clave == "homelab-haos" { EntidadesCaidas() }
             }
             .padding()
         }
+        // DEBUG (capturas): HOGAR_ABAJO=1 abre la vista desplazada al final
+        .defaultScrollAnchor(ProcessInfo.processInfo.environment["HOGAR_ABAJO"] == "1" ? .bottom : .top)
         .environment(\.perezoso, Self.nodos(v) > 100)
         .refreshable { await casa.recargar() }
         .onAppear { Desplazamiento.acotarLuego() }   // al volver de una pantalla empujada

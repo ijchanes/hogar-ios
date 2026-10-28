@@ -2,7 +2,7 @@ import SwiftUI
 
 /// Hojas que abren las fichas del inicio (como los pop-ups del Hogar web).
 enum Hoja: String, Identifiable {
-    case luces, ventanas, alarma, musica, wallbox, clima, atencion, presencia, estacion
+    case luces, ventanas, alarma, musica, wallbox, clima, atencion, presencia, estacion, seguridad
     var id: String { rawValue }
 }
 
@@ -24,7 +24,7 @@ struct InicioView: View {
     var body: some View {
         let p = Diseno.shared.de("inicio")
         ScrollView {
-            VStack(alignment: .leading, spacing: 22) {
+            VStack(alignment: .leading, spacing: 16) {
                 EstadoConexion()
                     .task {   // DEBUG: HOGAR_HOJA=clima|luces|… abre esa hoja del inicio (capturas del simulador)
                         if let h = ProcessInfo.processInfo.environment["HOGAR_HOJA"].flatMap(Hoja.init(rawValue:)), hoja == nil {
@@ -41,6 +41,7 @@ struct InicioView: View {
             .padding(.horizontal)
             .padding(.bottom, 24)
         }
+        .background(Color(uiColor: .systemGroupedBackground))   // los grupos del inicio van encima (2026-10-28)
         .refreshable { await casa.recargar() }
         .navigationTitle(casa.sitio.nombre)
         .navigationBarTitleDisplayMode(.inline)
@@ -67,6 +68,7 @@ struct InicioView: View {
                     case .luces: LucesView()
                     case .ventanas: VentanasAbiertas()
                     case .alarma: ScrollView { PanelAlarma().padding() }.navigationTitle("Alarma")
+                    case .seguridad: SeguridadView()
                     case .musica: MusicaView()
                     case .estacion: EstacionView()
                     case .wallbox: ScrollView { WallboxPanel().padding() }.navigationTitle("Wallbox")
@@ -94,34 +96,36 @@ struct InicioView: View {
             case "ahora":
                     VStack(alignment: .leading, spacing: 10) {
                         HStack {
-                            Text("Ahora").font(.title3.weight(.semibold))
+                            Text("Ahora").font(.title3.bold())
                             Spacer()
-                            NavigationLink { SeguridadView() } label: {
-                                HStack(spacing: 2) { Text("Seguridad"); Image(systemName: "chevron.right") }.font(.subheadline)
-                            }
+                            BotonSeguridad(alarma: m.resumen.alarma) { hoja = .seguridad }
                         }
                         .padding(.horizontal, 4)
                         LazyVGrid(columns: cols, spacing: 10) { FichasAhora(m: m, hoja: $hoja) }
                     }
+                    .grupo()
             case "resumen": ResumenCasa()
             case "energia":
                     VStack(alignment: .leading, spacing: 10) {
                         encabezado("Energía", "mdi:lightning-bolt", destino: "energia")
                         LazyVGrid(columns: cols, spacing: 10) { energia(m) }
                     }
+                    .grupo()
             case "clima":
                     VStack(alignment: .leading, spacing: 10) {
                         encabezado("Clima", "mdi:home-thermometer-outline", destino: "aire")
                         LazyVGrid(columns: cols, spacing: 10) { clima(m) }
                     }
-            case "favoritos": Favoritos()
-            case "flujos": Flujos()
+                    .grupo()
+            case "favoritos": Favoritos().environment(\.seccionEnGrupo, true)
+            case "flujos": Flujos().environment(\.seccionEnGrupo, true)
             case "habitaciones":
                     VStack(alignment: .leading, spacing: 10) {
-                        Text("Habitaciones").font(.title3.weight(.semibold)).padding(.horizontal, 4)
+                        Text("Habitaciones").font(.title3.bold()).padding(.horizontal, 4)
                         PiezasMini()
                     }
-            case "actividad": ActividadReciente()
+                    .grupo()
+            case "actividad": ActividadReciente().grupo()
             default: EmptyView()
             }
         }
@@ -145,7 +149,7 @@ struct InicioView: View {
         Button { navegar(destino, casa: casa, nav: nav) } label: {
             HStack(spacing: 6) {
                 Icono(nombre: i, tam: 17).foregroundStyle(.secondary)
-                Text(t).font(.title3.weight(.semibold))
+                Text(t).font(.title3.bold())
                 Image(systemName: "chevron.right").font(.caption.weight(.semibold)).foregroundStyle(.tertiary)
                 Spacer()
             }
@@ -197,7 +201,7 @@ struct InicioView: View {
     }
 
     static func alarma(_ s: String) -> String {
-        ["disarmed": "Apagada", "armed_away": "Ausente", "armed_home": "En casa", "armed_night": "Noche",
+        ["disarmed": "Desarmada", "armed_away": "Ausente", "armed_home": "En casa", "armed_night": "Noche",
          "arming": "Armando", "pending": "Entrada", "triggered": "¡Disparada!", "unavailable": "Sin señal",
          "unknown": "Sin datos"][s] ?? s
     }
@@ -217,6 +221,39 @@ struct InicioView: View {
         ["sunny": "mdi:weather-sunny", "clear-night": "mdi:weather-night", "partlycloudy": "mdi:weather-partly-cloudy",
          "cloudy": "mdi:weather-cloudy", "rainy": "mdi:weather-rainy", "pouring": "mdi:weather-pouring",
          "fog": "mdi:weather-fog", "windy": "mdi:weather-windy"][s] ?? "mdi:weather-cloudy"
+    }
+}
+
+/// Acceso a Seguridad (2026-10-28, pedido del dueño: el «Seguridad» azul suelto parecía un texto cortado): cápsula con
+/// escudo, estado de la alarma y color de contexto (verde = todo bien, ámbar = armando, rojo = alerta o sin señal).
+/// Abre la hoja de Seguridad (alarma, agua, detectores, cámaras).
+struct BotonSeguridad: View {
+    @Environment(Casa.self) private var casa
+    let alarma: String?
+    let abrir: () -> Void
+
+    var body: some View {
+        let s = casa.e(alarma)?.estado ?? "unknown"
+        let alerta = ["triggered", "pending", "unavailable", "unknown"].contains(s)
+        let color = Color.hogar(alerta ? "red" : s == "arming" ? "amber" : "green")
+        let texto = ["disarmed": "Desarmada", "armed_away": "Armada ausente", "armed_home": "Armada en casa",
+                     "armed_night": "Armada noche", "armed_vacation": "Armada vacaciones"][s] ?? InicioView.alarma(s)
+        Button(action: abrir) {
+            HStack(spacing: 6) {
+                Icono(nombre: alerta ? "mdi:shield-alert" : s.hasPrefix("armed") ? "mdi:shield-lock" : "mdi:shield-home", tam: 17)
+                VStack(alignment: .leading, spacing: 0) {
+                    Text("Seguridad").font(.caption2.weight(.semibold)).foregroundStyle(.secondary)
+                    Text(texto).font(.subheadline.weight(.semibold)).foregroundStyle(.primary).lineLimit(1)
+                }
+                Image(systemName: "chevron.right").font(.caption2.weight(.bold)).foregroundStyle(.tertiary)
+            }
+            .foregroundStyle(color)
+            .padding(.leading, 10).padding(.trailing, 12).padding(.vertical, 6)
+            .background(color.opacity(0.14), in: Capsule())
+            .overlay(Capsule().stroke(color.opacity(0.35), lineWidth: 0.5))
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("Seguridad, alarma \(texto)")
     }
 }
 
@@ -338,7 +375,7 @@ struct FichasAhora: View {
             }
         }
         if let c = m.clima {
-            ForEach([(c.aire, "A/C", "mdi:air-conditioner", "teal"), (c.calefaccion_activa, "Calefacción", "mdi:radiator", "orange")],
+            ForEach([(c.aire, "A/C", "mdi:air-conditioner", "frio"), (c.calefaccion_activa, "Calefacción", "mdi:radiator", "calor")],
                     id: \.1) { ent, nombre, icono, color in
                 if let e = casa.e(ent), (e.numero ?? 0) > 0 {
                     let l = (e.attrs["piezas"] as? [String]) ?? []
@@ -352,13 +389,13 @@ struct FichasAhora: View {
             if let f = p.purificador, casa.e(f)?.estado == "on" {
                 Button { nav.entidad = f } label: {
                     Ficha(icono: "mdi:air-purifier", valor: casa.e(f)?.texto("preset_mode") ?? "On", etiqueta: p.nombreCorto,
-                          color: .hogar("teal"))
+                          color: Climatizacion.ventilacion)
                 }
                 .buttonStyle(.plain)
             }
             if let x = p.extractor, casa.e(x)?.estado == "on" {
                 Button { nav.entidad = x } label: {
-                    Ficha(icono: "mdi:fan", valor: "Extractor", etiqueta: p.nombreCorto, color: .hogar("blue"))
+                    Ficha(icono: "mdi:fan", valor: "Extractor", etiqueta: p.nombreCorto, color: Climatizacion.ventilacion)
                 }
                 .buttonStyle(.plain)
             }
@@ -463,6 +500,7 @@ struct FichaEntidad: View {
         let on = medidor ? casa.consumoW(entidad) != nil
             : (e?.encendido ?? false) || (e?.esTV == true && e?.estado != "off" && e?.disponible == true)
         let icono = e?.texto("icon") ?? (e?.esTV == true ? "mdi:television" : Self.iconoDominio(dom, on: on))
+        let clima = Climatizacion.color(e)
         let valor: String = {
             guard let e, e.disponible else { return "Sin señal" }
             if medidor { return " " }   // los W van en el círculo
@@ -478,7 +516,7 @@ struct FichaEntidad: View {
         }()
         // cuerpo = detalle (controles del parlante, W del enchufe…); ícono = encender/apagar o play/pausa (2026-10-25)
         Button { nav.entidad = entidad } label: {
-            Ficha(icono: icono, valor: valor, etiqueta: nombre ?? e?.nombre ?? entidad, color: .hogar(medidor ? "orange" : "amber"),
+            Ficha(icono: icono, valor: valor, etiqueta: nombre ?? e?.nombre ?? entidad, color: clima ?? .hogar(medidor ? "orange" : "amber"),
                   activa: on || !(alternable || medidor), alIcono: alternable ? { casa.alternar(entidad) } : nil, equipo: alternable || medidor)
         }
         .buttonStyle(.plain)

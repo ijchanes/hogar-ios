@@ -95,6 +95,7 @@ struct HomelabTab: View {
 /// Estado · Respaldo · Uptime · Add-ons. Los datos los calcula el HA (una plantilla en vivo por la conexión abierta).
 struct ServidorHA: View {
     @Environment(Casa.self) private var casa
+    @State private var addons = false
 
     static let plantilla = """
     {% set c = 'sensor.hogar_dispositivos_caidos' %}{% set r = states.binary_sensor | selectattr('entity_id', 'search', '_running$') | list %}\
@@ -137,7 +138,10 @@ struct ServidorHA: View {
                     ficha("mdi:shield-check", resp.map { "OK · \(Self.fecha.string(from: $0))" } ?? "—",
                           "Respaldo", respOK ? "green" : "red")
                     ficha("mdi:clock-check-outline", arranque.map { Self.uptime($0) } ?? "—", "Uptime", "blue")
-                    ficha("mdi:puzzle", "\(on)/\(tot)", "Add-ons", on == tot ? "green" : "red")
+                    Button { addons = true } label: {
+                        ficha("mdi:puzzle", "\(on)/\(tot)", "Add-ons", on == tot ? "green" : "red")
+                    }
+                    .buttonStyle(.plain)
                 }
                 // cuáles y de qué integración (2026-10-24, pedido del dueño: «veo cuántos, no cuál»)
                 if let caidas = d["detalle"] as? [[String: Any]], !caidas.isEmpty {
@@ -155,6 +159,7 @@ struct ServidorHA: View {
             }
         }
         .task { await casa.suscribirPlantilla(Self.plantilla) }
+        .sheet(isPresented: $addons) { AddonsHoja(abierta: $addons) }
     }
 
     private func barra(_ n: String, _ v: Any?, _ color: String) -> some View {
@@ -203,5 +208,268 @@ struct ServidorHA: View {
         let s = Int(Date().timeIntervalSince(d))
         let dias = s / 86400, h = (s % 86400) / 3600
         return dias > 0 ? "\(dias) d \(h) h" : "\(h) h"
+    }
+}
+
+// MARK: entidades caídas (2026-10-28, pedido del dueño: lista de auditoría, sin gráficos ni resúmenes)
+
+/// Entidades `unavailable` y `restored` (la integración ya no las informa) con su integración, dispositivo y desde
+/// cuándo. La calcula HA con una plantilla en vivo (HA la limita a 1 vez por minuto por recorrer todos los estados).
+/// Compacta (resumen de Homelab): las 8 más recientes y «Ver todas» abre la lista completa por integración.
+struct EntidadesCaidas: View {
+    @Environment(Casa.self) private var casa
+    @Environment(Navegador.self) private var nav
+    var compacta = true
+    @State private var todas = false
+
+    struct Caida: Identifiable {
+        let id, nombre, integracion, dispositivo: String
+        let desde: Date?
+        let huerfana: Bool
+    }
+
+    static let plantilla = """
+    {% set ns = namespace(l=[]) %}{% for s in states %}{% set r = s.attributes.restored is defined %}\
+    {% if s.state == 'unavailable' or r %}{% set ce = config_entry_id(s.entity_id) %}{% set d = device_id(s.entity_id) %}\
+    {% set ns.l = ns.l + [{'e': s.entity_id, 'n': s.name, 'i': (config_entry_attr(ce, 'domain') if ce else s.domain) | string, \
+    'dv': ((device_attr(d, 'name_by_user') or device_attr(d, 'name')) if d else '') or '', 'c': s.last_changed.isoformat(), 'r': r}] %}\
+    {% endif %}{% endfor %}{{ ns.l | tojson }}
+    """
+
+    static func lista(_ casa: Casa) -> [Caida]? {
+        guard let t = casa.plantilla(plantilla), let d = t.data(using: .utf8),
+              let xs = try? JSONSerialization.jsonObject(with: d) as? [[String: Any]] else { return nil }
+        return xs.map { x in
+            let i = (x["i"] as? String) ?? ""
+            return Caida(id: (x["e"] as? String) ?? "", nombre: (x["n"] as? String) ?? "", integracion: nombreIntegracion(i, casa),
+                         dispositivo: (x["dv"] as? String) ?? "", desde: (x["c"] as? String).flatMap { ISO8601DateFormatter.conFraccion($0) },
+                         huerfana: (x["r"] as? Bool) ?? false)
+        }
+        .sorted { ($0.desde ?? .distantPast) > ($1.desde ?? .distantPast) }
+    }
+
+    /// «shelly» → «Shelly» (nombres de hogar_paquete.INTEGRACIONES vía el manifiesto; lo demás, el dominio legible)
+    static func nombreIntegracion(_ d: String, _ casa: Casa) -> String {
+        casa.manifiesto?.integraciones?[d] ?? d.replacingOccurrences(of: "_", with: " ").capitalized
+    }
+
+    var body: some View {
+        let l = Self.lista(casa)
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(spacing: 8) {
+                Icono(nombre: "mdi:lan-disconnect", tam: 19).foregroundStyle(.secondary)
+                Text("Entidades caídas").font(.title3.weight(.semibold))
+                if let l { Text("\(l.count)").font(.subheadline.weight(.bold)).foregroundStyle(.white)
+                        .padding(.horizontal, 8).padding(.vertical, 2)
+                        .background(Color.hogar(l.isEmpty ? "green" : "red"), in: Capsule()) }
+                Spacer()
+            }
+            .padding(.horizontal, 4)
+            Tarjeta(padding: 12) {
+                if let l {
+                    if l.isEmpty {
+                        Label("Todas las entidades responden", systemImage: "checkmark.circle.fill").foregroundStyle(Color.hogar("green"))
+                    } else {
+                        let vistas = compacta ? Array(l.prefix(8)) : l
+                        VStack(alignment: .leading, spacing: 0) {
+                            ForEach(vistas) { c in
+                                Button { nav.entidad = c.id } label: { Self.fila(c) }.buttonStyle(.plain)
+                                if c.id != vistas.last?.id { Divider().padding(.leading, 30) }
+                            }
+                            if compacta && l.count > vistas.count {
+                                Button { todas = true } label: {
+                                    Text("Ver las \(l.count) por integración").font(.subheadline.weight(.semibold)).frame(maxWidth: .infinity)
+                                }
+                                .buttonStyle(.bordered).padding(.top, 10)
+                            }
+                        }
+                    }
+                } else {
+                    ProgressView().frame(maxWidth: .infinity)
+                }
+            }
+        }
+        .task { await casa.suscribirPlantilla(Self.plantilla) }
+        .sheet(isPresented: $todas) {
+            NavigationStack { CaidasPorIntegracion().toolbar { Button("Listo") { todas = false } } }
+                .environment(nav)
+        }
+    }
+
+    /// «⛔ Sensor X · Shelly · Enchufe living · hace 2 h»
+    static func fila(_ c: Caida) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: 10) {
+            Icono(nombre: c.huerfana ? "mdi:ghost-outline" : "mdi:lan-disconnect", tam: 16)
+                .foregroundStyle(Color.hogar(c.huerfana ? "amber" : "red")).frame(width: 20)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(c.nombre.isEmpty ? c.id : c.nombre).font(.subheadline.weight(.semibold)).lineLimit(1)
+                let dv = c.nombre.localizedCaseInsensitiveContains(c.dispositivo) ? "" : c.dispositivo
+                Text([c.integracion, dv, c.huerfana ? "ya no la informa" : ""].filter { !$0.isEmpty }.joined(separator: " · "))
+                    .font(.caption).foregroundStyle(.secondary).lineLimit(1)
+            }
+            Spacer(minLength: 4)
+            if let d = c.desde { Text(Fmt.hace(d)).font(.caption).foregroundStyle(.secondary).monospacedDigit() }
+        }
+        .padding(.vertical, 7)
+        .contentShape(Rectangle())
+    }
+}
+
+/// Lista completa de entidades caídas, agrupada por integración (las de más caídas primero).
+struct CaidasPorIntegracion: View {
+    @Environment(Casa.self) private var casa
+    @Environment(Navegador.self) private var nav
+
+    var body: some View {
+        let l = EntidadesCaidas.lista(casa) ?? []
+        let grupos = Dictionary(grouping: l, by: \.integracion).sorted { $0.value.count > $1.value.count }
+        List {
+            if l.isEmpty { Text("Todas las entidades responden.").foregroundStyle(.secondary) }
+            ForEach(grupos, id: \.key) { g in
+                Section("\(g.key) · \(g.value.count)") {
+                    ForEach(g.value) { c in
+                        Button { nav.entidad = c.id } label: { EntidadesCaidas.fila(c) }.buttonStyle(.plain)
+                    }
+                }
+            }
+        }
+        .navigationTitle("Entidades caídas")
+        .task { await casa.suscribirPlantilla(EntidadesCaidas.plantilla) }
+    }
+}
+
+// MARK: add-ons de HAOS (2026-10-28, pedido del dueño: el detalle de «Add-ons» se abría vacío)
+
+/// Add-ons instalados según el Supervisor (`supervisor/api` por WebSocket: solo usuarios administradores): versión
+/// instalada y disponible, estado, CPU y RAM de cada contenedor, y Reiniciar / Iniciar. Se refresca cada 15 s.
+struct AddonsLista: View {
+    @Environment(Casa.self) private var casa
+    @State private var addons: [Addon]?
+    @State private var falla: String?
+    @State private var ocupado: Set<String> = []
+    @State private var confirmar: Addon?
+
+    struct Addon: Identifiable {
+        let id, nombre, version, ultima, estado: String
+        var cpu: Double?, ramMB: Double?, ramPct: Double?
+        var corriendo: Bool { estado == "started" }
+        var actualizable: Bool { !ultima.isEmpty && ultima != version }
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(spacing: 8) {
+                Icono(nombre: "mdi:puzzle", tam: 19).foregroundStyle(.secondary)
+                Text("Add-ons").font(.title3.weight(.semibold))
+                if let a = addons {
+                    Text("\(a.filter(\.corriendo).count)/\(a.count) en marcha").font(.subheadline).foregroundStyle(.secondary)
+                }
+                Spacer()
+            }
+            .padding(.horizontal, 4)
+            Tarjeta(padding: 12) {
+                if let a = addons {
+                    VStack(spacing: 0) {
+                        ForEach(a) { x in
+                            fila(x)
+                            if x.id != a.last?.id { Divider().padding(.leading, 30) }
+                        }
+                    }
+                } else if let falla {
+                    Label(falla, systemImage: "lock.circle").font(.subheadline).foregroundStyle(.secondary)
+                } else {
+                    ProgressView().frame(maxWidth: .infinity)
+                }
+            }
+        }
+        .task(id: casa.fase == .conectada) {   // recién con la conexión abierta (si no, la 1.ª llamada falla)
+            guard casa.fase == .conectada else { return }
+            while !Task.isCancelled {
+                await cargar()
+                try? await Task.sleep(nanoseconds: 15_000_000_000)
+            }
+        }
+        .confirmationDialog(confirmar.map { "¿Reiniciar \($0.nombre)?" } ?? "", isPresented: Binding(get: { confirmar != nil }, set: { if !$0 { confirmar = nil } }),
+                            titleVisibility: .visible, presenting: confirmar) { x in
+            Button("Reiniciar", role: .destructive) { Task { await accion(x, "restart") } }
+        } message: { _ in Text("El servicio queda detenido unos segundos.") }
+    }
+
+    private func fila(_ x: Addon) -> some View {
+        HStack(alignment: .center, spacing: 10) {
+            Circle().fill(Color.hogar(x.corriendo ? "green" : "grey")).frame(width: 9, height: 9).frame(width: 20)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(x.nombre).font(.subheadline.weight(.semibold)).lineLimit(1)
+                HStack(spacing: 4) {
+                    Text(x.version)
+                    if x.actualizable { Text("→ \(x.ultima)").foregroundStyle(Color.hogar("amber")).fontWeight(.semibold) }
+                    Text("·")
+                    Text(x.corriendo ? [x.cpu.map { "CPU \(Fmt.num($0, 1)) %" }, x.ramMB.map { "RAM \(Fmt.num($0)) MB" }]
+                            .compactMap { $0 }.joined(separator: " · ") : "Detenido")
+                }
+                .font(.caption).foregroundStyle(.secondary).lineLimit(1).minimumScaleFactor(0.8)
+            }
+            Spacer(minLength: 4)
+            if ocupado.contains(x.id) {
+                ProgressView().frame(width: 36)
+            } else if x.corriendo {
+                Button { confirmar = x } label: { Image(systemName: "arrow.clockwise").frame(width: 36, height: 30) }
+                    .buttonStyle(.bordered).accessibilityLabel("Reiniciar \(x.nombre)")
+            } else {
+                Button { Task { await accion(x, "start") } } label: { Image(systemName: "play.fill").frame(width: 36, height: 30) }
+                    .buttonStyle(.bordered).tint(Color.hogar("green")).accessibilityLabel("Iniciar \(x.nombre)")
+            }
+        }
+        .padding(.vertical, 7)
+    }
+
+    private func supervisor(_ ruta: String, _ metodo: String = "get") async throws -> [String: Any] {
+        let r = try await casa.comando(["type": "supervisor/api", "endpoint": ruta, "method": metodo, "timeout": 120])
+        return (r as? [String: Any]) ?? [:]
+    }
+
+    private func cargar() async {
+        do {
+            let l = (try await supervisor("/addons")["addons"] as? [[String: Any]]) ?? []
+            var out = l.map { a in
+                Addon(id: (a["slug"] as? String) ?? "", nombre: (a["name"] as? String) ?? "", version: (a["version"] as? String) ?? "",
+                      ultima: (a["version_latest"] as? String) ?? "", estado: (a["state"] as? String) ?? "")
+            }
+            // los que corren primero; dentro de cada grupo, por nombre
+            out.sort { $0.corriendo != $1.corriendo ? $0.corriendo : $0.nombre.localizedCompare($1.nombre) == .orderedAscending }
+            for i in out.indices where out[i].corriendo {
+                guard let s = try? await supervisor("/addons/\(out[i].id)/stats") else { continue }
+                out[i].cpu = s["cpu_percent"] as? Double
+                out[i].ramMB = (s["memory_usage"] as? Double).map { $0 / 1_048_576 }
+                out[i].ramPct = s["memory_percent"] as? Double
+            }
+            addons = out
+            falla = nil
+        } catch {
+            guard addons == nil else { return }   // con datos ya mostrados, una lectura fallida no borra la lista
+            let m = error.localizedDescription
+            falla = m.localizedCaseInsensitiveContains("unauthorized") || m.localizedCaseInsensitiveContains("admin")
+                ? "El Supervisor solo responde a usuarios administradores de Home Assistant." : "No se pudo leer el Supervisor: \(m)"
+        }
+    }
+
+    private func accion(_ x: Addon, _ que: String) async {
+        ocupado.insert(x.id)
+        _ = try? await supervisor("/addons/\(x.id)/\(que)", "post")
+        await cargar()
+        ocupado.remove(x.id)
+    }
+}
+
+/// Hoja con los add-ons (la ficha «Add-ons» de la tarjeta del HA de Marbella).
+struct AddonsHoja: View {
+    @Binding var abierta: Bool
+    var body: some View {
+        NavigationStack {
+            ScrollView { AddonsLista().padding() }
+                .navigationTitle("Add-ons")
+                .toolbar { Button("Listo") { abierta = false } }
+        }
+        .presentationDetents([.medium, .large])
     }
 }

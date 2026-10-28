@@ -47,6 +47,29 @@ de verdad, no un envoltorio web). Distribución: Apple Developer Program → ins
   App Store Connect `34D7M8KL8N` (rol Administrador, que la firma en la nube exige; `.p8` solo en el Mac). La app en
   App Store Connect se llama «Nutella» (`cl.terralta.hogar`); el número de build es la fecha `yyMMddHHmm`
 
+## v0.9.0 (2026-10-28)
+- **Homelab → Entidades caídas** (los dos sitios, al final de Homelab y de la subvista de Home Assistant): lista de
+  auditoría de toda entidad `unavailable` o `restored` (👻 «ya no la informa») con nombre, integración (nombres de
+  `hogar_paquete.INTEGRACIONES`, que viajan en el manifiesto como `integraciones`), dispositivo y hace cuánto; las 8
+  más recientes y «Ver las N por integración» abre la lista completa agrupada. Tocar una fila = su detalle. La calcula HA
+  con una plantilla en vivo (`EntidadesCaidas.plantilla`; HA la limita a 1/min por recorrer todos los estados)
+- **Add-ons de HAOS** (`AddonsLista`): arriba de la subvista `homelab-haos` (adonde lleva «Add-ons» del resumen) y en
+  una hoja desde la ficha «Add-ons» de Marbella: nombre, versión instalada → disponible, en marcha / detenido, CPU y RAM
+  del contenedor, Reiniciar (con confirmación) / Iniciar. Por `supervisor/api` del WebSocket, cada 15 s, **solo usuarios
+  administradores** (a Antonia y Francisca les dice que no tienen permiso)
+- **Paleta de climatización** (`Climatizacion` en `Componentes.swift`): ventilación (extractores, purificadores) verde
+  `#34C759`, frío azul `#007AFF`, calor rojo `#FF3B30`, apagado gris; según `hvac_action` o el modo. Tiles, Favoritos,
+  fichas de Ahora (A/C, Calefacción, purificador, extractor), filas de Habitaciones y termostatos
+- **Inicio agrupado**: cada bloque (Ahora, Energía, Clima, Favoritos, Flujos, Habitaciones, Actividad) en una tarjeta
+  `secondarySystemGroupedBackground` de esquinas 16 sobre `systemGroupedBackground`, título en negrita y 16 pt entre
+  grupos (`.grupo()`; las tarjetas de adentro van en `tertiarySystemGroupedBackground`). `Seccion` se dibuja como grupo
+  con `.environment(\.seccionEnGrupo, true)`
+- **Fichas de alto fijo** (`Ficha.alto` = 90): toda la grilla mide lo mismo, con o sin subtítulo
+- **Seguridad** en «Ahora»: cápsula con escudo, «Seguridad · Desarmada / Armada noche…» y color (verde bien, ámbar
+  armando, rojo alerta o sin señal) que abre la hoja de Seguridad (antes un texto azul suelto). La alarma desarmada se
+  llama «Desarmada» (antes «Apagada»)
+- Capturas: `ABAJO=1 ./mac.sh simulador` abre la vista desplazada al final (`HOGAR_ABAJO`)
+
 ## v0.8.3 (2026-10-26, TestFlight)
 - Sin «Encendido/Encendida/Prendida» ni «Inactivo/En espera» (como ya no decía «Apagado»): solo queda texto útil
   (brillo, velocidad, «Sonando», temperatura); la ficha sin valor muestra el nombre con más peso; tiles más bajos

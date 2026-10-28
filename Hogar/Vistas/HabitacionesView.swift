@@ -302,7 +302,7 @@ struct FilaInterruptor: View {
         let on = e?.estado == "on"
         Tarjeta(padding: 12) {
             HStack(spacing: 12) {
-                Icono(nombre: icono, tam: 20).foregroundStyle(on ? Color.hogar("blue") : .secondary).frame(width: 26)
+                Icono(nombre: icono, tam: 20).foregroundStyle(on ? (Climatizacion.color(e) ?? Color.hogar("blue")) : .secondary).frame(width: 26)
                 VStack(alignment: .leading, spacing: 1) {
                     Text(nombre)
                     if let p = e?.num("percentage"), on { Text("\(Int(p)) %").font(.caption).foregroundStyle(.secondary) }
@@ -328,7 +328,7 @@ struct Termostato: View {
         Tarjeta(padding: 12) {
             HStack(spacing: 12) {
                 Icono(nombre: calentando ? "mdi:fire" : "mdi:thermostat", tam: 20)
-                    .foregroundStyle(calentando ? Color.hogar("orange") : .secondary).frame(width: 26)
+                    .foregroundStyle(calentando ? Climatizacion.calor : .secondary).frame(width: 26)
                 VStack(alignment: .leading, spacing: 1) {
                     Text(nombre)
                     Text("Ahora \(Fmt.grados(e?.num("current_temperature")))" + (calentando ? " · calentando" : ""))
@@ -360,7 +360,7 @@ struct AireAcondicionado: View {
             VStack(alignment: .leading, spacing: 10) {
                 HStack(spacing: 12) {
                     Icono(nombre: "mdi:air-conditioner", tam: 20)
-                        .foregroundStyle(e?.estado == "off" ? .secondary : Color.hogar("teal")).frame(width: 26)
+                        .foregroundStyle(Climatizacion.color(e) ?? .secondary).frame(width: 26)
                     VStack(alignment: .leading, spacing: 1) {
                         Text("Aire acondicionado")
                         Text("Ahora \(Fmt.grados(e?.num("current_temperature")))").font(.caption).foregroundStyle(.secondary)

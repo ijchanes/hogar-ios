@@ -49,7 +49,42 @@ extension Color {
         case "indigo": return Color(red: 0.37, green: 0.36, blue: 0.90)
         case "pink": return Color(red: 1, green: 0.22, blue: 0.37)
         case "grey", "gray", "disabled": return .gray
+        case "ventilacion": return Climatizacion.ventilacion
+        case "frio": return Climatizacion.frio
+        case "calor": return Climatizacion.calor
         default: return .secondary
+        }
+    }
+}
+
+/// Paleta semántica de climatización (2026-10-28, pedido del dueño, en toda la app): ventilación (extractores y
+/// purificadores) verde, refrigeración azul, calefacción roja; apagado o en reposo, el gris neutro.
+enum Climatizacion {
+    static let ventilacion = Color(red: 0.204, green: 0.780, blue: 0.349)   // #34C759
+    static let frio = Color(red: 0, green: 0.478, blue: 1)                  // #007AFF
+    static let calor = Color(red: 1, green: 0.231, blue: 0.188)             // #FF3B30
+
+    /// Color de un equipo de clima o ventilación según lo que hace ahora; nil si la entidad no es de clima.
+    static func color(_ e: Entidad?) -> Color? {
+        guard let e else { return nil }
+        switch e.dominio {
+        case "fan": return e.encendido ? ventilacion : .secondary
+        case "climate":
+            switch e.texto("hvac_action") ?? "" {
+            case "cooling", "drying": return frio
+            case "heating", "preheating": return calor
+            case "fan": return ventilacion
+            case "idle", "off": return .secondary
+            default: break
+            }
+            switch e.estado {
+            case "cool", "dry": return frio
+            case "heat": return calor
+            case "fan_only": return ventilacion
+            case "off", "unavailable", "unknown": return .secondary
+            default: return frio   // auto / heat_cool sin hvac_action: el A/C de la casa enfría casi siempre
+            }
+        default: return nil
         }
     }
 }
@@ -101,13 +136,16 @@ struct Tarjeta<C: View>: View {
     var encendido: Bool? = nil
     var tinte: Color = .hogar("amber")
     @ViewBuilder let contenido: C
+    @Environment(\.agrupada) private var agrupada
     var body: some View {
         let forma = RoundedRectangle(cornerRadius: 18, style: .continuous)
+        // dentro de un grupo del Inicio (fondo secondarySystemGrouped) las tarjetas van un tono más arriba para distinguirse
+        let neutro = agrupada ? AnyShapeStyle(Color(uiColor: .tertiarySystemGroupedBackground)) : AnyShapeStyle(.background.secondary)
         contenido
             .padding(padding)
             .frame(maxWidth: .infinity, alignment: .leading)
             .background(encendido == true ? AnyShapeStyle(tinte.opacity(0.18))
-                        : encendido == false ? AnyShapeStyle(Color.fondoApagado) : AnyShapeStyle(.background.secondary), in: forma)
+                        : encendido == false ? (agrupada ? neutro : AnyShapeStyle(Color.fondoApagado)) : neutro, in: forma)
             .overlay { if encendido == false { forma.stroke(Color.primary.opacity(0.06), lineWidth: 0.5) } }
     }
 }
@@ -143,11 +181,15 @@ struct Ficha: View {
                     Text(etiqueta).font(.subheadline.weight(.semibold)).lineLimit(2).minimumScaleFactor(0.8)
                 } else {
                     Text(valor).font(.headline).lineLimit(1).minimumScaleFactor(0.7)
-                    Text(etiqueta).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                    Text(etiqueta).font(.caption).foregroundStyle(.secondary).lineLimit(1).truncationMode(.tail)
                 }
             }
+            // alto fijo (2026-10-28, pedido del dueño): toda ficha mide lo mismo, con o sin subtítulo → grilla simétrica
+            .frame(maxWidth: .infinity, minHeight: Self.alto, maxHeight: Self.alto, alignment: .topLeading)
         }
     }
+
+    static let alto: CGFloat = 90
 
     private var circulo: some View {
         Icono(nombre: icono, tam: 20)
@@ -180,15 +222,56 @@ struct Seccion<C: View>: View {
     let titulo: String
     var icono: String?
     @ViewBuilder let contenido: C
+    @Environment(\.seccionEnGrupo) private var enGrupo
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
+        let v = VStack(alignment: .leading, spacing: 10) {
             HStack(spacing: 6) {
                 if let icono { Icono(nombre: icono, tam: 17).foregroundStyle(.secondary) }
-                Text(titulo).font(.title3.weight(.semibold))
+                Text(titulo).font(enGrupo ? .title3.bold() : .title3.weight(.semibold))
             }
             .padding(.horizontal, 4)
             contenido
         }
+        if enGrupo { v.grupo() } else { v }
+    }
+}
+
+/// Bloques del Inicio como grupos (2026-10-28, pedido del dueño: «un continuo plano de tiles»): cada sección en una
+/// tarjeta contenedora `secondarySystemGroupedBackground` sobre el fondo `systemGroupedBackground`, esquinas de 16.
+/// `agrupada`: lo de adentro está en un grupo (tono de las tarjetas). `seccionEnGrupo`: la próxima `Seccion` se dibuja
+/// como grupo (Favoritos, Flujos); la de adentro de un grupo ya no (sin contenedores anidados).
+struct AgrupadaKey: EnvironmentKey { static let defaultValue = false }
+struct SeccionEnGrupoKey: EnvironmentKey { static let defaultValue = false }
+extension EnvironmentValues {
+    var agrupada: Bool {
+        get { self[AgrupadaKey.self] }
+        set { self[AgrupadaKey.self] = newValue }
+    }
+    var seccionEnGrupo: Bool {
+        get { self[SeccionEnGrupoKey.self] }
+        set { self[SeccionEnGrupoKey.self] = newValue }
+    }
+}
+
+struct Agrupado: ViewModifier {
+    var activo = true
+    func body(content: Content) -> some View {
+        if activo {
+            content
+                .padding(12)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(Color(uiColor: .secondarySystemGroupedBackground))
+                .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+        } else {
+            content
+        }
+    }
+}
+
+extension View {
+    /// Grupo del Inicio: el contenedor y, para lo de adentro, las tarjetas en el tono del grupo.
+    func grupo() -> some View {
+        environment(\.agrupada, true).environment(\.seccionEnGrupo, false).modifier(Agrupado())
     }
 }
 
