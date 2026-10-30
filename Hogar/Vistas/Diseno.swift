@@ -2,7 +2,8 @@ import SwiftUI
 
 /// Personalización de las vistas (2026-10-22, pedido del dueño): en cada vista se pueden reordenar, ocultar y volver a
 /// agregar secciones —también traer secciones de otras vistas— y reordenar u ocultar los tiles de cada grupo. Se guarda
-/// por sitio y por vista en el dispositivo (UserDefaults «diseno.<sitio>»). El orden de las piezas va a HA.
+/// por sitio y por vista en el dispositivo (UserDefaults «diseno.<sitio>») y, desde 2026-10-30, también en HA por persona
+/// (`PrefsUsuario`, junto con el cajón). El orden de las piezas va a HA.
 struct PrefsVista: Codable, Equatable {
     var orden: [String] = []                       // ids de sección en el orden elegido (las nuevas van al final)
     var ocultas: [String] = []
@@ -28,6 +29,13 @@ final class Diseno {
 
     func guardar(_ vista: String, _ p: PrefsVista) {
         prefs[vista] = p
+        if let d = try? JSONEncoder().encode(prefs) { UserDefaults.standard.set(d, forKey: "diseno.\(sitio)") }
+        PrefsUsuario.subirLuego()
+    }
+
+    /// Lo que la persona tiene guardado en HA reemplaza lo del teléfono (PrefsUsuario.bajar).
+    func importar(_ p: [String: PrefsVista]) {
+        prefs = p
         if let d = try? JSONEncoder().encode(prefs) { UserDefaults.standard.set(d, forKey: "diseno.\(sitio)") }
     }
 

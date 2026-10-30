@@ -38,10 +38,12 @@ struct LecturaAuto {
         sesion = e(a.sesion)?.numero
         enLinea = e(a.en_linea)?.estado == "on"
         enUsb = e(a.usb)?.estado == "on"
-        velocidad = e(a.velocidad)?.numero
+        lectura = e(a.lectura).flatMap { ISO8601DateFormatter().date(from: $0.estado) }
+        // OBD de hace más de 2 min: la velocidad del GPS del iPhone (device_tracker.audi_q6, 2026-10-30)
+        let obdViejo = lectura.map { Date().timeIntervalSince($0) > 120 } ?? true
+        velocidad = obdViejo ? (e(a.ubicacion)?.num("velocidad") ?? e(a.velocidad)?.numero) : e(a.velocidad)?.numero
         cargando = (watts ?? 0) > 50
         estimada = (e(a.carga)?.attrs["estimada"] as? Bool) ?? false
-        lectura = e(a.lectura).flatMap { ISO8601DateFormatter().date(from: $0.estado) }
         let at = e(a.energia)
         eficiencia = at?.num("eficiencia") ?? 0.9
         if let bk = at?.num("base_km"), let be = at?.num("base_e"), be > 0 { kmPorKwh = bk / be } else { kmPorKwh = nil }
@@ -239,7 +241,7 @@ struct AutoView: View {
                     cabecera(a, l)
                     if l.cargando { FranjaCarga(l: l) }
                     LazyVGrid(columns: cols, spacing: 10) { fichas(a) }.grupo()
-                    MapaRecorridos(entidad: a.ubicacion ?? "device_tracker.otto_q6")
+                    MapaRecorridos(entidad: a.ubicacion ?? "device_tracker.otto_q6", anterior: a.ubicacion_otto)
                     GraficoAuto(series: [(a.carga, "Carga", "%", Color.green), (a.autonomia, "Autonomía", "km", Color.blue)])
                     if casa.manifiesto?.ahora?.wallbox != nil {
                         VStack(alignment: .leading, spacing: 10) {
@@ -319,6 +321,8 @@ struct AutoView: View {
 struct MapaRecorridos: View {
     @Environment(Casa.self) private var casa
     let entidad: String
+    /// antes del 30-oct los viajes están en el tracker del Otto: se toman solo sus puntos anteriores al primero de `entidad`
+    var anterior: String? = nil
     @State private var rango = 0
     @State private var tramos: [[CLLocationCoordinate2D]] = []
     @State private var posicion: MapCameraPosition = .automatic
@@ -383,10 +387,16 @@ struct MapaRecorridos: View {
         var horas = rangos[rango].1
         if horas == 0 { horas = Date().timeIntervalSince(Calendar.current.startOfDay(for: Date())) / 3600 }
         let f = ISO8601DateFormatter()
-        let r = try? await casa.comando(["type": "history/history_during_period", "entity_ids": [entidad],
+        let ids = [entidad] + (anterior.map { [$0] } ?? [])
+        let r = try? await casa.comando(["type": "history/history_during_period", "entity_ids": ids,
                                          "minimal_response": false, "no_attributes": false, "significant_changes_only": false,
                                          "start_time": f.string(from: Date().addingTimeInterval(-horas * 3600))])
-        let filas = ((r as? [String: Any])?[entidad] as? [[String: Any]]) ?? []
+        let tiempo = { (x: [String: Any]) in (x["lu"] as? Double) ?? (x["lc"] as? Double) ?? 0 }
+        var filas = ((r as? [String: Any])?[entidad] as? [[String: Any]]) ?? []
+        if let ant = anterior, let viejas = (r as? [String: Any])?[ant] as? [[String: Any]] {
+            let desde = filas.first.map(tiempo) ?? .infinity
+            filas = viejas.filter { tiempo($0) < desde } + filas
+        }
         // un corte de > 15 min sin posición separa viajes; se ignoran puntos imprecisos (> 60 m)
         var res: [[CLLocationCoordinate2D]] = [], actual: [CLLocationCoordinate2D] = [], ultimo = 0.0
         var lat: Double?, lon: Double?, prec = 0.0

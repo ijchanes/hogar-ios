@@ -47,6 +47,30 @@ de verdad, no un envoltorio web). Distribución: Apple Developer Program → ins
   App Store Connect `34D7M8KL8N` (rol Administrador, que la firma en la nube exige; `.p8` solo en el Mac). La app en
   App Store Connect se llama «Nutella» (`cl.terralta.hogar`); el número de build es la fecha `yyMMddHHmm`
 
+## v0.12.0 (2026-10-30) — menú personalizable y preferencias por persona (plan `PLAN-2026-10-30.md`, fase 2)
+- **Ajustes → Menú** (`Vistas/Cajon.swift`): cada persona elige qué va en la fila 1 (máx. 5), la fila 2 (máx. 4), «Más»
+  u **Ocultos** (no aparece en ninguna parte), arrastrando en una sola lista con separadores. El catálogo son los
+  destinos nativos más las vistas del modelo (`vistas.json`) que no son subvistas: una vista nueva aparece en «Más» sin
+  recompilar. Valor por defecto = el menú del dueño; para quien no es administrador, sin Homelab ni NOC en las filas
+- **Preferencias por persona en HA** (`PrefsUsuario`): el cajón y Personalizar (`Diseno`) se guardan en
+  `frontend/set_user_data` clave `hogar_app` de cada HA (siguen al usuario, no al teléfono). Al conectarse se bajan; si
+  no hay nada en HA se suben las del teléfono
+- Depuración: `MENU=1 ./mac.sh simulador` abre el editor (ojo: `simulador` instala el último build, correr `compilar` antes)
+
+## v0.11.0 (2026-10-30) — el iPhone lee el Audi (instalada por devicectl; falta TestFlight)
+- **`Core/AutoQ6.swift`**: tubo ELM327 por Bluetooth LE al adaptador `IOS-Vlink` (conexión pendiente + restauración de
+  Core Bluetooth: se conecta solo al encender el auto, con la app cerrada). Pedidos del manifiesto (`auto.obd`), respuestas
+  crudas a HA por `script.hogar_app_auto` (tipo `obd`); las decodifica stacks/otto-telemetria. GPS del viaje en segundo
+  plano mientras el auto está encendido (tipo `gps` → `device_tracker.audi_q6`). 3 vueltas sin respuesta = auto apagado:
+  suelta el adaptador 10 min (CarPlay o un cambio significativo de ubicación lo retoman). La primera vez busca el
+  adaptador por nombre **con la app abierta** y guarda su UUID
+- **`Core/AutoIntents.swift`**: acción «Audi Q6: CarPlay» para automatizaciones de Atajos (al conectar/desconectar CarPlay)
+  → `binary_sensor.audi_q6_carplay` / «en marcha» al instante
+- Ajustes → «Audi Q6»: interruptor, estado, último envío, «Buscar el adaptador de nuevo». Info.plist: `UIBackgroundModes`
+  location + bluetooth-central, `NSBluetoothAlwaysUsageDescription`
+- `mac.sh iphone`: el paso de instalación no entraba a la carpeta del proyecto (arreglado). Ojo: el «iPhone» que el Mac ve
+  por USB puede ser el Otto (se presenta como iPhone para CarPlay); devicectl instala en el iPhone real por la red
+
 ## v0.10.0 (2026-10-29) — Auto (sin compilar aún: el Mac Studio no respondía por SSH)
 - **Audi Q6** (`Vistas/AutoView.swift`), espejo de `/audi-q6` del web, **solo Terralta y solo para `auto.usuarios`**
   del manifiesto (hoy Ignacio: la ubicación es del dueño): grupo **«Auto»** en el Inicio (foto, %, km, estado y franja

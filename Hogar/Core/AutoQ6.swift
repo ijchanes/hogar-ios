@@ -1,0 +1,360 @@
+import Foundation
+import CoreBluetooth
+import CoreLocation
+import UIKit
+import Observation
+
+/// Audi Q6 desde el iPhone (2026-10-30, pedido del dueño: «no depender del Otto», que queda como tablet de respaldo).
+///
+/// - **OBD:** la app es un tubo ELM327 por Bluetooth LE hacia el adaptador del auto (`IOS-Vlink`). Al encender el auto
+///   el adaptador aparece e iOS conecta solo (conexión pendiente + restauración del estado de Core Bluetooth, también
+///   con la app en segundo plano). Cada `cada` s corre los grupos del manifiesto (`auto.obd`: comandos AT y pedidos UDS)
+///   y sube las respuestas **crudas** a HA (script `hogar_app_auto`, tipo `obd`). Las decodifica stacks/otto-telemetria:
+///   cambiar un pedido o una fórmula no exige recompilar.
+/// - **GPS del viaje:** mientras el auto está encendido (adaptador conectado o CarPlay) actualiza la ubicación en segundo
+///   plano y la manda cada ~10 s (tipo `gps` → device_tracker.audi_q6). Eso además mantiene viva la app entre lecturas.
+/// - **CarPlay:** la acción «Audi Q6: CarPlay» (AutoIntents.swift) la corre un atajo de iOS al conectar/desconectar
+///   (tipo `carplay` → binary_sensor.audi_q6_carplay): el estado «en marcha» llega al instante.
+/// El adaptador acepta una sola conexión: con el iPhone conectado, Car Scanner del Otto no lo alcanza (acordado).
+@MainActor @Observable
+final class AutoQ6: NSObject {
+    static let compartido = AutoQ6()
+
+    struct OBD: Codable {
+        let adaptador: String
+        let cada: Double
+        let inicio: [String]
+        let grupos: [Grupo]
+        struct Grupo: Codable { let tx: String; let at: [String]; let pedidos: [String] }
+        enum CodingKeys: String, CodingKey { case adaptador, cada, inicio = "init", grupos }
+    }
+
+    // estado para Ajustes
+    private(set) var estado = "Apagado"
+    private(set) var ultimoEnvio: Date?
+    private(set) var ultimoError: String?
+
+    var activo: Bool { UserDefaults.standard.bool(forKey: "auto.activo") }
+
+    @ObservationIgnored private var central: CBCentralManager?
+    @ObservationIgnored private var periferico: CBPeripheral?
+    @ObservationIgnored private var escribir: CBCharacteristic?
+    @ObservationIgnored private var leer: CBCharacteristic?
+    @ObservationIgnored private var buffer = ""
+    @ObservationIgnored private var espera: CheckedContinuation<String, Never>?
+    @ObservationIgnored private var sesion: Task<Void, Never>?
+    @ObservationIgnored private var pausaHasta = Date.distantPast
+    @ObservationIgnored private let gps = CLLocationManager()
+    @ObservationIgnored private var gpsActivo = false
+    @ObservationIgnored private var carplay = false
+    @ObservationIgnored private var ultimoGps: (t: Date, l: CLLocation)?
+    @ObservationIgnored private var token: (base: URL, access: String, vence: Date)?
+
+    override init() {
+        super.init()
+        gps.delegate = self
+        gps.activityType = .automotiveNavigation
+        gps.desiredAccuracy = kCLLocationAccuracyBest
+        gps.distanceFilter = 20
+        gps.pausesLocationUpdatesAutomatically = false
+        if activo { encender() }
+    }
+
+    // MARK: configuración
+
+    private var config: OBD? {
+        guard let d = UserDefaults.standard.data(forKey: "auto.obd") else { return nil }
+        return try? JSONDecoder().decode(OBD.self, from: d)
+    }
+    private var sitio: Sitio { Sitio.porId(UserDefaults.standard.string(forKey: "auto.sitio")) }
+
+    /// La guarda Casa al bajar el manifiesto (si el sitio tiene auto y el usuario está autorizado): iOS puede lanzar la
+    /// app en segundo plano por el Bluetooth sin que la interfaz cargue nada.
+    func configurar(_ o: OBD, sitio: String) {
+        if let d = try? JSONEncoder().encode(o) { UserDefaults.standard.set(d, forKey: "auto.obd") }
+        UserDefaults.standard.set(sitio, forKey: "auto.sitio")
+    }
+
+    func activar(_ si: Bool) {
+        UserDefaults.standard.set(si, forKey: "auto.activo")
+        if si {
+            gps.requestAlwaysAuthorization()   // el GPS del viaje corre con la app en segundo plano
+            encender()
+        } else {
+            sesion?.cancel()
+            if let p = periferico { central?.cancelPeripheralConnection(p) }
+            detenerGPS()
+            gps.stopMonitoringSignificantLocationChanges()
+            estado = "Apagado"
+        }
+    }
+
+    private func encender() {
+        if central == nil {
+            central = CBCentralManager(delegate: self, queue: nil,
+                                       options: [CBCentralManagerOptionRestoreIdentifierKey: "cl.terralta.hogar.auto"])
+        }
+        // cambios significativos de ubicación: despiertan la app (también cerrada) para reintentar la conexión
+        if gps.authorizationStatus == .authorizedAlways { gps.startMonitoringSignificantLocationChanges() }
+        conectar()
+    }
+
+    /// Olvida el adaptador guardado (si se cambia por otro) y busca de nuevo por nombre.
+    func olvidarAdaptador() {
+        UserDefaults.standard.removeObject(forKey: "auto.periferico")
+        if let p = periferico { central?.cancelPeripheralConnection(p) }
+        periferico = nil
+        conectar()
+    }
+
+    // MARK: CarPlay (atajo de iOS)
+
+    func carplay(_ conectado: Bool) async {
+        carplay = conectado
+        if conectado {
+            pausaHasta = .distantPast
+            if activo { encender(); iniciarGPS() }
+        } else if sesion == nil {
+            detenerGPS()
+        }
+        await reportar(["tipo": "carplay", "conectado": conectado])
+    }
+
+    // MARK: Bluetooth
+
+    static let serviciosELM = ["FFF0", "FFE0", "18F0", "E7810A71-73AE-499D-8C15-FAA9AEF0C3F2"].map { CBUUID(string: $0) }
+
+    private func conectar() {
+        guard activo, let c = central, c.state == .poweredOn, Date() >= pausaHasta else { return }
+        if let p = periferico, p.state == .connected || p.state == .connecting { return }
+        if let id = UserDefaults.standard.string(forKey: "auto.periferico").flatMap(UUID.init),
+           let p = c.retrievePeripherals(withIdentifiers: [id]).first {
+            periferico = p
+            p.delegate = self
+            c.connect(p)   // pendiente: iOS conecta cuando el adaptador aparezca (auto encendido), sin plazo
+            estado = "Esperando el auto"
+        } else if !c.isScanning {
+            // la primera vez se busca por nombre. En segundo plano iOS exige UUID de servicio: se piden los de los
+            // adaptadores ELM327 BLE conocidos (Vgate/vLinker y genéricos), así no hace falta abrir la app en el auto
+            let enFrente = UIApplication.shared.applicationState == .active
+            c.scanForPeripherals(withServices: enFrente ? nil : Self.serviciosELM)
+            estado = "Buscando \(config?.adaptador ?? "el adaptador")…"
+        }
+    }
+
+    private func preparado(_ p: CBPeripheral) {
+        guard escribir != nil, leer != nil, sesion == nil else { return }
+        estado = "Conectado al auto"
+        iniciarGPS()
+        sesion = Task { await self.leerAuto() }
+    }
+
+    /// Un comando al ELM327 → su respuesta hasta el «>» (sin el eco ni el prompt).
+    private func enviar(_ cmd: String, espera seg: Double = 2) async -> String {
+        guard let p = periferico, let w = escribir, p.state == .connected else { return "" }
+        buffer = ""
+        espera?.resume(returning: "")
+        let datos = Data((cmd + "\r").utf8)
+        p.writeValue(datos, for: w, type: w.properties.contains(.write) ? .withResponse : .withoutResponse)
+        let plazo = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(seg))
+            guard !Task.isCancelled else { return }
+            self?.terminar(timeout: true)
+        }
+        let r = await withCheckedContinuation { (c: CheckedContinuation<String, Never>) in espera = c }
+        plazo.cancel()
+        return r
+    }
+
+    private func terminar(timeout: Bool = false) {
+        guard let c = espera else { return }
+        espera = nil
+        let texto = buffer.replacingOccurrences(of: ">", with: "").trimmingCharacters(in: .whitespacesAndNewlines)
+        buffer = ""
+        c.resume(returning: timeout && texto.isEmpty ? "TIMEOUT" : texto)
+    }
+
+    private func leerAuto() async {
+        guard let o = config else { estado = "Falta el manifiesto (abrir la app en casa)"; sesion = nil; return }
+        for c in o.inicio { _ = await enviar(c, espera: c == "ATZ" ? 3 : 2) }
+        var vacias = 0
+        while !Task.isCancelled, periferico?.state == .connected {
+            var crudo: [String: String] = [:]
+            for g in o.grupos {
+                for c in g.at { _ = await enviar(c) }
+                for p in g.pedidos { crudo["\(g.tx):\(p)"] = await enviar(p, espera: 3) }
+            }
+            // el auto apagado no contesta (NO DATA / CAN ERROR): 3 vueltas sin nada → se suelta el adaptador por 10 min
+            // (si sigue alimentado no se reconecta en bucle); CarPlay o un cambio de ubicación lo retoman antes
+            let alguna = crudo.values.contains { $0.contains("62") || $0.contains("41") }
+            vacias = alguna ? 0 : vacias + 1
+            if alguna {
+                await reportar(["tipo": "obd", "crudo": crudo, "t": Date().timeIntervalSince1970])
+            } else if vacias >= 3 {
+                estado = "El auto no contesta (apagado)"
+                pausaHasta = Date().addingTimeInterval(600)
+                if let p = periferico { central?.cancelPeripheralConnection(p) }
+                break
+            }
+            try? await Task.sleep(for: .seconds(o.cada))
+        }
+        sesion = nil
+        if !carplay { detenerGPS() }
+    }
+
+    // MARK: GPS del viaje
+
+    private func iniciarGPS() {
+        guard !gpsActivo, gps.authorizationStatus == .authorizedAlways else { return }
+        gps.allowsBackgroundLocationUpdates = true
+        gps.showsBackgroundLocationIndicator = false
+        gps.startUpdatingLocation()
+        gpsActivo = true
+    }
+
+    private func detenerGPS() {
+        guard gpsActivo else { return }
+        gps.stopUpdatingLocation()
+        gps.allowsBackgroundLocationUpdates = false
+        gpsActivo = false
+    }
+
+    private func nuevaUbicacion(_ l: CLLocation) async {
+        if !gpsActivo {   // cambio significativo con el auto quieto: solo reintenta el Bluetooth
+            conectar()
+            return
+        }
+        guard l.horizontalAccuracy >= 0, l.horizontalAccuracy <= 100 else { return }
+        if let u = ultimoGps, l.timestamp.timeIntervalSince(u.t) < 10, l.distance(from: u.l) < 150 { return }
+        ultimoGps = (l.timestamp, l)
+        await reportar(["tipo": "gps", "lat": l.coordinate.latitude, "lon": l.coordinate.longitude,
+                        "precision": Int(l.horizontalAccuracy),
+                        "velocidad": l.speed >= 0 ? Int((l.speed * 3.6).rounded()) : 0,
+                        "rumbo": l.course >= 0 ? Int(l.course) : 0])
+    }
+
+    // MARK: HA
+
+    /// POST al script del paquete Hogar con la sesión del llavero (refresh token del sitio; mTLS fuera de casa).
+    private func reportar(_ datos: [String: Any]) async {
+        let tarea = UIApplication.shared.beginBackgroundTask(withName: "auto")
+        defer { UIApplication.shared.endBackgroundTask(tarea) }
+        let s = sitio
+        guard let refresh = Llavero.texto("refresh.\(s.id)") else { ultimoError = "Sin sesión en \(s.nombre)"; return }
+        let (sesion, _) = Red.sesion(identidad: Llavero.identidadGuardada(), espera: 8)
+        let bases = token.map { t in [t.base] + [s.local, s.remota].filter { $0 != t.base } } ?? [s.local, s.remota]
+        for base in bases {
+            if token?.base != base || (token?.vence ?? .distantPast) < Date() {
+                guard let t = try? await Auth.refrescar(base: base, refresh: refresh, sesion: sesion) else { continue }
+                token = (base, t.access, t.vence)
+            }
+            guard let t = token else { continue }
+            var r = URLRequest(url: base.appendingPathComponent("api/services/script/hogar_app_auto"))
+            r.httpMethod = "POST"
+            r.setValue("Bearer \(t.access)", forHTTPHeaderField: "Authorization")
+            r.setValue("application/json", forHTTPHeaderField: "Content-Type")
+            r.httpBody = try? JSONSerialization.data(withJSONObject: datos)
+            if let (_, resp) = try? await sesion.data(for: r), (resp as? HTTPURLResponse)?.statusCode == 200 {
+                ultimoEnvio = Date(); ultimoError = nil
+                return
+            }
+            token = nil
+        }
+        ultimoError = "No se pudo avisar a \(s.nombre) · \(Date().formatted(date: .omitted, time: .shortened))"
+    }
+}
+
+// MARK: delegados (Core Bluetooth y Core Location entregan en el hilo principal: cola nil / delegado creado en él)
+
+extension AutoQ6: CBCentralManagerDelegate, CBPeripheralDelegate, CLLocationManagerDelegate {
+    nonisolated func centralManagerDidUpdateState(_ c: CBCentralManager) {
+        MainActor.assumeIsolated {
+            if c.state == .poweredOn { conectar() } else { estado = "Bluetooth apagado" }
+        }
+    }
+
+    nonisolated func centralManager(_ c: CBCentralManager, willRestoreState dict: [String: Any]) {
+        MainActor.assumeIsolated {
+            if let p = (dict[CBCentralManagerRestoredStatePeripheralsKey] as? [CBPeripheral])?.first {
+                periferico = p
+                p.delegate = self
+                if p.state == .connected { p.discoverServices(nil) }
+            }
+        }
+    }
+
+    nonisolated func centralManager(_ c: CBCentralManager, didDiscover p: CBPeripheral, advertisementData: [String: Any], rssi: NSNumber) {
+        MainActor.assumeIsolated {
+            let nombre = p.name ?? advertisementData[CBAdvertisementDataLocalNameKey] as? String
+            guard let n = nombre, n == (config?.adaptador ?? "IOS-Vlink") else { return }
+            c.stopScan()
+            UserDefaults.standard.set(p.identifier.uuidString, forKey: "auto.periferico")
+            periferico = p
+            p.delegate = self
+            c.connect(p)
+            estado = "Conectando con \(n)…"
+        }
+    }
+
+    nonisolated func centralManager(_ c: CBCentralManager, didConnect p: CBPeripheral) {
+        MainActor.assumeIsolated {
+            escribir = nil; leer = nil
+            p.discoverServices(nil)
+        }
+    }
+
+    nonisolated func centralManager(_ c: CBCentralManager, didDisconnectPeripheral p: CBPeripheral, error: Error?) {
+        MainActor.assumeIsolated {
+            sesion?.cancel(); sesion = nil
+            terminar()
+            escribir = nil; leer = nil
+            if !carplay { detenerGPS() }
+            estado = Date() < pausaHasta ? "En pausa (auto apagado)" : "Esperando el auto"
+            conectar()   // vuelve a quedar pendiente
+        }
+    }
+
+    nonisolated func centralManager(_ c: CBCentralManager, didFailToConnect p: CBPeripheral, error: Error?) {
+        MainActor.assumeIsolated { conectar() }
+    }
+
+    nonisolated func peripheral(_ p: CBPeripheral, didDiscoverServices error: Error?) {
+        MainActor.assumeIsolated { p.services?.forEach { p.discoverCharacteristics(nil, for: $0) } }
+    }
+
+    /// El adaptador expone una característica para escribir y otra (o la misma) que notifica: se toman las primeras
+    /// que sirvan, preferentemente del mismo servicio.
+    nonisolated func peripheral(_ p: CBPeripheral, didDiscoverCharacteristicsFor s: CBService, error: Error?) {
+        MainActor.assumeIsolated {
+            let cs = s.characteristics ?? []
+            let w = cs.first { $0.properties.contains(.write) || $0.properties.contains(.writeWithoutResponse) }
+            let n = cs.first { $0.properties.contains(.notify) }
+            guard let w, let n, escribir == nil || leer == nil else { return }
+            escribir = w; leer = n
+            p.setNotifyValue(true, for: n)
+        }
+    }
+
+    nonisolated func peripheral(_ p: CBPeripheral, didUpdateNotificationStateFor ch: CBCharacteristic, error: Error?) {
+        MainActor.assumeIsolated { if ch.isNotifying { preparado(p) } }
+    }
+
+    nonisolated func peripheral(_ p: CBPeripheral, didUpdateValueFor ch: CBCharacteristic, error: Error?) {
+        MainActor.assumeIsolated {
+            guard let d = ch.value, let s = String(data: d, encoding: .ascii) else { return }
+            buffer += s
+            if buffer.contains(">") { terminar() }
+        }
+    }
+
+    nonisolated func locationManager(_ m: CLLocationManager, didUpdateLocations ls: [CLLocation]) {
+        guard let l = ls.last else { return }
+        Task { @MainActor in await self.nuevaUbicacion(l) }
+    }
+
+    nonisolated func locationManagerDidChangeAuthorization(_ m: CLLocationManager) {
+        Task { @MainActor in
+            if self.activo, m.authorizationStatus == .authorizedAlways { m.startMonitoringSignificantLocationChanges() }
+        }
+    }
+}

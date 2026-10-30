@@ -1,10 +1,8 @@
 import SwiftUI
 
-/// Menú inferior (orden del dueño, 2026-10-23):
-///   fila 1, siempre visible: Inicio · Piezas · Luces · Energía · Homelab
-///   fila 2, al deslizar hacia arriba (o tocar la manija): Seguridad · Clima · Wallbox · NOC · Más
-/// «Más» abre una hoja con el resto (Energía+, Cámaras, Música, Actividad, Movimiento, Baterías, Docker, NAS, MS-01, HA,
-/// Ajustes). Cada sección conserva su navegación al ir y volver.
+/// Menú inferior: fila 1 siempre visible y fila 2 al deslizar hacia arriba (o tocar la manija), + «Más» con el resto y
+/// Ajustes. Desde 2026-10-30 el orden y qué va en cada fila lo elige cada persona (`Cajon`, Ajustes → Menú); el menú
+/// original del dueño quedó como valor por defecto. Cada sección conserva su navegación al ir y volver.
 struct Destino: Identifiable, Hashable {
     let id: String
     let nombre: String
@@ -19,51 +17,20 @@ struct Pestanas: View {
     @State private var arrastre: CGFloat = 0
     @State private var mas = false
     @State private var ajustes = false
+    @State private var editarMenu = false   // DEBUG: HOGAR_MENU=1 lo abre (capturas del editor)
     @State private var visitadas: Set<String> = []
     @State private var altoMenu: CGFloat = 0
     @State private var arriba: [String: Int] = [:]   // toques a la pestaña ya activa (volver arriba)
 
-    // Luces en el 3.er lugar y Seguridad a la fila 2 (2026-10-23, pedido del dueño)
-    static let fila1 = [Destino(id: "inicio", nombre: "Inicio", icono: "mdi:home-variant"),
-                        Destino(id: "habitaciones", nombre: "Piezas", icono: "mdi:floor-plan"),
-                        Destino(id: "luces", nombre: "Luces", icono: "mdi:lightbulb-group"),
-                        Destino(id: "energia", nombre: "Energía", icono: "mdi:lightning-bolt"),
-                        Destino(id: "homelab", nombre: "Homelab", icono: "mdi:server")]
-
-    /// Fila 2: Seguridad · Clima · Wallbox · NOC (+ el botón Más). Sin wallbox (Marbella), Cámaras en su lugar.
-    /// NOC reemplazó a Energía+ (2026-10-23, pedido del dueño): Energía+ sigue en Energía → «Total» y en «Más».
-    private var fila2: [Destino] {
-        [Destino(id: "seguridad", nombre: "Seguridad", icono: "mdi:shield-home"),
-         Destino(id: "clima", nombre: "Clima", icono: "mdi:home-thermometer-outline"),
-         // Auto (2026-10-29) en lugar de Wallbox para quien lo ve: el panel del wallbox va dentro de Auto
-         casa.auto != nil ? Destino(id: "auto", nombre: "Auto", icono: "mdi:car-electric")
-         : casa.manifiesto?.ahora?.wallbox != nil ? Destino(id: "wallbox", nombre: "Wallbox", icono: "mdi:ev-station")
-                                                 : Destino(id: "camaras", nombre: "Cámaras", icono: "mdi:cctv"),
-         Destino(id: "noc", nombre: "NOC", icono: "mdi:server-network")]
-    }
+    private var cajonActual: (fila1: [Destino], fila2: [Destino], mas: [Destino]) { Cajon.shared.efectivo(casa) }
+    private var fila1: [Destino] { cajonActual.fila1 }
+    private var fila2: [Destino] { cajonActual.fila2 }
 
     /// Lo que se mantiene vivo (con su pila de navegación): las dos filas
-    private var vivas: [String] { Self.fila1.map(\.id) + fila2.map(\.id) }
+    private var vivas: [String] { fila1.map(\.id) + fila2.map(\.id) }
 
-    private var resto: [Destino] {
-        let todas = [Destino(id: "energia-plus", nombre: "Energía+", icono: "mdi:lightning-bolt-circle"),
-                     Destino(id: "noc", nombre: "NOC · red", icono: "mdi:server-network"),
-                     Destino(id: "camaras", nombre: "Cámaras", icono: "mdi:cctv"),
-                     Destino(id: "wallbox", nombre: "Wallbox", icono: "mdi:ev-station"),
-                     Destino(id: "musica", nombre: "Música", icono: "mdi:speaker"),
-                     Destino(id: "actividad", nombre: "Actividad", icono: "mdi:timeline-clock-outline"),
-                     Destino(id: "movimiento", nombre: "Movimiento", icono: "mdi:motion-sensor"),
-                     Destino(id: "baterias", nombre: "Baterías", icono: "mdi:battery-50"),
-                     Destino(id: "docker", nombre: "Docker", icono: "mdi:docker"),
-                     Destino(id: "homelab-nas", nombre: "NAS", icono: "mdi:nas"),
-                     Destino(id: "homelab-ms01", nombre: "MS-01", icono: "mdi:server"),
-                     Destino(id: "homelab-haos", nombre: "Home Assistant", icono: "mdi:home-assistant"),
-                     Destino(id: "ajustes", nombre: "Ajustes", icono: "mdi:cog-outline")]
-        let enFilas = Set(vivas)
-        // sin lo que ya está en las filas ni las vistas del web que este sitio no tiene (Marbella: sin NAS ni Docker)
-        return todas.filter { !enFilas.contains($0.id) && (!Self.esWeb($0.id) || casa.vistas[$0.id] != nil)
-                              && ($0.id != "wallbox" || casa.manifiesto?.ahora?.wallbox != nil) }
-    }
+    /// Hoja «Más»: lo que no está en las filas ni oculto, y Ajustes al final
+    private var resto: [Destino] { cajonActual.mas + [Destino(id: "ajustes", nombre: "Ajustes", icono: "mdi:cog-outline")] }
 
     static func esWeb(_ id: String) -> Bool { ["energia-plus", "noc", "docker"].contains(id) || id.hasPrefix("homelab-") }
 
@@ -89,9 +56,13 @@ struct Pestanas: View {
         .environment(\.altoMenu, altoMenu)
         .safeAreaInset(edge: .bottom, spacing: 0) { cajon }
         .onChange(of: actual, initial: true) { _, a in visitadas.insert(a); Actividad.shared.pestana = a; Desplazamiento.acotarLuego() }
-        .onChange(of: casa.sitio, initial: true) { _, s in Diseno.shared.cargar(s.id) }
+        .onChange(of: casa.sitio, initial: true) { _, s in Diseno.shared.cargar(s.id); Cajon.shared.cargar(s.id) }
         .sheet(isPresented: $mas) { hojaMas.presentationDetents([.medium, .large]).presentationDragIndicator(.visible) }
         .sheet(isPresented: $ajustes) { AjustesView() }
+        .sheet(isPresented: $editarMenu) { NavigationStack { EditarCajonView() } }
+        .task {   // una hoja marcada al arrancar no se presenta: abrirla después
+            if ProcessInfo.processInfo.environment["HOGAR_MENU"] == "1" { try? await Task.sleep(for: .seconds(3)); editarMenu = true }
+        }
     }
 
     @ViewBuilder private func raiz(_ id: String) -> some View {
@@ -121,7 +92,7 @@ struct Pestanas: View {
                 .frame(maxWidth: .infinity).contentShape(Rectangle())
                 .onTapGesture { withAnimation(.spring(duration: 0.35)) { abierto.toggle() } }
             HStack(spacing: 0) {
-                ForEach(Self.fila1) { d in boton(d, activo: actual == d.id) { ir(d.id) } }
+                ForEach(fila1) { d in boton(d, activo: actual == d.id) { ir(d.id) } }
             }
             if abierto {
                 HStack(spacing: 0) {

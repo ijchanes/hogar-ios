@@ -38,6 +38,11 @@ struct AjustesView: View {
                     }
                 }
                 Section {
+                    NavigationLink("Menú de abajo") { EditarCajonView() }
+                } header: { Text("Menú") } footer: {
+                    Text("Qué va en cada fila del menú, en «Más» u oculto. Se guarda en tu usuario de Home Assistant.")
+                }
+                Section {
                     LabeledContent("Certificado", value: hayCert ? "Instalado" : "No instalado")
                     Button(hayCert ? "Reemplazar certificado (.p12)" : "Importar certificado (.p12)") { importando = true }
                     if p12 != nil {
@@ -74,6 +79,7 @@ struct AjustesView: View {
                 } footer: {
                     Text("Con el permiso de ubicación «Siempre», iOS despierta la app al cruzar el límite de la casa (aunque la hayas cerrado) y la app actualiza device_tracker.hogar_app_<tu nombre> en HA.")
                 }
+                if casa.auto?.obd != nil { SeccionAuto() }
                 Section {
                     Toggle("Consumo en vivo", isOn: Binding(get: { enVivo }, set: { v in
                         enVivo = v
@@ -143,6 +149,29 @@ struct AjustesView: View {
                 p12 = try? Data(contentsOf: url)
                 mensaje = p12 == nil ? "No se pudo leer el archivo." : nil
             }
+        }
+    }
+}
+
+
+/// Audi Q6 por Bluetooth (2026-10-30): lectura del OBD y GPS del viaje desde el iPhone (AutoQ6).
+private struct SeccionAuto: View {
+    @AppStorage("auto.activo") private var activo = false
+    private var auto: AutoQ6 { AutoQ6.compartido }
+
+    var body: some View {
+        Section {
+            Toggle("Leer el auto por Bluetooth", isOn: Binding(get: { activo }, set: { activo = $0; auto.activar($0) }))
+            if activo {
+                LabeledContent("Estado", value: auto.estado)
+                if let t = auto.ultimoEnvio { LabeledContent("Último envío", value: t.formatted(date: .omitted, time: .standard)) }
+                if let e = auto.ultimoError { Text(e).font(.footnote).foregroundStyle(.red) }
+                Button("Buscar el adaptador de nuevo") { auto.olvidarAdaptador() }
+            }
+        } header: {
+            Text("Audi Q6")
+        } footer: {
+            Text("Con el auto encendido el iPhone se conecta solo al adaptador OBD (IOS-Vlink) y manda a HA la batería, autonomía, odómetro y el GPS del viaje, aunque la app esté cerrada. Para que «en marcha» llegue al instante: Atajos → Automatización → CarPlay → Al conectar → «Audi Q6: CarPlay» (y otra al desconectar, con Conectado apagado). El adaptador acepta una sola conexión: Car Scanner del Otto queda sin él.")
         }
     }
 }

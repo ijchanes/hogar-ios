@@ -35,7 +35,7 @@ case "${1:-compilar}" in
   simulador)   # mac.sh simulador [mcp] [captura.png]: abre la app en el simulador con el token de HA del LXC (sin imprimirlo)
     sincronizar
     python3 -c 'import sys; sys.path.insert(0, "/mnt/nas/stacks/ha_automations"); from sismo import ha_creds; print(ha_creds(sys.argv[1])[1])' "${2:-haos-bunker}" \
-      | command ssh "$MAC" "ESPERA=${ESPERA:-10} TAB=${TAB:-inicio} PIEZA=${PIEZA:-} VISTA=${VISTA:-} DETALLE=${DETALLE:-} CAJON=${CAJON:-} FILTRO=\"${FILTRO:-}\" DET=\"${DET:-}\" HOJA=${HOJA:-} FONDO=${FONDO:-} PERS=${PERS:-} BLOQUE=${BLOQUE:-} ABAJO=${ABAJO:-} ARGS=\"${ARGS:-}\" SITIO=${SITIO:-terralta} ~/Developer/hogar-ios/sim.sh"
+      | command ssh "$MAC" "ESPERA=${ESPERA:-10} TAB=${TAB:-inicio} PIEZA=${PIEZA:-} VISTA=${VISTA:-} DETALLE=${DETALLE:-} CAJON=${CAJON:-} FILTRO=\"${FILTRO:-}\" DET=\"${DET:-}\" HOJA=${HOJA:-} FONDO=${FONDO:-} PERS=${PERS:-} BLOQUE=${BLOQUE:-} ABAJO=${ABAJO:-} MENU=${MENU:-} ARGS=\"${ARGS:-}\" SITIO=${SITIO:-terralta} ~/Developer/hogar-ios/sim.sh"
     command scp -q "$MAC:Developer/hogar-ios/build/captura.png" "${3:-captura.png}"
     ;;
   iphone)      # compila firmado (Debug) e instala en el iPhone físico conectado (cable o misma red, emparejado en Xcode)
@@ -46,7 +46,7 @@ case "${1:-compilar}" in
       OTHER_CODE_SIGN_FLAGS='--keychain \$HOME/Library/Keychains/hogar-build.keychain-db' \
       -derivedDataPath build -allowProvisioningUpdates -allowProvisioningDeviceRegistration build 2>&1 \
       | grep -E 'error:|BUILD (SUCCEEDED|FAILED)' | sort -u | head -40"
-    ssh "$MAC" "ID=\$(xcrun devicectl list devices 2>/dev/null | awk '/physical/ && /iPhone/ {for (i = 1; i <= NF; i++) if (\$i ~ /^[0-9A-F]{8}-[0-9A-F]{16}\$/) {print \$i; exit}}');
+    ssh "$MAC" "cd $DIR && ID=\$(xcrun devicectl list devices 2>/dev/null | awk '/physical/ && /iPhone/ {for (i = 1; i <= NF; i++) if (\$i ~ /^[0-9A-F]{8}-[0-9A-F]{16}\$/) {print \$i; exit}}');
       test -n \"\$ID\" || { echo 'no hay iPhone conectado'; exit 1; };
       xcrun devicectl device install app --device \$ID build/Build/Products/Debug-iphoneos/Hogar.app 2>&1 | tail -3"
     ;;

@@ -35,6 +35,7 @@ final class Casa {
     private(set) var vistas: [String: [String: Any]] = [:]   // vistas.json: vistas del Hogar web traducidas
     private(set) var popups: [String: [String: Any]] = [:]
     private(set) var usuario: String?
+    private(set) var esAdmin = false             // del usuario de HA (Cajon.porDefecto: sin Homelab/NOC a la vista si no)
     @ObservationIgnored private(set) var motor: MotorJS!
 
     @ObservationIgnored private var conexion: Conexion?
@@ -181,6 +182,8 @@ final class Casa {
             try await suscribirEntidades()
             if usuario == nil, let u = try? await c.comando(["type": "auth/current_user"]) as? [String: Any] {
                 usuario = u["name"] as? String
+                esAdmin = u["is_admin"] as? Bool ?? false
+                Task { await PrefsUsuario.bajar(self) }   // cajón y Personalizar de esta persona (2026-10-30)
                 // get_states trae todo HA (~480 estados): en segundo plano, no antes de mostrar «conectada»
                 Task { await guardarZona(c, idUsuario: u["id"] as? String) }
             }
@@ -248,6 +251,8 @@ final class Casa {
         }
         manifiesto = try JSONDecoder().decode(Manifiesto.self, from: data)
         guardarEnCache(data, "manifest")
+        // pedidos OBD del Audi (AutoQ6): iOS puede lanzar la app en segundo plano por el Bluetooth sin la interfaz
+        if let o = auto?.obd { AutoQ6.compartido.configurar(o, sitio: sitio.id) }
     }
 
     // MARK: caché del manifiesto y las vistas (por sitio, en Caches: iOS puede borrarla, se vuelve a bajar)
@@ -269,6 +274,17 @@ final class Casa {
     }
 
     /// Coordenadas de la casa (zone.home) y la persona del usuario de la app, para la geocerca de este sitio.
+    /// Datos de la persona en HA (`frontend/user_data`): siguen al usuario de HA, no al teléfono (2026-10-30).
+    func datoUsuario(_ clave: String) async -> Any? {
+        guard let c = conexion, let r = try? await c.comando(["type": "frontend/get_user_data", "key": clave]) as? [String: Any]
+        else { return nil }
+        return r["value"]
+    }
+
+    func guardarDatoUsuario(_ clave: String, _ valor: Any) async {
+        _ = try? await conexion?.comando(["type": "frontend/set_user_data", "key": clave, "value": valor])
+    }
+
     private func guardarZona(_ c: Conexion, idUsuario: String?) async {
         guard let idUsuario, Geocerca.compartida.zonas[sitio.id] == nil || Geocerca.compartida.activa,
               let estados = try? await c.comando(["type": "get_states"]) as? [[String: Any]] else { return }
