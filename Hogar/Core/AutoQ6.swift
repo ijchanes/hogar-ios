@@ -196,7 +196,14 @@ final class AutoQ6: NSObject {
                 if let p = periferico { central?.cancelPeripheralConnection(p) }
                 break
             }
-            try? await Task.sleep(for: .seconds(o.cada))
+            // en segundo plano iOS suspende la app y un sleep de `cada` s se estiraba a ~5 min (30-oct: lecturas y GPS a
+            // saltos): la espera se hace con «ATRV» cada 2 s; cada respuesta del adaptador por BLE despierta la app
+            // (modo bluetooth-central) y con ella siguen llegando las ubicaciones del GPS
+            let hasta = Date().addingTimeInterval(o.cada)
+            while Date() < hasta, !Task.isCancelled, periferico?.state == .connected {
+                _ = await enviar("ATRV", espera: 1)
+                try? await Task.sleep(for: .seconds(2))
+            }
         }
         sesion = nil
         if !carplay { detenerGPS() }

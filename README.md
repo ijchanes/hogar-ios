@@ -47,6 +47,12 @@ de verdad, no un envoltorio web). Distribución: Apple Developer Program → ins
   App Store Connect `34D7M8KL8N` (rol Administrador, que la firma en la nube exige; `.p8` solo en el Mac). La app en
   App Store Connect se llama «Nutella» (`cl.terralta.hogar`); el número de build es la fecha `yyMMddHHmm`
 
+## v0.12.1 (2026-10-30) — lectura del auto sin pausas en segundo plano
+- En el auto, con la app en segundo plano, iOS la suspendía y el `Task.sleep(20 s)` entre lecturas se estiraba a ~5 min
+  (lecturas OBD y GPS a saltos: ~10 puntos en 7,7 km). La espera ahora se hace con `ATRV` al adaptador cada 2 s: cada
+  respuesta BLE despierta la app (bluetooth-central) y siguen llegando las ubicaciones
+- Servidor (otto-telemetria): se descartan la energía 0 al despertar el gateway y la velocidad 255 («sin dato»)
+
 ## v0.12.0 (2026-10-30) — menú personalizable y preferencias por persona (plan `PLAN-2026-10-30.md`, fase 2)
 - **Ajustes → Menú** (`Vistas/Cajon.swift`): cada persona elige qué va en la fila 1 (máx. 5), la fila 2 (máx. 4), «Más»
   u **Ocultos** (no aparece en ninguna parte), arrastrando en una sola lista con separadores. El catálogo son los
