@@ -78,6 +78,8 @@ struct Manifiesto: Decodable {
         /// 2026-10-30: «en marcha» del iPhone/Otto, la caja aparte, el tracker viejo del Otto y los pedidos OBD (AutoQ6)
         let otto, ubicacion_otto: String?
         let obd: AutoQ6.OBD?
+        /// 2026-10-30: salud (energía máx. contra la de entrega) y temperatura y celdas de la batería (BMS)
+        let salud, temp_bat_max, temp_bat_min, celda_max, celda_min: String?
     }
 
     struct Resumen: Decodable {

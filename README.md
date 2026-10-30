@@ -47,6 +47,11 @@ de verdad, no un envoltorio web). Distribución: Apple Developer Program → ins
   App Store Connect `34D7M8KL8N` (rol Administrador, que la firma en la nube exige; `.p8` solo en el Mac). La app en
   App Store Connect se llama «Nutella» (`cl.terralta.hogar`); el número de build es la fecha `yyMMddHHmm`
 
+## v0.12.2 (2026-10-30) — batería del Audi
+- Auto: grupo **Batería** (salud = energía máx. contra la de entrega, energía de X kWh, temperatura mín–máx y celdas
+  menor–mayor del BMS, diferencia entre celdas, 12 V); el primer grupo queda con exterior, consumo y odómetro. Entidades
+  nuevas en el manifiesto (`salud`, `temp_bat_max/min`, `celda_max/min`); el web `/audi-q6` tiene la misma sección
+
 ## v0.12.1 (2026-10-30) — lectura del auto sin pausas en segundo plano
 - En el auto, con la app en segundo plano, iOS la suspendía y el `Task.sleep(20 s)` entre lecturas se estiraba a ~5 min
   (lecturas OBD y GPS a saltos: ~10 puntos en 7,7 km). La espera ahora se hace con `ATRV` al adaptador cada 2 s: cada

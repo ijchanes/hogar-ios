@@ -241,6 +241,10 @@ struct AutoView: View {
                     cabecera(a, l)
                     if l.cargando { FranjaCarga(l: l) }
                     LazyVGrid(columns: cols, spacing: 10) { fichas(a) }.grupo()
+                    VStack(alignment: .leading, spacing: 10) {
+                        Text("Batería").font(.title3.bold()).padding(.horizontal, 4)
+                        LazyVGrid(columns: cols, spacing: 10) { bateria(a) }.grupo()
+                    }
                     MapaRecorridos(entidad: a.ubicacion ?? "device_tracker.otto_q6", anterior: a.ubicacion_otto)
                     GraficoAuto(series: [(a.carga, "Carga", "%", Color.green), (a.autonomia, "Autonomía", "km", Color.blue)])
                     if casa.manifiesto?.ahora?.wallbox != nil {
@@ -299,15 +303,34 @@ struct AutoView: View {
         }
     }
 
+    /// El auto: lo del viaje (2026-10-30: lo de la batería pasó a su propio grupo)
     @ViewBuilder private func fichas(_ a: Manifiesto.Auto) -> some View {
         let n = { (id: String?) in casa.e(id)?.numero }
         ficha(a.exterior, "mdi:thermometer", n(a.exterior).map { "\(Fmt.num($0))°" }, "Exterior", .hogar("orange"))
-        ficha(a.bat12, "mdi:car-battery", n(a.bat12).map { "\(Fmt.num($0)) %" },
-              n(a.v12).map { "12 V · \(Fmt.num($0, 1)) V" } ?? "Batería 12 V", .hogar("green"))
         ficha(a.consumo, "mdi:lightning-bolt-outline", n(a.consumo).map { "\(Fmt.num($0, 1)) kWh" }, "Cada 100 km", .hogar("amber"))
         ficha(a.odometro, "mdi:counter", n(a.odometro).map { "\(Fmt.num($0)) km" }, "Odómetro", .hogar("blue"))
-        ficha(a.energia, "mdi:battery-high", n(a.energia).map { "\(Fmt.num($0, 1)) kWh" }, "Energía", .hogar("teal"))
-        ficha(a.celdas, "mdi:battery-sync-outline", n(a.celdas).map { "\(Fmt.num($0, 1)) mV" }, "Celdas Δ", .hogar("purple"))
+    }
+
+    /// Batería (2026-10-30, pedido del dueño): salud (energía máx. contra la de entrega), energía, temperatura mín–máx y
+    /// celdas menor–mayor del BMS, su diferencia y la de 12 V. Tocar = su gráfico
+    @ViewBuilder private func bateria(_ a: Manifiesto.Auto) -> some View {
+        let n = { (id: String?) in casa.e(id)?.numero }
+        let rango = { (lo: Double?, hi: Double?, dec: Int, u: String) -> String? in
+            guard let lo, let hi else { return (hi ?? lo).map { "\(Fmt.num($0, dec))\(u)" } }
+            return "\(Fmt.num(lo, dec))–\(Fmt.num(hi, dec))\(u)"
+        }
+        let salud = n(a.salud)
+        ficha(a.salud, "mdi:battery-heart-variant", salud.map { "\(Fmt.num($0, 1)) %" }, "Salud",
+              salud.map { $0 >= 90 ? Color.hogar("green") : $0 >= 80 ? Color.hogar("amber") : Color.hogar("red") } ?? Color.hogar("green"))
+        ficha(a.energia, "mdi:battery-high", n(a.energia).map { "\(Fmt.num($0, 1)) kWh" },
+              n(a.maxima).map { "de \(Fmt.num($0, 1)) kWh" } ?? "Energía", .hogar("teal"))
+        ficha(a.temp_bat_max ?? a.temp_bat_min, "mdi:thermometer-lines", rango(n(a.temp_bat_min), n(a.temp_bat_max), 1, "°"),
+              "Temperatura", .hogar("orange"))
+        ficha(a.celda_max ?? a.celda_min, "mdi:battery-outline", rango(n(a.celda_min), n(a.celda_max), 3, " V"), "Celdas",
+              .hogar("blue"))
+        ficha(a.celdas, "mdi:battery-sync-outline", n(a.celdas).map { "\(Fmt.num($0)) mV" }, "Diferencia celdas", .hogar("purple"))
+        ficha(a.bat12, "mdi:car-battery", n(a.bat12).map { "\(Fmt.num($0)) %" },
+              n(a.v12).map { "12 V · \(Fmt.num($0, 1)) V" } ?? "Batería 12 V", .hogar("green"))
     }
 
     private func ficha(_ id: String?, _ icono: String, _ valor: String?, _ etiqueta: String, _ color: Color) -> some View {
