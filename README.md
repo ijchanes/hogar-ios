@@ -55,6 +55,9 @@ de verdad, no un envoltorio web). Distribución: Apple Developer Program → ins
 - **Preferencias por persona en HA** (`PrefsUsuario`): el cajón y Personalizar (`Diseno`) se guardan en
   `frontend/set_user_data` clave `hogar_app` de cada HA (siguen al usuario, no al teléfono). Al conectarse se bajan; si
   no hay nada en HA se suben las del teléfono
+- **`./mac.sh estado`** (`asc_estado.py`, corre en el Mac): estado del procesamiento de Apple de las últimas cargas. La
+  primera subida de 0.12.0 dijo «Upload succeeded» y Apple la rechazó después (**90626**: la descripción de un App
+  Intent no puede contener «iPhone»; venía de la v0.11). **Correrlo tras cada `testflight`**
 - Depuración: `MENU=1 ./mac.sh simulador` abre el editor (ojo: `simulador` instala el último build, correr `compilar` antes)
 
 ## v0.11.0 (2026-10-30) — el iPhone lee el Audi (instalada por devicectl; falta TestFlight)

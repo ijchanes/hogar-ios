@@ -6,6 +6,7 @@
 #   ./mac.sh iphone        compila firmado e instala en el iPhone conectado (cable o misma red, ya emparejado en Xcode)
 #   ./mac.sh simulador     abre la app en el simulador con el token del LXC y trae una captura
 #   ./mac.sh testflight    archiva y sube a TestFlight (app «Nutella» en App Store Connect, clave de API en el Mac)
+#   ./mac.sh estado        estado del procesamiento de Apple de las últimas cargas (errores como 90626)
 set -euo pipefail
 MAC=${MAC:-ijchanes@10.10.21.163}
 # Xcode sin `xcode-select -s` (pediría sudo): cada comando remoto lo toma de DEVELOPER_DIR
@@ -49,6 +50,10 @@ case "${1:-compilar}" in
     ssh "$MAC" "cd $DIR && ID=\$(xcrun devicectl list devices 2>/dev/null | awk '/physical/ && /iPhone/ {for (i = 1; i <= NF; i++) if (\$i ~ /^[0-9A-F]{8}-[0-9A-F]{16}\$/) {print \$i; exit}}');
       test -n \"\$ID\" || { echo 'no hay iPhone conectado'; exit 1; };
       xcrun devicectl device install app --device \$ID build/Build/Products/Debug-iphoneos/Hogar.app 2>&1 | tail -3"
+    ;;
+  estado)   # el procesamiento de Apple puede fallar DESPUÉS de «Upload succeeded»: revisarlo tras cada testflight
+    sincronizar
+    command ssh "$MAC" "python3 $DIR/asc_estado.py ${2:-3}"
     ;;
   testflight)  # archiva y sube a TestFlight; build = fecha (siempre creciente); firma de distribución en la nube de Apple
     sincronizar
