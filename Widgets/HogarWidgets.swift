@@ -221,7 +221,10 @@ struct WallboxEnVivoWidget: Widget {
                         .font(.caption).foregroundStyle(.green)
                 }
                 DynamicIslandExpandedRegion(.trailing) {
+                    VStack(alignment: .trailing, spacing: 0) {
                     Text(fin ? Formato.kwh(e.kwh) : Formato.potencia(e.w)).font(.title3.weight(.semibold)).monospacedDigit()
+                    if let soc = e.soc { Text("\(Int(soc.rounded())) %").font(.caption).foregroundStyle(.green).monospacedDigit() }
+                }
                 }
                 DynamicIslandExpandedRegion(.bottom) { PieWallbox(atr: ctx.attributes, estado: e) }
             } compactLeading: {
@@ -272,6 +275,16 @@ private struct BloqueoWallbox: View {
                 if !fin {
                     Text(Formato.potencia(estado.w)).font(.system(.title3, design: .rounded).weight(.semibold))
                         .monospacedDigit().foregroundStyle(.green)
+                }
+            }
+            if let soc = estado.soc {   // % del auto mientras carga (estimado con el wallbox) y la hora del 80 %
+                HStack(spacing: 8) {
+                    ProgressView(value: min(1, max(0, soc / 100))).tint(.green)
+                    Text("\(Int(soc.rounded())) %").font(.caption.weight(.semibold)).monospacedDigit()
+                    if let e = estado.eta80, !fin {
+                        Text("· 80 % a las \(Date(timeIntervalSince1970: e).formatted(date: .omitted, time: .shortened))")
+                            .font(.caption).foregroundStyle(.secondary)
+                    }
                 }
             }
             PieWallbox(atr: atr, estado: estado)

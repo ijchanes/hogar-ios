@@ -1,0 +1,480 @@
+import SwiftUI
+import MapKit
+import Charts
+
+/// Audi Q6 (2026-10-29, pedido del dueño): espejo nativo de /audi-q6 del web. Grupo «Auto» en el Inicio y pestaña
+/// propia (fila 2 del menú, en lugar de Wallbox: el panel del wallbox va dentro). Datos: stack otto-telemetria (OBD por
+/// Car Scanner en la caja Otto), Companion en la caja (ubicación) y la estimación con el wallbox del paquete Hogar
+/// (`sensor.audi_q6_carga_estimada`: con el auto apagado cargando en casa sube con lo que entrega el cargador).
+/// Solo Terralta y solo para los usuarios del manifiesto (`auto.usuarios`).
+
+extension Casa {
+    /// La sección del auto, si este sitio la tiene y el usuario está autorizado.
+    var auto: Manifiesto.Auto? {
+        guard let a = manifiesto?.auto else { return nil }
+        guard let us = a.usuarios, !us.isEmpty else { return a }
+        guard let u = usuario?.lowercased() else { return nil }
+        return us.contains { u.hasPrefix($0.lowercased()) } ? a : nil
+    }
+}
+
+/// Lectura del auto ya calculada (la usan el resumen del Inicio y la pantalla completa).
+@MainActor
+struct LecturaAuto {
+    let carga, km, energia, maxima, watts, sesion: Double?
+    let enLinea, enUsb, cargando, estimada: Bool
+    let velocidad: Double?
+    let lectura: Date?
+    let eficiencia: Double
+    let kmPorKwh: Double?
+
+    init(_ a: Manifiesto.Auto, _ casa: Casa) {
+        let e = { (id: String?) in casa.e(id) }
+        carga = e(a.carga)?.numero
+        km = e(a.autonomia)?.numero
+        energia = e(a.energia)?.numero
+        maxima = e(a.maxima)?.numero ?? 96
+        watts = e(a.wallbox)?.numero
+        sesion = e(a.sesion)?.numero
+        enLinea = e(a.en_linea)?.estado == "on"
+        enUsb = e(a.usb)?.estado == "on"
+        velocidad = e(a.velocidad)?.numero
+        cargando = (watts ?? 0) > 50
+        estimada = (e(a.carga)?.attrs["estimada"] as? Bool) ?? false
+        lectura = e(a.lectura).flatMap { ISO8601DateFormatter().date(from: $0.estado) }
+        let at = e(a.energia)
+        eficiencia = at?.num("eficiencia") ?? 0.9
+        if let bk = at?.num("base_km"), let be = at?.num("base_e"), be > 0 { kmPorKwh = bk / be } else { kmPorKwh = nil }
+    }
+
+    var estado: (texto: String, color: Color) {
+        if cargando { return ("Cargando · \(Fmt.watts(watts))", .green) }
+        // los datos OBD salen de la grabación de Car Scanner (minutos de atraso): con el auto encendido, de cuándo son
+        let sufijo = lectura.map { Date().timeIntervalSince($0) > 120 ? " · datos \(Fmt.hace($0))" : "" } ?? ""
+        if enLinea, let v = velocidad, v > 3 { return ("En movimiento · \(Fmt.num(v)) km/h\(sufijo)", .blue) }
+        if enLinea { return ("Encendido\(sufijo)", .blue) }
+        if let l = lectura { return ("Estacionado · datos \(Fmt.hace(l))", .gray) }
+        return ("Estacionado", .gray)
+    }
+
+    var colorCarga: Color { (carga ?? 100) <= 15 ? .red : (carga ?? 100) <= 30 ? .hogar("amber") : .green }
+
+    /// Cuánto falta para `meta` % (mismo ajuste de +3,2 puntos al MMI que el colector)
+    func falta(_ meta: Double) -> String? {
+        guard let e = energia, let w = watts, w > 300 else { return nil }
+        let kwh = (meta - 3.2) / 100 * (maxima ?? 96) - e
+        if kwh <= 0 { return "listo" }
+        let min = Int((kwh / (w / 1000 * eficiencia) * 60).rounded())
+        return min < 60 ? "\(min) min" : "\(min / 60) h \(String(format: "%02d", min % 60)) min"
+    }
+}
+
+/// Foto del auto (`/local/hogar/img/q6.webp`, la que eligió el dueño), con caché en memoria.
+struct FotoAuto: View {
+    @Environment(Casa.self) private var casa
+    let ruta: String?
+    @State private var imagen: UIImage? = FotoAuto.cache
+    @MainActor static var cache: UIImage?
+
+    var body: some View {
+        Group {
+            if let imagen { Image(uiImage: imagen).resizable().scaledToFit() }
+            else { Image(systemName: "car.side").resizable().scaledToFit().foregroundStyle(.secondary).padding(30) }
+        }
+        .task {
+            guard imagen == nil, let ruta, let d = await casa.datos(ruta), let i = UIImage(data: d) else { return }
+            FotoAuto.cache = i
+            imagen = i
+        }
+    }
+}
+
+/// Fondo de la foto: el mismo tono oscuro de la imagen, así sus bordes difuminados no se notan (como en el web).
+private let fondoAuto = RadialGradient(colors: [Color(red: 0.165, green: 0.165, blue: 0.2), Color(red: 0.114, green: 0.11, blue: 0.137),
+                                                Color(red: 0.078, green: 0.078, blue: 0.094)],
+                                       center: UnitPoint(x: 0.5, y: 0.3), startRadius: 0, endRadius: 420)
+
+// MARK: grupo del Inicio
+
+struct AutoResumen: View {
+    @Environment(Casa.self) private var casa
+    @Environment(Navegador.self) private var nav
+    let a: Manifiesto.Auto
+
+    var body: some View {
+        let l = LecturaAuto(a, casa)
+        Button { nav.ruta.append(.nativa("auto")) } label: {
+            VStack(alignment: .leading, spacing: 10) {
+                HStack(spacing: 6) {
+                    Icono(nombre: "mdi:car-electric", tam: 17).foregroundStyle(.secondary)
+                    Text("Auto").font(.title3.bold()).foregroundStyle(.primary)
+                    Image(systemName: "chevron.right").font(.caption.weight(.semibold)).foregroundStyle(.tertiary)
+                    Spacer()
+                    HStack(spacing: 5) {
+                        Circle().fill(l.estado.color).frame(width: 7, height: 7)
+                        Text(l.estado.texto).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                    }
+                }
+                .padding(.horizontal, 4)
+                HStack(spacing: 12) {
+                    FotoAuto(ruta: a.foto).frame(width: 150, height: 62)
+                    VStack(alignment: .leading, spacing: 4) {
+                        HStack(alignment: .firstTextBaseline, spacing: 12) {
+                            grande(l.carga, "%")
+                            grande(l.km, "km")
+                        }
+                        BarraCarga(fraccion: (l.carga ?? 0) / 100, color: l.colorCarga, animada: l.cargando).frame(height: 5)
+                    }
+                    .foregroundStyle(.white)
+                }
+                .padding(10)
+                .background(fondoAuto, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                if l.cargando { FranjaCarga(l: l, compacta: true) }
+            }
+        }
+        .buttonStyle(.plain)
+    }
+
+    private func grande(_ v: Double?, _ u: String) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: 2) {
+            Text(v.map { Fmt.num($0) } ?? "–").font(.system(size: 30, weight: .light))
+            Text(u).font(.footnote).foregroundStyle(.white.opacity(0.7))
+        }
+    }
+}
+
+/// Barra de carga con brillo que corre mientras carga.
+struct BarraCarga: View {
+    let fraccion: Double
+    let color: Color
+    var animada = false
+    @State private var fase = false
+
+    var body: some View {
+        GeometryReader { g in
+            let w = g.size.width * min(1, max(0.02, fraccion))
+            ZStack(alignment: .leading) {
+                Capsule().fill(.white.opacity(0.12))
+                Capsule().fill(color).frame(width: w)
+                    .overlay {
+                        if animada {
+                            LinearGradient(colors: [.clear, .white.opacity(0.55), .clear], startPoint: .leading, endPoint: .trailing)
+                                .frame(width: w * 0.5)
+                                .offset(x: fase ? w : -w * 0.5)
+                                .frame(width: w, alignment: .leading)
+                                .clipShape(Capsule())
+                        }
+                    }
+            }
+        }
+        .onAppear { withAnimation(.linear(duration: 1.6).repeatForever(autoreverses: false)) { fase = true } }
+    }
+}
+
+/// «Cargando»: rayo que late, potencia, kWh de la sesión, km sumados y cuánto falta para 80 % y 100 %.
+struct FranjaCarga: View {
+    let l: LecturaAuto
+    var compacta = false
+    @State private var latido = false
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(spacing: 12) {
+                ZStack {
+                    Circle().fill(Color.green.opacity(0.35)).scaleEffect(latido ? 1.45 : 1).opacity(latido ? 0 : 1)
+                    Circle().fill(Color.green)
+                    Image(systemName: "bolt.fill").font(.system(size: compacta ? 14 : 18, weight: .bold)).foregroundStyle(.black)
+                }
+                .frame(width: compacta ? 30 : 40, height: compacta ? 30 : 40)
+                .onAppear { withAnimation(.easeOut(duration: 1.6).repeatForever(autoreverses: false)) { latido = true } }
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Cargando").font(.subheadline.weight(.semibold)).foregroundStyle(.green)
+                    Text(detalle).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                }
+                Spacer()
+                HStack(alignment: .firstTextBaseline, spacing: 2) {
+                    Text(Fmt.num((l.watts ?? 0) / 1000, 1)).font(.system(size: compacta ? 24 : 32, weight: .light))
+                    Text("kW").font(.footnote).foregroundStyle(.secondary)
+                }
+            }
+            if !compacta {
+                BarraCarga(fraccion: (l.carga ?? 0) / 100, color: .green, animada: true).frame(height: 10)
+            }
+            let f80 = (l.carga ?? 0) < 80 ? l.falta(80) : nil, f100 = l.falta(100)
+            if f80 != nil || f100 != nil {
+                HStack {
+                    if let f80 { Text("80 % en **\(f80)**") }
+                    Spacer()
+                    if let f100 { Text("100 % en **\(f100)**") }
+                }
+                .font(.caption).foregroundStyle(.secondary)
+            }
+        }
+        .padding(12)
+        .background(LinearGradient(colors: [Color.green.opacity(0.18), Color.green.opacity(0.05)], startPoint: .topLeading,
+                                   endPoint: .bottomTrailing), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).stroke(Color.green.opacity(0.3), lineWidth: 1))
+    }
+
+    private var detalle: String {
+        guard let s = l.sesion else { return "" }
+        var t = "+\(Fmt.num(s, 1)) kWh"
+        if let k = l.kmPorKwh { t += " · +\(Fmt.num(s * l.eficiencia * k)) km" }
+        return t
+    }
+}
+
+// MARK: pantalla completa
+
+struct AutoView: View {
+    @Environment(Casa.self) private var casa
+    @Environment(Navegador.self) private var nav
+    private let cols = [GridItem(.flexible(), spacing: 10), GridItem(.flexible(), spacing: 10), GridItem(.flexible(), spacing: 10)]
+
+    var body: some View {
+        ScrollView {
+            if let a = casa.auto {
+                let l = LecturaAuto(a, casa)
+                VStack(alignment: .leading, spacing: 16) {
+                    cabecera(a, l)
+                    if l.cargando { FranjaCarga(l: l) }
+                    LazyVGrid(columns: cols, spacing: 10) { fichas(a) }.grupo()
+                    MapaRecorridos(entidad: a.ubicacion ?? "device_tracker.otto_q6")
+                    GraficoAuto(series: [(a.carga, "Carga", "%", Color.green), (a.autonomia, "Autonomía", "km", Color.blue)])
+                    if casa.manifiesto?.ahora?.wallbox != nil {
+                        VStack(alignment: .leading, spacing: 10) {
+                            Text("Wallbox").font(.title3.bold()).padding(.horizontal, 4)
+                            WallboxPanel()
+                        }
+                    }
+                }
+                .padding()
+            } else {
+                ContentUnavailableView("Sin auto en este sitio", systemImage: "car.side")
+            }
+        }
+        .background(Color(uiColor: .systemGroupedBackground))
+        .refreshable { await casa.recargar() }
+        .navigationTitle("Auto")   // el nombre del auto ya va en la tarjeta de arriba
+        .navigationBarTitleDisplayMode(.inline)
+    }
+
+    private func cabecera(_ a: Manifiesto.Auto, _ l: LecturaAuto) -> some View {
+        VStack(spacing: 10) {
+            HStack(alignment: .firstTextBaseline) {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(a.nombre).font(.title2.weight(.semibold))
+                    HStack(spacing: 6) {
+                        Circle().fill(l.estado.color).frame(width: 8, height: 8).shadow(color: l.estado.color, radius: 4)
+                        Text(l.estado.texto).font(.subheadline).foregroundStyle(.white.opacity(0.7))
+                    }
+                }
+                Spacer()
+                if let u = casa.e(a.ubicacion), u.disponible {
+                    Text(u.estado == "home" ? "En casa" : u.estado == "not_home" ? "Fuera de casa" : u.estado)
+                        .font(.subheadline).foregroundStyle(.white.opacity(0.7))
+                }
+            }
+            FotoAuto(ruta: a.foto).frame(maxWidth: 520).padding(.horizontal, -6)
+            HStack(alignment: .firstTextBaseline, spacing: 28) {
+                Button { nav.entidad = a.carga } label: { grande(l.carga, "%") }.buttonStyle(.plain)
+                Button { nav.entidad = a.autonomia } label: { grande(l.km, "km") }.buttonStyle(.plain)
+            }
+            BarraCarga(fraccion: (l.carga ?? 0) / 100, color: l.colorCarga, animada: l.cargando).frame(height: 6).padding(.horizontal, 20)
+            Text(l.estimada ? "Estimado con lo que entregó el wallbox desde la última lectura"
+                            : "% estimado con la energía, calibrado con el MMI")
+                .font(.caption2).foregroundStyle(.white.opacity(0.45))
+        }
+        .foregroundStyle(.white)
+        .padding(18)
+        .background(fondoAuto, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+    }
+
+    private func grande(_ v: Double?, _ u: String) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: 3) {
+            Text(v.map { Fmt.num($0) } ?? "–").font(.system(size: 52, weight: .light))
+            Text(u).font(.title3).foregroundStyle(.white.opacity(0.7))
+        }
+    }
+
+    @ViewBuilder private func fichas(_ a: Manifiesto.Auto) -> some View {
+        let n = { (id: String?) in casa.e(id)?.numero }
+        ficha(a.exterior, "mdi:thermometer", n(a.exterior).map { "\(Fmt.num($0))°" }, "Exterior", .hogar("orange"))
+        ficha(a.bat12, "mdi:car-battery", n(a.bat12).map { "\(Fmt.num($0)) %" },
+              n(a.v12).map { "12 V · \(Fmt.num($0, 1)) V" } ?? "Batería 12 V", .hogar("green"))
+        ficha(a.consumo, "mdi:lightning-bolt-outline", n(a.consumo).map { "\(Fmt.num($0, 1)) kWh" }, "Cada 100 km", .hogar("amber"))
+        ficha(a.odometro, "mdi:counter", n(a.odometro).map { "\(Fmt.num($0)) km" }, "Odómetro", .hogar("blue"))
+        ficha(a.energia, "mdi:battery-high", n(a.energia).map { "\(Fmt.num($0, 1)) kWh" }, "Energía", .hogar("teal"))
+        ficha(a.celdas, "mdi:battery-sync-outline", n(a.celdas).map { "\(Fmt.num($0, 1)) mV" }, "Celdas Δ", .hogar("purple"))
+    }
+
+    private func ficha(_ id: String?, _ icono: String, _ valor: String?, _ etiqueta: String, _ color: Color) -> some View {
+        Button { nav.entidad = id } label: { Ficha(icono: icono, valor: valor ?? "–", etiqueta: etiqueta, color: color) }
+            .buttonStyle(.plain)
+    }
+}
+
+// MARK: mapa de recorridos
+
+struct MapaRecorridos: View {
+    @Environment(Casa.self) private var casa
+    let entidad: String
+    @State private var rango = 0
+    @State private var tramos: [[CLLocationCoordinate2D]] = []
+    @State private var posicion: MapCameraPosition = .automatic
+    private let rangos: [(String, Double)] = [("Hoy", 0), ("7 días", 168), ("30 días", 720)]
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack {
+                Text("Recorridos").font(.title3.bold())
+                Spacer()
+                Picker("", selection: $rango) { ForEach(rangos.indices, id: \.self) { Text(rangos[$0].0).tag($0) } }
+                    .pickerStyle(.segmented).frame(width: 210)
+            }
+            .padding(.horizontal, 4)
+            Map(position: $posicion) {
+                ForEach(tramos.indices, id: \.self) { i in
+                    MapPolyline(coordinates: tramos[i]).stroke(.blue.opacity(0.25), lineWidth: 9)
+                    MapPolyline(coordinates: tramos[i]).stroke(Color(red: 0.35, green: 0.69, blue: 1), lineWidth: 3)
+                    if let p = tramos[i].first {
+                        Annotation("", coordinate: p) { Circle().stroke(.blue, lineWidth: 2).fill(.black).frame(width: 9, height: 9) }
+                    }
+                }
+                if let ahora {
+                    Annotation("Audi Q6", coordinate: ahora) {
+                        Image(systemName: "car.side.fill").font(.system(size: 15)).foregroundStyle(.white)
+                            .frame(width: 34, height: 34).background(.blue, in: Circle())
+                            .overlay(Circle().stroke(.white, lineWidth: 3)).shadow(radius: 4)
+                    }
+                    .annotationTitles(.hidden)
+                }
+            }
+            .mapStyle(.standard(emphasis: .muted, pointsOfInterest: .excludingAll))
+            .environment(\.colorScheme, .dark)
+            .frame(height: 300)
+            .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+            HStack(spacing: 22) {
+                VStack(alignment: .leading) { Text("\(Fmt.num(km, km < 10 ? 1 : 0)) km").font(.headline); Text("recorridos").font(.caption).foregroundStyle(.secondary) }
+                VStack(alignment: .leading) { Text("\(viajes)").font(.headline); Text(viajes == 1 ? "viaje" : "viajes").font(.caption).foregroundStyle(.secondary) }
+            }
+            .padding(.horizontal, 4)
+        }
+        .grupo()
+        .task(id: rango) { await cargar() }
+    }
+
+    private var ahora: CLLocationCoordinate2D? {
+        guard let e = casa.e(entidad), let la = e.num("latitude"), let lo = e.num("longitude") else { return nil }
+        return CLLocationCoordinate2D(latitude: la, longitude: lo)
+    }
+
+    private var largos: [(tramo: [CLLocationCoordinate2D], km: Double)] {
+        tramos.map { t in (t, zip(t, t.dropFirst()).reduce(0) { $0 + Self.km($1.0, $1.1) }) }.filter { $0.km >= 0.3 }
+    }
+    private var km: Double { largos.reduce(0) { $0 + $1.km } }
+    private var viajes: Int { largos.count }
+
+    static func km(_ a: CLLocationCoordinate2D, _ b: CLLocationCoordinate2D) -> Double {
+        CLLocation(latitude: a.latitude, longitude: a.longitude).distance(from: CLLocation(latitude: b.latitude, longitude: b.longitude)) / 1000
+    }
+
+    private func cargar() async {
+        var horas = rangos[rango].1
+        if horas == 0 { horas = Date().timeIntervalSince(Calendar.current.startOfDay(for: Date())) / 3600 }
+        let f = ISO8601DateFormatter()
+        let r = try? await casa.comando(["type": "history/history_during_period", "entity_ids": [entidad],
+                                         "minimal_response": false, "no_attributes": false, "significant_changes_only": false,
+                                         "start_time": f.string(from: Date().addingTimeInterval(-horas * 3600))])
+        let filas = ((r as? [String: Any])?[entidad] as? [[String: Any]]) ?? []
+        // un corte de > 15 min sin posición separa viajes; se ignoran puntos imprecisos (> 60 m)
+        var res: [[CLLocationCoordinate2D]] = [], actual: [CLLocationCoordinate2D] = [], ultimo = 0.0
+        var lat: Double?, lon: Double?, prec = 0.0
+        for x in filas {
+            if let a = x["a"] as? [String: Any] {
+                if let v = a["latitude"] as? Double { lat = v }
+                if let v = a["longitude"] as? Double { lon = v }
+                if let v = a["gps_accuracy"] as? Double { prec = v } else if let v = a["gps_accuracy"] as? Int { prec = Double(v) }
+            }
+            let t = (x["lu"] as? Double) ?? (x["lc"] as? Double) ?? 0
+            guard let la = lat, let lo = lon, prec <= 60 else { continue }
+            if !actual.isEmpty, t - ultimo > 900 { res.append(actual); actual = [] }
+            actual.append(CLLocationCoordinate2D(latitude: la, longitude: lo)); ultimo = t
+        }
+        if !actual.isEmpty { res.append(actual) }
+        tramos = res
+        let todos = res.flatMap { $0 } + (ahora.map { [$0] } ?? [])
+        if todos.count > 1 {
+            let r = MKPolyline(coordinates: todos, count: todos.count).boundingMapRect
+            posicion = .rect(r.insetBy(dx: -r.width * 0.15 - 600, dy: -r.height * 0.15 - 600))
+        } else if let p = todos.first {
+            posicion = .region(MKCoordinateRegion(center: p, latitudinalMeters: 2500, longitudinalMeters: 2500))
+        }
+    }
+}
+
+// MARK: gráficos de carga y autonomía (historial en escalones: con el auto apagado no hay lecturas)
+
+struct GraficoAuto: View {
+    @Environment(Casa.self) private var casa
+    let series: [(id: String?, nombre: String, unidad: String, color: Color)]
+    @State private var rango = 0
+    @State private var datos: [String: [Casa.Punto]] = [:]
+    private let rangos: [(String, Double)] = [("24 h", 24), ("7 d", 168), ("30 d", 720)]
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack {
+                Text("Batería").font(.title3.bold())
+                Spacer()
+                Picker("", selection: $rango) { ForEach(rangos.indices, id: \.self) { Text(rangos[$0].0).tag($0) } }
+                    .pickerStyle(.segmented).frame(width: 170)
+            }
+            .padding(.horizontal, 4)
+            ForEach(series.indices, id: \.self) { i in
+                let s = series[i]
+                VStack(alignment: .leading, spacing: 4) {
+                    HStack(alignment: .firstTextBaseline) {
+                        Text(s.nombre).font(.subheadline).foregroundStyle(.secondary)
+                        Spacer()
+                        Text("\(Fmt.num(casa.e(s.id)?.numero)) \(s.unidad)").font(.title3.weight(.light))
+                    }
+                    let pts = datos[s.id ?? ""] ?? []
+                    if pts.count < 2 {
+                        Text("Sin datos en este período todavía").font(.caption).foregroundStyle(.secondary)
+                            .frame(maxWidth: .infinity, minHeight: 90)
+                    } else {
+                        Chart(pts) { p in
+                            AreaMark(x: .value("t", p.t), y: .value(s.nombre, p.v))
+                                .interpolationMethod(.stepEnd)
+                                .foregroundStyle(LinearGradient(colors: [s.color.opacity(0.35), s.color.opacity(0)], startPoint: .top, endPoint: .bottom))
+                            LineMark(x: .value("t", p.t), y: .value(s.nombre, p.v))
+                                .interpolationMethod(.stepEnd).foregroundStyle(s.color)
+                        }
+                        .chartYScale(domain: .automatic(includesZero: false))
+                        .frame(height: 110)
+                    }
+                }
+            }
+        }
+        .grupo()
+        .task(id: rango) { await cargar() }
+    }
+
+    private func cargar() async {
+        let f = ISO8601DateFormatter(), ids = series.compactMap(\.id)
+        let r = try? await casa.comando(["type": "history/history_during_period", "entity_ids": ids, "minimal_response": true,
+                                         "no_attributes": true, "significant_changes_only": false,
+                                         "start_time": f.string(from: Date().addingTimeInterval(-rangos[rango].1 * 3600))])
+        var d: [String: [Casa.Punto]] = [:]
+        for id in ids {
+            var pts = (((r as? [String: Any])?[id] as? [[String: Any]]) ?? []).compactMap { x -> Casa.Punto? in
+                guard let v = Double(x["s"] as? String ?? "") else { return nil }
+                return Casa.Punto(t: Date(timeIntervalSince1970: (x["lu"] as? Double) ?? (x["lc"] as? Double) ?? 0), v: v)
+            }
+            if let v = casa.e(id)?.numero { pts.append(Casa.Punto(t: Date(), v: v)) }
+            d[id] = Casa.reducir(pts)
+        }
+        datos = d
+    }
+}

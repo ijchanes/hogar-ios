@@ -16,7 +16,7 @@ struct InicioView: View {
 
     /// Bloques del inicio (en el orden por defecto); Personalizar los reordena, oculta o suma secciones de otras vistas.
     static let bloques: [Unidad] = [("cabecera", "Saludo y familia"), ("tiempo", "Clima exterior y pronóstico"),
-                                    ("atencion", "Atención (alertas)"), ("ahora", "Ahora"), ("resumen", "Resumen de la casa"),
+                                    ("atencion", "Atención (alertas)"), ("ahora", "Ahora"), ("auto", "Auto"), ("resumen", "Resumen de la casa"),
                                     ("energia", "Energía"), ("clima", "Clima interior"), ("favoritos", "Favoritos"),
                                     ("flujos", "Flujos"), ("habitaciones", "Habitaciones"), ("actividad", "Actividad")]
         .map { Unidad(id: $0.0, titulo: $0.1, nodos: []) }
@@ -104,6 +104,7 @@ struct InicioView: View {
                         LazyVGrid(columns: cols, spacing: 10) { FichasAhora(m: m, hoja: $hoja) }
                     }
                     .grupo()
+            case "auto": if let a = casa.auto { AutoResumen(a: a).grupo() }
             case "resumen": ResumenCasa()
             case "energia":
                     VStack(alignment: .leading, spacing: 10) {

@@ -12,6 +12,8 @@ struct WallboxAtributos: ActivityAttributes {
         var km: Double?         // autonomía agregada
         var clp: Double?        // kWh × tarifa actual
         var estado: String?     // estado del Wallbox («Charging», «Paused by user»…) o «Terminada»
+        var soc: Double? = nil  // % estimado del auto (sensor.audi_q6_carga_estimada; 2026-10-29)
+        var eta80: Double? = nil // cuándo llega a 80 % (epoch, s), si todavía no llega
         var t: Double           // hora de la lectura (epoch, s)
     }
     var inicio: Double          // cuándo empezó la carga (epoch, s): el cronómetro corre solo en la pantalla

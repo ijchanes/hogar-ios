@@ -35,8 +35,10 @@ struct Pestanas: View {
     private var fila2: [Destino] {
         [Destino(id: "seguridad", nombre: "Seguridad", icono: "mdi:shield-home"),
          Destino(id: "clima", nombre: "Clima", icono: "mdi:home-thermometer-outline"),
-         casa.manifiesto?.ahora?.wallbox != nil ? Destino(id: "wallbox", nombre: "Wallbox", icono: "mdi:ev-station")
-                                               : Destino(id: "camaras", nombre: "Cámaras", icono: "mdi:cctv"),
+         // Auto (2026-10-29) en lugar de Wallbox para quien lo ve: el panel del wallbox va dentro de Auto
+         casa.auto != nil ? Destino(id: "auto", nombre: "Auto", icono: "mdi:car-electric")
+         : casa.manifiesto?.ahora?.wallbox != nil ? Destino(id: "wallbox", nombre: "Wallbox", icono: "mdi:ev-station")
+                                                 : Destino(id: "camaras", nombre: "Cámaras", icono: "mdi:cctv"),
          Destino(id: "noc", nombre: "NOC", icono: "mdi:server-network")]
     }
 
@@ -47,6 +49,7 @@ struct Pestanas: View {
         let todas = [Destino(id: "energia-plus", nombre: "Energía+", icono: "mdi:lightning-bolt-circle"),
                      Destino(id: "noc", nombre: "NOC · red", icono: "mdi:server-network"),
                      Destino(id: "camaras", nombre: "Cámaras", icono: "mdi:cctv"),
+                     Destino(id: "wallbox", nombre: "Wallbox", icono: "mdi:ev-station"),
                      Destino(id: "musica", nombre: "Música", icono: "mdi:speaker"),
                      Destino(id: "actividad", nombre: "Actividad", icono: "mdi:timeline-clock-outline"),
                      Destino(id: "movimiento", nombre: "Movimiento", icono: "mdi:motion-sensor"),
@@ -58,7 +61,8 @@ struct Pestanas: View {
                      Destino(id: "ajustes", nombre: "Ajustes", icono: "mdi:cog-outline")]
         let enFilas = Set(vivas)
         // sin lo que ya está en las filas ni las vistas del web que este sitio no tiene (Marbella: sin NAS ni Docker)
-        return todas.filter { !enFilas.contains($0.id) && (!Self.esWeb($0.id) || casa.vistas[$0.id] != nil) }
+        return todas.filter { !enFilas.contains($0.id) && (!Self.esWeb($0.id) || casa.vistas[$0.id] != nil)
+                              && ($0.id != "wallbox" || casa.manifiesto?.ahora?.wallbox != nil) }
     }
 
     static func esWeb(_ id: String) -> Bool { ["energia-plus", "noc", "docker"].contains(id) || id.hasPrefix("homelab-") }
@@ -105,6 +109,7 @@ struct Pestanas: View {
         case "movimiento": MovimientoView()
         case "baterias": BateriasView()
         case "wallbox": ScrollView { WallboxPanel().padding() }.navigationTitle("Wallbox")
+        case "auto": AutoView()
         default:
             if id.hasPrefix("#") { PopupGenerico(hash: id) } else { VistaGenerica(clave: id) }
         }

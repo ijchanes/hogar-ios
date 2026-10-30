@@ -66,6 +66,16 @@ struct Manifiesto: Decodable {
     let atencion: String?
     /// equipo → su sensor de potencia (ha_dashboards/potencias.py): «Encendida · 45 W» en fichas y tiles
     let potencias: [String: String]?
+    /// Audi Q6 (2026-10-29): sección Auto (grupo del Inicio + pestaña). Solo Terralta y solo para `usuarios`.
+    let auto: Auto?
+
+    struct Auto: Decodable {
+        let nombre: String
+        let foto: String?
+        let usuarios: [String]?
+        let carga, autonomia, energia, maxima, lectura, velocidad, exterior, bat12, v12, odometro, consumo, celdas: String?
+        let en_linea, usb, lte, ubicacion, wallbox, sesion: String?
+    }
 
     struct Resumen: Decodable {
         let potencia, kwh_hoy, gasto_hoy, precio, temp, hum, ventanas, luces: String?

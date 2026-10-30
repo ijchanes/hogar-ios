@@ -39,16 +39,40 @@ final class Avisos: NSObject, UNUserNotificationCenterDelegate {
     }
 
     /// Con la app abierta también se muestra (si no, iOS lo descarta en silencio).
-    nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter, willPresent notification: UNNotification)
-        async -> UNNotificationPresentationOptions { [.banner, .list, .sound] }
-
-    /// Botón de un aviso → el HA que lo mandó.
-    nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse) async {
-        let id = response.actionIdentifier
-        guard id != UNNotificationDefaultActionIdentifier, id != UNNotificationDismissActionIdentifier else { return }
-        let sitio = Sitio.porId(response.notification.request.content.userInfo["sitio"] as? String)
-        _ = await Lector.script("hogar_app_accion", datos: ["action": id], sitio: sitio)
+    /// Versiones con completion handler, llamado en el hilo principal (2026-10-29): las `async` de este delegado
+    /// nonisolated las completaba iOS desde un hilo secundario y UIKit abortaba al tocar un botón del aviso
+    /// (crash de la 0.9.1 con «Limpiar» de la Roomba: SIGABRT en `Avisos.userNotificationCenter(_:didReceive:)`).
+    nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter, willPresent notification: UNNotification,
+                                            withCompletionHandler completionHandler: @escaping (UNNotificationPresentationOptions) -> Void) {
+        let fin = Completar(completionHandler)
+        DispatchQueue.main.async { fin.f([.banner, .list, .sound]) }
     }
+
+    /// Botón de un aviso → el HA que lo mandó; iOS espera el aviso de término antes de suspender la app.
+    nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse,
+                                            withCompletionHandler completionHandler: @escaping () -> Void) {
+        let fin = Completar0(completionHandler)
+        let id = response.actionIdentifier
+        guard id != UNNotificationDefaultActionIdentifier, id != UNNotificationDismissActionIdentifier else {
+            DispatchQueue.main.async { fin.f() }
+            return
+        }
+        let sitio = Sitio.porId(response.notification.request.content.userInfo["sitio"] as? String)
+        Task.detached {
+            _ = await Lector.script("hogar_app_accion", datos: ["action": id], sitio: sitio)
+            DispatchQueue.main.async { fin.f() }
+        }
+    }
+}
+
+/// Envuelve el completion handler de iOS para pasarlo entre hilos (se llama una sola vez, en el principal).
+private final class Completar<T>: @unchecked Sendable {
+    let f: (T) -> Void
+    init(_ f: @escaping (T) -> Void) { self.f = f }
+}
+private final class Completar0: @unchecked Sendable {
+    let f: () -> Void
+    init(_ f: @escaping () -> Void) { self.f = f }
 }
 
 final class AppDelegado: NSObject, UIApplicationDelegate {

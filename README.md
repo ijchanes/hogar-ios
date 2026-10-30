@@ -47,6 +47,24 @@ de verdad, no un envoltorio web). Distribución: Apple Developer Program → ins
   App Store Connect `34D7M8KL8N` (rol Administrador, que la firma en la nube exige; `.p8` solo en el Mac). La app en
   App Store Connect se llama «Nutella» (`cl.terralta.hogar`); el número de build es la fecha `yyMMddHHmm`
 
+## v0.10.0 (2026-10-29) — Auto (sin compilar aún: el Mac Studio no respondía por SSH)
+- **Audi Q6** (`Vistas/AutoView.swift`), espejo de `/audi-q6` del web, **solo Terralta y solo para `auto.usuarios`**
+  del manifiesto (hoy Ignacio: la ubicación es del dueño): grupo **«Auto»** en el Inicio (foto, %, km, estado y franja
+  «Cargando») que abre la pantalla completa, y **pestaña «Auto»** en la fila 2 del menú en lugar de Wallbox (el panel
+  del wallbox va al final de Auto; Wallbox pasa a «Más»). Pantalla: foto sobre su mismo fondo oscuro, carga % y
+  autonomía (estimadas con el wallbox cuando el auto está apagado cargando: `sensor.audi_q6_carga_estimada`), sección
+  «Cargando» (rayo que late, kW, kWh y km de la sesión, barra animada, cuánto falta para 80 % y 100 %), 6 fichas,
+  **mapa de recorridos** (MapKit oscuro, Hoy | 7 días | 30 días desde el historial de `device_tracker.otto_q6`, km y
+  viajes) y **gráficos** de carga y autonomía (Swift Charts en escalones, 24 h | 7 d | 30 d)
+- **Caída al tocar un botón de un aviso** (0.9.1, «Limpiar» de la Roomba): el delegado de notificaciones usaba las
+  versiones `async` (nonisolated) y iOS las completaba fuera del hilo principal → SIGABRT. Ahora usa las de completion
+  handler y lo llama en el principal, después de mandar la acción a HA (`Core/Avisos.swift`)
+- **Datos del auto con atraso** (2026-10-29 tarde: el Otto va siempre en el USB del Audi y otto-telemetria lee la
+  grabación en segundo plano de Car Scanner, que escribe por bloques): con el auto encendido el estado dice de cuándo
+  son los datos («Encendido · datos hace 4 min») si pasan de 2 min. Igual en el web
+- **Live Activity del wallbox** con el % del auto y «80 % a las HH:MM» (`soc`, `eta80` en `WallboxAtributos.ContentState`,
+  opcionales; los calcula `stacks/hogar-push` desde `auto_carga`/`auto_energia` del `resumen` del manifiesto)
+
 ## v0.9.1 (2026-10-28)
 - **Dispositivos caídos, no entidades** (corrección del dueño: las entidades caídas «siempre hay y es irrelevante»):
   `DispositivosCaídos` = nodo nativo `caidos` (el web lo marca con `app_nativo` en `noc_comun.caidos_lista()`), lee el

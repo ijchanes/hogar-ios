@@ -170,7 +170,7 @@ struct PestanaNav<C: View>: View {
                         switch r {
                         case .vista(let k): VistaGenerica(clave: k)
                         case .popup(let h): PopupGenerico(hash: h)
-                        case .nativa: ClimaView()
+                        case .nativa(let k): if k == "auto" { AutoView() } else { ClimaView() }
                         }
                     }
                     .contentMargins(.bottom, margenMenu, for: .scrollContent)
