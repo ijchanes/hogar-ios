@@ -53,6 +53,9 @@ final class AutoQ6: NSObject {
     @ObservationIgnored private var ultimoGps: (t: Date, l: CLLocation)?
     @ObservationIgnored private var token: (base: URL, access: String, vence: Date)?
     @ObservationIgnored private var pendientes: [[String: Any]] = []
+    /// Una sola vuelta vacía la cola: el GPS y el OBD llaman a `reportar` a la vez y dos vueltas mandaban el mismo
+    /// dato y el segundo `removeFirst` caía sobre la cola vacía (cierre de la 0.14.2, 31-oct)
+    @ObservationIgnored private var vaciando = false
 
     /// Lo que no se pudo enviar (OBD y GPS, en orden). Tope ~2 h de viaje: lo más viejo se descarta primero.
     private static let maxPendientes = 1000
@@ -265,13 +268,21 @@ final class AutoQ6: NSObject {
         } else {
             guard await enviar(datos) else { return }
         }
+        porEnviar = pendientes.count
+        guard !vaciando else { guardarPendientes(); return }
+        vaciando = true
+        defer { vaciando = false }
         var enviados = 0
         while enviados < 40, let d = pendientes.first {
             guard await enviar(d) else { break }
-            pendientes.removeFirst()
+            if !pendientes.isEmpty { pendientes.removeFirst() }
             enviados += 1
         }
         porEnviar = pendientes.count
+        guardarPendientes()
+    }
+
+    private func guardarPendientes() {
         if let d = try? JSONSerialization.data(withJSONObject: pendientes) {
             try? d.write(to: Self.archivoPendientes, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
         }
