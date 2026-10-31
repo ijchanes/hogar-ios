@@ -242,8 +242,19 @@ struct AutoView: View {
                     if l.cargando { FranjaCarga(l: l) }
                     LazyVGrid(columns: cols, spacing: 10) { fichas(a) }.grupo()
                     VStack(alignment: .leading, spacing: 10) {
-                        Text("Batería").font(.title3.bold()).padding(.horizontal, 4)
-                        LazyVGrid(columns: cols, spacing: 10) { bateria(a) }.grupo()
+                        HStack {
+                            Text("Batería").font(.title3.bold())
+                            Spacer()
+                            if a.bateria != nil {
+                                Button("Editar") { editarBateria = true }.font(.subheadline)
+                            }
+                        }
+                        .padding(.horizontal, 4)
+                        if let cat = a.bateria {
+                            LazyVGrid(columns: cols, spacing: 10) { ForEach(elegidas(cat)) { fichaBateria($0) } }.grupo()
+                        } else {
+                            LazyVGrid(columns: cols, spacing: 10) { bateria(a) }.grupo()
+                        }
                     }
                     MapaRecorridos(entidad: a.ubicacion ?? "device_tracker.otto_q6", anterior: a.ubicacion_otto)
                     GraficoAuto(series: [(a.carga, "Carga", "%", Color.green), (a.autonomia, "Autonomía", "km", Color.blue)])
@@ -263,6 +274,39 @@ struct AutoView: View {
         .refreshable { await casa.recargar() }
         .navigationTitle("Auto")   // el nombre del auto ya va en la tarjeta de arriba
         .navigationBarTitleDisplayMode(.inline)
+        .sheet(isPresented: $editarBateria) {
+            if let cat = casa.auto?.bateria { EditarBateria(catalogo: cat, elegidasRaw: $bateriaElegidas) }
+        }
+    }
+
+    // MARK: batería a elección (2026-10-30, pedido del dueño): catálogo del manifiesto, elección y orden en el iPhone
+
+    /// claves elegidas, en orden, separadas por coma; vacío = las `defecto` del catálogo
+    @AppStorage("auto.bateria") private var bateriaElegidas = ""
+    @State private var editarBateria = false
+
+    private func elegidas(_ cat: [Manifiesto.FichaBateria]) -> [Manifiesto.FichaBateria] {
+        EditarBateria.elegidas(cat, bateriaElegidas)
+    }
+
+    private func fichaBateria(_ f: Manifiesto.FichaBateria) -> some View {
+        let n = { (id: String?) in casa.e(id)?.numero }
+        let dec = f.dec ?? 0, u = f.unidad ?? ""
+        let v1 = n(f.ent), v2 = n(f.ent2)
+        var valor: String?
+        var color = Color.hogar(f.color)
+        switch f.tipo {
+        case "rango":
+            if let lo = v1, let hi = v2 { valor = "\(Fmt.num(lo, dec))–\(Fmt.num(hi, dec))\(u)" }
+            else { valor = (v2 ?? v1).map { "\(Fmt.num($0, dec))\(u)" } }
+        case "salud":
+            valor = v1.map { "\(Fmt.num($0, dec))\(u)" }
+            if let s = v1 { color = s >= 90 ? .hogar("green") : s >= 80 ? .hogar("amber") : .hogar("red") }
+        default:
+            valor = v1.map { "\(Fmt.num($0, dec))\(u)" }
+        }
+        let etiqueta = f.sub.flatMap { s in v2.map { s.replacingOccurrences(of: "{}", with: Fmt.num($0, f.dec2 ?? 0)) } } ?? f.etiqueta
+        return ficha(f.tipo == "rango" ? (f.ent2 ?? f.ent) : f.ent, f.icono, valor, etiqueta, color)
     }
 
     private func cabecera(_ a: Manifiesto.Auto, _ l: LecturaAuto) -> some View {
@@ -509,5 +553,64 @@ struct GraficoAuto: View {
             d[id] = Casa.reducir(pts)
         }
         datos = d
+    }
+}
+
+// MARK: editor del grupo «Batería»: activar/desactivar y ordenar (arrastrar)
+
+struct EditarBateria: View {
+    let catalogo: [Manifiesto.FichaBateria]
+    @Binding var elegidasRaw: String
+    @Environment(\.dismiss) private var cerrar
+    @State private var orden: [Manifiesto.FichaBateria] = []
+    @State private var activas: Set<String> = []
+
+    static func elegidas(_ cat: [Manifiesto.FichaBateria], _ raw: String) -> [Manifiesto.FichaBateria] {
+        let claves = raw.split(separator: ",").map(String.init)
+        if claves.isEmpty { return cat.filter { $0.defecto ?? false } }
+        let porClave = Dictionary(cat.map { ($0.clave, $0) }, uniquingKeysWith: { a, _ in a })
+        return claves.compactMap { porClave[$0] }
+    }
+
+    var body: some View {
+        NavigationStack {
+            List {
+                Section {
+                    ForEach(orden) { f in
+                        Toggle(isOn: Binding(get: { activas.contains(f.clave) },
+                                             set: { if $0 { activas.insert(f.clave) } else { activas.remove(f.clave) } })) {
+                            Label { Text(f.etiqueta) } icon: { Icono(nombre: f.icono, tam: 18).foregroundStyle(Color.hogar(f.color)) }
+                        }
+                    }
+                    .onMove { orden.move(fromOffsets: $0, toOffset: $1) }
+                } footer: {
+                    Text("Arrastra para cambiar el orden. Se guarda en este iPhone.")
+                }
+                Section {
+                    Button("Restablecer") {
+                        let def = catalogo.filter { $0.defecto ?? false }
+                        orden = def + catalogo.filter { !($0.defecto ?? false) }
+                        activas = Set(def.map(\.clave))
+                    }
+                }
+            }
+            .environment(\.editMode, .constant(.active))
+            .navigationTitle("Batería")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("Cancelar") { cerrar() } }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Listo") {
+                        elegidasRaw = orden.filter { activas.contains($0.clave) }.map(\.clave).joined(separator: ",")
+                        cerrar()
+                    }.bold()
+                }
+            }
+        }
+        .onAppear {
+            let ya = Self.elegidas(catalogo, elegidasRaw)
+            orden = ya + catalogo.filter { f in !ya.contains { $0.clave == f.clave } }
+            activas = Set(ya.map(\.clave))
+        }
     }
 }

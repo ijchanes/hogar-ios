@@ -80,6 +80,19 @@ struct Manifiesto: Decodable {
         let obd: AutoQ6.OBD?
         /// 2026-10-30: salud (energía máx. contra la de entrega) y temperatura y celdas de la batería (BMS)
         let salud, temp_bat_max, temp_bat_min, celda_max, celda_min: String?
+        /// 2026-10-30: catálogo del grupo «Batería» (hogar_app.BATERIA_Q6); el usuario elige cuáles ver y su orden
+        let bateria: [FichaBateria]?
+    }
+
+    /// Una ficha posible del grupo «Batería». tipo: valor (ent) · rango (ent–ent2) · salud (valor con color por umbral);
+    /// `sub` = subtítulo con «{}» reemplazado por ent2 (con dec2 decimales)
+    struct FichaBateria: Decodable, Identifiable, Hashable {
+        let clave, etiqueta, icono, color: String
+        let ent: String
+        let ent2, tipo, unidad, sub: String?
+        let dec, dec2: Int?
+        let defecto: Bool?
+        var id: String { clave }
     }
 
     struct Resumen: Decodable {

@@ -47,6 +47,12 @@ de verdad, no un envoltorio web). Distribución: Apple Developer Program → ins
   App Store Connect `34D7M8KL8N` (rol Administrador, que la firma en la nube exige; `.p8` solo en el Mac). La app en
   App Store Connect se llama «Nutella» (`cl.terralta.hogar`); el número de build es la fecha `yyMMddHHmm`
 
+## v0.13.0 (2026-10-30) — batería del Audi a elección
+- Auto → Batería: botón **Editar** (activar/desactivar y arrastrar para ordenar; se guarda en el iPhone, `auto.bateria`).
+  El catálogo viene del manifiesto (`hogar_app.BATERIA_Q6`: tipo valor/rango/salud, subtítulo con ent2), así que sumar
+  una ficha no exige recompilar. Nuevas: 12 V completo (corriente, salud, capacidad), DC/DC, voltaje HV, voltaje del
+  sistema, diferencia de temperatura. Sin elección se ven las 6 de antes
+
 ## v0.12.2 (2026-10-30) — batería del Audi
 - Auto: grupo **Batería** (salud = energía máx. contra la de entrega, energía de X kWh, temperatura mín–máx y celdas
   menor–mayor del BMS, diferencia entre celdas, 12 V); el primer grupo queda con exterior, consumo y odómetro. Entidades
