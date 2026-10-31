@@ -2,8 +2,7 @@ import SwiftUI
 import Charts
 
 /// Clima exterior (2026-10-31, pedido del dueño: el bloque del pronóstico era plano y tocarlo llevaba a la humedad del
-/// depto). Tarjeta compacta a la derecha de la familia, con el fondo del cielo de ahora y símbolos a color; al tocarla,
-/// hoja con dos pestañas: «Ahora» (detalle de las mediciones) y «Pronóstico» (24 h con gráfico y 6 días con rangos).
+/// depto). En la cabecera va integrado al fondo (`ClimaAmbiente.swift`); al tocar la temperatura, hoja con dos pestañas: «Ahora» (detalle de las mediciones) y «Pronóstico» (24 h con gráfico y 6 días con rangos).
 enum Cielo {
     static func simbolo(_ c: String, noche: Bool = false) -> String {
         switch c {
@@ -65,58 +64,6 @@ enum Cielo {
     static let hora: DateFormatter = { let f = DateFormatter(); f.dateFormat = "HH"; return f }()
 
     static func fecha(_ d: [String: Any]) -> Date? { d.s("datetime").flatMap { ISO8601DateFormatter.conFraccion($0) } }
-}
-
-/// Tarjeta del clima de la cabecera: símbolo, temperatura, condición y máx./mín. de hoy.
-struct TiempoCompacto: View {
-    @Environment(Casa.self) private var casa
-    @Environment(Navegador.self) private var nav
-    let entidad: String
-    @State private var hoy: [String: Any]?
-    @State private var abierta = ProcessInfo.processInfo.environment["HOGAR_HOJA"] == "tiempo"   // DEBUG: capturas
-
-    var body: some View {
-        let w = casa.e(entidad)
-        let c = w?.estado ?? ""
-        let noche = Cielo.esNoche(casa)
-        Button { abierta = true } label: {
-            VStack(alignment: .leading, spacing: 2) {
-                HStack(alignment: .top) {
-                    Image(systemName: Cielo.simbolo(c, noche: noche)).symbolRenderingMode(.multicolor).font(.system(size: 24))
-                    Spacer(minLength: 0)
-                    Image(systemName: "chevron.right").font(.caption2.weight(.bold)).foregroundStyle(.white.opacity(0.6))
-                }
-                Spacer(minLength: 0)
-                Text(Fmt.grados(w?.num("temperature"))).font(.system(size: 30, weight: .semibold, design: .rounded))
-                    .lineLimit(1).minimumScaleFactor(0.7)
-                Text(InicioView.clima(c)).font(.caption.weight(.semibold)).lineLimit(1)
-                if let hoy {
-                    Text("↑\(Fmt.num(hoy.d("temperature")))°  ↓\(Fmt.num(hoy.d("templow")))°").font(.caption2.weight(.medium))
-                        .foregroundStyle(.white.opacity(0.85))
-                }
-            }
-            .foregroundStyle(.white)
-            .padding(12)
-            .frame(width: 128, height: 112, alignment: .topLeading)
-            .background(Cielo.fondo(c, noche: noche), in: RoundedRectangle(cornerRadius: 20, style: .continuous))
-            .shadow(color: .black.opacity(0.12), radius: 6, y: 3)
-        }
-        .buttonStyle(.plain)
-        .accessibilityLabel("Clima, \(Fmt.grados(w?.num("temperature"))), \(InicioView.clima(c))")
-        .sheet(isPresented: $abierta) {
-            NavigationStack {
-                ClimaExteriorView(entidad: entidad)
-                    .toolbar { Button("Listo") { abierta = false } }
-            }
-            .environment(nav)
-            .presentationDetents([.large])
-        }
-        .task(id: casa.fase == .conectada) {
-            guard casa.fase == .conectada else { return }
-            let r = await casa.respuesta("weather", "get_forecasts", entidad: entidad, datos: ["type": "daily"])
-            hoy = (r?["forecast"] as? [[String: Any]])?.first
-        }
-    }
 }
 
 struct ClimaExteriorView: View {

@@ -47,6 +47,14 @@ de verdad, no un envoltorio web). Distribución: Apple Developer Program → ins
   App Store Connect `34D7M8KL8N` (rol Administrador, que la firma en la nube exige; `.p8` solo en el Mac). La app en
   App Store Connect se llama «Nutella» (`cl.terralta.hogar`); el número de build es la fecha `yyMMddHHmm`
 
+## v0.14.1 (2026-10-31) — clima integrado al fondo
+- El clima de la cabecera deja de ser tarjeta (pedido del dueño: «no un cuadrado estático»): `Vistas/ClimaAmbiente.swift`
+  dibuja el cielo de ahora detrás de toda la cabecera (resplandor del sol o la luna, nubes que derivan según la
+  nubosidad, lluvia que cae; Canvas animado que se funde con el fondo, en oscuro y claro) y la temperatura suelta a la
+  derecha de la familia; tocarla abre la hoja Ahora | Pronóstico. Se probaron tres propuestas (cielo, arco solar,
+  horizonte de 24 h) y eligió el cielo
+- Depuración: `CIELO=rainy|sunny|…` fuerza la condición, `APARIENCIA=dark|light` el modo del simulador
+
 ## v0.14.0 (2026-10-31) — clima, flujos, alarma, luces y piezas
 - **Clima exterior** en la cabecera, a la derecha de la familia (`Vistas/ClimaExterior.swift`): tarjeta con el fondo del
   cielo de ahora y símbolos SF a color; al tocarla, hoja con **Ahora** (humedad/rocío, viento con dirección, UV, nubosidad,

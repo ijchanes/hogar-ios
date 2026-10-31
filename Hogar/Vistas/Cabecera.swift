@@ -22,7 +22,13 @@ struct Cabecera: View {
             HStack(spacing: 14) {
                 ForEach(NodoID.lista(personas)) { p in Persona(p: p.nodo, enCasa: estaEnCasa(p.nodo)) }
                 Spacer(minLength: 0)
-                if let w = casa.manifiesto?.resumen.clima { TiempoCompacto(entidad: w) }
+                if let w = casa.manifiesto?.resumen.clima { TiempoAmbiente(entidad: w) }
+            }
+        }
+        // el cielo de ahora detrás de toda la cabecera (sube bajo la barra de navegación y se desvanece hacia abajo)
+        .background(alignment: .top) {
+            if let w = casa.manifiesto?.resumen.clima {
+                TiempoAmbiente(entidad: w, capa: .fondo).padding(.horizontal, -16).padding(.top, -110).padding(.bottom, -20)
             }
         }
     }
