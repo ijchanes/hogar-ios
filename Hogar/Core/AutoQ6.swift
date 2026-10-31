@@ -56,6 +56,7 @@ final class AutoQ6: NSObject {
     /// Una sola vuelta vacía la cola: el GPS y el OBD llaman a `reportar` a la vez y dos vueltas mandaban el mismo
     /// dato y el segundo `removeFirst` caía sobre la cola vacía (cierre de la 0.14.2, 31-oct)
     @ObservationIgnored private var vaciando = false
+    @ObservationIgnored private var vigia: Task<Void, Never>?
 
     /// Lo que no se pudo enviar (OBD y GPS, en orden). Tope ~2 h de viaje: lo más viejo se descarta primero.
     private static let maxPendientes = 1000
@@ -128,11 +129,38 @@ final class AutoQ6: NSObject {
         carplay = conectado
         if conectado {
             pausaHasta = .distantPast
-            if activo { encender(); iniciarGPS() }
-        } else if sesion == nil {
-            detenerGPS()
+            if activo { encender(); iniciarGPS(); vigilarAdaptador() }
+        } else {
+            vigia?.cancel(); vigia = nil
+            if sesion == nil { detenerGPS() }
         }
         await reportar(["tipo": "carplay", "conectado": conectado])
+    }
+
+    /// Escaneo preventivo (2026-10-31, pedido del dueño: con CarPlay ya enchufado el adaptador a veces no conectaba).
+    /// Con CarPlay conectado el auto está encendido: si el adaptador no está conectado, cada 20 s se cancela la conexión
+    /// pendiente (iOS a veces no la concreta) y se escanea de nuevo. El GPS del viaje mantiene viva la app en el fondo.
+    private func vigilarAdaptador() {
+        vigia?.cancel()
+        vigia = Task { [weak self] in
+            while !Task.isCancelled {
+                try? await Task.sleep(for: .seconds(20))
+                guard let self, !Task.isCancelled, self.carplay, self.activo else { return }
+                if self.periferico?.state != .connected { self.reintentar() }
+            }
+        }
+    }
+
+    private func reintentar() {
+        guard let c = central, c.state == .poweredOn else { return }
+        if let p = periferico, p.state == .connecting { c.cancelPeripheralConnection(p) }
+        pausaHasta = .distantPast
+        if c.isScanning { c.stopScan() }
+        // además de la conexión pendiente por identificador: un escaneo por los servicios ELM327 (por nombre al frente)
+        let enFrente = UIApplication.shared.applicationState == .active
+        c.scanForPeripherals(withServices: enFrente ? nil : Self.serviciosELM)
+        conectar()
+        estado = "Buscando el adaptador (CarPlay)…"
     }
 
     // MARK: Bluetooth
@@ -374,6 +402,7 @@ extension AutoQ6: CBCentralManagerDelegate, CBPeripheralDelegate, CLLocationMana
 
     nonisolated func centralManager(_ c: CBCentralManager, didConnect p: CBPeripheral) {
         MainActor.assumeIsolated {
+            if c.isScanning { c.stopScan() }
             escribir = nil; leer = nil
             p.discoverServices(nil)
         }

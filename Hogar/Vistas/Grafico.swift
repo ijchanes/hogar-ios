@@ -118,7 +118,7 @@ struct GrafNodo: View {
                         }
                     }
                     .chartForegroundStyleScale(domain: nombres, range: colores)
-                    .chartLegend(n.b("leyenda") && series.count > 1 ? .visible : .hidden)
+                    .chartLegend(.hidden)
                     .chartYScale(domain: dom)
                     .clipped()
                     .chartYAxis {
@@ -134,6 +134,17 @@ struct GrafNodo: View {
                         }
                     }
                     .frame(height: alto)
+                    // leyenda propia que salta de línea: la de Swift Charts va en una fila y cortaba «Home Office» (31-oct)
+                    if n.b("leyenda"), series.count > 1 {
+                        Flujo(espacio: 10) {
+                            ForEach(Array(nombres.enumerated()), id: \.offset) { i, nombre in
+                                HStack(spacing: 4) {
+                                    Circle().fill(colores[i]).frame(width: 8, height: 8)
+                                    Text(nombre).font(.caption).foregroundStyle(.secondary).lineLimit(1).fixedSize()
+                                }
+                            }
+                        }
+                    }
                 } else if datos != nil {
                     Text("Sin datos en este período.").font(.footnote).foregroundStyle(.secondary).frame(height: 60)
                 } else {
