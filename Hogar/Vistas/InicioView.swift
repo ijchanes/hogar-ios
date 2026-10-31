@@ -95,7 +95,7 @@ struct InicioView: View {
             case "ahora":
                     VStack(alignment: .leading, spacing: 10) {
                         Text("Ahora").font(.title3.bold()).padding(.horizontal, 4)
-                        LazyVGrid(columns: cols, spacing: 10) { FichasAhora(m: m, hoja: $hoja) }
+                        GrillaPrioridad(columnas: 3, espacio: 10) { FichasAhora(m: m, hoja: $hoja) }   // de lo más relevante a lo menos (31-oct)
                     }
                     .grupo()
             case "auto": if let a = casa.auto { AutoResumen(a: a).grupo() }
@@ -234,6 +234,7 @@ struct FichasAhora: View {
                 Ficha(icono: "mdi:shield-home-outline", valor: InicioView.alarma(al.estado), etiqueta: "Alarma",
                       color: InicioView.colorAlarma(al.estado))
             }
+            .prioridad(al.estado == "triggered" ? 300 : al.estado.hasPrefix("armed") ? 12 : 8)
         }
         if let sm = m.seguridad?.sismografo, casa.e(sm["n1"])?.estado == "on" {   // mientras dura el evento
             let fuerte = casa.e(sm["n2"])?.estado == "on"
@@ -241,33 +242,38 @@ struct FichasAhora: View {
                 Ficha(icono: "mdi:pulse", valor: fuerte ? "Sismo fuerte" : "Sismo en curso", etiqueta: "Sismógrafo",
                       color: .hogar(fuerte ? "red" : "amber"))
             }
+            .prioridad(290)
         }
         if let ag = casa.e(r.agua), ag.estado == "closed" {
-            detalle(ag.id) { Ficha(icono: "mdi:water-off", valor: "Cerrada", etiqueta: "Agua", color: .hogar("red")) }
+            detalle(ag.id) { Ficha(icono: "mdi:water-off", valor: "Cerrada", etiqueta: "Agua", color: .hogar("red")) }.prioridad(250)
         }
         if let p = casa.e(r.puerta) {
             detalle(p.id) {
                 Ficha(icono: p.estado == "on" ? "mdi:door-open" : "mdi:door-closed", valor: p.estado == "on" ? "Abierta" : "Cerrada",
                       etiqueta: "Puerta", color: p.estado == "on" ? .hogar("amber") : .hogar("green"))
             }
+            .prioridad(p.estado == "on" ? 95 : 3)
         }
         if let n = casa.e(r.luces)?.numero, n > 0 {
             boton(.luces) {
                 Ficha(icono: "mdi:lightbulb-group", valor: "\(Int(n)) \(n == 1 ? "prendida" : "prendidas")", etiqueta: "Luces",
                       color: .hogar("amber"))
             }
+            .prioridad(20 + n)
         }
         if let n = casa.e(r.ventanas)?.numero, n > 0 {
             boton(.ventanas) {
                 Ficha(icono: "mdi:window-open-variant", valor: "\(Int(n)) \(n == 1 ? "abierta" : "abiertas")",
                       etiqueta: "Ventanas", color: .hogar("blue"))
             }
+            .prioridad(60 + n)
         }
         if let pe = casa.e(r.personas) {
             boton(.presencia) {
                 Ficha(icono: "mdi:account-group-outline", valor: pe.estado == "0" ? "Casa vacía" : "\(pe.estado) en casa",
                       etiqueta: "Personas", color: .hogar("indigo"))
             }
+            .prioridad(15)
         }
         if let a {
             if (casa.e(a.parlantes_activos)?.numero ?? 0) > 0 {
@@ -275,9 +281,10 @@ struct FichasAhora: View {
                 boton(.musica) {
                     Ficha(icono: "mdi:speaker-play", valor: activo?.nombre ?? "Sonando", etiqueta: "Música", color: .hogar("blue"))
                 }
+                .prioridad(35)
             }
             if let px = casa.e(a.plex)?.numero, px > 0 {
-                boton(.musica) { Ficha(icono: "mdi:plex", valor: "\(Int(px)) reproduciendo", etiqueta: "Plex", color: .hogar("amber")) }
+                boton(.musica) { Ficha(icono: "mdi:plex", valor: "\(Int(px)) reproduciendo", etiqueta: "Plex", color: .hogar("amber")) }.prioridad(34)
             }
             ForEach(a.lavanderia, id: \.e) { l in
                 if let e = casa.e(l.e), !["Apagada", "unavailable", "unknown"].contains(e.estado) {
@@ -285,26 +292,29 @@ struct FichasAhora: View {
                           valor: ["Terminó": "Lista", "Antiarrugas": "Lista · vueltas"][e.estado] ?? e.estado, etiqueta: l.n,
                           color: .hogar(["Lavando": "blue", "Secando": "orange", "Terminó": "green", "Antiarrugas": "green",
                                          "Ropa adentro": "amber"][e.estado] ?? "grey")) }
+                    .prioridad(["Terminó", "Antiarrugas", "Ropa adentro"].contains(e.estado) ? 75 : 50)
                 }
             }
             ForEach(a.cocina, id: \.e) { c in
                 if let w = casa.e(c.e)?.numero, w > 40 {
-                    detalle(c.e) { Ficha(icono: c.i, valor: Fmt.watts(w), etiqueta: c.n, color: .hogar("orange")) }
+                    detalle(c.e) { Ficha(icono: c.i, valor: Fmt.watts(w), etiqueta: c.n, color: .hogar("orange")) }.prioridad(55 + Self.consumo(w))
                 }
             }
             if casa.e(a.lavavajillas)?.estado == "on", let lv = a.lavavajillas {
-                detalle(lv) { Ficha(icono: "mdi:dishwasher", valor: "Lavando", etiqueta: "Lavavajillas", color: .hogar("blue")) }
+                detalle(lv) { Ficha(icono: "mdi:dishwasher", valor: "Lavando", etiqueta: "Lavavajillas", color: .hogar("blue")) }.prioridad(50)
             }
             if let rb = casa.e(a.aspiradora), !["docked", "unavailable", "unknown"].contains(rb.estado) {
                 detalle(rb.id) { Ficha(icono: "mdi:robot-vacuum", valor: ["cleaning": "Limpia", "returning": "Vuelve", "idle": "En pausa",
                                                          "error": "Error", "paused": "En pausa"][rb.estado] ?? rb.estado,
                       etiqueta: "Robot", color: rb.estado == "error" ? .hogar("red") : .hogar("blue")) }
+                .prioridad(rb.estado == "error" ? 200 : 45)
             }
             if let wb = a.wallbox, let w = casa.e(wb.p)?.numero, w > 200 {
                 boton(.wallbox) {
                     Ficha(icono: "mdi:ev-station", valor: Fmt.watts(w), etiqueta: "Wallbox · \(WallboxPanel.amperes(casa, wb))",
                           color: .hogar("green"))
                 }
+                .prioridad(40 + Self.consumo(w))
             }
             if let dh = a.deshumidificador, let e = casa.e(dh) {
                 // las piezas húmedas arriba (sobre la meta del equipo); si ninguna lo está, la más húmeda
@@ -319,6 +329,7 @@ struct FichasAhora: View {
                     Ficha(icono: "mdi:air-humidifier", valor: tope, etiqueta: sub,
                           color: humedas.isEmpty ? .hogar("teal") : .hogar("blue"), activa: e.estado == "on" || !humedas.isEmpty)
                 }
+                .prioridad(humedas.isEmpty ? 18 : 65)
             }
             if let st = a.estacion, let t = casa.e(st["temp"])?.numero {
                 boton(.estacion) {
@@ -327,13 +338,14 @@ struct FichasAhora: View {
                     let cond = casa.e(r.clima).map { InicioView.iconoClima($0.estado) }
                     Ficha(icono: icono == "mdi:weather-partly-cloudy" ? (cond ?? icono) : icono, valor: Fmt.grados(t), etiqueta: sub, color: .hogar("teal"))
                 }
+                .prioridad(10)
             }
             if let d = casa.e(a.depto)?.numero, let id = a.depto {
-                detalle(id) { Ficha(icono: "mdi:home-city-outline", valor: Fmt.watts(d), etiqueta: "Depto", color: .hogar("amber")) }
+                detalle(id) { Ficha(icono: "mdi:home-city-outline", valor: Fmt.watts(d), etiqueta: "Depto", color: .hogar("amber")) }.prioridad(25 + Self.consumo(d))
             }
             // con el auto cargando, también el total del empalme (como el web)
             if let wb = a.wallbox, (casa.e(wb.p)?.numero ?? 0) > 200, let rd = a.red, let t = casa.e(rd)?.numero {
-                detalle(rd) { Ficha(icono: "mdi:transmission-tower", valor: Fmt.watts(t), etiqueta: "Total", color: .hogar("orange")) }
+                detalle(rd) { Ficha(icono: "mdi:transmission-tower", valor: Fmt.watts(t), etiqueta: "Total", color: .hogar("orange")) }.prioridad(24 + Self.consumo(t))
             }
         }
         if let c = m.clima {
@@ -344,6 +356,7 @@ struct FichasAhora: View {
                     boton(.clima) {
                         Ficha(icono: icono, valor: l.count == 1 ? l[0] : "\(l.count) hab.", etiqueta: nombre, color: .hogar(color))
                     }
+                    .prioridad(40)
                 }
             }
         }
@@ -354,12 +367,14 @@ struct FichasAhora: View {
                           color: Climatizacion.ventilacion)
                 }
                 .buttonStyle(.plain)
+                .prioridad(30)
             }
             if let x = p.extractor, casa.e(x)?.estado == "on" {
                 Button { nav.entidad = x } label: {
                     Ficha(icono: "mdi:fan", valor: "Extractor", etiqueta: p.nombreCorto, color: Climatizacion.ventilacion)
                 }
                 .buttonStyle(.plain)
+                .prioridad(30)
             }
         }
     }
@@ -367,6 +382,9 @@ struct FichasAhora: View {
     private func boton<C: View>(_ h: Hoja, @ViewBuilder _ c: () -> C) -> some View {
         Button { hoja = h } label: { c() }.buttonStyle(.plain)
     }
+
+    /// Puntos por consumo (0–30): más watts, más arriba (6 kW o más = 30).
+    static func consumo(_ w: Double) -> Double { min(max(w, 0), 6000) / 200 }
 
     /// Ficha que abre el detalle universal de su entidad (gráfico, extremos, controles o registro).
     private func detalle<C: View>(_ id: String, @ViewBuilder _ c: () -> C) -> some View {
@@ -620,4 +638,49 @@ struct VentanasAbiertas: View {
         }
         .navigationTitle("Abiertas")
     }
+}
+
+
+/// Grilla de «Ahora» (2026-10-31, pedido del dueño): ordena las fichas de la más relevante a la menos según
+/// `.prioridad` (alertas > consumo > actividad > informativo; los empates quedan en el orden escrito). Columnas iguales y
+/// cada fila con la altura de su ficha más alta, como el LazyVGrid que reemplaza.
+struct GrillaPrioridad: Layout {
+    var columnas = 3
+    var espacio: CGFloat = 10
+
+    private func orden(_ s: Subviews) -> [Int] {
+        s.indices.sorted { (s[$0][Prioridad.self], -$0) > (s[$1][Prioridad.self], -$1) }
+    }
+
+    private func filas(_ s: Subviews, ancho: CGFloat) -> (CGFloat, [[Int]], [CGFloat]) {
+        let cw = max(0, (ancho - espacio * CGFloat(columnas - 1)) / CGFloat(columnas))
+        let o = orden(s)
+        let grupos = stride(from: 0, to: o.count, by: columnas).map { Array(o[$0..<min($0 + columnas, o.count)]) }
+        let altos = grupos.map { g in g.map { s[$0].sizeThatFits(ProposedViewSize(width: cw, height: nil)).height }.max() ?? 0 }
+        return (cw, grupos, altos)
+    }
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let ancho = proposal.width ?? 360
+        let (_, grupos, altos) = filas(subviews, ancho: ancho)
+        return CGSize(width: ancho, height: altos.reduce(0, +) + espacio * CGFloat(max(0, grupos.count - 1)))
+    }
+
+    func placeSubviews(in b: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        let (cw, grupos, altos) = filas(subviews, ancho: b.width)
+        var y = b.minY
+        for (g, alto) in zip(grupos, altos) {
+            for (k, i) in g.enumerated() {
+                subviews[i].place(at: CGPoint(x: b.minX + CGFloat(k) * (cw + espacio), y: y),
+                                  proposal: ProposedViewSize(width: cw, height: alto))
+            }
+            y += alto + espacio
+        }
+    }
+}
+
+struct Prioridad: LayoutValueKey { static let defaultValue: Double = 0 }
+
+extension View {
+    func prioridad(_ p: Double) -> some View { layoutValue(key: Prioridad.self, value: p) }
 }

@@ -47,27 +47,41 @@ struct HabitacionesView: View {
     }
 }
 
-/// Temperatura de 24 h de cada pieza (promedio por hora), en una sola consulta de estadísticas.
+/// Temperatura y humedad de 24 h de cada pieza (promedio por hora), en una sola consulta de estadísticas. Se descartan
+/// los valores imposibles (−30–60 °C, 0–100 %): un error del sensor (el Qingping marca 6144,9 °C al reconectarse; en el
+/// promedio por hora quedó ~470°, 31-oct) estiraba la escala y dejaba todas las barras vacías salvo una.
 extension HabitacionesView {
     func cargarSeries() async {
-        let ids = casa.piezasOrdenadas.compactMap(\.temp)
-        guard !ids.isEmpty else { return }
-        series = await casa.estadisticas(ids, desde: Date().addingTimeInterval(-24 * 3600), periodo: "hour", tipo: "mean")
+        let temps = Set(casa.piezasOrdenadas.compactMap(\.temp)), hums = Set(casa.piezasOrdenadas.compactMap(\.hum))
+        guard !temps.isEmpty || !hums.isEmpty else { return }
+        let crudo = await casa.estadisticas(Array(temps.union(hums)), desde: Date().addingTimeInterval(-24 * 3600),
+                                            periodo: "hour", tipo: "mean")
+        series = crudo.mapValues { $0 }.reduce(into: [:]) { r, kv in
+            let rango: ClosedRange<Double> = temps.contains(kv.key) ? -30...60 : 0...100
+            r[kv.key] = kv.value.filter { rango.contains($0.v) }
+        }
     }
 }
 
-/// Resumen de arriba: temperatura de cada pieza como rango mín.–máx. de 24 h con el valor de ahora (color según la
-/// temperatura), más el promedio y las piezas más cálida y más fría.
+/// Resumen de arriba, en pestañas Temperatura | Humedad (humedad: 2026-10-31, pedido del dueño): cada pieza como rango
+/// mín.–máx. de 24 h con el valor de ahora (color según el valor), más el promedio y los extremos.
 struct TemperaturasPiezas: View {
     @Environment(Casa.self) private var casa
     let series: [String: [Casa.Punto]]
+    @AppStorage("habitaciones.humedad") private var humedad = false
 
     private struct Fila: Identifiable { let id: String; let nombre: String; let ahora: Double; let mn: Double; let mx: Double }
 
+    private func fmt(_ v: Double) -> String { humedad ? "\(Fmt.num(v)) %" : Fmt.grados(v) }
+    private func color(_ v: Double) -> Color {
+        humedad ? (v > 65 ? .hogar("blue") : v < 35 ? .hogar("orange") : .hogar("green")) : ClimaExteriorView.colorTemp(v)
+    }
+
     var body: some View {
+        let rango: ClosedRange<Double> = humedad ? 0...100 : -30...60
         let filas: [Fila] = casa.piezasOrdenadas.filter { !$0.exterior }.compactMap { p in
-            guard let t = p.temp, let v = casa.e(t)?.numero else { return nil }
-            let vs = (series[t] ?? []).map(\.v) + [v]
+            guard let t = humedad ? p.hum : p.temp, let v = casa.e(t)?.numero, rango.contains(v) else { return nil }
+            let vs = (series[t] ?? []).map(\.v).filter { rango.contains($0) } + [v]
             return Fila(id: p.id, nombre: p.nombreCorto, ahora: v, mn: vs.min() ?? v, mx: vs.max() ?? v)
         }
         if filas.count >= 2 {
@@ -76,33 +90,35 @@ struct TemperaturasPiezas: View {
             let calida = filas.max { $0.ahora < $1.ahora }!, fria = filas.min { $0.ahora < $1.ahora }!
             VStack(alignment: .leading, spacing: 12) {
                 HStack(spacing: 6) {
-                    Icono(nombre: "mdi:home-thermometer-outline", tam: 17).foregroundStyle(.secondary)
-                    Text("Temperatura").font(.title3.bold())
+                    Icono(nombre: humedad ? "mdi:water-percent" : "mdi:home-thermometer-outline", tam: 17).foregroundStyle(.secondary)
+                    Picker("", selection: $humedad) { Text("Temperatura").tag(false); Text("Humedad").tag(true) }
+                        .pickerStyle(.segmented).fixedSize()
                     Spacer()
                     Text("24 h").font(.caption.weight(.semibold)).foregroundStyle(.secondary)
                 }
                 .padding(.horizontal, 4)
                 HStack(spacing: 8) {
-                    dato("Promedio", Fmt.grados(prom), "mdi:thermometer", ClimaExteriorView.colorTemp(prom))
-                    dato("Más cálida", "\(calida.nombre) \(Fmt.grados(calida.ahora))", "mdi:thermometer-chevron-up", .hogar("orange"))
-                    dato("Más fría", "\(fria.nombre) \(Fmt.grados(fria.ahora))", "mdi:thermometer-chevron-down", .hogar("blue"))
+                    dato("Promedio", fmt(prom), humedad ? "mdi:water-percent" : "mdi:thermometer", color(prom))
+                    dato(humedad ? "Más húmeda" : "Más cálida", "\(calida.nombre) \(fmt(calida.ahora))",
+                         humedad ? "mdi:water-plus" : "mdi:thermometer-chevron-up", .hogar(humedad ? "blue" : "orange"))
+                    dato(humedad ? "Más seca" : "Más fría", "\(fria.nombre) \(fmt(fria.ahora))",
+                         humedad ? "mdi:water-minus" : "mdi:thermometer-chevron-down", .hogar(humedad ? "orange" : "blue"))
                 }
                 // una fila por pieza: rango mín.–máx. de 24 h dentro del rango de la casa y un punto en el valor de ahora
                 VStack(spacing: 10) {
                     ForEach(filas) { f in
                         HStack(spacing: 8) {
                             Text(f.nombre).font(.caption.weight(.medium)).lineLimit(1).frame(width: 64, alignment: .leading)
-                            Text(Fmt.grados(f.ahora)).font(.caption.weight(.semibold)).monospacedDigit().frame(width: 42, alignment: .trailing)
+                            Text(fmt(f.ahora)).font(.caption.weight(.semibold)).monospacedDigit().frame(width: 42, alignment: .trailing)
                             GeometryReader { g in
                                 let w = g.size.width, total = hi - lo
                                 let x = { (v: Double) in w * (v - lo) / total }
                                 ZStack(alignment: .leading) {
                                     Capsule().fill(Color.primary.opacity(0.06)).frame(height: 8)
-                                    Capsule().fill(LinearGradient(colors: [ClimaExteriorView.colorTemp(f.mn).opacity(0.5),
-                                                                           ClimaExteriorView.colorTemp(f.mx).opacity(0.5)],
+                                    Capsule().fill(LinearGradient(colors: [color(f.mn).opacity(0.5), color(f.mx).opacity(0.5)],
                                                                   startPoint: .leading, endPoint: .trailing))
                                         .frame(width: max(8, x(f.mx) - x(f.mn)), height: 8).offset(x: x(f.mn))
-                                    Circle().fill(ClimaExteriorView.colorTemp(f.ahora))
+                                    Circle().fill(color(f.ahora))
                                         .overlay(Circle().stroke(Color(uiColor: .secondarySystemGroupedBackground), lineWidth: 2))
                                         .frame(width: 13, height: 13).offset(x: x(f.ahora) - 6.5)
                                 }
@@ -112,7 +128,8 @@ struct TemperaturasPiezas: View {
                         }
                     }
                     HStack {
-                        Text("\(Fmt.num(lo))°"); Spacer(); Text("\(Fmt.num((lo + hi) / 2, 1))°"); Spacer(); Text("\(Fmt.num(hi))°")
+                        let u = humedad ? " %" : "°"
+                        Text("\(Fmt.num(lo))\(u)"); Spacer(); Text("\(Fmt.num((lo + hi) / 2, 1))\(u)"); Spacer(); Text("\(Fmt.num(hi))\(u)")
                     }
                     .font(.caption2).foregroundStyle(.tertiary).padding(.leading, 114)
                 }
