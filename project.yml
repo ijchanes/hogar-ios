@@ -9,7 +9,7 @@ options:
 settings:
   base:
     SWIFT_VERSION: "5.0"
-    MARKETING_VERSION: "0.15.0"
+    MARKETING_VERSION: "0.16.0"
     CURRENT_PROJECT_VERSION: "1"
     DEVELOPMENT_TEAM: W4A848659B  # Ignacio Chanes, Apple Developer Program (desde 2026-10-23; el mismo ID del equipo personal)
     CODE_SIGN_STYLE: Automatic
@@ -30,6 +30,7 @@ targets:
         com.apple.security.application-groups: [group.cl.terralta.hogar]
         keychain-access-groups: ["$(AppIdentifierPrefix)cl.terralta.hogar"]   # = grupo por omisión de la app: lo ya guardado sigue ahí
         aps-environment: development   # al exportar para TestFlight Xcode lo pasa a production
+        com.apple.developer.homekit: true   # «Ordenar Casa de Apple» (2026-10-31)
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: cl.terralta.hogar
@@ -51,6 +52,7 @@ targets:
         NSSupportsLiveActivities: true
         NSSupportsLiveActivitiesFrequentUpdates: true
         NSFaceIDUsageDescription: "Para abrir el Hogar con Face ID."
+        NSHomeKitUsageDescription: "Para ordenar en la app Casa los accesorios que llegan desde Home Assistant: habitación y nombre de cada uno."
         NSLocationWhenInUseUsageDescription: "Para avisarle a la casa cuando llegas o te vas."
         # Audi Q6 (2026-10-30, AutoQ6): adaptador OBD por Bluetooth y GPS del viaje con la app en segundo plano
         NSBluetoothAlwaysUsageDescription: "Para leer la batería, autonomía y odómetro del auto desde el adaptador OBD."

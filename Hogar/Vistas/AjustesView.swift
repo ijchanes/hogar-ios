@@ -80,6 +80,7 @@ struct AjustesView: View {
                     Text("Con el permiso de ubicación «Siempre», iOS despierta la app al cruzar el límite de la casa (aunque la hayas cerrado) y la app actualiza device_tracker.hogar_app_<tu nombre> en HA.")
                 }
                 if casa.auto?.obd != nil { SeccionAuto() }
+                SeccionCasaApple()
                 Section {
                     Toggle("Consumo en vivo", isOn: Binding(get: { enVivo }, set: { v in
                         enVivo = v
@@ -173,6 +174,34 @@ private struct SeccionAuto: View {
             Text("Audi Q6")
         } footer: {
             Text("Con el auto encendido el iPhone se conecta solo al adaptador OBD (IOS-Vlink) y manda a HA la batería, autonomía, odómetro y el GPS del viaje, aunque la app esté cerrada. Para que «en marcha» llegue al instante: Atajos → Automatización → CarPlay → Al conectar → «Audi Q6: CarPlay» (y otra al desconectar, con Conectado apagado). El adaptador acepta una sola conexión: Car Scanner del Otto queda sin él.")
+        }
+    }
+}
+
+
+/// «Ordenar Casa de Apple» (2026-10-31): habitaciones y nombres limpios para el espejo Matter de HA (CasaApple).
+private struct SeccionCasaApple: View {
+    @Environment(Casa.self) private var casa
+    private var apple: CasaApple { CasaApple.compartido }
+
+    var body: some View {
+        Section {
+            Button {
+                Task {
+                    do { await apple.ordenar(try await casa.bajarCasaApple()) } catch { }
+                }
+            } label: {
+                HStack {
+                    Text("Ordenar Casa de Apple (\(casa.sitio.nombre))")
+                    if apple.trabajando { Spacer(); ProgressView() }
+                }
+            }
+            .disabled(apple.trabajando)
+            if let e = apple.estado { Text(e).font(.footnote).foregroundStyle(.secondary) }
+        } header: {
+            Text("Casa de Apple")
+        } footer: {
+            Text("Mueve cada accesorio que llega desde Home Assistant (puente Matter) a su habitación y le pone un nombre limpio, según las piezas de Hogar. Lo que ya renombraste o moviste a mano no se pisa si el nombre cambió. Se puede repetir.")
         }
     }
 }

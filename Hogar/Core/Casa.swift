@@ -242,6 +242,17 @@ final class Casa {
         }
     }
 
+    /// casa.json de HA (habitaciones para «Ordenar Casa de Apple», ha_automations/casa_apple.py)
+    func bajarCasaApple() async throws -> Data {
+        var r = URLRequest(url: base.appendingPathComponent("local/hogar-app/casa.json"))
+        r.cachePolicy = .reloadIgnoringLocalCacheData
+        let (data, resp) = try await sesion.data(for: r)
+        guard (resp as? HTTPURLResponse)?.statusCode == 200 else {
+            throw Conexion.Falla.ha("Falta casa.json en HA (ha_automations/casa_apple.py).")
+        }
+        return data
+    }
+
     private func cargarManifiesto() async throws {
         var r = URLRequest(url: base.appendingPathComponent("local/hogar-app/manifest.json"))
         r.cachePolicy = .reloadIgnoringLocalCacheData
