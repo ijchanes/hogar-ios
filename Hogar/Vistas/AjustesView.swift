@@ -165,6 +165,7 @@ private struct SeccionAuto: View {
             if activo {
                 LabeledContent("Estado", value: auto.estado)
                 if let t = auto.ultimoEnvio { LabeledContent("Último envío", value: t.formatted(date: .omitted, time: .standard)) }
+                if auto.porEnviar > 0 { LabeledContent("Por enviar (sin señal)", value: "\(auto.porEnviar)") }
                 if let e = auto.ultimoError { Text(e).font(.footnote).foregroundStyle(.red) }
                 Button("Buscar el adaptador de nuevo") { auto.olvidarAdaptador() }
             }

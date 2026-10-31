@@ -15,6 +15,8 @@ import Observation
 ///   plano y la manda cada ~10 s (tipo `gps` → device_tracker.audi_q6). Eso además mantiene viva la app entre lecturas.
 /// - **CarPlay:** la acción «Audi Q6: CarPlay» (AutoIntents.swift) la corre un atajo de iOS al conectar/desconectar
 ///   (tipo `carplay` → binary_sensor.audi_q6_carplay): el estado «en marcha» llega al instante.
+/// - **Cola sin señal** (2026-10-31: Entel cortó la conexión a Cloudflare un viaje entero y se perdió): lecturas OBD y
+///   puntos GPS que no se pudieron enviar quedan en un archivo y se mandan en orden (lo atrasado primero) al volver la red.
 /// El adaptador acepta una sola conexión: con el iPhone conectado, Car Scanner del Otto no lo alcanza (acordado).
 @MainActor @Observable
 final class AutoQ6: NSObject {
@@ -33,6 +35,7 @@ final class AutoQ6: NSObject {
     private(set) var estado = "Apagado"
     private(set) var ultimoEnvio: Date?
     private(set) var ultimoError: String?
+    private(set) var porEnviar = 0
 
     var activo: Bool { UserDefaults.standard.bool(forKey: "auto.activo") }
 
@@ -49,6 +52,12 @@ final class AutoQ6: NSObject {
     @ObservationIgnored private var carplay = false
     @ObservationIgnored private var ultimoGps: (t: Date, l: CLLocation)?
     @ObservationIgnored private var token: (base: URL, access: String, vence: Date)?
+    @ObservationIgnored private var pendientes: [[String: Any]] = []
+
+    /// Lo que no se pudo enviar (OBD y GPS, en orden). Tope ~2 h de viaje: lo más viejo se descarta primero.
+    private static let maxPendientes = 1000
+    private static let archivoPendientes = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+        .appendingPathComponent("auto-pendientes.json")
 
     override init() {
         super.init()
@@ -57,6 +66,9 @@ final class AutoQ6: NSObject {
         gps.desiredAccuracy = kCLLocationAccuracyBest
         gps.distanceFilter = 20
         gps.pausesLocationUpdatesAutomatically = false
+        if let d = try? Data(contentsOf: Self.archivoPendientes),
+           let l = try? JSONSerialization.jsonObject(with: d) as? [[String: Any]] { pendientes = l }
+        porEnviar = pendientes.count
         if activo { encender() }
     }
 
@@ -237,23 +249,50 @@ final class AutoQ6: NSObject {
         await reportar(["tipo": "gps", "lat": l.coordinate.latitude, "lon": l.coordinate.longitude,
                         "precision": Int(l.horizontalAccuracy),
                         "velocidad": l.speed >= 0 ? Int((l.speed * 3.6).rounded()) : 0,
-                        "rumbo": l.course >= 0 ? Int(l.course) : 0])
+                        "rumbo": l.course >= 0 ? Int(l.course) : 0, "t": l.timestamp.timeIntervalSince1970])
     }
 
     // MARK: HA
 
-    /// POST al script del paquete Hogar con la sesión del llavero (refresh token del sitio; mTLS fuera de casa).
+    /// OBD y GPS pasan por la cola (si algo quedó atrasado, lo nuevo va detrás); CarPlay se manda directo y no se guarda
+    /// (atrasado ya no sirve). Cada envío que funciona vacía la cola, hasta 40 por vez para no frenar la lectura.
     private func reportar(_ datos: [String: Any]) async {
         let tarea = UIApplication.shared.beginBackgroundTask(withName: "auto")
         defer { UIApplication.shared.endBackgroundTask(tarea) }
+        if ["obd", "gps"].contains(datos["tipo"] as? String ?? "") {
+            pendientes.append(datos)
+            if pendientes.count > Self.maxPendientes { pendientes.removeFirst(pendientes.count - Self.maxPendientes) }
+        } else {
+            guard await enviar(datos) else { return }
+        }
+        var enviados = 0
+        while enviados < 40, let d = pendientes.first {
+            guard await enviar(d) else { break }
+            pendientes.removeFirst()
+            enviados += 1
+        }
+        porEnviar = pendientes.count
+        if let d = try? JSONSerialization.data(withJSONObject: pendientes) {
+            try? d.write(to: Self.archivoPendientes, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
+        }
+    }
+
+    /// POST al script del paquete Hogar con la sesión del llavero (refresh token del sitio; mTLS fuera de casa).
+    private func enviar(_ datos: [String: Any]) async -> Bool {
         let s = sitio
-        guard let refresh = Llavero.texto("refresh.\(s.id)") else { ultimoError = "Sin sesión en \(s.nombre)"; return }
+        guard let refresh = Llavero.texto("refresh.\(s.id)") else { ultimoError = "Sin sesión en \(s.nombre)"; return false }
         let (sesion, _) = Red.sesion(identidad: Llavero.identidadGuardada(), espera: 8)
         let bases = token.map { t in [t.base] + [s.local, s.remota].filter { $0 != t.base } } ?? [s.local, s.remota]
+        var causa = ""   // de la URL de afuera: «tiempo de espera» = la red (Entel, 31-oct); un código = Cloudflare/HA
         for base in bases {
             if token?.base != base || (token?.vence ?? .distantPast) < Date() {
-                guard let t = try? await Auth.refrescar(base: base, refresh: refresh, sesion: sesion) else { continue }
-                token = (base, t.access, t.vence)
+                do {
+                    let t = try await Auth.refrescar(base: base, refresh: refresh, sesion: sesion)
+                    token = (base, t.access, t.vence)
+                } catch {
+                    if base == s.remota { causa = Self.causa(error) }
+                    continue
+                }
             }
             guard let t = token else { continue }
             var r = URLRequest(url: base.appendingPathComponent("api/services/script/hogar_app_auto"))
@@ -261,13 +300,32 @@ final class AutoQ6: NSObject {
             r.setValue("Bearer \(t.access)", forHTTPHeaderField: "Authorization")
             r.setValue("application/json", forHTTPHeaderField: "Content-Type")
             r.httpBody = try? JSONSerialization.data(withJSONObject: datos)
-            if let (_, resp) = try? await sesion.data(for: r), (resp as? HTTPURLResponse)?.statusCode == 200 {
-                ultimoEnvio = Date(); ultimoError = nil
-                return
+            do {
+                let (_, resp) = try await sesion.data(for: r)
+                let codigo = (resp as? HTTPURLResponse)?.statusCode ?? 0
+                if codigo == 200 {
+                    ultimoEnvio = Date(); ultimoError = nil
+                    return true
+                }
+                if base == s.remota { causa = "HTTP \(codigo)" }
+            } catch {
+                if base == s.remota { causa = Self.causa(error) }
             }
             token = nil
         }
-        ultimoError = "No se pudo avisar a \(s.nombre) · \(Date().formatted(date: .omitted, time: .shortened))"
+        ultimoError = "No se pudo avisar a \(s.nombre)\(causa.isEmpty ? "" : " (\(causa))") · "
+            + Date().formatted(date: .omitted, time: .shortened)
+        return false
+    }
+
+    private static func causa(_ e: Error) -> String {
+        switch (e as? URLError)?.code {
+        case .timedOut?: return "tiempo de espera"
+        case .notConnectedToInternet?, .networkConnectionLost?: return "sin red"
+        case .cannotFindHost?, .dnsLookupFailed?: return "DNS"
+        case .secureConnectionFailed?, .clientCertificateRejected?, .clientCertificateRequired?: return "certificado"
+        default: return e.localizedDescription
+        }
     }
 }
 
