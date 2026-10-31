@@ -47,6 +47,20 @@ de verdad, no un envoltorio web). Distribución: Apple Developer Program → ins
   App Store Connect `34D7M8KL8N` (rol Administrador, que la firma en la nube exige; `.p8` solo en el Mac). La app en
   App Store Connect se llama «Nutella» (`cl.terralta.hogar`); el número de build es la fecha `yyMMddHHmm`
 
+## v0.14.0 (2026-10-31) — clima, flujos, alarma, luces y piezas
+- **Clima exterior** en la cabecera, a la derecha de la familia (`Vistas/ClimaExterior.swift`): tarjeta con el fondo del
+  cielo de ahora y símbolos SF a color; al tocarla, hoja con **Ahora** (humedad/rocío, viento con dirección, UV, nubosidad,
+  presión, interior; en Marbella, enlace a la estación) y **Pronóstico** (24 h por hora con gráfico de temperatura y
+  lluvia, 6 días con rangos tipo Tiempo de iOS). Ya no lleva a la vista Aire; fuera el bloque «tiempo» del Inicio y la
+  ficha del pronóstico del «Ahora»
+- **Flujos** en filas delgadas de dos columnas (ícono + nombre completo, ✓ al correr), sin «Prender/Apagar»
+- **Alarma:** fuera la cápsula verde «Seguridad»; el detalle de la alarma suma la pestaña **Seguridad** (agua,
+  detectores, sismógrafo, cámaras, aperturas: `ContenidoSeguridad`)
+- **Luces:** cada pieza en un grupo sobre el fondo agrupado, como el Inicio
+- **Piezas:** resumen de temperatura (promedio, más cálida/fría y rango 24 h de cada pieza con el valor de ahora) y
+  curva de 24 h en cada ficha (una sola consulta de estadísticas); grilla en un grupo
+- Depuración: `HOJA=tiempo [DET=pronostico]`, `TAB=aire DETALLE=alarm_control_panel.… DET=seguridad`
+
 ## v0.13.0 (2026-10-30) — batería del Audi a elección
 - Auto → Batería: botón **Editar** (activar/desactivar y arrastrar para ordenar; se guarda en el iPhone, `auto.bateria`).
   El catálogo viene del manifiesto (`hogar_app.BATERIA_Q6`: tipo valor/rango/salud, subtítulo con ent2), así que sumar

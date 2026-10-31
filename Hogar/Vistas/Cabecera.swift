@@ -18,9 +18,11 @@ struct Cabecera: View {
                 Text(enCasa == 0 ? "La casa está vacía" : enCasa == personas.count ? "Todos en casa" : "\(enCasa) de \(personas.count) en casa")
                     .font(.subheadline).foregroundStyle(.secondary)
             }
+            // el clima a la derecha de la familia (2026-10-31, pedido del dueño)
             HStack(spacing: 14) {
                 ForEach(NodoID.lista(personas)) { p in Persona(p: p.nodo, enCasa: estaEnCasa(p.nodo)) }
                 Spacer(minLength: 0)
+                if let w = casa.manifiesto?.resumen.clima { TiempoCompacto(entidad: w) }
             }
         }
     }
@@ -83,10 +85,11 @@ struct TiempoNodo: View {
     @Environment(Navegador.self) private var nav
     let entidad: String
     @State private var dias: [[String: Any]] = []
+    @State private var abierta = false
 
     var body: some View {
         let w = casa.e(entidad)
-        Button { navegar("aire", casa: casa, nav: nav) } label: {
+        Button { abierta = true } label: {
             Tarjeta(padding: 12) {
                 VStack(alignment: .leading, spacing: 12) {
                     HStack(spacing: 12) {
@@ -118,6 +121,10 @@ struct TiempoNodo: View {
             }
         }
         .buttonStyle(.plain)
+        .sheet(isPresented: $abierta) {
+            NavigationStack { ClimaExteriorView(entidad: entidad).toolbar { Button("Listo") { abierta = false } } }
+                .environment(nav).presentationDetents([.large])
+        }
         .task(id: casa.fase == .conectada) {
             guard casa.fase == .conectada else { return }
             let r = await casa.respuesta("weather", "get_forecasts", entidad: entidad, datos: ["type": "daily"])

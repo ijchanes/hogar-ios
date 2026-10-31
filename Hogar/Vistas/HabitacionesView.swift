@@ -6,21 +6,31 @@ struct HabitacionesView: View {
     @State private var piezaInicial: Manifiesto.Pieza?
     @State private var ordenar = false
     @State private var abrioInicial = false
+    @State private var series: [String: [Casa.Punto]] = [:]
     // 3 por fila y fichas compactas (2026-10-23, pedido del dueño: en 2 columnas sobraba espacio vacío)
     private let cols = Array(repeating: GridItem(.flexible(), spacing: 8), count: 3)
 
     var body: some View {
         Group {
+            // grupos sobre el fondo agrupado y gráficos (2026-10-31, pedido del dueño: «muy plana»)
             ScrollView {
-                EstadoConexion().padding(.horizontal)
-                LazyVGrid(columns: cols, spacing: 8) {
-                    ForEach(casa.piezasOrdenadas) { p in
-                        NavigationLink { PiezaView(pieza: p) } label: { FichaPieza(pieza: p) }.buttonStyle(.plain)
+                VStack(alignment: .leading, spacing: 16) {
+                    EstadoConexion()
+                    TemperaturasPiezas(series: series)
+                    LazyVGrid(columns: cols, spacing: 8) {
+                        ForEach(casa.piezasOrdenadas) { p in
+                            NavigationLink { PiezaView(pieza: p) } label: { FichaPieza(pieza: p, serie: p.temp.flatMap { series[$0] } ?? []) }
+                                .buttonStyle(.plain)
+                        }
                     }
+                    .grupo()
                 }
-                .padding()
+                .padding(.horizontal)
+                .padding(.bottom, 24)
             }
-            .refreshable { await casa.recargar() }
+            .background(Color(uiColor: .systemGroupedBackground))
+            .refreshable { await casa.recargar(); await cargarSeries() }
+            .task(id: casa.fase == .conectada) { if casa.fase == .conectada { await cargarSeries() } }
             .navigationTitle("Habitaciones")
             .toolbar {
                 Button { ordenar = true } label: { Image(systemName: "slider.horizontal.3") }.accessibilityLabel("Ordenar piezas")
@@ -37,10 +47,101 @@ struct HabitacionesView: View {
     }
 }
 
-/// Ficha de pieza compacta (3 por fila): ícono, nombre, temperatura · humedad · luces prendidas, ventana abierta y CO₂.
+/// Temperatura de 24 h de cada pieza (promedio por hora), en una sola consulta de estadísticas.
+extension HabitacionesView {
+    func cargarSeries() async {
+        let ids = casa.piezasOrdenadas.compactMap(\.temp)
+        guard !ids.isEmpty else { return }
+        series = await casa.estadisticas(ids, desde: Date().addingTimeInterval(-24 * 3600), periodo: "hour", tipo: "mean")
+    }
+}
+
+/// Resumen de arriba: temperatura de cada pieza como rango mín.–máx. de 24 h con el valor de ahora (color según la
+/// temperatura), más el promedio y las piezas más cálida y más fría.
+struct TemperaturasPiezas: View {
+    @Environment(Casa.self) private var casa
+    let series: [String: [Casa.Punto]]
+
+    private struct Fila: Identifiable { let id: String; let nombre: String; let ahora: Double; let mn: Double; let mx: Double }
+
+    var body: some View {
+        let filas: [Fila] = casa.piezasOrdenadas.filter { !$0.exterior }.compactMap { p in
+            guard let t = p.temp, let v = casa.e(t)?.numero else { return nil }
+            let vs = (series[t] ?? []).map(\.v) + [v]
+            return Fila(id: p.id, nombre: p.nombreCorto, ahora: v, mn: vs.min() ?? v, mx: vs.max() ?? v)
+        }
+        if filas.count >= 2 {
+            let lo = floor((filas.map(\.mn).min() ?? 0) - 0.5), hi = max(ceil((filas.map(\.mx).max() ?? 1) + 0.5), lo + 1)
+            let prom = filas.map(\.ahora).reduce(0, +) / Double(filas.count)
+            let calida = filas.max { $0.ahora < $1.ahora }!, fria = filas.min { $0.ahora < $1.ahora }!
+            VStack(alignment: .leading, spacing: 12) {
+                HStack(spacing: 6) {
+                    Icono(nombre: "mdi:home-thermometer-outline", tam: 17).foregroundStyle(.secondary)
+                    Text("Temperatura").font(.title3.bold())
+                    Spacer()
+                    Text("24 h").font(.caption.weight(.semibold)).foregroundStyle(.secondary)
+                }
+                .padding(.horizontal, 4)
+                HStack(spacing: 8) {
+                    dato("Promedio", Fmt.grados(prom), "mdi:thermometer", ClimaExteriorView.colorTemp(prom))
+                    dato("Más cálida", "\(calida.nombre) \(Fmt.grados(calida.ahora))", "mdi:thermometer-chevron-up", .hogar("orange"))
+                    dato("Más fría", "\(fria.nombre) \(Fmt.grados(fria.ahora))", "mdi:thermometer-chevron-down", .hogar("blue"))
+                }
+                // una fila por pieza: rango mín.–máx. de 24 h dentro del rango de la casa y un punto en el valor de ahora
+                VStack(spacing: 10) {
+                    ForEach(filas) { f in
+                        HStack(spacing: 8) {
+                            Text(f.nombre).font(.caption.weight(.medium)).lineLimit(1).frame(width: 64, alignment: .leading)
+                            Text(Fmt.grados(f.ahora)).font(.caption.weight(.semibold)).monospacedDigit().frame(width: 42, alignment: .trailing)
+                            GeometryReader { g in
+                                let w = g.size.width, total = hi - lo
+                                let x = { (v: Double) in w * (v - lo) / total }
+                                ZStack(alignment: .leading) {
+                                    Capsule().fill(Color.primary.opacity(0.06)).frame(height: 8)
+                                    Capsule().fill(LinearGradient(colors: [ClimaExteriorView.colorTemp(f.mn).opacity(0.5),
+                                                                           ClimaExteriorView.colorTemp(f.mx).opacity(0.5)],
+                                                                  startPoint: .leading, endPoint: .trailing))
+                                        .frame(width: max(8, x(f.mx) - x(f.mn)), height: 8).offset(x: x(f.mn))
+                                    Circle().fill(ClimaExteriorView.colorTemp(f.ahora))
+                                        .overlay(Circle().stroke(Color(uiColor: .secondarySystemGroupedBackground), lineWidth: 2))
+                                        .frame(width: 13, height: 13).offset(x: x(f.ahora) - 6.5)
+                                }
+                                .frame(maxHeight: .infinity)
+                            }
+                            .frame(height: 14)
+                        }
+                    }
+                    HStack {
+                        Text("\(Fmt.num(lo))°"); Spacer(); Text("\(Fmt.num((lo + hi) / 2, 1))°"); Spacer(); Text("\(Fmt.num(hi))°")
+                    }
+                    .font(.caption2).foregroundStyle(.tertiary).padding(.leading, 114)
+                }
+            }
+            .grupo()
+        }
+    }
+
+    private func dato(_ t: String, _ v: String, _ i: String, _ c: Color) -> some View {
+        VStack(alignment: .leading, spacing: 3) {
+            HStack(spacing: 3) {
+                Icono(nombre: i, tam: 12).foregroundStyle(c)
+                Text(t).font(.caption2.weight(.semibold)).foregroundStyle(.secondary)
+            }
+            Text(v).font(.footnote.weight(.semibold)).lineLimit(1).minimumScaleFactor(0.7)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(8)
+        .background(Color(uiColor: .tertiarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+    }
+}
+
+/// Ficha de pieza compacta (3 por fila): ícono, nombre, temperatura · humedad · luces prendidas, ventana abierta y CO₂;
+/// en Piezas, además, la curva de temperatura de 24 h al pie.
 struct FichaPieza: View {
     @Environment(Casa.self) private var casa
+    @Environment(\.agrupada) private var agrupada
     let pieza: Manifiesto.Pieza
+    var serie: [Casa.Punto]? = nil
 
     var body: some View {
         let todas = ([pieza] + (casa.manifiesto?.hijas(de: pieza) ?? []))
@@ -74,11 +175,30 @@ struct FichaPieza: View {
                 if pieza.temp == nil && pieza.hum == nil && on == 0 { Text(luces.isEmpty ? " " : "Apagadas") }
             }
             .font(.caption2).foregroundStyle(.secondary).lineLimit(1).minimumScaleFactor(0.7)
+            if let serie, serie.count >= 3 { curva(serie) }
         }
-        .frame(maxWidth: .infinity, minHeight: 78, alignment: .topLeading)
+        .frame(maxWidth: .infinity, minHeight: serie == nil ? 78 : 100, alignment: .topLeading)
         .padding(9)
-        .background(on > 0 ? AnyShapeStyle(ambar.opacity(0.10)) : AnyShapeStyle(.background.secondary),
+        .background(on > 0 ? AnyShapeStyle(ambar.opacity(0.10))
+                    : agrupada ? AnyShapeStyle(Color(uiColor: .tertiarySystemGroupedBackground)) : AnyShapeStyle(.background.secondary),
                     in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+    }
+
+    private func curva(_ pts: [Casa.Punto]) -> some View {
+        let vs = pts.map(\.v)
+        let lo = (vs.min() ?? 0) - 0.3, hi = (vs.max() ?? 1) + 0.3
+        let color = ClimaExteriorView.colorTemp(vs.last ?? 20)
+        return Chart(pts) { p in
+            AreaMark(x: .value("t", p.t), yStart: .value("v", lo), yEnd: .value("v", p.v))
+                .foregroundStyle(LinearGradient(colors: [color.opacity(0.30), color.opacity(0.0)], startPoint: .top, endPoint: .bottom))
+                .interpolationMethod(.monotone)
+            LineMark(x: .value("t", p.t), y: .value("v", p.v)).foregroundStyle(color).lineStyle(StrokeStyle(lineWidth: 1.6))
+                .interpolationMethod(.monotone)
+        }
+        .chartYScale(domain: lo...max(hi, lo + 0.5))
+        .chartXAxis(.hidden).chartYAxis(.hidden)
+        .frame(height: 20)
+        .allowsHitTesting(false)
     }
 
     static func colorCO2(_ v: Double) -> Color {

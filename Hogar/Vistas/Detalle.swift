@@ -11,6 +11,8 @@ struct DetalleEntidad: View {
     @State private var rango = 1
     @State private var puntos: [Casa.Punto]?
     @State private var eventos: [Casa.Evento]?
+    /// alarma: pestaña 1 = Seguridad (agua, detectores, cámaras, aperturas)
+    @State private var pestana = ProcessInfo.processInfo.environment["HOGAR_DET"] == "seguridad" ? 1 : 0   // DEBUG: capturas
     private let rangos: [(String, Double, String)] = [("1 h", 1, "5minute"), ("24 h", 24, "5minute"), ("7 d", 168, "hour"), ("30 d", 720, "day")]
 
     var body: some View {
@@ -20,85 +22,10 @@ struct DetalleEntidad: View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 18) {
-                    HStack(spacing: 14) {
-                        Icono(nombre: FichaEntidad.icono(e), tam: 26)
-                            .foregroundStyle(e?.encendido == true ? Color.hogar("amber") : .secondary)
-                            .frame(width: 50, height: 50).background(.quaternary, in: Circle())
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text(TileNodo.estado(e) ?? e?.estado ?? "–").font(.title2.bold())
-                            if let w = casa.consumo(entidad) { Text("Consumiendo \(w)").font(.subheadline).foregroundStyle(.secondary) }
-                            if let e { Text("Cambió \(Fmt.hace(e.cambio))").font(.caption).foregroundStyle(.secondary) }
-                        }
+                    if entidad.hasPrefix("alarm_control_panel.") && casa.manifiesto?.seguridad != nil {
+                        Picker("", selection: $pestana) { Text("Alarma").tag(0); Text("Seguridad").tag(1) }.pickerStyle(.segmented)
                     }
-                    ControlesEntidad(entidad: entidad)
-                    if numerico {
-                        Picker("", selection: $rango) { ForEach(rangos.indices, id: \.self) { Text(rangos[$0].0).tag($0) } }
-                            .pickerStyle(.segmented)
-                        Tarjeta(padding: 12) {
-                            if let puntos, !puntos.isEmpty {
-                                let vs = puntos.map(\.v)
-                                Chart(puntos) { p in
-                                    if energia {
-                                        BarMark(x: .value("t", p.t, unit: rango >= 2 ? .day : .hour), y: .value("v", p.v)).foregroundStyle(Color.hogar("blue"))
-                                    } else {
-                                        AreaMark(x: .value("t", p.t), yStart: .value("v", Self.piso(vs)), yEnd: .value("v", p.v))
-                                            .foregroundStyle(Color.hogar("blue").opacity(0.15).gradient).interpolationMethod(.monotone)
-                                        LineMark(x: .value("t", p.t), y: .value("v", p.v)).foregroundStyle(Color.hogar("blue")).interpolationMethod(.monotone)
-                                    }
-                                }
-                                .chartYScale(domain: Self.rango(vs, barras: energia))
-                                .chartXAxis {
-                                    AxisMarks(values: .automatic(desiredCount: 4)) { v in
-                                        AxisGridLine()
-                                        AxisValueLabel {
-                                            if let d = v.as(Date.self) {
-                                                Text(GrafNodo.etiqueta(d, periodo: rangos[rango].2, desde: Date().addingTimeInterval(-rangos[rango].1 * 3600)))
-                                            }
-                                        }
-                                    }
-                                }
-                                .frame(height: 220)
-                                HStack {
-                                    Text("mín \(Fmt.num(vs.min(), 1)) · máx \(Fmt.num(vs.max(), 1))\(energia ? " · total \(Fmt.num(vs.reduce(0, +), 1))" : " · prom. \(Fmt.num(vs.reduce(0, +) / Double(vs.count), 1))") \(e?.unidad ?? "")")
-                                        .font(.caption).foregroundStyle(.secondary)
-                                }
-                            } else if puntos != nil {
-                                Text("Sin historial en este rango.").font(.footnote).foregroundStyle(.secondary).frame(height: 80)
-                            } else {
-                                ProgressView().frame(maxWidth: .infinity, minHeight: 220)
-                            }
-                        }
-                    } else {
-                        Tarjeta(padding: 12) {
-                            VStack(alignment: .leading, spacing: 8) {
-                                Text("Últimos 7 días").font(.subheadline.weight(.semibold))
-                                if let eventos {
-                                    if eventos.isEmpty { Text("Sin cambios.").font(.footnote).foregroundStyle(.secondary) }
-                                    ForEach(eventos.prefix(50)) { x in
-                                        HStack {
-                                            Text(TileNodo.estado(Entidad.con(estado: x.estado, como: e)) ?? x.estado).font(.subheadline)
-                                            Spacer()
-                                            Text(x.cuando, format: .dateTime.weekday(.abbreviated).day().hour().minute()).font(.caption).foregroundStyle(.secondary)
-                                        }
-                                    }
-                                } else { ProgressView().frame(maxWidth: .infinity) }
-                            }
-                        }
-                    }
-                    if let e, !e.attrs.isEmpty {
-                        DisclosureGroup("Atributos") {
-                            VStack(alignment: .leading, spacing: 4) {
-                                ForEach(e.attrs.keys.sorted().filter { !["friendly_name", "icon", "entity_picture"].contains($0) }, id: \.self) { k in
-                                    HStack(alignment: .top) {
-                                        Text(k).font(.caption).foregroundStyle(.secondary)
-                                        Spacer()
-                                        Text("\(String(describing: e.attrs[k]!))").font(.caption).multilineTextAlignment(.trailing).lineLimit(3)
-                                    }
-                                }
-                            }
-                        }
-                        .font(.subheadline)
-                    }
+                    if pestana == 1 { ContenidoSeguridad(conAlarma: false) } else { principal(e, numerico: numerico, energia: energia) }
                 }
                 .padding()
             }
@@ -132,6 +59,89 @@ struct DetalleEntidad: View {
             }
         }
         .presentationDetents([.medium, .large])
+    }
+
+    @ViewBuilder
+    private func principal(_ e: Entidad?, numerico: Bool, energia: Bool) -> some View {
+        HStack(spacing: 14) {
+            Icono(nombre: FichaEntidad.icono(e), tam: 26)
+                .foregroundStyle(e?.encendido == true ? Color.hogar("amber") : .secondary)
+                .frame(width: 50, height: 50).background(.quaternary, in: Circle())
+            VStack(alignment: .leading, spacing: 2) {
+                Text(TileNodo.estado(e) ?? e?.estado ?? "–").font(.title2.bold())
+                if let w = casa.consumo(entidad) { Text("Consumiendo \(w)").font(.subheadline).foregroundStyle(.secondary) }
+                if let e { Text("Cambió \(Fmt.hace(e.cambio))").font(.caption).foregroundStyle(.secondary) }
+            }
+        }
+        ControlesEntidad(entidad: entidad)
+        if numerico {
+            Picker("", selection: $rango) { ForEach(rangos.indices, id: \.self) { Text(rangos[$0].0).tag($0) } }
+                .pickerStyle(.segmented)
+            Tarjeta(padding: 12) {
+                if let puntos, !puntos.isEmpty {
+                    let vs = puntos.map(\.v)
+                    Chart(puntos) { p in
+                        if energia {
+                            BarMark(x: .value("t", p.t, unit: rango >= 2 ? .day : .hour), y: .value("v", p.v)).foregroundStyle(Color.hogar("blue"))
+                        } else {
+                            AreaMark(x: .value("t", p.t), yStart: .value("v", Self.piso(vs)), yEnd: .value("v", p.v))
+                                .foregroundStyle(Color.hogar("blue").opacity(0.15).gradient).interpolationMethod(.monotone)
+                            LineMark(x: .value("t", p.t), y: .value("v", p.v)).foregroundStyle(Color.hogar("blue")).interpolationMethod(.monotone)
+                        }
+                    }
+                    .chartYScale(domain: Self.rango(vs, barras: energia))
+                    .chartXAxis {
+                        AxisMarks(values: .automatic(desiredCount: 4)) { v in
+                            AxisGridLine()
+                            AxisValueLabel {
+                                if let d = v.as(Date.self) {
+                                    Text(GrafNodo.etiqueta(d, periodo: rangos[rango].2, desde: Date().addingTimeInterval(-rangos[rango].1 * 3600)))
+                                }
+                            }
+                        }
+                    }
+                    .frame(height: 220)
+                    HStack {
+                        Text("mín \(Fmt.num(vs.min(), 1)) · máx \(Fmt.num(vs.max(), 1))\(energia ? " · total \(Fmt.num(vs.reduce(0, +), 1))" : " · prom. \(Fmt.num(vs.reduce(0, +) / Double(vs.count), 1))") \(e?.unidad ?? "")")
+                            .font(.caption).foregroundStyle(.secondary)
+                    }
+                } else if puntos != nil {
+                    Text("Sin historial en este rango.").font(.footnote).foregroundStyle(.secondary).frame(height: 80)
+                } else {
+                    ProgressView().frame(maxWidth: .infinity, minHeight: 220)
+                }
+            }
+        } else {
+            Tarjeta(padding: 12) {
+                VStack(alignment: .leading, spacing: 8) {
+                    Text("Últimos 7 días").font(.subheadline.weight(.semibold))
+                    if let eventos {
+                        if eventos.isEmpty { Text("Sin cambios.").font(.footnote).foregroundStyle(.secondary) }
+                        ForEach(eventos.prefix(50)) { x in
+                            HStack {
+                                Text(TileNodo.estado(Entidad.con(estado: x.estado, como: e)) ?? x.estado).font(.subheadline)
+                                Spacer()
+                                Text(x.cuando, format: .dateTime.weekday(.abbreviated).day().hour().minute()).font(.caption).foregroundStyle(.secondary)
+                            }
+                        }
+                    } else { ProgressView().frame(maxWidth: .infinity) }
+                }
+            }
+        }
+        if let e, !e.attrs.isEmpty {
+            DisclosureGroup("Atributos") {
+                VStack(alignment: .leading, spacing: 4) {
+                    ForEach(e.attrs.keys.sorted().filter { !["friendly_name", "icon", "entity_picture"].contains($0) }, id: \.self) { k in
+                        HStack(alignment: .top) {
+                            Text(k).font(.caption).foregroundStyle(.secondary)
+                            Spacer()
+                            Text("\(String(describing: e.attrs[k]!))").font(.caption).multilineTextAlignment(.trailing).lineLimit(3)
+                        }
+                    }
+                }
+            }
+            .font(.subheadline)
+        }
     }
 
     /// Dominio del eje Y siempre válido (lo < hi), también con valores negativos, en cero o no finitos.

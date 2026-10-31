@@ -15,7 +15,7 @@ struct InicioView: View {
     private let cols = [GridItem(.flexible(), spacing: 10), GridItem(.flexible(), spacing: 10), GridItem(.flexible(), spacing: 10)]
 
     /// Bloques del inicio (en el orden por defecto); Personalizar los reordena, oculta o suma secciones de otras vistas.
-    static let bloques: [Unidad] = [("cabecera", "Saludo y familia"), ("tiempo", "Clima exterior y pronóstico"),
+    static let bloques: [Unidad] = [("cabecera", "Saludo, familia y clima"),
                                     ("atencion", "Atención (alertas)"), ("ahora", "Ahora"), ("auto", "Auto"), ("resumen", "Resumen de la casa"),
                                     ("energia", "Energía"), ("clima", "Clima interior"), ("favoritos", "Favoritos"),
                                     ("flujos", "Flujos"), ("habitaciones", "Habitaciones"), ("actividad", "Actividad")]
@@ -91,16 +91,10 @@ struct InicioView: View {
         } else if let m = casa.manifiesto {
             switch u.id {
             case "cabecera": Cabecera(cfg: cabeceraWeb)
-            case "tiempo": if let w = m.resumen.clima { TiempoNodo(entidad: w) }
             case "atencion": Atencion { hoja = .atencion }
             case "ahora":
                     VStack(alignment: .leading, spacing: 10) {
-                        HStack {
-                            Text("Ahora").font(.title3.bold())
-                            Spacer()
-                            BotonSeguridad(alarma: m.resumen.alarma) { hoja = .seguridad }
-                        }
-                        .padding(.horizontal, 4)
+                        Text("Ahora").font(.title3.bold()).padding(.horizontal, 4)
                         LazyVGrid(columns: cols, spacing: 10) { FichasAhora(m: m, hoja: $hoja) }
                     }
                     .grupo()
@@ -222,39 +216,6 @@ struct InicioView: View {
         ["sunny": "mdi:weather-sunny", "clear-night": "mdi:weather-night", "partlycloudy": "mdi:weather-partly-cloudy",
          "cloudy": "mdi:weather-cloudy", "rainy": "mdi:weather-rainy", "pouring": "mdi:weather-pouring",
          "fog": "mdi:weather-fog", "windy": "mdi:weather-windy"][s] ?? "mdi:weather-cloudy"
-    }
-}
-
-/// Acceso a Seguridad (2026-10-28, pedido del dueño: el «Seguridad» azul suelto parecía un texto cortado): cápsula con
-/// escudo, estado de la alarma y color de contexto (verde = todo bien, ámbar = armando, rojo = alerta o sin señal).
-/// Abre la hoja de Seguridad (alarma, agua, detectores, cámaras).
-struct BotonSeguridad: View {
-    @Environment(Casa.self) private var casa
-    let alarma: String?
-    let abrir: () -> Void
-
-    var body: some View {
-        let s = casa.e(alarma)?.estado ?? "unknown"
-        let alerta = ["triggered", "pending", "unavailable", "unknown"].contains(s)
-        let color = Color.hogar(alerta ? "red" : s == "arming" ? "amber" : "green")
-        let texto = ["disarmed": "Desarmada", "armed_away": "Armada ausente", "armed_home": "Armada en casa",
-                     "armed_night": "Armada noche", "armed_vacation": "Armada vacaciones"][s] ?? InicioView.alarma(s)
-        Button(action: abrir) {
-            HStack(spacing: 6) {
-                Icono(nombre: alerta ? "mdi:shield-alert" : s.hasPrefix("armed") ? "mdi:shield-lock" : "mdi:shield-home", tam: 17)
-                VStack(alignment: .leading, spacing: 0) {
-                    Text("Seguridad").font(.caption2.weight(.semibold)).foregroundStyle(.secondary)
-                    Text(texto).font(.subheadline.weight(.semibold)).foregroundStyle(.primary).lineLimit(1)
-                }
-                Image(systemName: "chevron.right").font(.caption2.weight(.bold)).foregroundStyle(.tertiary)
-            }
-            .foregroundStyle(color)
-            .padding(.leading, 10).padding(.trailing, 12).padding(.vertical, 6)
-            .background(color.opacity(0.14), in: Capsule())
-            .overlay(Capsule().stroke(color.opacity(0.35), lineWidth: 0.5))
-        }
-        .buttonStyle(.plain)
-        .accessibilityLabel("Seguridad, alarma \(texto)")
     }
 }
 
@@ -400,13 +361,6 @@ struct FichasAhora: View {
                 }
                 .buttonStyle(.plain)
             }
-        }
-        if let w = casa.e(r.clima), m.ahora?.estacion == nil {
-            Button { navegar("aire", casa: casa, nav: nav) } label: {
-                Ficha(icono: InicioView.iconoClima(w.estado), valor: Fmt.grados(w.num("temperature")),
-                      etiqueta: InicioView.clima(w.estado), color: .hogar("teal"))
-            }
-            .buttonStyle(.plain)
         }
     }
 
@@ -575,27 +529,39 @@ struct FichaEntidad: View {
 }
 
 /// Flujos de Homey publicados como script.flujo_* (un toque).
+/// Flujos en filas delgadas de dos columnas (2026-10-31, pedido del dueño: en fichas había mucho texto): ícono con el
+/// color de lo que hace (ámbar prende, índigo apaga) y el nombre completo; tocar = correr, con un ✓ un momento.
 struct Flujos: View {
     @Environment(Casa.self) private var casa
     @State private var corrido: String?
-    private let cols = [GridItem(.flexible(), spacing: 10), GridItem(.flexible(), spacing: 10), GridItem(.flexible(), spacing: 10)]
+    private let cols = [GridItem(.flexible(), spacing: 8), GridItem(.flexible(), spacing: 8)]
 
     var body: some View {
         let fl = casa.manifiesto?.flujos ?? []
         if !fl.isEmpty {
             Seccion(titulo: "Flujos", icono: "mdi:play-circle-outline") {
-                LazyVGrid(columns: cols, spacing: 10) {
+                LazyVGrid(columns: cols, spacing: 8) {
                     ForEach(fl, id: \.e) { f in
+                        let color = Color.hogar(f.prende ? "amber" : "indigo")
+                        let listo = corrido == f.e
                         Button {
                             casa.servicio("script", "turn_on", entidad: f.e)
                             corrido = f.e
                             Task { try? await Task.sleep(nanoseconds: 1_500_000_000); if corrido == f.e { corrido = nil } }
                         } label: {
-                            Ficha(icono: corrido == f.e ? "mdi:check-circle" : f.i, valor: f.n, etiqueta: f.prende ? "Prender" : "Apagar",
-                                  color: f.prende ? .hogar("amber") : .hogar("indigo"))
+                            HStack(spacing: 8) {
+                                Icono(nombre: listo ? "mdi:check" : f.i, tam: 16).foregroundStyle(listo ? .white : color)
+                                    .frame(width: 28, height: 28).background(listo ? Color.hogar("green") : color.opacity(0.16), in: Circle())
+                                Text(f.n).font(.subheadline.weight(.medium)).lineLimit(1).minimumScaleFactor(0.75)
+                                Spacer(minLength: 0)
+                            }
+                            .padding(.leading, 6).padding(.trailing, 10).padding(.vertical, 6)
+                            .background(Color(uiColor: .tertiarySystemGroupedBackground), in: Capsule())
+                            .contentShape(Capsule())
                         }
                         .buttonStyle(.plain)
-                        .sensoryFeedback(.success, trigger: corrido == f.e)
+                        .sensoryFeedback(.success, trigger: listo)
+                        .accessibilityLabel(f.n)
                     }
                 }
             }

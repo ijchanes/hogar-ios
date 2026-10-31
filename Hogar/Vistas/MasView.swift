@@ -70,11 +70,12 @@ struct LucesView: View {
 
     /// Mosaicos de 3 por fila (2026-10-23, pedido del dueño: con filas e interruptores había que desplazarse mucho).
     /// Tocar = encender/apagar; mantener = menú (detalle con brillo, ícono, nombre…). Por pieza, un botón para todas.
+    /// Cada pieza en un grupo sobre el fondo agrupado, como el Inicio (2026-10-31).
     var body: some View {
         let piezas = casa.piezasOrdenadas.flatMap { [$0] + (casa.manifiesto?.hijas(de: $0) ?? []) }.filter { !$0.luces.isEmpty }
         let prendidas = piezas.flatMap(\.luces).filter { casa.e($0.e)?.estado == "on" }.map(\.e)
         ScrollView {
-            VStack(alignment: .leading, spacing: 18) {
+            VStack(alignment: .leading, spacing: 16) {
                 if !prendidas.isEmpty {
                     Button {
                         casa.servicio("light", "turn_off", entidad: nil, datos: ["entity_id": prendidas])
@@ -89,7 +90,7 @@ struct LucesView: View {
                     let on = ids.filter { casa.e($0)?.estado == "on" }
                     VStack(alignment: .leading, spacing: 8) {
                         HStack {
-                            Text(p.titulo).font(.headline)
+                            Text(p.titulo).font(.title3.bold())
                             if !on.isEmpty { Text("\(on.count) de \(ids.count)").font(.caption).foregroundStyle(.secondary) }
                             Spacer()
                             Button(on.isEmpty ? "Prender" : "Apagar") {
@@ -104,10 +105,13 @@ struct LucesView: View {
                             ForEach(p.luces, id: \.e) { TileLuz(nombre: $0.n, entidad: $0.e) }
                         }
                     }
+                    .grupo()
                 }
             }
             .padding(.horizontal)
+            .padding(.bottom, 24)
         }
+        .background(Color(uiColor: .systemGroupedBackground))
         .navigationTitle("Luces")
     }
 }
@@ -116,6 +120,7 @@ struct LucesView: View {
 struct TileLuz: View {
     @Environment(Casa.self) private var casa
     @Environment(Navegador.self) private var nav
+    @Environment(\.agrupada) private var agrupada
     let nombre: String
     let entidad: String
 
@@ -140,7 +145,8 @@ struct TileLuz: View {
             }
             .frame(maxWidth: .infinity, minHeight: 68, alignment: .topLeading)
             .padding(9)
-            .background(on ? AnyShapeStyle(ambar.opacity(0.18)) : AnyShapeStyle(Color.fondoApagado),
+            .background(on ? AnyShapeStyle(ambar.opacity(0.18))
+                        : AnyShapeStyle(agrupada ? Color(uiColor: .tertiarySystemGroupedBackground) : Color.fondoApagado),
                         in: RoundedRectangle(cornerRadius: 16, style: .continuous))
             .overlay { if !on { RoundedRectangle(cornerRadius: 16, style: .continuous).stroke(Color.primary.opacity(0.06), lineWidth: 0.5) } }
         }

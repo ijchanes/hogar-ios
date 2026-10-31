@@ -8,26 +8,39 @@ struct SeguridadView: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 22) {
                     EstadoConexion()
-                    if let s = casa.manifiesto?.seguridad {
-                        PanelAlarma()
-                        PanelAgua(entidad: s.agua)
-                        if !s.detectores.isEmpty { Detectores(detectores: s.detectores) }
-                        if let sm = s.sismografo { Sismografo(sm: sm) }
-                    }
-                    let cams = casa.manifiesto?.camarasTodas ?? []
-                    if !cams.isEmpty {
-                        Seccion(titulo: "Cámaras", icono: "mdi:cctv") {
-                            LazyVGrid(columns: [GridItem(.flexible(), spacing: 10), GridItem(.flexible(), spacing: 10)], spacing: 10) {
-                                ForEach(cams, id: \.e) { Camara(nombre: $0.n, entidad: $0.e) }
-                            }
-                        }
-                    }
-                    Aperturas()
+                    ContenidoSeguridad()
                 }
                 .padding()
             }
             .refreshable { await casa.recargar() }
             .navigationTitle("Seguridad")
+        }
+    }
+}
+
+/// Alarma, agua, detectores, sismógrafo, cámaras y aperturas. También es la pestaña «Seguridad» del detalle de la
+/// alarma (2026-10-31: reemplaza a la cápsula verde del «Ahora»); ahí va sin el panel de la alarma, que ya está arriba.
+struct ContenidoSeguridad: View {
+    @Environment(Casa.self) private var casa
+    var conAlarma = true
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 22) {
+            if let s = casa.manifiesto?.seguridad {
+                if conAlarma { PanelAlarma() }
+                PanelAgua(entidad: s.agua)
+                if !s.detectores.isEmpty { Detectores(detectores: s.detectores) }
+                if let sm = s.sismografo { Sismografo(sm: sm) }
+            }
+            let cams = casa.manifiesto?.camarasTodas ?? []
+            if !cams.isEmpty {
+                Seccion(titulo: "Cámaras", icono: "mdi:cctv") {
+                    LazyVGrid(columns: [GridItem(.flexible(), spacing: 10), GridItem(.flexible(), spacing: 10)], spacing: 10) {
+                        ForEach(cams, id: \.e) { Camara(nombre: $0.n, entidad: $0.e) }
+                    }
+                }
+            }
+            Aperturas()
         }
     }
 }
