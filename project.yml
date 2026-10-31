@@ -9,7 +9,7 @@ options:
 settings:
   base:
     SWIFT_VERSION: "5.0"
-    MARKETING_VERSION: "0.17.0"
+    MARKETING_VERSION: "0.18.0"
     CURRENT_PROJECT_VERSION: "1"
     DEVELOPMENT_TEAM: W4A848659B  # Ignacio Chanes, Apple Developer Program (desde 2026-10-23; el mismo ID del equipo personal)
     CODE_SIGN_STYLE: Automatic
@@ -98,6 +98,13 @@ targets:
     platform: iOS
     sources:
       - Avisos
+      # foto de los avisos de cámaras (2026-10-31): bajarla por Cloudflare con el certificado del llavero
+      - Hogar/Core/Llavero.swift
+      - Hogar/Core/Red.swift
+    entitlements:
+      path: Avisos/HogarAvisos.entitlements
+      properties:
+        keychain-access-groups: ["$(AppIdentifierPrefix)cl.terralta.hogar"]   # el mismo llavero que la app (certificado mTLS)
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: cl.terralta.hogar.avisos
@@ -108,6 +115,9 @@ targets:
         CFBundleDisplayName: Hogar
         CFBundleShortVersionString: "$(MARKETING_VERSION)"
         CFBundleVersion: "$(CURRENT_PROJECT_VERSION)"
+        NSAppTransportSecurity:
+          NSAllowsArbitraryLoads: true      # la foto se baja de HA local por HTTP (10.10.31.6 / 10.10.71.6)
+          NSAllowsLocalNetworking: true
         NSExtension:
           NSExtensionPointIdentifier: com.apple.usernotifications.service
           NSExtensionPrincipalClass: "$(PRODUCT_MODULE_NAME).NotificationService"
