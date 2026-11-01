@@ -291,12 +291,12 @@ struct VistaAuto: View {
             switch familia {
             case .accessoryCircular:
                 Gauge(value: min(100, carga), in: 0...100) {
-                    Image(systemName: d.cargando ? "bolt.car.fill" : "car.side.fill")
+                    if d.cargando { Image(systemName: "bolt.fill") } else { AnillosAudi().frame(width: 20, height: 7) }
                 } currentValueLabel: { Text("\(Int(carga.rounded()))") }
                 .gaugeStyle(.accessoryCircular)
             case .accessoryRectangular:
                 VStack(alignment: .leading, spacing: 1) {
-                    Label("Audi Q6", systemImage: d.cargando ? "bolt.car.fill" : "car.side.fill").font(.caption)
+                    Label { Text("Audi Q6") } icon: { LogoAudi(tam: 11) }.font(.caption)
                     Text("\(Int(carga.rounded())) % · \(km(d.autonomia))")
                         .font(.system(.body, design: .rounded).weight(.semibold)).monospacedDigit()
                     Label(estado(d), systemImage: d.cargando ? "bolt.fill" : d.enMarcha ? "road.lanes" : "parkingsign")
@@ -305,7 +305,7 @@ struct VistaAuto: View {
             default:
                 VStack(alignment: .leading, spacing: 4) {
                     HStack {
-                        Label("Audi Q6", systemImage: "car.side.fill").font(.caption.weight(.semibold))
+                        Label { Text("Q6") } icon: { LogoAudi(tam: 14) }.font(.caption.weight(.semibold))
                         Spacer(minLength: 0)
                     }
                     HStack(alignment: .firstTextBaseline, spacing: 2) {

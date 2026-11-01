@@ -22,7 +22,9 @@ struct Icono: View {
     var tam: CGFloat = 20
 
     var body: some View {
-        if let g = MDI.glifo(nombre) {
+        if nombre == AnillosAudi.nombre {
+            LogoAudi(tam: tam)
+        } else if let g = MDI.glifo(nombre) {
             Text(g).font(.custom("Material Design Icons", size: tam))
         } else {
             Image(systemName: "circle.dashed").font(.system(size: tam * 0.8))

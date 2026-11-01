@@ -108,7 +108,7 @@ struct AutoResumen: View {
         Button { nav.ruta.append(.nativa("auto")) } label: {
             VStack(alignment: .leading, spacing: 10) {
                 HStack(spacing: 6) {
-                    Icono(nombre: "mdi:car-electric", tam: 17).foregroundStyle(.secondary)
+                    Icono(nombre: AnillosAudi.nombre, tam: 17).foregroundStyle(.secondary)
                     Text("Auto").font(.title3.bold()).foregroundStyle(.primary)
                     Image(systemName: "chevron.right").font(.caption.weight(.semibold)).foregroundStyle(.tertiary)
                     Spacer()
@@ -313,6 +313,7 @@ struct AutoView: View {
         VStack(spacing: 10) {
             HStack(alignment: .firstTextBaseline) {
                 VStack(alignment: .leading, spacing: 4) {
+                    LogoAudi(tam: 30).foregroundStyle(.white.opacity(0.9))   // 2026-11-01: los anillos sobre el nombre
                     Text(a.nombre).font(.title2.weight(.semibold))
                     HStack(spacing: 6) {
                         Circle().fill(l.estado.color).frame(width: 8, height: 8).shadow(color: l.estado.color, radius: 4)

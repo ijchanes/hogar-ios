@@ -47,6 +47,11 @@ de verdad, no un envoltorio web). Distribución: Apple Developer Program → ins
   App Store Connect `34D7M8KL8N` (rol Administrador, que la firma en la nube exige; `.p8` solo en el Mac). La app en
   App Store Connect se llama «Nutella» (`cl.terralta.hogar`); el número de build es la fecha `yyMMddHHmm`
 
+## v0.19.3 (2026-11-01)
+- Los cuatro anillos de Audi (`Compartido/AnillosAudi.swift`, forma vectorial que toma el color del texto) como ícono
+  del auto: menú/cajón, grupo Auto del Inicio, sobre el nombre en la tarjeta del auto y en el widget Audi Q6. En
+  `Icono` se piden con el nombre `AnillosAudi.nombre`
+
 ## v0.19.2 (2026-11-01)
 - Widgets con menos texto (pedido del dueño: se cortaban). **Humedad**: el deshumidificador en una línea con su ícono
   (W, «espera» o «apagado») y el **gasto del mes** (kWh del mes × tarifa; `deshum_kwh_mes` del manifiesto, solo Marbella);
