@@ -47,6 +47,14 @@ de verdad, no un envoltorio web). Distribución: Apple Developer Program → ins
   App Store Connect `34D7M8KL8N` (rol Administrador, que la firma en la nube exige; `.p8` solo en el Mac). La app en
   App Store Connect se llama «Nutella» (`cl.terralta.hogar`); el número de build es la fecha `yyMMddHHmm`
 
+## v0.19.2 (2026-11-01)
+- Widgets con menos texto (pedido del dueño: se cortaban). **Humedad**: el deshumidificador en una línea con su ícono
+  (W, «espera» o «apagado») y el **gasto del mes** (kWh del mes × tarifa; `deshum_kwh_mes` del manifiesto, solo Marbella);
+  sin «prom.» en el chico y en la pantalla bloqueada. **Audi Q6**: el ícono dice el estado y el texto solo el dato
+  (`24 min`, `7,2 kW`, «En marcha»). Caché del resumen a `resumen5`
+- El consumo del viaje del Audi salía «–»: era el nombre de las entidades en HA (`consumo_del_viaje`), arreglado en HA y
+  en `otto-telemetria` (`default_entity_id`), sin cambio en la app
+
 ## v0.19.1 (2026-10-31)
 - Los widgets nuevos salían sin mes, curva, humedad ni auto: bajaban el manifiesto de la caché de URLSession (HA sirve
   `/local` con `max-age` de 31 días), uno anterior a las claves nuevas. `Lector` lo pide ahora con

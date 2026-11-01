@@ -113,7 +113,8 @@ enum Lector {
             + "{{ {'prom': \(num(r.hum)), 'piezas': ns.l | sort(attribute=1, reverse=true), "
             + "'deshum': \(d.map { "states('\($0)')" } ?? "none"), "
             + "'meta': \(d.map { "state_attr('\($0)', 'humidity')" } ?? "none"), "
-            + "'w': \(num(r.deshum_w))} | tojson }}"
+            + "'w': \(num(r.deshum_w)), "
+            + "'clp_mes': \(r.deshum_kwh_mes.map { "(states('\($0)')|float(0)) * (\(num(r.precio))|float(0))" } ?? "none")} | tojson }}"
         guard let j = await plantilla(c, tpl) else { return nil }
         let piezas = (j["piezas"] as? [[Any]] ?? []).compactMap { x -> (String, Double)? in
             guard x.count == 2, let nom = x[0] as? String, let v = x[1] as? Double else { return nil }
@@ -122,7 +123,7 @@ enum Lector {
         return HumedadSitio(id: s.id, nombre: s.nombre, promedio: j["prom"] as? Double,
                             piezas: piezas.map { PiezaValor(nombre: $0.0, valor: $0.1) },
                             deshum: j["deshum"] as? String, meta: (j["meta"] as? NSNumber)?.doubleValue,
-                            deshumW: j["w"] as? Double)
+                            deshumW: j["w"] as? Double, clpMes: (j["clp_mes"] as? NSNumber)?.doubleValue)
     }
 
     /// El Audi (solo Terralta tiene `auto_*` en el resumen); sin ubicación a propósito (es del dueño).
@@ -198,7 +199,7 @@ enum Lector {
         let potencia, kwh_hoy, gasto_hoy, wallbox, alarma, personas: String?
         let precio, wallbox_kwh, wallbox_km, wallbox_estado: String?   // Live Activity del Wallbox (2026-10-24)
         // widgets de 2026-10-31: energía, humedad, auto y casa
-        let kwh_mes, gasto_mes, curva, deshumidificador, deshum_w: String?
+        let kwh_mes, gasto_mes, curva, deshumidificador, deshum_w, deshum_kwh_mes: String?
         let temp, hum, ventanas, luces, puerta: String?
         let auto_carga, auto_autonomia, auto_marcha, auto_lectura, auto_consumo: String?
         let humedades: [[String]]?
@@ -220,7 +221,7 @@ enum Lector {
     private struct SoloResumen: Decodable { let resumen: Resumen }
 
     private static func resumen(_ s: Sitio, _ c: Cliente) async -> Resumen? {
-        let clave = "resumen4.\(s.id)"   // 4: con lo de los widgets (el 3 quedó guardado del manifiesto viejo en caché)
+        let clave = "resumen5.\(s.id)"   // 5: + deshum_kwh_mes (4: lo de los widgets; el 3 quedó del manifiesto viejo)
         if let d = compartidos.data(forKey: clave), let r = try? JSONDecoder().decode(Resumen.self, from: d),
            Date().timeIntervalSince1970 - compartidos.double(forKey: clave + ".t") < 86_400 { return r }
         // sin caché de URLSession: HA sirve /local con max-age de 31 días (los widgets de la 0.19.0 leían uno viejo sin

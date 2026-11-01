@@ -39,6 +39,7 @@ struct HumedadSitio: Codable {
     let deshum: String?        // estado del humidifier (on / off) o nil si el sitio no tiene
     let meta: Double?          // humedad objetivo del deshumidificador
     let deshumW: Double?
+    var clpMes: Double? = nil  // gasto del deshumidificador en el mes (kWh del mes × tarifa)
 
     var deshumidificando: Bool { (deshumW ?? 0) > 20 }
 }

@@ -186,10 +186,9 @@ struct VistaHumedad: View {
                 .gaugeStyle(.accessoryCircular)
             case .accessoryRectangular:
                 VStack(alignment: .leading, spacing: 1) {
-                    Label("\(d.nombre) · \(max.nombre)", systemImage: "drop.fill").font(.caption)
-                    Text("\(pct(max.valor)) · prom. \(pct(d.promedio))")
-                        .font(.system(.body, design: .rounded).weight(.semibold)).monospacedDigit()
-                    if d.deshum != nil { Text(deshumTexto(d)).font(.caption2).foregroundStyle(.secondary) }
+                    Label(max.nombre, systemImage: "drop.fill").font(.caption).lineLimit(1)
+                    Text(pct(max.valor)).font(.system(.body, design: .rounded).weight(.semibold)).monospacedDigit()
+                    if d.deshum != nil { deshum(d) }
                 }
             case .systemMedium:
                 HStack(alignment: .top, spacing: 12) {
@@ -222,21 +221,23 @@ struct VistaHumedad: View {
             }
             Text(pct(max.valor)).font(.system(.largeTitle, design: .rounded).weight(.semibold)).monospacedDigit()
                 .foregroundStyle(color(max.valor)).minimumScaleFactor(0.7)
-            Text("\(max.nombre) · prom. \(pct(d.promedio))").font(.caption2).foregroundStyle(.secondary).lineLimit(1)
+            Text(max.nombre).font(.caption2).foregroundStyle(.secondary).lineLimit(1)
             Spacer(minLength: 0)
-            if d.deshum != nil {
-                Label(deshumTexto(d), systemImage: "dehumidifier.fill")
-                    .font(.caption2).lineLimit(1).minimumScaleFactor(0.8)
-                    .foregroundStyle(d.deshumidificando ? .green : .secondary)
-            }
+            if d.deshum != nil { deshum(d) }
             Text(e.date, style: .time).font(.system(size: 9)).foregroundStyle(e.vieja ? .orange : .secondary)
         }
     }
 
-    private func deshumTexto(_ d: HumedadSitio) -> String {
-        guard d.deshum == "on" else { return "Deshumid. apagado" }
-        if d.deshumidificando { return "Deshumid. \(Formato.potencia(d.deshumW))" }
-        return "Deshumid. en espera" + (d.meta.map { " · meta \(Int($0)) %" } ?? "")
+    /// Deshumidificador en una línea corta (2026-11-01, pedido del dueño: ícono en vez de texto, gasto del mes, menos
+    /// texto): ícono + W (o «espera» / «apagado») · gasto del mes
+    private func deshum(_ d: HumedadSitio) -> some View {
+        HStack(spacing: 4) {
+            Image(systemName: "dehumidifier.fill")
+            Text(d.deshum != "on" ? "apagado" : d.deshumidificando ? Formato.potencia(d.deshumW) : "espera")
+            if let c = d.clpMes { Text("· \(Formato.pesos(c))").foregroundStyle(.secondary) }
+        }
+        .font(.caption2).lineLimit(1).minimumScaleFactor(0.8).monospacedDigit()
+        .foregroundStyle(d.deshumidificando ? .green : .secondary)
     }
 
     /// semáforo del Hogar: ámbar sobre 65 % (lo que el deshumidificador mantiene), rojo desde 75 % (anomalía)
@@ -248,7 +249,7 @@ extension HumedadSitio {
     static let ejemplo = HumedadSitio(id: "marbella", nombre: "Marbella", promedio: 65,
                                       piezas: [PiezaValor(nombre: "Antonia", valor: 67.9), PiezaValor(nombre: "Visitas", valor: 67.4),
                                                PiezaValor(nombre: "Master", valor: 65), PiezaValor(nombre: "Living", valor: 62.8)],
-                                      deshum: "on", meta: 63, deshumW: 340)
+                                      deshum: "on", meta: 63, deshumW: 340, clpMes: 4_350)
 }
 
 // MARK: - Audi Q6
@@ -298,7 +299,8 @@ struct VistaAuto: View {
                     Label("Audi Q6", systemImage: d.cargando ? "bolt.car.fill" : "car.side.fill").font(.caption)
                     Text("\(Int(carga.rounded())) % · \(km(d.autonomia))")
                         .font(.system(.body, design: .rounded).weight(.semibold)).monospacedDigit()
-                    Text(estado(d)).font(.caption2).foregroundStyle(.secondary)
+                    Label(estado(d), systemImage: d.cargando ? "bolt.fill" : d.enMarcha ? "road.lanes" : "parkingsign")
+                        .font(.caption2).foregroundStyle(.secondary).lineLimit(1)
                 }
             default:
                 VStack(alignment: .leading, spacing: 4) {
@@ -327,11 +329,13 @@ struct VistaAuto: View {
 
     private func km(_ v: Double?) -> String { v.map { "\(Int($0.rounded())) km" } ?? "— km" }
 
+    /// Corto (2026-11-01: «Estacionado · hace 24 min» no cabía): el ícono dice el estado y el texto solo el dato
     private func estado(_ d: AutoEstado) -> String {
-        if d.cargando { return "Cargando \(Formato.potencia(d.wallboxW))" }
+        if d.cargando { return Formato.potencia(d.wallboxW) }
         if d.enMarcha { return "En marcha" }
         guard let l = d.lectura else { return "Estacionado" }
-        return "Estacionado · " + l.formatted(.relative(presentation: .named, unitsStyle: .abbreviated))
+        let min = max(0, Int(Date.now.timeIntervalSince(l) / 60))
+        return min < 60 ? "\(min) min" : min < 48 * 60 ? "\(min / 60) h" : "\(min / 1440) d"
     }
 }
 
