@@ -25,9 +25,7 @@ struct AtajosHogar: AppShortcutsProvider {
     static var appShortcuts: [AppShortcut] {
         AppShortcut(intent: AutoCarPlay(), phrases: ["CarPlay del Audi en \(.applicationName)"],
                     shortTitle: "CarPlay del Audi", systemImageName: "car.side")
-        // «Oye Siri, pregúntale a Hogar» → Siri pide la pregunta (PreguntaIntent.swift, 2026-10-31)
-        AppShortcut(intent: PreguntarCasa(), phrases: ["Pregúntale a \(.applicationName)", "Pregunta a \(.applicationName)",
-                                                       "Consulta a \(.applicationName)"],
-                    shortTitle: "Preguntarle a la casa", systemImageName: "house.and.flag")
+        // «Pregúntale a Hogar» (HA por /api/conversation/process) retirado el 2026-10-31: el dueño se queda con Siri
+        // contra Casa (Matter); en git, v0.18.0
     }
 }
