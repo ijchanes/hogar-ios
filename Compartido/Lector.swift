@@ -220,10 +220,14 @@ enum Lector {
     private struct SoloResumen: Decodable { let resumen: Resumen }
 
     private static func resumen(_ s: Sitio, _ c: Cliente) async -> Resumen? {
-        let clave = "resumen3.\(s.id)"   // 3: con lo de los widgets de energía, humedad, auto y casa
+        let clave = "resumen4.\(s.id)"   // 4: con lo de los widgets (el 3 quedó guardado del manifiesto viejo en caché)
         if let d = compartidos.data(forKey: clave), let r = try? JSONDecoder().decode(Resumen.self, from: d),
            Date().timeIntervalSince1970 - compartidos.double(forKey: clave + ".t") < 86_400 { return r }
-        guard let bajada = try? await c.sesion.data(from: c.base.appendingPathComponent("local/hogar-app/manifest.json")),
+        // sin caché de URLSession: HA sirve /local con max-age de 31 días (los widgets de la 0.19.0 leían uno viejo sin
+        // las claves nuevas); la app hace lo mismo en Casa.swift
+        var pedido = URLRequest(url: c.base.appendingPathComponent("local/hogar-app/manifest.json"))
+        pedido.cachePolicy = .reloadIgnoringLocalCacheData
+        guard let bajada = try? await c.sesion.data(for: pedido),
               (bajada.1 as? HTTPURLResponse)?.statusCode == 200,
               let r = try? JSONDecoder().decode(SoloResumen.self, from: bajada.0).resumen else { return nil }
         compartidos.set(try? JSONEncoder().encode(r), forKey: clave)

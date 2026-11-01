@@ -47,6 +47,11 @@ de verdad, no un envoltorio web). Distribución: Apple Developer Program → ins
   App Store Connect `34D7M8KL8N` (rol Administrador, que la firma en la nube exige; `.p8` solo en el Mac). La app en
   App Store Connect se llama «Nutella» (`cl.terralta.hogar`); el número de build es la fecha `yyMMddHHmm`
 
+## v0.19.1 (2026-10-31)
+- Los widgets nuevos salían sin mes, curva, humedad ni auto: bajaban el manifiesto de la caché de URLSession (HA sirve
+  `/local` con `max-age` de 31 días), uno anterior a las claves nuevas. `Lector` lo pide ahora con
+  `reloadIgnoringLocalCacheData` (como `Casa.swift`) y su caché del resumen pasa a `resumen4`
+
 ## v0.19.0 (2026-10-31) — widgets de energía, humedad, Audi y casa
 - **Energía** (mediano, todo el ancho; uno por casa, se elige al editarlo): W ahora, kWh y $ de hoy y del mes, barras
   de las últimas 24 h por media hora (`sensor.hogar_curva_24h` del paquete: 49 muestras de kWh cada 30 min, ~1 KB en
