@@ -1,0 +1,443 @@
+import AppIntents
+import Charts
+import SwiftUI
+import WidgetKit
+
+/// Widgets de 2026-10-31 (pedido del dueño): Energía por casa (todo el ancho, una por sitio), Humedad con el
+/// deshumidificador, Audi Q6 y Estado de la casa. Datos por `Lector` (una plantilla por widget, entidades del manifiesto);
+/// iOS los refresca cada 15–30 min. Sin red muestran la última lectura con la hora en naranja.
+
+// MARK: - elegir la casa
+
+enum CasaWidget: String, AppEnum {
+    case terralta, marbella
+
+    static var typeDisplayRepresentation: TypeDisplayRepresentation = "Casa"
+    static var caseDisplayRepresentations: [CasaWidget: DisplayRepresentation] = [
+        .terralta: "Terralta", .marbella: "Marbella",
+    ]
+    var sitio: Sitio { Sitio.porId(rawValue) }
+}
+
+struct ElegirCasa: WidgetConfigurationIntent {
+    static var title: LocalizedStringResource = "Casa"
+    static var description = IntentDescription("Qué casa muestra el widget.")
+    @Parameter(title: "Casa", default: .terralta) var casa: CasaWidget
+}
+
+/// Humedad: por defecto Marbella (la casa de veraneo, con deshumidificador)
+struct ElegirCasaHumedad: WidgetConfigurationIntent {
+    static var title: LocalizedStringResource = "Casa"
+    static var description = IntentDescription("Qué casa muestra el widget.")
+    @Parameter(title: "Casa", default: .marbella) var casa: CasaWidget
+}
+
+struct EntradaDe<T>: TimelineEntry {
+    let date: Date
+    let dato: T?
+    let vieja: Bool
+}
+
+/// Lee, guarda la lectura buena y, si falla, devuelve la última guardada marcada como vieja.
+private func entrada<T: Codable>(_ clave: String, _ leer: () async -> T?) async -> EntradaDe<T> {
+    if let v = await leer() {
+        CacheWidget.guardar(v, clave)
+        return EntradaDe(date: .now, dato: v, vieja: false)
+    }
+    if let (v, t) = CacheWidget.leer(T.self, clave) { return EntradaDe(date: t, dato: v, vieja: true) }
+    return EntradaDe(date: .now, dato: nil, vieja: true)
+}
+
+private let cada15 = { Date.now.addingTimeInterval(15 * 60) }
+
+// MARK: - Energía (todo el ancho, una por casa)
+
+struct ProveedorEnergia: AppIntentTimelineProvider {
+    func placeholder(in context: Context) -> EntradaDe<EnergiaSitio> { EntradaDe(date: .now, dato: .ejemplo, vieja: false) }
+    func snapshot(for c: ElegirCasa, in context: Context) async -> EntradaDe<EnergiaSitio> {
+        context.isPreview ? placeholder(in: context) : await entrada("energia.\(c.casa.rawValue)") { await Lector.leerEnergia(c.casa.sitio) }
+    }
+    func timeline(for c: ElegirCasa, in context: Context) async -> Timeline<EntradaDe<EnergiaSitio>> {
+        Timeline(entries: [await snapshot(for: c, in: context)], policy: .after(cada15()))
+    }
+}
+
+struct EnergiaCasaWidget: Widget {
+    var body: some WidgetConfiguration {
+        AppIntentConfiguration(kind: "energia-casa", intent: ElegirCasa.self, provider: ProveedorEnergia()) { e in
+            VistaEnergia(e: e).containerBackground(.fill.tertiary, for: .widget)
+        }
+        .configurationDisplayName("Energía")
+        .description("Consumo ahora, hoy y del mes, la curva de 24 h y quién consume más. Uno por casa.")
+        .supportedFamilies([.systemMedium])
+    }
+}
+
+struct VistaEnergia: View {
+    let e: EntradaDe<EnergiaSitio>
+
+    var body: some View {
+        if let d = e.dato {
+            VStack(alignment: .leading, spacing: 5) {
+                HStack {
+                    Label(d.nombre, systemImage: "bolt.fill").font(.caption.weight(.semibold)).foregroundStyle(.yellow)
+                    Spacer()
+                    Text(e.date, style: .time).font(.caption2).foregroundStyle(e.vieja ? .orange : .secondary)
+                }
+                HStack(alignment: .top, spacing: 10) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(Formato.potencia(d.w)).font(.system(.title, design: .rounded).weight(.semibold))
+                            .monospacedDigit().minimumScaleFactor(0.6).lineLimit(1)
+                        fila("Hoy", d.kwh, d.clp)
+                        fila("Mes", d.kwhMes, d.clpMes)
+                    }
+                    .frame(width: 118, alignment: .leading)
+                    VStack(spacing: 1) {
+                        Chart {
+                            ForEach(Array(d.curva.enumerated()), id: \.offset) { i, kw in
+                                BarMark(x: .value("Media hora", i), y: .value("kW", kw), width: .ratio(0.7))
+                                    .foregroundStyle(Color.yellow.gradient)
+                            }
+                        }
+                        .chartXAxis(.hidden)
+                        .chartYAxis {
+                            AxisMarks(position: .trailing, values: .automatic(desiredCount: 2)) { v in
+                                AxisGridLine().foregroundStyle(.secondary.opacity(0.3))
+                                AxisValueLabel { if let kw = v.as(Double.self) { Text(kwTexto(kw)) } }
+                                    .font(.system(size: 8))
+                            }
+                        }
+                        HStack { Text("−24 h"); Spacer(); Text("ahora") }
+                            .font(.system(size: 8)).foregroundStyle(.secondary)
+                    }
+                }
+                if !d.top.isEmpty {
+                    HStack(spacing: 4) {
+                        ForEach(d.top, id: \.self) { q in
+                            Text("\(q.nombre) \(Formato.potencia(q.w))")
+                                .font(.system(size: 10)).lineLimit(1).minimumScaleFactor(0.8)
+                                .padding(.horizontal, 6).padding(.vertical, 2)
+                                .background(.yellow.opacity(0.15), in: Capsule())
+                        }
+                        Spacer(minLength: 0)
+                    }
+                }
+            }
+        } else {
+            SinDatos(icono: "bolt.fill", texto: "Abre Hogar para iniciar sesión")
+        }
+    }
+
+    private func fila(_ t: String, _ kwh: Double?, _ clp: Double?) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
+            Text(t).font(.system(size: 9)).foregroundStyle(.secondary)
+            Text("\(Formato.kwh(kwh)) · \(Formato.pesos(clp))").font(.caption2.weight(.medium)).monospacedDigit()
+                .lineLimit(1).minimumScaleFactor(0.7)
+        }
+    }
+
+    private func kwTexto(_ kw: Double) -> String {
+        (kw < 10 ? String(format: "%.1f", kw) : String(format: "%.0f", kw)).replacingOccurrences(of: ".", with: ",")
+    }
+}
+
+extension EnergiaSitio {
+    static let ejemplo = EnergiaSitio(id: "terralta", nombre: "Terralta", w: 930, kwh: 16.6, clp: 3890, kwhMes: 786,
+                                      clpMes: 184_960, precio: 235,
+                                      curva: (0..<48).map { 0.5 + 0.8 * abs(sin(Double($0) / 7)) },
+                                      top: [EquipoW(nombre: "Luces", w: 274), EquipoW(nombre: "Dispositivos", w: 50),
+                                            EquipoW(nombre: "Purificador", w: 30)])
+}
+
+// MARK: - Humedad (Marbella por defecto, con el deshumidificador)
+
+struct ProveedorHumedad: AppIntentTimelineProvider {
+    func placeholder(in context: Context) -> EntradaDe<HumedadSitio> { EntradaDe(date: .now, dato: .ejemplo, vieja: false) }
+    func snapshot(for c: ElegirCasaHumedad, in context: Context) async -> EntradaDe<HumedadSitio> {
+        context.isPreview ? placeholder(in: context) : await entrada("humedad.\(c.casa.rawValue)") { await Lector.leerHumedad(c.casa.sitio) }
+    }
+    func timeline(for c: ElegirCasaHumedad, in context: Context) async -> Timeline<EntradaDe<HumedadSitio>> {
+        Timeline(entries: [await snapshot(for: c, in: context)], policy: .after(cada15()))
+    }
+}
+
+struct HumedadWidget: Widget {
+    var body: some WidgetConfiguration {
+        AppIntentConfiguration(kind: "humedad", intent: ElegirCasaHumedad.self, provider: ProveedorHumedad()) { e in
+            VistaHumedad(e: e).containerBackground(.fill.tertiary, for: .widget)
+        }
+        .configurationDisplayName("Humedad")
+        .description("La pieza más húmeda, el promedio y el deshumidificador.")
+        .supportedFamilies([.systemSmall, .systemMedium, .accessoryRectangular, .accessoryCircular])
+    }
+}
+
+struct VistaHumedad: View {
+    let e: EntradaDe<HumedadSitio>
+    @Environment(\.widgetFamily) private var familia
+
+    var body: some View {
+        if let d = e.dato, let max = d.piezas.first {
+            switch familia {
+            case .accessoryCircular:
+                Gauge(value: min(100, max.valor), in: 0...100) {
+                    Image(systemName: "drop.fill")
+                } currentValueLabel: { Text("\(Int(max.valor.rounded()))") }
+                .gaugeStyle(.accessoryCircular)
+            case .accessoryRectangular:
+                VStack(alignment: .leading, spacing: 1) {
+                    Label("\(d.nombre) · \(max.nombre)", systemImage: "drop.fill").font(.caption)
+                    Text("\(pct(max.valor)) · prom. \(pct(d.promedio))")
+                        .font(.system(.body, design: .rounded).weight(.semibold)).monospacedDigit()
+                    if d.deshum != nil { Text(deshumTexto(d)).font(.caption2).foregroundStyle(.secondary) }
+                }
+            case .systemMedium:
+                HStack(alignment: .top, spacing: 12) {
+                    resumen(d, max).frame(width: 130, alignment: .leading)
+                    VStack(alignment: .leading, spacing: 4) {
+                        ForEach(d.piezas.prefix(6), id: \.self) { p in
+                            HStack(spacing: 6) {
+                                Text(p.nombre).font(.caption2).lineLimit(1).frame(width: 52, alignment: .leading)
+                                ProgressView(value: min(1, p.valor / 100)).tint(color(p.valor))
+                                Text(pct(p.valor)).font(.caption2.weight(.medium)).monospacedDigit()
+                                    .frame(width: 34, alignment: .trailing)
+                            }
+                        }
+                        Spacer(minLength: 0)
+                    }
+                }
+            default:
+                resumen(d, max)
+            }
+        } else {
+            SinDatos(icono: "drop.fill", texto: "Sin sensores de humedad")
+        }
+    }
+
+    private func resumen(_ d: HumedadSitio, _ max: PiezaValor) -> some View {
+        VStack(alignment: .leading, spacing: 3) {
+            HStack {
+                Label(d.nombre, systemImage: "drop.fill").font(.caption.weight(.semibold)).foregroundStyle(.cyan)
+                Spacer(minLength: 0)
+            }
+            Text(pct(max.valor)).font(.system(.largeTitle, design: .rounded).weight(.semibold)).monospacedDigit()
+                .foregroundStyle(color(max.valor)).minimumScaleFactor(0.7)
+            Text("\(max.nombre) · prom. \(pct(d.promedio))").font(.caption2).foregroundStyle(.secondary).lineLimit(1)
+            Spacer(minLength: 0)
+            if d.deshum != nil {
+                Label(deshumTexto(d), systemImage: "dehumidifier.fill")
+                    .font(.caption2).lineLimit(1).minimumScaleFactor(0.8)
+                    .foregroundStyle(d.deshumidificando ? .green : .secondary)
+            }
+            Text(e.date, style: .time).font(.system(size: 9)).foregroundStyle(e.vieja ? .orange : .secondary)
+        }
+    }
+
+    private func deshumTexto(_ d: HumedadSitio) -> String {
+        guard d.deshum == "on" else { return "Deshumid. apagado" }
+        if d.deshumidificando { return "Deshumid. \(Formato.potencia(d.deshumW))" }
+        return "Deshumid. en espera" + (d.meta.map { " · meta \(Int($0)) %" } ?? "")
+    }
+
+    /// semáforo del Hogar: ámbar sobre 65 % (lo que el deshumidificador mantiene), rojo desde 75 % (anomalía)
+    private func color(_ v: Double) -> Color { v >= 75 ? .red : v >= 65 ? Color(red: 1, green: 0.7, blue: 0) : .primary }
+    private func pct(_ v: Double?) -> String { v.map { "\(Int($0.rounded())) %" } ?? "—" }
+}
+
+extension HumedadSitio {
+    static let ejemplo = HumedadSitio(id: "marbella", nombre: "Marbella", promedio: 65,
+                                      piezas: [PiezaValor(nombre: "Antonia", valor: 67.9), PiezaValor(nombre: "Visitas", valor: 67.4),
+                                               PiezaValor(nombre: "Master", valor: 65), PiezaValor(nombre: "Living", valor: 62.8)],
+                                      deshum: "on", meta: 63, deshumW: 340)
+}
+
+// MARK: - Audi Q6
+
+struct ProveedorAuto: TimelineProvider {
+    func placeholder(in context: Context) -> EntradaDe<AutoEstado> { EntradaDe(date: .now, dato: .ejemplo, vieja: false) }
+    func getSnapshot(in context: Context, completion: @escaping (EntradaDe<AutoEstado>) -> Void) {
+        if context.isPreview { completion(placeholder(in: context)); return }
+        Task { completion(await entrada("auto") { await Lector.leerAuto() }) }
+    }
+    func getTimeline(in context: Context, completion: @escaping (Timeline<EntradaDe<AutoEstado>>) -> Void) {
+        Task {
+            let e = await entrada("auto") { await Lector.leerAuto() }
+            // cargando: más seguido (iOS igual decide)
+            let prox = Date.now.addingTimeInterval(e.dato?.cargando == true ? 10 * 60 : 15 * 60)
+            completion(Timeline(entries: [e], policy: .after(prox)))
+        }
+    }
+}
+
+struct AutoWidget: Widget {
+    var body: some WidgetConfiguration {
+        StaticConfiguration(kind: "audi-q6", provider: ProveedorAuto()) { e in
+            VistaAuto(e: e).containerBackground(.fill.tertiary, for: .widget)
+        }
+        .configurationDisplayName("Audi Q6")
+        .description("Carga, autonomía y si está cargando o en marcha.")
+        .supportedFamilies([.systemSmall, .accessoryRectangular, .accessoryCircular])
+    }
+}
+
+struct VistaAuto: View {
+    let e: EntradaDe<AutoEstado>
+    @Environment(\.widgetFamily) private var familia
+
+    var body: some View {
+        if let d = e.dato {
+            let carga = d.carga ?? 0
+            switch familia {
+            case .accessoryCircular:
+                Gauge(value: min(100, carga), in: 0...100) {
+                    Image(systemName: d.cargando ? "bolt.car.fill" : "car.side.fill")
+                } currentValueLabel: { Text("\(Int(carga.rounded()))") }
+                .gaugeStyle(.accessoryCircular)
+            case .accessoryRectangular:
+                VStack(alignment: .leading, spacing: 1) {
+                    Label("Audi Q6", systemImage: d.cargando ? "bolt.car.fill" : "car.side.fill").font(.caption)
+                    Text("\(Int(carga.rounded())) % · \(km(d.autonomia))")
+                        .font(.system(.body, design: .rounded).weight(.semibold)).monospacedDigit()
+                    Text(estado(d)).font(.caption2).foregroundStyle(.secondary)
+                }
+            default:
+                VStack(alignment: .leading, spacing: 4) {
+                    HStack {
+                        Label("Audi Q6", systemImage: "car.side.fill").font(.caption.weight(.semibold))
+                        Spacer(minLength: 0)
+                    }
+                    HStack(alignment: .firstTextBaseline, spacing: 2) {
+                        Text("\(Int(carga.rounded()))").font(.system(.largeTitle, design: .rounded).weight(.semibold))
+                        Text("%").font(.title3.weight(.semibold)).foregroundStyle(.secondary)
+                    }
+                    .monospacedDigit()
+                    ProgressView(value: min(1, carga / 100)).tint(carga < 20 ? .red : .green)
+                    Text(km(d.autonomia)).font(.caption.weight(.medium)).monospacedDigit()
+                    Spacer(minLength: 0)
+                    Label(estado(d), systemImage: d.cargando ? "bolt.fill" : d.enMarcha ? "road.lanes" : "parkingsign")
+                        .font(.caption2).lineLimit(1).minimumScaleFactor(0.8)
+                        .foregroundStyle(d.cargando ? .green : d.enMarcha ? .blue : .secondary)
+                    Text(e.date, style: .time).font(.system(size: 9)).foregroundStyle(e.vieja ? .orange : .secondary)
+                }
+            }
+        } else {
+            SinDatos(icono: "car.side.fill", texto: "Sin datos del auto")
+        }
+    }
+
+    private func km(_ v: Double?) -> String { v.map { "\(Int($0.rounded())) km" } ?? "— km" }
+
+    private func estado(_ d: AutoEstado) -> String {
+        if d.cargando { return "Cargando \(Formato.potencia(d.wallboxW))" }
+        if d.enMarcha { return "En marcha" }
+        guard let l = d.lectura else { return "Estacionado" }
+        return "Estacionado · " + l.formatted(.relative(presentation: .named, unitsStyle: .abbreviated))
+    }
+}
+
+extension AutoEstado {
+    static let ejemplo = AutoEstado(carga: 75.5, autonomia: 361, enMarcha: false, wallboxW: 0,
+                                    lectura: .now.addingTimeInterval(-3 * 3600), consumo: 19.8)
+}
+
+// MARK: - Estado de la casa
+
+struct ProveedorCasa: AppIntentTimelineProvider {
+    func placeholder(in context: Context) -> EntradaDe<CasaEstado> { EntradaDe(date: .now, dato: .ejemplo, vieja: false) }
+    func snapshot(for c: ElegirCasa, in context: Context) async -> EntradaDe<CasaEstado> {
+        context.isPreview ? placeholder(in: context) : await entrada("casa.\(c.casa.rawValue)") { await Lector.leerCasa(c.casa.sitio) }
+    }
+    func timeline(for c: ElegirCasa, in context: Context) async -> Timeline<EntradaDe<CasaEstado>> {
+        Timeline(entries: [await snapshot(for: c, in: context)], policy: .after(cada15()))
+    }
+}
+
+struct EstadoCasaWidget: Widget {
+    var body: some WidgetConfiguration {
+        AppIntentConfiguration(kind: "estado-casa", intent: ElegirCasa.self, provider: ProveedorCasa()) { e in
+            VistaCasa(e: e).containerBackground(.fill.tertiary, for: .widget)
+        }
+        .configurationDisplayName("Estado de la casa")
+        .description("Alarma, quién está, luces encendidas, ventanas y puerta, temperatura y humedad.")
+        .supportedFamilies([.systemSmall, .accessoryRectangular])
+    }
+}
+
+struct VistaCasa: View {
+    let e: EntradaDe<CasaEstado>
+    @Environment(\.widgetFamily) private var familia
+
+    var body: some View {
+        if let d = e.dato {
+            let armada = Formato.armada(d.alarma)
+            switch familia {
+            case .accessoryRectangular:
+                VStack(alignment: .leading, spacing: 1) {
+                    Label(d.nombre, systemImage: armada ? "lock.fill" : "house.fill").font(.caption)
+                    Text(personas(d.personas) + " · \(d.luces ?? 0) luces").font(.caption.weight(.semibold))
+                    Text(aberturas(d)).font(.caption2).foregroundStyle(.secondary)
+                }
+            default:
+                VStack(alignment: .leading, spacing: 4) {
+                    HStack {
+                        Label(d.nombre, systemImage: "house.fill").font(.caption.weight(.semibold))
+                        Spacer(minLength: 0)
+                        Image(systemName: armada ? "lock.fill" : "lock.open").font(.caption)
+                            .foregroundStyle(armada ? .green : .secondary)
+                    }
+                    fila("person.2.fill", personas(d.personas), (d.personas ?? 0) > 0 ? .green : .secondary)
+                    fila("lightbulb.fill", "\(d.luces ?? 0) encendidas", (d.luces ?? 0) > 0 ? .yellow : .secondary)
+                    fila("window.vertical.open", ventanas(d.ventanas), (d.ventanas ?? 0) > 0 ? .blue : .secondary)
+                    fila("door.left.hand.\(d.puertaAbierta == true ? "open" : "closed")",
+                         d.puertaAbierta == true ? "Puerta abierta" : "Puerta cerrada",
+                         d.puertaAbierta == true ? .orange : .secondary)
+                    Spacer(minLength: 0)
+                    HStack {
+                        Text("\(grados(d.temp)) · \(pct(d.hum))").font(.caption2.weight(.medium)).monospacedDigit()
+                        Spacer()
+                        Text(e.date, style: .time).font(.system(size: 9)).foregroundStyle(e.vieja ? .orange : .secondary)
+                    }
+                }
+            }
+        } else {
+            SinDatos(icono: "house.fill", texto: "Abre Hogar para iniciar sesión")
+        }
+    }
+
+    private func fila(_ icono: String, _ texto: String, _ color: Color) -> some View {
+        HStack(spacing: 5) {
+            Image(systemName: icono).font(.caption2).foregroundStyle(color).frame(width: 14)
+            Text(texto).font(.caption2).lineLimit(1).minimumScaleFactor(0.8)
+        }
+    }
+
+    private func personas(_ n: Int?) -> String { guard let n else { return "—" }; return n == 0 ? "Casa vacía" : "\(n) en casa" }
+    private func ventanas(_ n: Int?) -> String {
+        guard let n, n > 0 else { return "Ventanas cerradas" }
+        return n == 1 ? "1 ventana abierta" : "\(n) ventanas abiertas"
+    }
+    private func aberturas(_ d: CasaEstado) -> String {
+        ventanas(d.ventanas) + (d.puertaAbierta == true ? " · puerta abierta" : "")
+    }
+    private func grados(_ v: Double?) -> String { v.map { String(format: "%.1f°", $0).replacingOccurrences(of: ".", with: ",") } ?? "—" }
+    private func pct(_ v: Double?) -> String { v.map { "\(Int($0.rounded())) %" } ?? "—" }
+}
+
+extension CasaEstado {
+    static let ejemplo = CasaEstado(id: "terralta", nombre: "Terralta", alarma: "disarmed", personas: 2, luces: 6,
+                                    ventanas: 1, puertaAbierta: false, temp: 21.8, hum: 57)
+}
+
+// MARK: - común
+
+struct SinDatos: View {
+    let icono: String
+    let texto: String
+
+    var body: some View {
+        VStack(spacing: 6) {
+            Image(systemName: icono).font(.title3).foregroundStyle(.secondary)
+            Text(texto).font(.caption2).foregroundStyle(.secondary).multilineTextAlignment(.center)
+        }
+    }
+}

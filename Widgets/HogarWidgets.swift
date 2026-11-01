@@ -9,6 +9,10 @@ import WidgetKit
 struct HogarWidgets: WidgetBundle {
     var body: some Widget {
         ConsumoWidget()
+        EnergiaCasaWidget()   // 2026-10-31: WidgetsCasa.swift
+        HumedadWidget()
+        AutoWidget()
+        EstadoCasaWidget()
         ConsumoEnVivoWidget()
         WallboxEnVivoWidget()
     }

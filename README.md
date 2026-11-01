@@ -47,6 +47,20 @@ de verdad, no un envoltorio web). Distribución: Apple Developer Program → ins
   App Store Connect `34D7M8KL8N` (rol Administrador, que la firma en la nube exige; `.p8` solo en el Mac). La app en
   App Store Connect se llama «Nutella» (`cl.terralta.hogar`); el número de build es la fecha `yyMMddHHmm`
 
+## v0.19.0 (2026-10-31) — widgets de energía, humedad, Audi y casa
+- **Energía** (mediano, todo el ancho; uno por casa, se elige al editarlo): W ahora, kWh y $ de hoy y del mes, barras
+  de las últimas 24 h por media hora (`sensor.hogar_curva_24h` del paquete: 49 muestras de kWh cada 30 min, ~1 KB en
+  vez de los 350–800 KB del historial) y los 3 que más consumen ahora (la distribución de Energía, > 5 W)
+- **Humedad** (Marbella por defecto; chico, mediano y pantalla bloqueada): la pieza más húmeda (sin baños), el promedio,
+  ámbar ≥ 65 % y rojo ≥ 75 %, y el deshumidificador (W, en espera con su meta, o apagado); el mediano, barra por pieza
+- **Audi Q6** (chico y pantalla bloqueada): carga y autonomía estimadas, cargando (W del wallbox) / en marcha /
+  estacionado hace N; sin ubicación
+- **Estado de la casa** (chico y pantalla bloqueada, por casa): alarma, personas, luces encendidas, ventanas, puerta,
+  temperatura y humedad
+- Entidades nuevas en el `resumen` del manifiesto (`hogar_app.py`); las plantillas se probaron contra los dos HA.
+  Sin red muestran la última lectura con la hora en naranja (`CacheWidget`). Caché del resumen pasa a `resumen3`
+- Sale «Pregúntale a Hogar» (el dueño se queda con Siri contra Casa)
+
 ## v0.14.1 (2026-10-31) — clima integrado al fondo
 - El clima de la cabecera deja de ser tarjeta (pedido del dueño: «no un cuadrado estático»): `Vistas/ClimaAmbiente.swift`
   dibuja el cielo de ahora detrás de toda la cabecera (resplandor del sol o la luna, nubes que derivan según la
