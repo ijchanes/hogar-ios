@@ -27,8 +27,12 @@ final class AutoQ6: NSObject {
         let cada: Double
         let inicio: [String]
         let grupos: [Grupo]
+        /// voltaje del adaptador (`ATRV`, pin 16) desde el que el auto se da por encendido (DC/DC cargando la 12 V)
+        let encendido: Double?
+        /// auto apagado: tras una lectura se suelta el adaptador por estos segundos
+        let pausaApagado: Double?
         struct Grupo: Codable { let tx: String; let at: [String]; let pedidos: [String] }
-        enum CodingKeys: String, CodingKey { case adaptador, cada, inicio = "init", grupos }
+        enum CodingKeys: String, CodingKey { case adaptador, cada, inicio = "init", grupos, encendido, pausaApagado = "pausa_apagado" }
     }
 
     // estado para Ajustes
@@ -188,7 +192,6 @@ final class AutoQ6: NSObject {
     private func preparado(_ p: CBPeripheral) {
         guard escribir != nil, leer != nil, sesion == nil else { return }
         estado = "Conectado al auto"
-        iniciarGPS()
         sesion = Task { await self.leerAuto() }
     }
 
@@ -222,7 +225,15 @@ final class AutoQ6: NSObject {
         for c in o.inicio { _ = await enviar(c, espera: c == "ATZ" ? 3 : 2) }
         var vacias = 0
         while !Task.isCancelled, periferico?.state == .connected {
-            var crudo: [String: String] = [:]
+            // auto apagado (1-nov, pedido del dueño): el OBD tiene 12 V siempre y el gateway contesta aunque el auto esté
+            // apagado (los pedidos despiertan el bus CAN). Con el iPhone cerca (bodega) la app lo mantenía despierto
+            // sin fin. El `ATRV` lo contesta el adaptador sin tocar el bus: bajo `encendido` (sin DC/DC) se hace una
+            // sola lectura y se suelta el adaptador por `pausaApagado`. Con CarPlay siempre se lee
+            let atrv = await enviar("ATRV", espera: 1)
+            let voltaje = Double(atrv.filter { $0.isNumber || $0 == "." })
+            let apagado = !carplay && (voltaje ?? .infinity) < (o.encendido ?? 13.0)
+            if !apagado { iniciarGPS() }
+            var crudo: [String: String] = ["ELM:ATRV": atrv]
             for g in o.grupos {
                 for c in g.at { _ = await enviar(c) }
                 for p in g.pedidos { crudo["\(g.tx):\(p)"] = await enviar(p, espera: 3) }
@@ -233,7 +244,13 @@ final class AutoQ6: NSObject {
             vacias = alguna ? 0 : vacias + 1
             if alguna {
                 await reportar(["tipo": "obd", "crudo": crudo, "t": Date().timeIntervalSince1970])
-            } else if vacias >= 3 {
+            }
+            if apagado {
+                estado = "Auto apagado: una lectura y pausa"
+                pausaHasta = Date().addingTimeInterval(o.pausaApagado ?? 3600)
+                if let p = periferico { central?.cancelPeripheralConnection(p) }
+                break
+            } else if !alguna && vacias >= 3 {
                 estado = "El auto no contesta (apagado)"
                 pausaHasta = Date().addingTimeInterval(600)
                 if let p = periferico { central?.cancelPeripheralConnection(p) }

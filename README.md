@@ -47,6 +47,15 @@ de verdad, no un envoltorio web). Distribución: Apple Developer Program → ins
   App Store Connect `34D7M8KL8N` (rol Administrador, que la firma en la nube exige; `.p8` solo en el Mac). La app en
   App Store Connect se llama «Nutella» (`cl.terralta.hogar`); el número de build es la fecha `yyMMddHHmm`
 
+## v0.19.4 (2026-11-01)
+- **Auto apagado, una lectura y pausa** (`AutoQ6.leerAuto`, pedido del dueño): el OBD tiene 12 V siempre y el gateway
+  del Q6 contesta aunque el auto esté apagado (los pedidos despiertan el bus CAN). Al pasar por la bodega la conexión
+  pendiente conectaba y la app lo mantenía despierto mientras el iPhone siguiera cerca. Ahora cada vuelta empieza con
+  `ATRV` (lo contesta el adaptador, sin tocar el bus): bajo `encendido` (13,0 V, sin DC/DC) y sin CarPlay se hace **una
+  lectura** y se suelta el adaptador por `pausa_apagado` (3600 s). Umbral y pausa vienen del manifiesto (`OBD_Q6` de
+  `hogar_app.py`); el `ATRV` sube como `ELM:ATRV` → `sensor.audi_q6_v_adaptador` para calibrar. El GPS del viaje parte
+  solo con el auto encendido. Cargando en el wallbox el DC/DC está activo: se sigue leyendo
+
 ## v0.19.3 (2026-11-01)
 - Los cuatro anillos de Audi (`Compartido/AnillosAudi.swift`, forma vectorial que toma el color del texto) como ícono
   del auto: menú/cajón, grupo Auto del Inicio, sobre el nombre en la tarjeta del auto y en el widget Audi Q6. En
