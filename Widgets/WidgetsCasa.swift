@@ -92,40 +92,79 @@ struct VistaEnergia: View {
                         fila("Mes", d.kwhMes, d.clpMes)
                     }
                     .frame(width: 118, alignment: .leading)
-                    VStack(spacing: 1) {
-                        Chart {
-                            ForEach(Array(d.curva.enumerated()), id: \.offset) { i, kw in
-                                BarMark(x: .value("Media hora", i), y: .value("kW", kw), width: .ratio(0.7))
-                                    .foregroundStyle(Color.yellow.gradient)
-                            }
-                        }
-                        .chartXAxis(.hidden)
-                        .chartYAxis {
-                            AxisMarks(position: .trailing, values: .automatic(desiredCount: 2)) { v in
-                                AxisGridLine().foregroundStyle(.secondary.opacity(0.3))
-                                AxisValueLabel { if let kw = v.as(Double.self) { Text(kwTexto(kw)) } }
-                                    .font(.system(size: 8))
-                            }
-                        }
-                        HStack { Text("−24 h"); Spacer(); Text("ahora") }
-                            .font(.system(size: 8)).foregroundStyle(.secondary)
-                    }
+                    curva(d)
                 }
-                if !d.top.isEmpty {
-                    HStack(spacing: 4) {
-                        ForEach(d.top, id: \.self) { q in
-                            Text("\(q.nombre) \(Formato.potencia(q.w))")
-                                .font(.system(size: 10)).lineLimit(1).minimumScaleFactor(0.8)
-                                .padding(.horizontal, 6).padding(.vertical, 2)
-                                .background(.yellow.opacity(0.15), in: Capsule())
-                        }
-                        Spacer(minLength: 0)
+                Spacer(minLength: 0)
+                let top = d.top.filter { $0.w >= 30 }
+                HStack(spacing: 4) {
+                    if top.isEmpty {
+                        Text("Nada grande encendido\(d.precio.map { " · kWh \(Formato.pesos($0))" } ?? "")")
+                            .font(.system(size: 10)).foregroundStyle(.secondary)
                     }
+                    ForEach(top.prefix(3), id: \.self) { q in
+                        Text("\(q.nombre) \(Formato.potencia(q.w))")
+                            .font(.system(size: 10)).lineLimit(1).minimumScaleFactor(0.8)
+                            .padding(.horizontal, 6).padding(.vertical, 2)
+                            .background(.yellow.opacity(0.15), in: Capsule())
+                    }
+                    Spacer(minLength: 0)
                 }
             }
         } else {
             SinDatos(icono: "bolt.fill", texto: "Abre Hogar para iniciar sesión")
         }
+    }
+
+    /// 24 barras de una hora (kW medio) desde las 48 medias horas (2026-11-04, pedido del dueño: la curva no se veía y
+    /// los números del eje no ayudaban). Eje X por categoría (el índice numérico con `.ratio` dejaba barras de ancho 0),
+    /// sin eje Y: arriba el pico con su hora, abajo la hora de inicio, la del medio y «ahora». La hora del pico en ámbar.
+    @ViewBuilder private func curva(_ d: EnergiaSitio) -> some View {
+        let horas = Self.porHora(d.curva)
+        let fin = Self.ultimaMediaHora(e.date)
+        let pico = horas.indices.max { horas[$0] < horas[$1] }
+        VStack(alignment: .leading, spacing: 2) {
+            if let p = pico, horas[p] > 0 {
+                Text("pico \(kwTexto(horas[p])) kW · \(Self.hora(fin, menos: horas.count - p))")
+                    .font(.system(size: 9)).foregroundStyle(.secondary).lineLimit(1)
+            }
+            Chart {
+                ForEach(Array(horas.enumerated()), id: \.offset) { i, kw in
+                    BarMark(x: .value("Hora", String(i)), y: .value("kW", kw), width: .ratio(0.75))
+                        .foregroundStyle(i == pico ? Color.orange : Color.yellow.opacity(0.85))
+                        .cornerRadius(1.5)
+                }
+            }
+            .chartXAxis(.hidden)
+            .chartYAxis(.hidden)
+            .chartYScale(domain: 0...max(0.1, (horas.max() ?? 0) * 1.05))
+            HStack {
+                Text(Self.hora(fin, menos: horas.count))
+                Spacer()
+                Text(Self.hora(fin, menos: horas.count / 2))
+                Spacer()
+                Text("ahora")
+            }
+            .font(.system(size: 8)).foregroundStyle(.secondary)
+        }
+        .frame(maxWidth: .infinity)
+    }
+
+    /// kW medio por hora: pares de medias horas desde la más nueva hacia atrás.
+    static func porHora(_ medias: [Double]) -> [Double] {
+        var r: [Double] = []
+        var i = medias.count
+        while i >= 2 { r.insert((medias[i - 1] + medias[i - 2]) / 2, at: 0); i -= 2 }
+        return r
+    }
+
+    /// La muestra más nueva del sensor es la del último :00 o :30 (time_pattern /30).
+    static func ultimaMediaHora(_ t: Date) -> Date {
+        let s = t.timeIntervalSince1970
+        return Date(timeIntervalSince1970: s - s.truncatingRemainder(dividingBy: 1800))
+    }
+
+    static func hora(_ fin: Date, menos h: Int) -> String {
+        fin.addingTimeInterval(-Double(h) * 3600).formatted(.dateTime.hour(.twoDigits(amPM: .omitted)).minute())
     }
 
     private func fila(_ t: String, _ kwh: Double?, _ clp: Double?) -> some View {

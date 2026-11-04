@@ -486,17 +486,50 @@ final class Casa {
         let mensaje: String?
     }
 
-    /// Registro (logbook) de las entidades en las últimas `horas`.
-    func registro(_ ids: [String], horas: Double) async -> [Evento] {
+    /// Registro (logbook) de las entidades en las últimas `horas`. `limpio` (por defecto) quita los cambios que no pasaron:
+    /// ver `Casa.limpiar`. El detalle de una entidad lo pide crudo (ahí sí interesa ver «Sin conexión»).
+    func registro(_ ids: [String], horas: Double, limpio: Bool = true) async -> [Evento] {
         guard let c = conexion, !ids.isEmpty else { return [] }
         let f = ISO8601DateFormatter()
         let r = try? await c.comando(["type": "logbook/get_events", "entity_ids": ids,
                                       "start_time": f.string(from: Date().addingTimeInterval(-horas * 3600))])
-        return ((r as? [[String: Any]]) ?? []).compactMap { x in
+        let ev = ((r as? [[String: Any]]) ?? []).compactMap { x -> Evento? in
             guard let e = x["entity_id"] as? String, let w = x["when"] as? Double else { return nil }
             return Evento(entidad: e, estado: x["state"] as? String ?? "", cuando: Date(timeIntervalSince1970: w),
                           nombre: x["name"] as? String ?? e, mensaje: x["message"] as? String)
-        }.sorted { $0.cuando > $1.cuando }
+        }
+        return (limpio ? Self.limpiar(ev) : ev).sorted { $0.cuando > $1.cuando }
+    }
+
+    /// Eventos fantasma fuera (2026-11-04, pedido del dueño: «Se abrió la ventana · Living» y «Agua abierta» a la misma
+    /// hora sin que nadie tocara nada). Al recargarse una integración (Ajax: 11:40 y 16:39 de ese día) o reiniciar HA,
+    /// las entidades pasan unos segundos a `unavailable` y vuelven a su estado: el logbook lo anota como un cambio nuevo.
+    /// Mismo criterio que `hogar-actividad` del web, más la vuelta tras una caída corta:
+    /// - fuera `unavailable`/`unknown`
+    /// - fuera la vuelta tras una caída de < 10 min si queda igual que antes de caer o si no se sabe cómo estaba
+    /// - fuera los rebotes (< 30 s antes del siguiente cambio de la misma entidad, típico de los Aqara)
+    /// - fuera la repetición del mismo estado
+    /// Las entradas con mensaje (logbook.log: avisos, dispositivos) pasan siempre.
+    nonisolated static func limpiar(_ ev: [Evento]) -> [Evento] {
+        let malos: Set<String> = ["unavailable", "unknown", ""]
+        var porEntidad: [String: [Evento]] = [:]
+        var out: [Evento] = []
+        for e in ev.sorted(by: { $0.cuando < $1.cuando }) {
+            if e.mensaje != nil { out.append(e) } else { porEntidad[e.entidad, default: []].append(e) }
+        }
+        for (_, l) in porEntidad {
+            var real: String?            // último estado válido visto
+            var caida: Date?             // desde cuándo está sin conexión
+            for (i, e) in l.enumerated() {
+                if malos.contains(e.estado) { if caida == nil { caida = e.cuando }; continue }
+                defer { real = e.estado; caida = nil }
+                if let c = caida, e.cuando.timeIntervalSince(c) < 600, real == nil || real == e.estado { continue }
+                if i + 1 < l.count, l[i + 1].cuando.timeIntervalSince(e.cuando) < 30 { continue }
+                if real == e.estado { continue }
+                out.append(e)
+            }
+        }
+        return out
     }
 
     /// Volver a bajar el manifiesto (tirar hacia abajo para actualizar).

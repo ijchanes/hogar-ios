@@ -47,6 +47,21 @@ de verdad, no un envoltorio web). Distribución: Apple Developer Program → ins
   App Store Connect `34D7M8KL8N` (rol Administrador, que la firma en la nube exige; `.p8` solo en el Mac). La app en
   App Store Connect se llama «Nutella» (`cl.terralta.hogar`); el número de build es la fecha `yyMMddHHmm`
 
+## v0.20.0 (2026-11-04) — widget de Energía legible, Actividad sin fantasmas, presencia que sobrevive a reinicios
+- **Widget Energía:** las barras no se veían (eje X con índice numérico + `width: .ratio` = ancho 0 en un eje continuo).
+  Ahora 24 barras de una hora por categoría, sin eje Y (el «0,0» chocaba con «ahora»): arriba «pico X kW · HH:MM» y esa
+  barra en naranja, abajo la hora de inicio, la del medio y «ahora». Las cápsulas solo muestran equipos ≥ 30 W (antes
+  salían esperas de 8 W); sin ninguno, «Nada grande encendido · kWh $…»
+- **Actividad sin eventos fantasma** (`Casa.limpiar`, en todo `registro()` salvo el detalle de una entidad): al recargarse
+  una integración (Ajax) o reiniciar HA las entidades pasan segundos a `unavailable` y vuelven a su estado, y el logbook
+  lo anotaba como «Se abrió la ventana» / «Agua abierta». Fuera: unavailable/unknown, la vuelta tras una caída < 10 min
+  igual al estado de antes (o sin estado previo conocido), rebotes < 30 s y repeticiones. El web (`hogar-actividad`)
+  aplica el mismo criterio
+- **Presencia «desde cuándo»** del atributo `desde` de `sensor.presencia_*` (`Entidad.desde`): `last_changed` se
+  reinicia con cada reinicio de HA o recarga de plantillas y la app decía «Fuera · hace 5 min»
+- Homelab (sin recompilar, del manifiesto/vistas): barra «Temp NVMe» en NAS y MS-01, MS-01 con Discos NVMe por disco
+  (temperatura, desgaste, TB escritos, días, enlace), CPU/RAM por invitado y red
+
 ## v0.19.4 (2026-11-01)
 - **Auto apagado, una lectura y pausa** (`AutoQ6.leerAuto`, pedido del dueño): el OBD tiene 12 V siempre y el gateway
   del Q6 contesta aunque el auto esté apagado (los pedidos despiertan el bus CAN). Al pasar por la bodega la conexión

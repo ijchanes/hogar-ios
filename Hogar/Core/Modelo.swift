@@ -44,6 +44,14 @@ struct Entidad {
         return nil
     }
     func texto(_ k: String) -> String? { attrs[k] as? String }
+    /// Desde cuándo está en este estado: el atributo `desde` si lo trae (sensor.presencia_*, 2026-11-04: sobrevive a los
+    /// reinicios de HA, que ponen last_changed en la hora del arranque) o last_changed.
+    var desde: Date {
+        guard let s = texto("desde") else { return cambio }
+        let f = ISO8601DateFormatter()
+        f.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        return f.date(from: s) ?? ISO8601DateFormatter().date(from: s) ?? cambio
+    }
 }
 
 // MARK: manifiesto (ha_dashboards/hogar_app.py → /local/hogar-app/manifest.json)

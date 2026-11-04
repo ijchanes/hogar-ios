@@ -54,7 +54,7 @@ struct DetalleEntidad: View {
                     if p.isEmpty { p = await casa.historial(entidad, horas: r.1).puntos }
                     puntos = p
                 } else if eventos == nil {
-                    eventos = await casa.registro([entidad], horas: 168)
+                    eventos = await casa.registro([entidad], horas: 168, limpio: false)
                 }
             }
         }

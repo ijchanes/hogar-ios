@@ -78,7 +78,7 @@ struct Persona: View {
                         .overlay(Circle().stroke(Color(.systemBackground), lineWidth: 2))
                 }
                 Text(p.s("nombre") ?? "").font(.caption.weight(.semibold))
-                Text(Fmt.hace((pres ?? per)?.cambio ?? .now)).font(.caption2).foregroundStyle(.secondary)
+                Text(Fmt.hace((pres?.desde ?? per?.cambio) ?? .now)).font(.caption2).foregroundStyle(.secondary)
             }
         }
         .buttonStyle(.plain)
@@ -236,7 +236,7 @@ struct PresenciaView: View {
                         .frame(width: 40, height: 40).clipShape(Circle())
                         VStack(alignment: .leading) {
                             Text(p.nodo.s("nombre") ?? "").font(.headline)
-                            Text("\(e?.estado ?? "–") · \(e.map { Fmt.hace($0.cambio) } ?? "")").font(.subheadline).foregroundStyle(.secondary)
+                            Text("\(e?.estado ?? "–") · \(e.map { Fmt.hace($0.desde) } ?? "")").font(.subheadline).foregroundStyle(.secondary)
                         }
                         Spacer()
                         Image(systemName: e?.estado == "En casa" ? "house.fill" : "figure.walk")
