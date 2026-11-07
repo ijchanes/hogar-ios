@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// Los 3 servidores (HA, NAS, MS-01) + la fila del UPS, desde el manifiesto: barras = entidades en vivo, fichas =
+/// Los servidores (HA y el ORICO; hasta el plan D del 2026-11-05 también el MS-01) + la fila del UPS, desde el manifiesto: barras = entidades en vivo, fichas =
 /// plantillas Jinja que HA renderiza (las mismas del resumen del dashboard Homelab).
 struct HomelabView: View {
     var body: some View { NavigationStack { HomelabContenido() } }

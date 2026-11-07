@@ -54,10 +54,9 @@ final class Cajon {
                 Destino(id: "movimiento", nombre: "Movimiento", icono: "mdi:motion-sensor"),
                 Destino(id: "baterias", nombre: "Baterías", icono: "mdi:battery-50"),
                 Destino(id: "docker", nombre: "Docker", icono: "mdi:docker"),
-                Destino(id: "homelab-nas", nombre: "NAS", icono: "mdi:nas"),
-                Destino(id: "homelab-ms01", nombre: "MS-01", icono: "mdi:server"),
+                Destino(id: "homelab-nas", nombre: "ORICO", icono: "mdi:nas"),
                 Destino(id: "homelab-haos", nombre: "Home Assistant", icono: "mdi:home-assistant")]
-        // vistas del web que este sitio no tiene (Marbella: sin NAS, MS-01 ni Docker)
+        // vistas del web que este sitio no tiene (Marbella: sin NAS ni Docker)
         out = out.filter { !Pestanas.esWeb($0.id) || v[$0.id] != nil }
         let ids = Set(out.map(\.id))
         for (k, x) in v.sorted(by: { $0.key < $1.key }) where !ids.contains(k) && !subvistas.contains(k) {

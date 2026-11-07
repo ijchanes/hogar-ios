@@ -47,6 +47,22 @@ de verdad, no un envoltorio web). Distribución: Apple Developer Program → ins
   App Store Connect `34D7M8KL8N` (rol Administrador, que la firma en la nube exige; `.p8` solo en el Mac). La app en
   App Store Connect se llama «Nutella» (`cl.terralta.hogar`); el número de build es la fecha `yyMMddHHmm`
 
+## v0.21.0 (2026-11-06) — Auto por secciones, como app
+- Pedido del dueño («que parezca una app, no solo un dashboard»): la pantalla del Auto deja los mosaicos y pasa a
+  **secciones con filas** (ícono en cuadro de color, nombre, segunda línea, valor y chevron; tocar = gráfico):
+  **Viaje** (consumo del viaje, histórico, odómetro, velocidad) → Recorridos → **Batería de alto voltaje** (energía, salud,
+  temperatura, voltaje) → **Batería de 12 V** (carga, salud, capacidad, corriente, DC/DC, voltaje del sistema) → **Ambiente**
+  (temperatura exterior). Secciones y nombres cortos vienen del manifiesto (`SECCIONES_Q6`, `seccion`/`fila`/`sub_fila`
+  de `BATERIA_Q6`); con un manifiesto viejo queda la vista de antes
+- «Editar» pasa a la barra de navegación: interruptores y orden **por sección**. La elección vive en `auto.fichas`; la de
+  `auto.bateria` (v0.20) se conserva y suma odómetro y exterior
+
+## v0.20.1 (2026-11-05) — plan D: todo en el ORICO
+- Sin el MS-01 (apagado): el cajón ya no ofrece «MS-01» y «NAS» pasa a llamarse **ORICO**
+- Homelab → ORICO con más detalle (del manifiesto, sin código nuevo): potencia frente a su límite de 15 W, RAM disponible y
+  ARC, red LAN e IOT por separado (HA va sola por `enp102s0`), **VM, container y Docker** (CPU y RAM de cada uno) y
+  **Discos NVMe** (los 7: temperatura en vivo, desgaste, TB escritos, enlace PCIe); el resumen queda HA + ORICO + UPS
+
 ## v0.20.0 (2026-11-04) — widget de Energía legible, Actividad sin fantasmas, presencia que sobrevive a reinicios
 - **Widget Energía:** las barras no se veían (eje X con índice numérico + `width: .ratio` = ancho 0 en un eje continuo).
   Ahora 24 barras de una hora por categoría, sin eje Y (el «0,0» chocaba con «ahora»): arriba «pico X kW · HH:MM» y esa

@@ -90,6 +90,13 @@ struct Manifiesto: Decodable {
         let salud, temp_bat_max, temp_bat_min, celda_max, celda_min: String?
         /// 2026-10-30: catálogo del grupo «Batería» (hogar_app.BATERIA_Q6); el usuario elige cuáles ver y su orden
         let bateria: [FichaBateria]?
+        /// 2026-11-06 (v0.21): secciones de la pantalla del Auto (Viaje, Batería de alto voltaje, de 12 V, Ambiente); las
+        /// fichas del catálogo se agrupan por su `seccion`. Sin esto (manifiesto viejo) = el grupo «Batería» de antes
+        let secciones: [SeccionAuto]?
+    }
+
+    struct SeccionAuto: Decodable, Identifiable, Hashable {
+        let id, titulo, icono: String
     }
 
     /// Una ficha posible del grupo «Batería». tipo: valor (ent) · rango (ent–ent2) · salud (valor con color por umbral);
@@ -97,7 +104,7 @@ struct Manifiesto: Decodable {
     struct FichaBateria: Decodable, Identifiable, Hashable {
         let clave, etiqueta, icono, color: String
         let ent: String
-        let ent2, tipo, unidad, sub: String?
+        let ent2, tipo, unidad, sub, seccion, fila, sub_fila: String?
         let dec, dec2: Int?
         let defecto: Bool?
         var id: String { clave }

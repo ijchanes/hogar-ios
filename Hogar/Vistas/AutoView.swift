@@ -240,23 +240,36 @@ struct AutoView: View {
                 VStack(alignment: .leading, spacing: 16) {
                     cabecera(a, l)
                     if l.cargando { FranjaCarga(l: l) }
-                    LazyVGrid(columns: cols, spacing: 10) { fichas(a) }.grupo()
-                    VStack(alignment: .leading, spacing: 10) {
-                        HStack {
-                            Text("Batería").font(.title3.bold())
-                            Spacer()
-                            if a.bateria != nil {
-                                Button("Editar") { editarBateria = true }.font(.subheadline)
+                    if let cat = a.bateria, let secs = a.secciones {
+                        // 2026-11-06 (v0.21, pedido del dueño: «que parezca una app, no un dashboard»): secciones con filas
+                        let el = elegidas(cat)
+                        ForEach(secs) { s in
+                            let fs = el.filter { ($0.seccion ?? "hv") == s.id }
+                            if !fs.isEmpty { seccionAuto(s, fs) }
+                            if s.id == "viaje" { MapaRecorridos(entidad: a.ubicacion ?? "device_tracker.otto_q6", anterior: a.ubicacion_otto) }
+                        }
+                        if !secs.contains(where: { $0.id == "viaje" }) {
+                            MapaRecorridos(entidad: a.ubicacion ?? "device_tracker.otto_q6", anterior: a.ubicacion_otto)
+                        }
+                    } else {
+                        LazyVGrid(columns: cols, spacing: 10) { fichas(a) }.grupo()
+                        VStack(alignment: .leading, spacing: 10) {
+                            HStack {
+                                Text("Batería").font(.title3.bold())
+                                Spacer()
+                                if a.bateria != nil {
+                                    Button("Editar") { editarBateria = true }.font(.subheadline)
+                                }
+                            }
+                            .padding(.horizontal, 4)
+                            if let cat = a.bateria {
+                                LazyVGrid(columns: cols, spacing: 10) { ForEach(elegidas(cat)) { fichaBateria($0) } }.grupo()
+                            } else {
+                                LazyVGrid(columns: cols, spacing: 10) { bateria(a) }.grupo()
                             }
                         }
-                        .padding(.horizontal, 4)
-                        if let cat = a.bateria {
-                            LazyVGrid(columns: cols, spacing: 10) { ForEach(elegidas(cat)) { fichaBateria($0) } }.grupo()
-                        } else {
-                            LazyVGrid(columns: cols, spacing: 10) { bateria(a) }.grupo()
-                        }
+                        MapaRecorridos(entidad: a.ubicacion ?? "device_tracker.otto_q6", anterior: a.ubicacion_otto)
                     }
-                    MapaRecorridos(entidad: a.ubicacion ?? "device_tracker.otto_q6", anterior: a.ubicacion_otto)
                     GraficoAuto(series: [(a.carga, "Carga", "%", Color.green), (a.autonomia, "Autonomía", "km", Color.blue)])
                     if casa.manifiesto?.ahora?.wallbox != nil {
                         VStack(alignment: .leading, spacing: 10) {
@@ -274,9 +287,90 @@ struct AutoView: View {
         .refreshable { await casa.recargar() }
         .navigationTitle("Auto")   // el nombre del auto ya va en la tarjeta de arriba
         .navigationBarTitleDisplayMode(.inline)
-        .sheet(isPresented: $editarBateria) {
-            if let cat = casa.auto?.bateria { EditarBateria(catalogo: cat, elegidasRaw: $bateriaElegidas) }
+        .toolbar {
+            if casa.auto?.secciones != nil, casa.auto?.bateria != nil {
+                ToolbarItem(placement: .topBarTrailing) { Button("Editar") { editarBateria = true } }
+            }
         }
+        .sheet(isPresented: $editarBateria) {
+            if let cat = casa.auto?.bateria {
+                EditarBateria(catalogo: cat, secciones: casa.auto?.secciones,
+                              elegidasRaw: Binding(get: { rawEfectivo }, set: { fichasRaw = $0 }))
+            }
+        }
+    }
+
+    // MARK: secciones (v0.21)
+
+    /// v0.21: la elección pasó a `auto.fichas`; quien ya había elegido en `auto.bateria` conserva su elección y suma
+    /// el odómetro y la temperatura exterior (antes eran fichas fijas de arriba)
+    @AppStorage("auto.fichas") private var fichasRaw = ""
+    private var rawEfectivo: String {
+        if !fichasRaw.isEmpty { return fichasRaw }
+        return bateriaElegidas.isEmpty ? "" : bateriaElegidas + ",odometro,exterior"
+    }
+
+    private func seccionAuto(_ s: Manifiesto.SeccionAuto, _ fs: [Manifiesto.FichaBateria]) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 6) {
+                Icono(nombre: s.icono, tam: 17).foregroundStyle(.secondary)
+                Text(s.titulo).font(.title3.bold())
+            }
+            .padding(.horizontal, 4)
+            VStack(spacing: 0) {
+                ForEach(Array(fs.enumerated()), id: \.element.id) { i, f in
+                    if i > 0 { Divider().padding(.leading, 58) }
+                    filaAuto(f)
+                }
+            }
+            .background(Color(uiColor: .secondarySystemGroupedBackground),
+                        in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+        }
+    }
+
+    /// Fila estilo Ajustes/Salud: ícono en cuadro de color, nombre (+ segunda línea), valor y chevron; tocar = su gráfico
+    private func filaAuto(_ f: Manifiesto.FichaBateria) -> some View {
+        let d = datos(f)
+        let sub = f.sub_fila.flatMap { s in d.v2.map { s.replacingOccurrences(of: "{}", with: Fmt.num($0, f.dec2 ?? 0)) } }
+            ?? (f.sub_fila?.contains("{}") == false ? f.sub_fila : nil)
+        return Button { nav.entidad = d.id } label: {
+            HStack(spacing: 12) {
+                Icono(nombre: f.icono, tam: 17).foregroundStyle(d.color)
+                    .frame(width: 32, height: 32)
+                    .background(d.color.opacity(0.18), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(f.fila ?? f.etiqueta).font(.body).foregroundStyle(.primary).lineLimit(1)
+                    if let sub { Text(sub).font(.caption).foregroundStyle(.secondary).lineLimit(1) }
+                }
+                Spacer(minLength: 8)
+                Text(d.valor ?? "–").font(.body.weight(.semibold)).monospacedDigit().foregroundStyle(.primary)
+                    .lineLimit(1).minimumScaleFactor(0.8)
+                Image(systemName: "chevron.right").font(.caption.weight(.semibold)).foregroundStyle(.tertiary)
+            }
+            .padding(.horizontal, 14).padding(.vertical, 10)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+    }
+
+    /// Valor, color y entidad de una ficha del catálogo (lo comparten la ficha de antes y la fila)
+    private func datos(_ f: Manifiesto.FichaBateria) -> (id: String?, valor: String?, v2: Double?, color: Color) {
+        let n = { (id: String?) in casa.e(id)?.numero }
+        let dec = f.dec ?? 0, u = f.unidad ?? ""
+        let v1 = n(f.ent), v2 = n(f.ent2)
+        var valor: String?
+        var color = Color.hogar(f.color)
+        switch f.tipo {
+        case "rango":
+            if let lo = v1, let hi = v2 { valor = "\(Fmt.num(lo, dec))–\(Fmt.num(hi, dec))\(u)" }
+            else { valor = (v2 ?? v1).map { "\(Fmt.num($0, dec))\(u)" } }
+        case "salud":
+            valor = v1.map { "\(Fmt.num($0, dec))\(u)" }
+            if let s = v1 { color = s >= 90 ? .hogar("green") : s >= 80 ? .hogar("amber") : .hogar("red") }
+        default:
+            valor = v1.map { "\(Fmt.num($0, dec))\(u)" }
+        }
+        return (f.tipo == "rango" ? (f.ent2 ?? f.ent) : f.ent, valor, f.tipo == "rango" ? nil : v2, color)
     }
 
     // MARK: batería a elección (2026-10-30, pedido del dueño): catálogo del manifiesto, elección y orden en el iPhone
@@ -286,7 +380,7 @@ struct AutoView: View {
     @State private var editarBateria = false
 
     private func elegidas(_ cat: [Manifiesto.FichaBateria]) -> [Manifiesto.FichaBateria] {
-        EditarBateria.elegidas(cat, bateriaElegidas)
+        EditarBateria.elegidas(cat, casa.auto?.secciones != nil ? rawEfectivo : bateriaElegidas)
     }
 
     private func fichaBateria(_ f: Manifiesto.FichaBateria) -> some View {
@@ -561,6 +655,7 @@ struct GraficoAuto: View {
 
 struct EditarBateria: View {
     let catalogo: [Manifiesto.FichaBateria]
+    var secciones: [Manifiesto.SeccionAuto]? = nil
     @Binding var elegidasRaw: String
     @Environment(\.dismiss) private var cerrar
     @State private var orden: [Manifiesto.FichaBateria] = []
@@ -573,19 +668,40 @@ struct EditarBateria: View {
         return claves.compactMap { porClave[$0] }
     }
 
+    private func interruptor(_ f: Manifiesto.FichaBateria, _ nombre: String) -> some View {
+        Toggle(isOn: Binding(get: { activas.contains(f.clave) },
+                             set: { if $0 { activas.insert(f.clave) } else { activas.remove(f.clave) } })) {
+            Label { Text(nombre) } icon: { Icono(nombre: f.icono, tam: 18).foregroundStyle(Color.hogar(f.color)) }
+        }
+    }
+
     var body: some View {
         NavigationStack {
             List {
-                Section {
-                    ForEach(orden) { f in
-                        Toggle(isOn: Binding(get: { activas.contains(f.clave) },
-                                             set: { if $0 { activas.insert(f.clave) } else { activas.remove(f.clave) } })) {
-                            Label { Text(f.etiqueta) } icon: { Icono(nombre: f.icono, tam: 18).foregroundStyle(Color.hogar(f.color)) }
+                if let secciones {
+                    // v0.21: una sección por grupo de la pantalla; se ordena dentro de cada una
+                    ForEach(secciones) { s in
+                        let sub = orden.filter { ($0.seccion ?? "hv") == s.id }
+                        if !sub.isEmpty {
+                            Section(s.titulo) {
+                                ForEach(sub) { f in interruptor(f, f.fila ?? f.etiqueta) }
+                                    .onMove { desde, hasta in
+                                        var nuevo = sub
+                                        nuevo.move(fromOffsets: desde, toOffset: hasta)
+                                        var it = nuevo.makeIterator()
+                                        orden = orden.map { ($0.seccion ?? "hv") == s.id ? (it.next() ?? $0) : $0 }
+                                    }
+                            }
                         }
                     }
-                    .onMove { orden.move(fromOffsets: $0, toOffset: $1) }
-                } footer: {
-                    Text("Arrastra para cambiar el orden. Se guarda en este iPhone.")
+                    Section { EmptyView() } footer: { Text("Arrastra para cambiar el orden dentro de cada sección. Se guarda en este iPhone.") }
+                } else {
+                    Section {
+                        ForEach(orden) { f in interruptor(f, f.etiqueta) }
+                            .onMove { orden.move(fromOffsets: $0, toOffset: $1) }
+                    } footer: {
+                        Text("Arrastra para cambiar el orden. Se guarda en este iPhone.")
+                    }
                 }
                 Section {
                     Button("Restablecer") {
@@ -596,7 +712,7 @@ struct EditarBateria: View {
                 }
             }
             .environment(\.editMode, .constant(.active))
-            .navigationTitle("Batería")
+            .navigationTitle(secciones == nil ? "Batería" : "Datos del auto")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Cancelar") { cerrar() } }
