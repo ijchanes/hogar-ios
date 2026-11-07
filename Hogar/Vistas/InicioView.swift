@@ -12,8 +12,6 @@ struct InicioView: View {
     @State private var ajustes = false
     @State private var personalizar = ProcessInfo.processInfo.environment["HOGAR_PERSONALIZAR"] == "1"   // DEBUG: capturas
     @State private var hoja: Hoja?
-    /// Modo pared: solo estos bloques, en este orden, sin barra de navegación (InicioPared arma 3 columnas)
-    var columna: [String]? = nil
     private let cols = [GridItem(.flexible(), spacing: 10), GridItem(.flexible(), spacing: 10), GridItem(.flexible(), spacing: 10)]
 
     /// Bloques del inicio (en el orden por defecto); Personalizar los reordena, oculta o suma secciones de otras vistas.
@@ -35,8 +33,7 @@ struct InicioView: View {
                         }
                     }
                 // DEBUG (capturas): HOGAR_BLOQUE=ahora dibuja solo ese bloque
-                ForEach((columna.map { ids in ids.map { id in Self.bloques.first { $0.id == id } ?? Unidad(id: id, titulo: "", nodos: []) } }
-                         ?? Unidades.ordenar(Self.bloques, p, catalogo: PersonalizarView.catalogo(casa)))
+                ForEach(Unidades.ordenar(Self.bloques, p, catalogo: PersonalizarView.catalogo(casa))
                     .filter { b in ProcessInfo.processInfo.environment["HOGAR_BLOQUE"].map { $0.isEmpty || $0 == b.id } ?? true }) { u in
                     bloque(u, p)
                 }
@@ -46,7 +43,6 @@ struct InicioView: View {
         }
         .background(Color(uiColor: .systemGroupedBackground))   // los grupos del inicio van encima (2026-10-28)
         .refreshable { await casa.recargar() }
-        .toolbar(columna == nil ? .automatic : .hidden, for: .navigationBar)
         .navigationTitle(casa.sitio.nombre)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
@@ -125,19 +121,6 @@ struct InicioView: View {
                     }
                     .grupo()
             case "actividad": ActividadReciente().grupo()
-            // solo en el modo pared (iPad)
-            case "reloj":
-                TimelineView(.periodic(from: .now, by: 15)) { t in
-                    Text(Fmt.hora24(t.date))
-                        .font(.system(size: 96, weight: .thin, design: .rounded)).monospacedDigit()
-                        .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 4).padding(.top, 8)
-                }
-            case "camaras":
-                VStack(alignment: .leading, spacing: 10) {
-                    encabezado("Cámaras", "mdi:cctv", destino: "seguridad")
-                    ForEach((m.camarasTodas).prefix(3), id: \.e) { Camara(nombre: $0.n, entidad: $0.e) }
-                }
-                .grupo()
             default: EmptyView()
             }
         }

@@ -47,6 +47,16 @@ de verdad, no un envoltorio web). Distribución: Apple Developer Program → ins
   App Store Connect `34D7M8KL8N` (rol Administrador, que la firma en la nube exige; `.p8` solo en el Mac). La app en
   App Store Connect se llama «Nutella» (`cl.terralta.hogar`); el número de build es la fecha `yyMMddHHmm`
 
+## v0.24.0 (2026-11-07) — la pared como control, no como app
+- Pedido del dueño tras probar la 0.23 en el iPad: «parece una app de uso diario, que eso es el iPhone; tiene que ser un
+  control de pared, wife approved». Fuera todo lo técnico (kWh, $, CO₂, pilas, Homelab, NOC, auto, wallbox)
+- **Franja fija:** hora grande y fecha · la familia · afuera y adentro. **Casa:** las piezas como botones grandes (5 por
+  fila; ámbar con luces prendidas; la ampolleta prende/apaga todas sus luces; la tarjeta abre la pieza a pantalla
+  completa) + alarma (con la puerta) y los flujos como botones grandes a la derecha; avisos de `sensor.hogar_atencion`
+  en una cápsula solo si hay algo. **Dock:** Casa · Luces · Clima · Cámaras · Música + Ajustes chico
+- **Timbre** (`seguridad.timbre`) → despierta el panel y abre la cámara del pallier a pantalla completa (se cierra a los
+  90 s). **De noche** (sol bajo el horizonte) el panel pasa a modo oscuro
+
 ## v0.23.0 (2026-11-07) — modo pared (iPad Pro 12,9" A2014 en la pared de Terralta)
 - La app pasa a **universal** (iPhone + iPad). En el iPad entra sola en **modo pared** (`Core/Pared.swift`,
   `Vistas/PanelPared.swift`; Ajustes → iPad → Panel de pared lo apaga): horizontal y a pantalla completa, **menú lateral**
