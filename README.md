@@ -47,6 +47,15 @@ de verdad, no un envoltorio web). Distribución: Apple Developer Program → ins
   App Store Connect `34D7M8KL8N` (rol Administrador, que la firma en la nube exige; `.p8` solo en el Mac). La app en
   App Store Connect se llama «Nutella» (`cl.terralta.hogar`); el número de build es la fecha `yyMMddHHmm`
 
+## v0.26.0 (2026-11-07, en preparación — se junta con la lista de cambios del dueño)
+- **Consumo de una pieza nativo** (`Vistas/ConsumoPieza.swift`; reemplaza el pop-up web `#sensor.hogar_potencia_<pieza>`,
+  pedido del dueño: «se desaprovecha la pantalla, textos cortados y de distintos tamaños, nombres repetidos»): arriba
+  W ahora · kWh hoy · % de la casa; pestañas **Hoy** (dona + lista con el kWh de hoy de cada equipo) · **Ahora** (W en
+  vivo) · **Historial** (potencia 24 h + kWh por día 14 d) · **Casa** (piezas por kWh de hoy; tocar = su consumo).
+  Filas iguales: ícono del equipo (el de su dispositivo), nombre sin la pieza ni «Air Purifier»/«Samsung», valor, barra
+  y %; «Luces» se despliega; lo no medido = «Sin medidor». Color fijo por equipo en Hoy y Ahora
+- La dona por equipo respeta `excluir` (enchufe del aire exterior y potencias Samsung crudas): sin el «Master» repetido
+
 ## v0.25.0 (2026-11-07) — pared más liviana para el A12X
 - El iPad (A2014) quedó en iPadOS 26.7.1, su última versión: sin jailbreak (Dopamine 3.0 llega a 26.0.1) ni bajada a 18
   (Apple no la firma). El lag viene sobre todo del vidrio de iPadOS 26 → en el iPad: Reducir transparencia y Reducir

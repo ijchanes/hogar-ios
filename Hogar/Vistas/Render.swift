@@ -322,8 +322,16 @@ struct PopupGenerico: View {
     let hash: String
 
     var body: some View {
+        if hash.hasPrefix("#sensor.hogar_potencia_") {
+            ConsumoPiezaView(hash: hash)   // consumo de una pieza: pantalla nativa (0.26)
+        } else {
+            generico
+        }
+    }
+
+    private var generico: some View {
         let p = casa.popups[hash] ?? [:]
-        ScrollView {
+        return ScrollView {
             VStack(alignment: .leading, spacing: 16) {
                 BloqueNodos(nodos: p.ns("c"))
             }
