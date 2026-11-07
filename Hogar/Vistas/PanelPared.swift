@@ -107,7 +107,7 @@ struct RaizPared: View {
         }
         .padding(.horizontal, 20)
         .padding(.vertical, 10)
-        .background(.regularMaterial)
+        .background(Color(uiColor: .secondarySystemGroupedBackground))   // sin desenfoque: lo más caro para el A12X en iPadOS 26
         .sensoryFeedback(.selection, trigger: seccion)
     }
 }

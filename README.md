@@ -47,6 +47,12 @@ de verdad, no un envoltorio web). Distribución: Apple Developer Program → ins
   App Store Connect `34D7M8KL8N` (rol Administrador, que la firma en la nube exige; `.p8` solo en el Mac). La app en
   App Store Connect se llama «Nutella» (`cl.terralta.hogar`); el número de build es la fecha `yyMMddHHmm`
 
+## v0.25.0 (2026-11-07) — pared más liviana para el A12X
+- El iPad (A2014) quedó en iPadOS 26.7.1, su última versión: sin jailbreak (Dopamine 3.0 llega a 26.0.1) ni bajada a 18
+  (Apple no la firma). El lag viene sobre todo del vidrio de iPadOS 26 → en el iPad: Reducir transparencia y Reducir
+  movimiento, equipo dedicado sin otras apps
+- Dock sin desenfoque (fondo sólido); cámara de presencia a 3 cuadros/s y caras cada 1,5 s
+
 ## v0.24.0 (2026-11-07) — la pared como control, no como app
 - Pedido del dueño tras probar la 0.23 en el iPad: «parece una app de uso diario, que eso es el iPhone; tiene que ser un
   control de pared, wife approved». Fuera todo lo técnico (kWh, $, CO₂, pilas, Homelab, NOC, auto, wallbox)

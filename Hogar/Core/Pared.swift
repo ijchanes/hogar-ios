@@ -152,7 +152,7 @@ final class ControlPared {
     }
 }
 
-/// Presencia por la cámara frontal (pedido del dueño: despertar al acercarse). ~4 cuadros/s en baja resolución:
+/// Presencia por la cámara frontal (pedido del dueño: despertar al acercarse). 3 cuadros/s en baja resolución (0.25: menos carga en el A12X):
 /// movimiento = celdas de una grilla de 32×24 que cambian (descontado el cambio de brillo general, p. ej. al prender una
 /// luz o al ajustar la exposición) + una cara (Vision) cada ~1 s. Las imágenes nunca salen del iPad ni se guardan.
 final class DetectorPresencia: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate, @unchecked Sendable {
@@ -199,8 +199,8 @@ final class DetectorPresencia: NSObject, AVCaptureVideoDataOutputSampleBufferDel
         sesion.addOutput(salida)
         sesion.commitConfiguration()
         if (try? cam.lockForConfiguration()) != nil {   // pocos cuadros: menos CPU y calor
-            cam.activeVideoMinFrameDuration = CMTime(value: 1, timescale: 5)
-            cam.activeVideoMaxFrameDuration = CMTime(value: 1, timescale: 5)
+            cam.activeVideoMinFrameDuration = CMTime(value: 1, timescale: 3)
+            cam.activeVideoMaxFrameDuration = CMTime(value: 1, timescale: 3)
             cam.unlockForConfiguration()
         }
         return true
@@ -208,10 +208,10 @@ final class DetectorPresencia: NSObject, AVCaptureVideoDataOutputSampleBufferDel
 
     func captureOutput(_ output: AVCaptureOutput, didOutput sampleBuffer: CMSampleBuffer, from connection: AVCaptureConnection) {
         let t = CACurrentMediaTime()
-        guard t - ultimoCuadro > 0.25, let pb = CMSampleBufferGetImageBuffer(sampleBuffer) else { return }
+        guard t - ultimoCuadro > 0.3, let pb = CMSampleBufferGetImageBuffer(sampleBuffer) else { return }
         ultimoCuadro = t
         if movimiento(pb) { alDetectar?("movimiento") }
-        if t - ultimaCara > 1 {
+        if t - ultimaCara > 1.5 {
             ultimaCara = t
             let pedido = VNDetectFaceRectanglesRequest()
             try? VNImageRequestHandler(cvPixelBuffer: pb, orientation: .up).perform([pedido])
