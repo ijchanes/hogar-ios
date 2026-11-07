@@ -94,6 +94,11 @@ enum Climatizacion {
 // MARK: formato es-CL
 
 enum Fmt {
+    /// «16:29» siempre en 24 h (el formato del sistema puede ser de 12 h: el reloj del panel decía «04:29»)
+    static func hora24(_ d: Date) -> String {
+        let f = DateFormatter(); f.locale = Locale(identifier: "es_CL"); f.dateFormat = "HH:mm"
+        return f.string(from: d)
+    }
     private static func f(_ d: Int) -> NumberFormatter {
         let n = NumberFormatter()
         n.locale = Locale(identifier: "es_CL")

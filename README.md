@@ -47,6 +47,23 @@ de verdad, no un envoltorio web). Distribución: Apple Developer Program → ins
   App Store Connect `34D7M8KL8N` (rol Administrador, que la firma en la nube exige; `.p8` solo en el Mac). La app en
   App Store Connect se llama «Nutella» (`cl.terralta.hogar`); el número de build es la fecha `yyMMddHHmm`
 
+## v0.23.0 (2026-11-07) — modo pared (iPad Pro 12,9" A2014 en la pared de Terralta)
+- La app pasa a **universal** (iPhone + iPad). En el iPad entra sola en **modo pared** (`Core/Pared.swift`,
+  `Vistas/PanelPared.swift`; Ajustes → iPad → Panel de pared lo apaga): horizontal y a pantalla completa, **menú lateral**
+  con las secciones del menú (mismas preferencias de Ajustes → Menú) e **inicio en 3 columnas** (reloj, familia, alertas,
+  Ahora, flujos · resumen, piezas, clima, favoritos · 3 cámaras en vivo, energía, auto, actividad)
+- **Pantalla:** nunca se bloquea (`isIdleTimerDisabled`); brillo de día / de noche según `sun.sun`; tras 2 min sin nadie,
+  **reposo** (reloj grande sobre negro, brillo 2 %, se corre un poco cada minuto) y pausa del trabajo periódico (cámaras,
+  JS); despierta al tocar o por la **cámara frontal** (movimiento en una grilla 32×24 descontando cambios de luz + caras
+  con Vision, 5 cuadros/s en baja resolución; nada se guarda). Tras 5 min sin tocar vuelve al inicio y cierra hojas.
+  Todo ajustable en Ajustes → iPad → Panel de pared
+- **Estado a HA:** cada 5 min y al cambiar carga/pantalla, `script.hogar_pared_estado` → `sensor.pared_bateria`
+  (+ carga, pantalla, brillo, cámara, presencia, versión) y `binary_sensor.pared_en_linea`. Un Shelly en la caja de la
+  pared corta la carga entre 30 y 80 % (`hogar_paquete.PARED`, se activa al poner su `switch`)
+- En el iPad no corren geocerca, Auto Q6, Live Activities ni avisos push; el saludo no lleva nombre. Usuario de HA
+  **`pared`** (no admin, solo red local; contraseña en `~/.config/homeassistant/pared-terralta` del LXC)
+- Simulador: `DISPOSITIVO=ipad ./mac.sh simulador` (iPad Air 13" = 1366 × 1024 pt, como el 12,9"; la captura sale girada)
+
 ## v0.22.0 (2026-11-06) — secciones del Auto movibles y ficha de aperturas
 - **Auto → Editar → Secciones**: ordenar y ocultar secciones enteras (Viaje, Recorridos, alto voltaje, 12 V, Ambiente, Carga y autonomía, Wallbox); se guarda en el iPhone (`auto.bloques`, «-» = oculta)
 - **Inicio → Ahora**: la ficha de aperturas cuenta puertas y ventanas (antes solo ventanas: «1 abierta» con dos en la lista); dice «1 ventana · 1 puerta»

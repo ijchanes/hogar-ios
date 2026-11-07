@@ -6,9 +6,11 @@ export DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer
 cd ~/Developer/hogar-ios
 T=$(head -1)   # token del sitio (solo capturas; no queda en disco)
 : > build/consola.txt   # consola limpia por corrida
-D=$(xcrun simctl list devices available -j | python3 -c '
-import json, sys
+D=$(xcrun simctl list devices available -j | DISPOSITIVO="${DISPOSITIVO:-}" python3 -c '
+import json, os, sys
 d = json.load(sys.stdin)["devices"]
+if os.environ["DISPOSITIVO"] == "ipad":   # modo pared: iPad Air 13" = 1366 × 1024 pt, como el iPad Pro 12,9" de la pared
+    print([x for k, v in d.items() if "iOS" in k for x in v if x["name"].startswith("iPad Air 13")][-1]["udid"]); sys.exit()
 xs = [x for k, v in d.items() if "iOS" in k for x in v if x["name"].startswith("iPhone") and "Pro" in x["name"] and "Max" not in x["name"]]
 xs = xs or [x for k, v in d.items() if "iOS" in k for x in v if x["name"].startswith("iPhone")]
 print(xs[-1]["udid"])')

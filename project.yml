@@ -9,11 +9,11 @@ options:
 settings:
   base:
     SWIFT_VERSION: "5.0"
-    MARKETING_VERSION: "0.22.0"
+    MARKETING_VERSION: "0.23.0"
     CURRENT_PROJECT_VERSION: "1"
     DEVELOPMENT_TEAM: W4A848659B  # Ignacio Chanes, Apple Developer Program (desde 2026-10-23; el mismo ID del equipo personal)
     CODE_SIGN_STYLE: Automatic
-    TARGETED_DEVICE_FAMILY: "1"   # solo iPhone por ahora
+    TARGETED_DEVICE_FAMILY: "1,2"   # iPhone y, desde 0.23, el iPad de la pared (modo pared)
 targets:
   Hogar:
     type: application
@@ -34,7 +34,7 @@ targets:
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: cl.terralta.hogar
-        TARGETED_DEVICE_FAMILY: "1"   # por target: XcodeGen pone "1,2" en cada uno y pisa el del proyecto
+        TARGETED_DEVICE_FAMILY: "1,2"   # por target (XcodeGen pisa el del proyecto); 2 = iPad (modo pared, 0.23)
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         INFOPLIST_KEY_CFBundleDisplayName: Hogar
     info:
@@ -46,6 +46,10 @@ targets:
         CFBundleDevelopmentRegion: es
         UILaunchScreen: {}
         UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]
+        # iPad de la pared (0.23): horizontal y a pantalla completa (sin Split View ni Slide Over)
+        UISupportedInterfaceOrientations~ipad: [UIInterfaceOrientationLandscapeLeft, UIInterfaceOrientationLandscapeRight]
+        UIRequiresFullScreen: true
+        NSCameraUsageDescription: "En el panel de la pared, para encender la pantalla cuando alguien se acerca. Las imágenes no se guardan ni salen de este equipo."
         UIAppFonts: [materialdesignicons-webfont.ttf]
         ITSAppUsesNonExemptEncryption: false
         NSLocalNetworkUsageDescription: "Para conectarse a Home Assistant en la red de la casa."
@@ -75,7 +79,7 @@ targets:
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: cl.terralta.hogar.widgets
-        TARGETED_DEVICE_FAMILY: "1"   # por target: XcodeGen pone "1,2" en cada uno y pisa el del proyecto
+        TARGETED_DEVICE_FAMILY: "1,2"   # las extensiones deben cubrir los mismos dispositivos que la app
         INFOPLIST_KEY_CFBundleDisplayName: Hogar
     entitlements:
       path: Widgets/HogarWidgets.entitlements
@@ -108,7 +112,7 @@ targets:
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: cl.terralta.hogar.avisos
-        TARGETED_DEVICE_FAMILY: "1"
+        TARGETED_DEVICE_FAMILY: "1,2"
     info:
       path: Avisos/Info.plist
       properties:

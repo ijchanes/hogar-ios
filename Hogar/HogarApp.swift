@@ -13,7 +13,7 @@ struct HogarApp: App {
     init() {
         _ = Geocerca.compartida   // iOS puede lanzar la app solo por un cruce de geocerca: el delegado debe existir ya
         _ = AutoQ6.compartido     // ídem por el Bluetooth del adaptador OBD (restauración de Core Bluetooth)
-        EnVivo.shared.arrancar()  // tokens de push de la Live Activity (y push-to-start) → HA
+        if !Pared.esIPad { EnVivo.shared.arrancar() }  // tokens de push de la Live Activity (y push-to-start) → HA; el iPad no tiene
     }
 
     var body: some Scene {
@@ -31,12 +31,12 @@ struct HogarApp: App {
                     Actividad.shared.app = true
                     // la pantalla se apaga sola con el bloqueo automático de iOS (2026-10-23): la app nunca la mantiene
                     // encendida; solo el video de una cámara a pantalla completa mientras se reproduce (AVPlayer)
-                    UIApplication.shared.isIdleTimerDisabled = false
+                    UIApplication.shared.isIdleTimerDisabled = Pared.activo   // el panel de la pared nunca se apaga
                     // Face ID al volver si pasó más de 1 min fuera de la app
                     if pedirFaceID, let s = salio, Date().timeIntervalSince(s) > 60 { bloqueada = true }
                     salio = nil
                     Task { await casa.activa() }
-                    Task { await EnVivo.shared.actualizar() }
+                    if !Pared.esIPad { Task { await EnVivo.shared.actualizar() } }
                 default: break
                 }
             }
@@ -77,6 +77,8 @@ struct Raiz: View {
                 SinConexion(mensaje: m)
             } else if casa.manifiesto == nil {
                 ProgressView("Conectando con \(casa.sitio.nombre)…")
+            } else if Pared.activo {
+                PanelPared()
             } else {
                 Pestanas()
             }

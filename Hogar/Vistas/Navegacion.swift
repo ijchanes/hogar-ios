@@ -39,14 +39,14 @@ struct Pestanas: View {
             // se crean recién al abrirlas y desde ahí conservan su navegación (antes se creaban todas al arrancar:
             // Energía+ y sus ~75 gráficos cargaban aunque nadie las abriera, y una que se colgara colgaba el arranque)
             ForEach(vivas.filter { visitadas.contains($0) }, id: \.self) { id in
-                PestanaNav { raiz(id) }
+                PestanaNav { Self.pantalla(id) }
                     .environment(\.pestanaId, id)
                     .environment(\.volverArriba, arriba[id] ?? 0)
                     .opacity(actual == id ? 1 : 0)
                     .allowsHitTesting(actual == id)
             }
             if !vivas.contains(actual) {
-                PestanaNav { raiz(actual) }.environment(\.pestanaId, actual).environment(\.volverArriba, arriba[actual] ?? 0).id(actual)
+                PestanaNav { Self.pantalla(actual) }.environment(\.pestanaId, actual).environment(\.volverArriba, arriba[actual] ?? 0).id(actual)
             }
             if abierto {
                 Color.black.opacity(0.2).ignoresSafeArea()
@@ -65,7 +65,8 @@ struct Pestanas: View {
         }
     }
 
-    @ViewBuilder private func raiz(_ id: String) -> some View {
+    /// La pantalla raíz de cada sección (también la usa el menú lateral del modo pared)
+    @ViewBuilder static func pantalla(_ id: String) -> some View {
         switch id {
         case "inicio": InicioView()
         case "habitaciones": HabitacionesView()

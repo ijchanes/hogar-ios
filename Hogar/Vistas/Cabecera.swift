@@ -36,7 +36,8 @@ struct Cabecera: View {
     private var saludo: String {
         let h = Calendar.current.component(.hour, from: .now)
         let s = h >= 5 && h < 12 ? "Buenos días" : h >= 12 && h < 20 ? "Buenas tardes" : "Buenas noches"
-        guard let u = casa.usuario?.split(separator: " ").first else { return s }
+        // el panel de la pared saluda a la casa, no a su usuario de HA («Pared»)
+        guard !Pared.activo, let u = casa.usuario?.split(separator: " ").first else { return s }
         return "\(s), \(u)"
     }
 

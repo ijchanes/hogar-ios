@@ -14,6 +14,7 @@ final class Avisos: NSObject, UNUserNotificationCenterDelegate {
         c.delegate = self
         // capturas del simulador (mac.sh simulador, token por HOGAR_LLAT): sin el diálogo de permisos tapando la vista
         if ProcessInfo.processInfo.environment["HOGAR_LLAT"] != nil { return }
+        if Pared.esIPad { return }   // el iPad de la pared no recibe avisos push (los ve en Atención y Actividad)
         Task {
             if (try? await c.requestAuthorization(options: [.alert, .sound, .badge])) == true {
                 UIApplication.shared.registerForRemoteNotifications()

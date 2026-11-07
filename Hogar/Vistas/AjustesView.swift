@@ -37,6 +37,9 @@ struct AjustesView: View {
                         LabeledContent("Piezas · entidades", value: "\(m.piezas.count) · \(m.entidades.count)")
                     }
                 }
+                if Pared.esIPad {
+                    Section("iPad") { NavigationLink("Panel de pared") { AjustesPared() } }
+                }
                 Section {
                     NavigationLink("Menú de abajo") { EditarCajonView() }
                 } header: { Text("Menú") } footer: {
