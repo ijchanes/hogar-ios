@@ -100,8 +100,10 @@ struct HogarFichasNodo: View {
     private func porAreas() async -> Bool {
         await casa.cargarRegistro()
         let areas = Set((n["areas"] as? [String]) ?? [])
+        let excluir = Set(((n["excluir"] as? [Any]) ?? []).map { "\($0)" })   // enchufe del aire exterior, potencias Samsung crudas
         let cands = casa.registro.keys.filter {
             $0.hasPrefix("sensor.") && !$0.hasPrefix("sensor.hogar_") && $0 != "sensor.wallbox_wallbox_ich_charging_power"
+                && !excluir.contains($0)
                 && casa.area($0).map(areas.contains) == true
         }
         await casa.suscribirExtra(Array(cands))
