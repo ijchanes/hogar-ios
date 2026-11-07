@@ -47,6 +47,10 @@ de verdad, no un envoltorio web). Distribución: Apple Developer Program → ins
   App Store Connect `34D7M8KL8N` (rol Administrador, que la firma en la nube exige; `.p8` solo en el Mac). La app en
   App Store Connect se llama «Nutella» (`cl.terralta.hogar`); el número de build es la fecha `yyMMddHHmm`
 
+## v0.22.0 (2026-11-06) — secciones del Auto movibles y ficha de aperturas
+- **Auto → Editar → Secciones**: ordenar y ocultar secciones enteras (Viaje, Recorridos, alto voltaje, 12 V, Ambiente, Carga y autonomía, Wallbox); se guarda en el iPhone (`auto.bloques`, «-» = oculta)
+- **Inicio → Ahora**: la ficha de aperturas cuenta puertas y ventanas (antes solo ventanas: «1 abierta» con dos en la lista); dice «1 ventana · 1 puerta»
+
 ## v0.21.0 (2026-11-06) — Auto por secciones, como app
 - Pedido del dueño («que parezca una app, no solo un dashboard»): la pantalla del Auto deja los mosaicos y pasa a
   **secciones con filas** (ícono en cuadro de color, nombre, segunda línea, valor y chevron; tocar = gráfico):

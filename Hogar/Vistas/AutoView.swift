@@ -241,15 +241,24 @@ struct AutoView: View {
                     cabecera(a, l)
                     if l.cargando { FranjaCarga(l: l) }
                     if let cat = a.bateria, let secs = a.secciones {
-                        // 2026-11-06 (v0.21, pedido del dueño: «que parezca una app, no un dashboard»): secciones con filas
+                        // 2026-11-06 (v0.21, pedido del dueño: «que parezca una app, no un dashboard»): secciones con filas.
+                        // v0.22: las secciones (y Recorridos, el gráfico y el Wallbox) se ordenan y ocultan en Editar
                         let el = elegidas(cat)
-                        ForEach(secs) { s in
-                            let fs = el.filter { ($0.seccion ?? "hv") == s.id }
-                            if !fs.isEmpty { seccionAuto(s, fs) }
-                            if s.id == "viaje" { MapaRecorridos(entidad: a.ubicacion ?? "device_tracker.otto_q6", anterior: a.ubicacion_otto) }
-                        }
-                        if !secs.contains(where: { $0.id == "viaje" }) {
-                            MapaRecorridos(entidad: a.ubicacion ?? "device_tracker.otto_q6", anterior: a.ubicacion_otto)
+                        ForEach(BloqueAuto.visibles(bloques(secs), bloquesRaw)) { b in
+                            switch b.id {
+                            case BloqueAuto.recorridos:
+                                MapaRecorridos(entidad: a.ubicacion ?? "device_tracker.otto_q6", anterior: a.ubicacion_otto)
+                            case BloqueAuto.grafico:
+                                GraficoAuto(series: [(a.carga, "Carga", "%", Color.green), (a.autonomia, "Autonomía", "km", Color.blue)])
+                            case BloqueAuto.wallbox:
+                                VStack(alignment: .leading, spacing: 10) {
+                                    Text("Wallbox").font(.title3.bold()).padding(.horizontal, 4)
+                                    WallboxPanel()
+                                }
+                            default:
+                                let fs = el.filter { ($0.seccion ?? "hv") == b.id }
+                                if !fs.isEmpty { seccionAuto(Manifiesto.SeccionAuto(id: b.id, titulo: b.titulo, icono: b.icono), fs) }
+                            }
                         }
                     } else {
                         LazyVGrid(columns: cols, spacing: 10) { fichas(a) }.grupo()
@@ -269,12 +278,12 @@ struct AutoView: View {
                             }
                         }
                         MapaRecorridos(entidad: a.ubicacion ?? "device_tracker.otto_q6", anterior: a.ubicacion_otto)
-                    }
-                    GraficoAuto(series: [(a.carga, "Carga", "%", Color.green), (a.autonomia, "Autonomía", "km", Color.blue)])
-                    if casa.manifiesto?.ahora?.wallbox != nil {
-                        VStack(alignment: .leading, spacing: 10) {
-                            Text("Wallbox").font(.title3.bold()).padding(.horizontal, 4)
-                            WallboxPanel()
+                        GraficoAuto(series: [(a.carga, "Carga", "%", Color.green), (a.autonomia, "Autonomía", "km", Color.blue)])
+                        if casa.manifiesto?.ahora?.wallbox != nil {
+                            VStack(alignment: .leading, spacing: 10) {
+                                Text("Wallbox").font(.title3.bold()).padding(.horizontal, 4)
+                                WallboxPanel()
+                            }
                         }
                     }
                 }
@@ -285,6 +294,11 @@ struct AutoView: View {
         }
         .background(Color(uiColor: .systemGroupedBackground))
         .refreshable { await casa.recargar() }
+        .task {   // DEBUG: HOGAR_HOJA=editar abre el editor (capturas del simulador)
+            if ProcessInfo.processInfo.environment["HOGAR_HOJA"] == "editar" {
+                try? await Task.sleep(for: .seconds(3)); editarBateria = true
+            }
+        }
         .navigationTitle("Auto")   // el nombre del auto ya va en la tarjeta de arriba
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
@@ -295,7 +309,8 @@ struct AutoView: View {
         .sheet(isPresented: $editarBateria) {
             if let cat = casa.auto?.bateria {
                 EditarBateria(catalogo: cat, secciones: casa.auto?.secciones,
-                              elegidasRaw: Binding(get: { rawEfectivo }, set: { fichasRaw = $0 }))
+                              elegidasRaw: Binding(get: { rawEfectivo }, set: { fichasRaw = $0 }),
+                              bloques: casa.auto?.secciones.map(bloques) ?? [], bloquesRaw: $bloquesRaw)
             }
         }
     }
@@ -305,6 +320,11 @@ struct AutoView: View {
     /// v0.21: la elección pasó a `auto.fichas`; quien ya había elegido en `auto.bateria` conserva su elección y suma
     /// el odómetro y la temperatura exterior (antes eran fichas fijas de arriba)
     @AppStorage("auto.fichas") private var fichasRaw = ""
+    /// v0.22: orden de los bloques de la pantalla; un «-» delante = oculto (p. ej. «viaje,-recorridos,hv,…»)
+    @AppStorage("auto.bloques") private var bloquesRaw = ""
+    private func bloques(_ secs: [Manifiesto.SeccionAuto]) -> [BloqueAuto] {
+        BloqueAuto.todos(secs, wallbox: casa.manifiesto?.ahora?.wallbox != nil)
+    }
     private var rawEfectivo: String {
         if !fichasRaw.isEmpty { return fichasRaw }
         return bateriaElegidas.isEmpty ? "" : bateriaElegidas + ",odometro,exterior"
@@ -657,7 +677,17 @@ struct EditarBateria: View {
     let catalogo: [Manifiesto.FichaBateria]
     var secciones: [Manifiesto.SeccionAuto]? = nil
     @Binding var elegidasRaw: String
+    var bloques: [BloqueAuto] = []
+    @Binding var bloquesRaw: String
+    @State private var ordenBloques: [BloqueAuto] = []
+    @State private var ocultos: Set<String> = []
     @Environment(\.dismiss) private var cerrar
+
+    init(catalogo: [Manifiesto.FichaBateria], secciones: [Manifiesto.SeccionAuto]? = nil, elegidasRaw: Binding<String>,
+         bloques: [BloqueAuto] = [], bloquesRaw: Binding<String> = .constant("")) {
+        self.catalogo = catalogo; self.secciones = secciones; self._elegidasRaw = elegidasRaw
+        self.bloques = bloques; self._bloquesRaw = bloquesRaw
+    }
     @State private var orden: [Manifiesto.FichaBateria] = []
     @State private var activas: Set<String> = []
 
@@ -678,6 +708,18 @@ struct EditarBateria: View {
     var body: some View {
         NavigationStack {
             List {
+                if !ordenBloques.isEmpty {
+                    // v0.22 (pedido del dueño): mover u ocultar secciones enteras, incluidos Recorridos y el gráfico
+                    Section {
+                        ForEach(ordenBloques) { b in
+                            Toggle(isOn: Binding(get: { !ocultos.contains(b.id) },
+                                                 set: { if $0 { ocultos.remove(b.id) } else { ocultos.insert(b.id) } })) {
+                                Label { Text(b.titulo) } icon: { Icono(nombre: b.icono, tam: 18).foregroundStyle(.secondary) }
+                            }
+                        }
+                        .onMove { ordenBloques.move(fromOffsets: $0, toOffset: $1) }
+                    } header: { Text("Secciones") }
+                }
                 if let secciones {
                     // v0.21: una sección por grupo de la pantalla; se ordena dentro de cada una
                     ForEach(secciones) { s in
@@ -708,6 +750,8 @@ struct EditarBateria: View {
                         let def = catalogo.filter { $0.defecto ?? false }
                         orden = def + catalogo.filter { !($0.defecto ?? false) }
                         activas = Set(def.map(\.clave))
+                        ordenBloques = bloques
+                        ocultos = []
                     }
                 }
             }
@@ -719,6 +763,9 @@ struct EditarBateria: View {
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Listo") {
                         elegidasRaw = orden.filter { activas.contains($0.clave) }.map(\.clave).joined(separator: ",")
+                        if !ordenBloques.isEmpty {
+                            bloquesRaw = ordenBloques.map { (ocultos.contains($0.id) ? "-" : "") + $0.id }.joined(separator: ",")
+                        }
                         cerrar()
                     }.bold()
                 }
@@ -728,6 +775,42 @@ struct EditarBateria: View {
             let ya = Self.elegidas(catalogo, elegidasRaw)
             orden = ya + catalogo.filter { f in !ya.contains { $0.clave == f.clave } }
             activas = Set(ya.map(\.clave))
+            let ef = BloqueAuto.efectivos(bloques, bloquesRaw)
+            ordenBloques = ef.map(\.0)
+            ocultos = Set(ef.filter { !$0.1 }.map(\.0.id))
         }
+    }
+}
+
+/// Bloques de la pantalla del Auto (v0.22): las secciones del manifiesto más Recorridos (mapa), el gráfico de carga y
+/// el Wallbox. El orden y lo oculto se guardan en este iPhone (`auto.bloques`); lo nuevo aparece visible al final.
+struct BloqueAuto: Identifiable, Hashable {
+    let id, titulo, icono: String
+    static let recorridos = "recorridos", grafico = "grafico", wallbox = "wallbox"
+
+    static func todos(_ secs: [Manifiesto.SeccionAuto], wallbox hayWallbox: Bool) -> [BloqueAuto] {
+        var r: [BloqueAuto] = []
+        for s in secs {
+            r.append(BloqueAuto(id: s.id, titulo: s.titulo, icono: s.icono))
+            if s.id == "viaje" { r.append(BloqueAuto(id: recorridos, titulo: "Recorridos", icono: "mdi:map-outline")) }
+        }
+        if !r.contains(where: { $0.id == recorridos }) { r.insert(BloqueAuto(id: recorridos, titulo: "Recorridos", icono: "mdi:map-outline"), at: 0) }
+        r.append(BloqueAuto(id: grafico, titulo: "Carga y autonomía", icono: "mdi:chart-line"))
+        if hayWallbox { r.append(BloqueAuto(id: wallbox, titulo: "Wallbox", icono: "mdi:ev-station")) }
+        return r
+    }
+
+    static func efectivos(_ todos: [BloqueAuto], _ raw: String) -> [(BloqueAuto, Bool)] {
+        let porId = Dictionary(todos.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
+        var vistos = Set<String>(), r: [(BloqueAuto, Bool)] = []
+        for t in raw.split(separator: ",").map(String.init) {
+            let oculto = t.hasPrefix("-"), id = oculto ? String(t.dropFirst()) : t
+            if let b = porId[id], vistos.insert(id).inserted { r.append((b, !oculto)) }
+        }
+        return r + todos.filter { !vistos.contains($0.id) }.map { ($0, true) }
+    }
+
+    static func visibles(_ todos: [BloqueAuto], _ raw: String) -> [BloqueAuto] {
+        efectivos(todos, raw).filter(\.1).map(\.0)
     }
 }

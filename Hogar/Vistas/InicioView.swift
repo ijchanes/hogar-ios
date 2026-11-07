@@ -261,12 +261,20 @@ struct FichasAhora: View {
             }
             .prioridad(20 + n)
         }
-        if let n = casa.e(r.ventanas)?.numero, n > 0 {
+        // 2026-11-06 (pedido del dueño: «una puerta abierta pero son dos»): la ficha contaba solo ventanas
+        // (sensor.hogar_ventanas_abiertas) y la hoja lista todas las aperturas; ahora cuenta lo mismo que la hoja.
+        let vanos = (casa.manifiesto?.piezas ?? []).flatMap(\.vanos).filter { casa.e($0.e)?.estado == "on" }
+        let nv = vanos.isEmpty ? Int(casa.e(r.ventanas)?.numero ?? 0) : vanos.filter { $0.tipo == "ventana" }.count
+        let np = vanos.count - vanos.filter { $0.tipo == "ventana" }.count
+        if nv + np > 0 {
+            let n = nv + np
+            let etiqueta = nv > 0 && np > 0 ? "\(nv) \(nv == 1 ? "ventana" : "ventanas") · \(np) \(np == 1 ? "puerta" : "puertas")"
+                : (np > 0 ? (np == 1 ? "Puerta" : "Puertas") : "Ventanas")
             boton(.ventanas) {
-                Ficha(icono: "mdi:window-open-variant", valor: "\(Int(n)) \(n == 1 ? "abierta" : "abiertas")",
-                      etiqueta: "Ventanas", color: .hogar("blue"))
+                Ficha(icono: nv == 0 ? "mdi:door-open" : "mdi:window-open-variant",
+                      valor: "\(n) \(n == 1 ? "abierta" : "abiertas")", etiqueta: etiqueta, color: .hogar("blue"))
             }
-            .prioridad(60 + n)
+            .prioridad(60 + Double(n))
         }
         if let pe = casa.e(r.personas) {
             boton(.presencia) {
@@ -625,7 +633,7 @@ struct VentanasAbiertas: View {
             p.vanos.filter { casa.e($0.e)?.estado == "on" }.map { (p.nombreCorto, $0) }
         }
         List {
-            if abiertas.isEmpty { Text("Todas las ventanas están cerradas.").foregroundStyle(.secondary) }
+            if abiertas.isEmpty { Text("Todas las puertas y ventanas están cerradas.").foregroundStyle(.secondary) }
             ForEach(abiertas, id: \.1.e) { pieza, v in
                 HStack {
                     Icono(nombre: v.tipo == "ventana" ? "mdi:window-open-variant" : "mdi:door-open", tam: 20)
