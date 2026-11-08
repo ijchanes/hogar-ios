@@ -119,11 +119,19 @@ struct GrafNodo: View {
                     }
                     .chartForegroundStyleScale(domain: nombres, range: colores)
                     .chartLegend(.hidden)
-                    .chartYScale(domain: dom)
+                    .chartYScale(domain: dom, type: esLog ? .log : .linear)
                     .clipped()
                     .chartYAxis {
-                        let paso = (dominio(datos).upperBound - dominio(datos).lowerBound) / 4
-                        AxisMarks { v in AxisGridLine(); AxisValueLabel { Text(Fmt.num(v.as(Double.self), paso < 2 ? 1 : 0)) } }
+                        if esLog {
+                            // escala logarítmica (red, E/S de disco; 2026-11-08): una marca por década dentro del rango
+                            AxisMarks(values: [0.1, 1, 10, 100, 1_000, 10_000].filter { dom.contains($0) }) { v in
+                                AxisGridLine()
+                                AxisValueLabel { Text(Fmt.num(v.as(Double.self), (v.as(Double.self) ?? 1) < 1 ? 1 : 0)) }
+                            }
+                        } else {
+                            let paso = (dom.upperBound - dom.lowerBound) / 4
+                            AxisMarks { v in AxisGridLine(); AxisValueLabel { Text(Fmt.num(v.as(Double.self), paso < 2 ? 1 : 0)) } }
+                        }
                     }
                     .chartXAxis {
                         AxisMarks(values: .automatic(desiredCount: 4)) { v in
@@ -156,6 +164,8 @@ struct GrafNodo: View {
     }
 
     private var esEnergia: Bool { n.n("span")?.s("mode") == "energy" }
+    /// eje logarítmico (manifiesto `ylog`, de `logarithmic_scale` del web): el reposo y los picos se leen a la vez
+    private var esLog: Bool { n.b("ylog") }
 
     private func dominio(_ d: [PuntoSerie]) -> ClosedRange<Double> {
         let vs = d.map(\.v)
@@ -165,6 +175,11 @@ struct GrafNodo: View {
         var pila: [Date: Double] = [:]
         for p in d where apiladas.contains(p.serie) { pila[p.t, default: 0] += max(0, p.v) }
         let tope = max(vs.max() ?? 1, pila.values.max() ?? 0)
+        if esLog {   // piso del manifiesto (> 0: el log de 0 no existe) y techo con media década de aire
+            let piso = max(n.d("ymin") ?? 0.1, 1e-6)
+            let techo = max(n.d("ymax") ?? tope * 1.6, piso * 10)
+            return piso...(techo.isFinite ? techo : piso * 10)
+        }
         var lo = n.d("ymin") ?? min(0, vs.min() ?? 0)
         var hi = n.d("ymax") ?? tope
         if n.d("ymin") == nil, n.ns("series").allSatisfy({ $0.s("tipo") != "bar" }), let mn = vs.min(), mn > 0 {
