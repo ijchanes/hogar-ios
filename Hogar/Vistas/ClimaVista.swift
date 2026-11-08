@@ -1,0 +1,397 @@
+import Charts
+import SwiftUI
+
+/// Clima (0.28, 2026-11-07; pedido del dueño: «parece una lista infinita de cosas — agrega tabs y mejora la gráfica; el
+/// resumen de piezas quedó mejor resuelto»). Antes era una sola columna: tabla, gráfico, calefacción, A/C, purificadores
+/// y las tarjetas del web, todo seguido.
+///   arriba   promedio de la casa · humedad · equipos andando
+///   Piezas   tarjetas por pieza (temperatura grande, humedad, CO₂, curva de 24 h) con 🔥/❄️ si calienta o enfría
+///   Gráfico  temperatura / humedad / CO₂ por pieza, 24 h o 7 días, con selección (valores a esa hora) y leyenda que oculta
+///   Equipos  A/C (con su programa automático), calefacción, purificadores y extractores
+///   Uso      lo propio del sitio (costos del A/C en Terralta, deshumidificador en Marbella: vistas.json «clima-extra»)
+struct ClimaView: View {
+    @Environment(Casa.self) private var casa
+    @State private var pestana = ProcessInfo.processInfo.environment["HOGAR_DET"].flatMap { $0.isEmpty ? nil : $0 } ?? "piezas"
+    @State private var curvas: [String: [Casa.Punto]] = [:]
+
+    var body: some View {
+        let m = casa.manifiesto
+        let piezas = (m?.piezas ?? []).filter { !$0.exterior && ($0.temp != nil || $0.hum != nil || $0.co2 != nil) }
+        let extra = casa.vistas["clima-extra"]
+        ScrollView {
+            VStack(alignment: .leading, spacing: 16) {
+                resumen(piezas)
+                Picker("", selection: $pestana) {
+                    Text("Piezas").tag("piezas"); Text("Gráfico").tag("grafico"); Text("Equipos").tag("equipos")
+                    if extra != nil { Text("Uso").tag("uso") }
+                }
+                .pickerStyle(.segmented)
+                switch pestana {
+                case "grafico": GraficoClima(piezas: piezas)
+                case "equipos": ClimaEquipos()
+                case "uso":
+                    if let extra { ForEach(NodoID.lista(extra.ns("secciones"))) { s in BloqueNodos(nodos: s.nodo.ns("c")) } }
+                default:
+                    LazyVGrid(columns: [GridItem(.flexible(), spacing: 10), GridItem(.flexible(), spacing: 10)], spacing: 10) {
+                        ForEach(piezas) { p in TarjetaClimaPieza(pieza: p, curva: p.temp.flatMap { curvas[$0] }) }
+                    }
+                }
+            }
+            .padding()
+        }
+        .background(Color(uiColor: .systemGroupedBackground))
+        .navigationTitle("Clima")
+        .task(id: casa.fase == .conectada) {   // abierta al arrancar la app: esperar la conexión
+            guard casa.fase == .conectada else { return }
+            let ids = piezas.compactMap(\.temp)
+            curvas = await casa.estadisticas(ids, desde: Date().addingTimeInterval(-86400), periodo: "hour", tipo: "mean")
+                .mapValues { $0.filter { (-30...60).contains($0.v) } }
+        }
+    }
+
+    private func resumen(_ piezas: [Manifiesto.Pieza]) -> some View {
+        let r = casa.manifiesto?.resumen
+        let activos = Self.equiposActivos(casa)
+        return HStack(spacing: 10) {
+            cifra("Casa", Fmt.grados(casa.e(r?.temp)?.numero), "mdi:home-thermometer-outline", .hogar("green"))
+            cifra("Humedad", casa.e(r?.hum)?.numero.map { "\(Fmt.num($0)) %" } ?? "–", "mdi:water-percent", .hogar("blue"))
+            cifra(activos == 0 ? "Apagados" : activos == 1 ? "Equipo" : "Equipos", activos == 0 ? "–" : "\(activos)",
+                  "mdi:air-conditioner", activos > 0 ? Climatizacion.frio : .secondary) { pestana = "equipos" }
+        }
+    }
+
+    private func cifra(_ t: String, _ v: String, _ i: String, _ c: Color, _ accion: (() -> Void)? = nil) -> some View {
+        Button { accion?() } label: {
+            VStack(alignment: .leading, spacing: 6) {
+                Icono(nombre: i, tam: 18).foregroundStyle(c)
+                Text(v).font(.title3.weight(.semibold)).monospacedDigit().lineLimit(1).minimumScaleFactor(0.7)
+                Text(t).font(.caption).foregroundStyle(.secondary)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(12)
+            .background(Color(uiColor: .secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+        }
+        .buttonStyle(.plain)
+        .allowsHitTesting(accion != nil)
+    }
+
+    /// A/C prendidos + termostatos calentando + purificadores y extractores andando.
+    static func equiposActivos(_ casa: Casa) -> Int {
+        let m = casa.manifiesto
+        let ps = m?.piezas ?? []
+        let ac = ps.compactMap(\.ac).filter { !["off", "unavailable", "unknown"].contains(casa.e($0)?.estado ?? "off") }.count
+        let termos = Set(ps.flatMap { $0.termostatos.map(\.e) } + (m?.clima?.calefaccion.map(\.e) ?? []))
+        let cal = termos.filter { ["heating", "preheating"].contains(casa.e($0)?.texto("hvac_action") ?? "") }.count
+        let ven = (ps.compactMap(\.purificador) + ps.compactMap(\.extractor)).filter { casa.e($0)?.estado == "on" }.count
+        return ac + cal + ven
+    }
+
+    // MARK: calentando / enfriando
+
+    enum Modo { case frio, calor }
+
+    /// Qué hace el clima de una pieza ahora: su A/C (modo, o hvac_action si lo informa) y sus termostatos o el circuito de
+    /// calefacción que la incluye (solo si están calentando de verdad: hvac_action = heating).
+    static func modos(_ p: Manifiesto.Pieza, _ casa: Casa) -> [Modo] {
+        var out: [Modo] = []
+        if let e = casa.e(p.ac) {
+            switch e.texto("hvac_action") ?? "" {
+            case "cooling", "drying": out.append(.frio)
+            case "heating", "preheating": out.append(.calor)
+            case "idle", "off", "fan": break
+            default:
+                if ["cool", "dry"].contains(e.estado) { out.append(.frio) } else if e.estado == "heat" { out.append(.calor) }
+            }
+        }
+        let nombres = Set([p.nombre, p.titulo, p.nombreCorto])
+        let circuitos = (casa.manifiesto?.clima?.calefaccion ?? []).filter { !nombres.isDisjoint(with: $0.espacios) }.map(\.e)
+        if !out.contains(.calor), (p.termostatos.map(\.e) + circuitos).contains(where: {
+            ["heating", "preheating"].contains(casa.e($0)?.texto("hvac_action") ?? "")
+        }) { out.append(.calor) }
+        return out
+    }
+
+    @ViewBuilder static func iconosModo(_ modos: [Modo], tam: CGFloat = 14) -> some View {
+        ForEach(Array(modos.enumerated()), id: \.offset) { _, m in
+            Icono(nombre: m == .frio ? "mdi:snowflake" : "mdi:fire", tam: tam)
+                .foregroundStyle(m == .frio ? Climatizacion.frio : Color.hogar("orange"))
+                .accessibilityLabel(m == .frio ? "Enfriando" : "Calentando")
+        }
+    }
+
+    static func colorTemp(_ t: Double?) -> Color {
+        guard let t else { return .secondary }
+        return t < 17 ? .hogar("blue") : t > 26 ? .hogar("red") : t > 24 ? .hogar("amber") : .primary
+    }
+
+    static func colorHum(_ h: Double?) -> Color {
+        guard let h else { return .secondary }
+        return h > 65 || h < 30 ? .hogar("amber") : .secondary
+    }
+}
+
+/// Tarjeta de una pieza en «Piezas»: nombre + 🔥/❄️, temperatura grande, humedad y CO₂, curva de 24 h.
+struct TarjetaClimaPieza: View {
+    @Environment(Casa.self) private var casa
+    @Environment(Navegador.self) private var nav
+    let pieza: Manifiesto.Pieza
+    let curva: [Casa.Punto]?
+
+    var body: some View {
+        let t = casa.e(pieza.temp)?.numero
+        let h = casa.e(pieza.hum)?.numero
+        let co2 = casa.e(pieza.co2)?.numero
+        let modos = ClimaView.modos(pieza, casa)
+        let ac = casa.e(pieza.ac)
+        let acOn = ac.map { !["off", "unavailable", "unknown"].contains($0.estado) } ?? false
+        let abierta = pieza.vanos.contains { casa.e($0.e)?.estado == "on" }
+        Button { nav.entidad = pieza.temp ?? pieza.hum ?? pieza.co2 } label: {
+            VStack(alignment: .leading, spacing: 8) {
+                HStack(spacing: 6) {
+                    Text(pieza.nombreCorto).font(.subheadline.weight(.semibold)).lineLimit(1).minimumScaleFactor(0.8)
+                    ClimaView.iconosModo(modos)
+                    Spacer(minLength: 0)
+                    if abierta { Icono(nombre: "mdi:window-open-variant", tam: 14).foregroundStyle(Color.hogar("orange")) }
+                }
+                Text(t.map { Fmt.grados($0) } ?? "–")
+                    .font(.system(size: 30, weight: .semibold, design: .rounded)).monospacedDigit()
+                    .foregroundStyle(ClimaView.colorTemp(t))
+                HStack(spacing: 10) {
+                    if let h {
+                        HStack(spacing: 2) { Icono(nombre: "mdi:water-percent", tam: 12); Text("\(Fmt.num(h)) %") }
+                            .foregroundStyle(ClimaView.colorHum(h))
+                    }
+                    if let co2 {
+                        HStack(spacing: 3) { Circle().fill(FichaPieza.colorCO2(co2)).frame(width: 7, height: 7); Text("\(Fmt.num(co2)) ppm") }
+                            .foregroundStyle(.secondary)
+                    }
+                    if h == nil && co2 == nil { Text(" ") }
+                }
+                .font(.caption).monospacedDigit().lineLimit(1).minimumScaleFactor(0.8)
+                Group {
+                    if let c = curva, c.count >= 3 { linea(c) } else { Color.clear }
+                }
+                .frame(height: 26)
+                Text(acOn ? "A/C \(AireAcondicionado.modos[ac?.estado ?? ""] ?? "") · \(Fmt.grados(ac?.num("temperature")))" : " ")
+                    .font(.caption2.weight(.medium)).foregroundStyle(Climatizacion.color(ac) ?? .secondary).lineLimit(1)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(12)
+            .background(Color(uiColor: .secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+        }
+        .buttonStyle(.plain)
+    }
+
+    private func linea(_ pts: [Casa.Punto]) -> some View {
+        let vs = pts.map(\.v)
+        let lo = (vs.min() ?? 0) - 0.3, hi = (vs.max() ?? 1) + 0.3
+        let color = ClimaExteriorView.colorTemp(vs.last ?? 20)
+        return Chart(pts) { p in
+            AreaMark(x: .value("t", p.t), yStart: .value("v", lo), yEnd: .value("v", p.v))
+                .foregroundStyle(LinearGradient(colors: [color.opacity(0.30), color.opacity(0)], startPoint: .top, endPoint: .bottom))
+                .interpolationMethod(.monotone)
+            LineMark(x: .value("t", p.t), y: .value("v", p.v)).foregroundStyle(color).lineStyle(StrokeStyle(lineWidth: 1.6))
+                .interpolationMethod(.monotone)
+        }
+        .chartYScale(domain: lo...max(hi, lo + 0.5))
+        .chartXAxis(.hidden).chartYAxis(.hidden)
+    }
+}
+
+/// Gráfico por pieza: magnitud, rango, selección con el valor de cada pieza a esa hora, leyenda que oculta series.
+struct GraficoClima: View {
+    @Environment(Casa.self) private var casa
+    let piezas: [Manifiesto.Pieza]
+    @State private var magnitud = 0
+    @State private var dias = 1
+    @State private var datos: [String: [Casa.Punto]]?
+    @State private var seleccion: Date?
+    @State private var ocultas: Set<String> = []
+
+    private static let paleta: [Color] = [.hogar("blue"), .hogar("orange"), .hogar("green"), .hogar("purple"), .hogar("#FF375F"),
+                                          .hogar("teal"), .hogar("amber"), .hogar("#5E5CE6"), .hogar("#64D2FF")]
+
+    private struct Serie: Identifiable { let id: String; let nombre: String; let color: Color }
+
+    private var series: [Serie] {
+        piezas.enumerated().compactMap { i, p in
+            let id = magnitud == 0 ? (p.temp_lenta == true ? nil : p.temp) : magnitud == 1 ? p.hum : p.co2
+            return id.map { Serie(id: $0, nombre: p.nombreCorto, color: Self.paleta[i % Self.paleta.count]) }
+        }
+    }
+
+    private var unidad: String { ["°", " %", " ppm"][magnitud] }
+
+    var body: some View {
+        VStack(spacing: 12) {
+            Picker("", selection: $magnitud) { Text("Temperatura").tag(0); Text("Humedad").tag(1); Text("CO₂").tag(2) }
+                .pickerStyle(.segmented)
+            Tarjeta {
+                VStack(alignment: .leading, spacing: 12) {
+                    HStack {
+                        Text(seleccion.map { $0.formatted(.dateTime.weekday(.abbreviated).hour().minute()) }
+                             ?? ["Temperatura", "Humedad", "CO₂"][magnitud])
+                            .font(.subheadline.weight(.semibold)).monospacedDigit()
+                        Spacer()
+                        Picker("", selection: $dias) { Text("24 h").tag(1); Text("7 días").tag(7) }
+                            .pickerStyle(.segmented).frame(width: 140)
+                    }
+                    grafico.frame(height: 240)
+                    leyenda
+                }
+            }
+        }
+        .task(id: "\(magnitud)-\(dias)-\(casa.fase == .conectada)") {
+            guard casa.fase == .conectada else { return }
+            datos = nil
+            seleccion = nil
+            // fuera de rango físico = lectura mala del sensor (una de 6.000° en la Oficina aplastaba todo el gráfico)
+            let rango: ClosedRange<Double> = [-30...60, 0...100, 250...10000][magnitud]
+            datos = await casa.estadisticas(series.map(\.id), desde: Date().addingTimeInterval(-86400 * Double(dias)),
+                                            periodo: dias == 1 ? "5minute" : "hour", tipo: "mean")
+                .mapValues { $0.filter { rango.contains($0.v) } }
+        }
+    }
+
+    @ViewBuilder private var grafico: some View {
+        if let datos {
+            let vis = series.filter { !ocultas.contains($0.id) }
+            let vs = vis.flatMap { datos[$0.id] ?? [] }.map(\.v)
+            if vs.isEmpty {
+                Text("Sin datos en este rango.").font(.footnote).foregroundStyle(.secondary).frame(maxWidth: .infinity, maxHeight: .infinity)
+            } else {
+                let margen = magnitud == 2 ? 50.0 : 0.5
+                Chart {
+                    ForEach(vis) { s in
+                        ForEach(datos[s.id] ?? []) { p in
+                            LineMark(x: .value("Hora", p.t), y: .value("Valor", p.v), series: .value("Pieza", s.nombre))
+                                .foregroundStyle(s.color)
+                                .lineStyle(StrokeStyle(lineWidth: 2, lineCap: .round))
+                                .interpolationMethod(.monotone)
+                        }
+                    }
+                    if let seleccion {
+                        RuleMark(x: .value("Hora", seleccion)).foregroundStyle(Color.secondary.opacity(0.5))
+                            .lineStyle(StrokeStyle(lineWidth: 1, dash: [3, 3]))
+                    }
+                }
+                .chartXSelection(value: $seleccion)
+                .chartYScale(domain: ((vs.min() ?? 0) - margen).rounded(.down)...((vs.max() ?? 1) + margen).rounded(.up))
+                .chartXAxis {
+                    AxisMarks(values: .stride(by: dias == 1 ? .hour : .day, count: dias == 1 ? 6 : 1)) { _ in
+                        AxisGridLine()
+                        AxisValueLabel(format: dias == 1 ? .dateTime.hour() : .dateTime.weekday(.abbreviated))
+                    }
+                }
+                .chartYAxis {
+                    AxisMarks(position: .leading, values: .automatic(desiredCount: 5)) { v in
+                        AxisGridLine()
+                        AxisValueLabel { if let d = v.as(Double.self) { Text("\(Fmt.num(d))\(magnitud == 0 ? "°" : "")") } }
+                    }
+                }
+            }
+        } else {
+            ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
+        }
+    }
+
+    /// Una fila por pieza: color, nombre y el valor (a la hora elegida o el actual); tocar = mostrar/ocultar la curva.
+    private var leyenda: some View {
+        LazyVGrid(columns: [GridItem(.flexible(), spacing: 8), GridItem(.flexible(), spacing: 8)], spacing: 6) {
+            ForEach(series) { s in
+                let oculta = ocultas.contains(s.id)
+                let v = seleccion.flatMap { t in datos?[s.id]?.min(by: { abs($0.t.timeIntervalSince(t)) < abs($1.t.timeIntervalSince(t)) })?.v }
+                    ?? casa.e(s.id)?.numero
+                Button {
+                    withAnimation(.snappy) { if oculta { ocultas.remove(s.id) } else { ocultas.insert(s.id) } }
+                } label: {
+                    HStack(spacing: 6) {
+                        Capsule().fill(oculta ? Color.secondary.opacity(0.3) : s.color).frame(width: 12, height: 4)
+                        Text(s.nombre).lineLimit(1)
+                        Spacer(minLength: 4)
+                        Text(v.map { magnitud == 0 ? Fmt.grados($0) : "\(Fmt.num($0))\(unidad)" } ?? "–").monospacedDigit().foregroundStyle(.secondary)
+                    }
+                    .font(.caption)
+                    .opacity(oculta ? 0.45 : 1)
+                    .padding(.horizontal, 8).padding(.vertical, 6)
+                    .background(Color.secondary.opacity(0.08), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+                }
+                .buttonStyle(.plain)
+            }
+        }
+    }
+}
+
+/// «Equipos»: A/C con su programa, calefacción, purificadores y extractores.
+struct ClimaEquipos: View {
+    @Environment(Casa.self) private var casa
+
+    var body: some View {
+        let m = casa.manifiesto
+        let ps = m?.piezas ?? []
+        VStack(alignment: .leading, spacing: 22) {
+            let acs = ps.filter { $0.ac != nil }
+            if !acs.isEmpty {
+                Seccion(titulo: "Aire acondicionado", icono: "mdi:air-conditioner") {
+                    VStack(spacing: 10) {
+                        ForEach(acs) { p in
+                            VStack(alignment: .leading, spacing: 6) {
+                                HStack(spacing: 6) {
+                                    Text(p.titulo).font(.subheadline.weight(.semibold))
+                                    ClimaView.iconosModo(ClimaView.modos(p, casa))
+                                }
+                                .padding(.leading, 4)
+                                AireAcondicionado(entidad: p.ac!)
+                                if !["off", "unavailable", "unknown"].contains(casa.e(p.ac)?.estado ?? "off") {
+                                    Tarjeta(padding: 12) {
+                                        VStack(spacing: 8) {
+                                            Rasgo(f: ["t": "climate-preset-modes"], id: p.ac!)
+                                            Rasgo(f: ["t": "climate-fan-modes"], id: p.ac!)
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                        if let aj = m?.clima?.ajustes_ac { ProgramaAC(ajustes: aj) }
+                    }
+                }
+            }
+            if let c = m?.clima, !c.calefaccion.isEmpty {
+                Seccion(titulo: "Calefacción", icono: "mdi:radiator") {
+                    VStack(spacing: 10) {
+                        ForEach(c.calefaccion, id: \.e) { x in
+                            VStack(alignment: .leading, spacing: 4) {
+                                Termostato(nombre: x.n, entidad: x.e)
+                                Text(x.espacios.joined(separator: " · ")).font(.caption).foregroundStyle(.secondary).padding(.leading, 8)
+                            }
+                        }
+                    }
+                }
+            } else {
+                let termos = ps.flatMap { p in p.termostatos.map { (p.nombreCorto, $0) } }
+                if !termos.isEmpty {
+                    Seccion(titulo: "Calefacción", icono: "mdi:radiator") {
+                        VStack(spacing: 10) { ForEach(termos, id: \.1.e) { Termostato(nombre: "\($0.0) · \($0.1.n)", entidad: $0.1.e) } }
+                    }
+                }
+            }
+            let pur = ps.filter { $0.purificador != nil }
+            let ext = ps.filter { $0.extractor != nil }
+            if !pur.isEmpty || !ext.isEmpty {
+                Seccion(titulo: "Purificadores y extractores", icono: "mdi:air-purifier") {
+                    VStack(spacing: 10) {
+                        ForEach(pur) { p in
+                            VStack(spacing: 6) {
+                                FilaInterruptor(nombre: "Purificador · \(p.nombreCorto)", entidad: p.purificador!, icono: "mdi:air-purifier")
+                                if casa.e(p.purificador)?.estado == "on" {
+                                    Rasgo(f: ["t": "fan-preset-modes"], id: p.purificador!).padding(.horizontal, 12)
+                                }
+                            }
+                        }
+                        ForEach(ext) { FilaInterruptor(nombre: "Extractor · \($0.nombreCorto)", entidad: $0.extractor!, icono: "mdi:fan") }
+                    }
+                }
+            }
+        }
+    }
+}

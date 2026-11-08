@@ -550,7 +550,7 @@ final class Casa {
 
     /// Comando WebSocket directo (lo usa el motor JS para hass.callWS).
     func comando(_ m: [String: Any]) async throws -> Any {
-        guard let c = conexion else { throw Conexion.Falla.cerrada }
+        guard let c = await conexionLista() else { throw Conexion.Falla.cerrada }
         return try await c.comando(m)
     }
 
@@ -639,8 +639,15 @@ final class Casa {
     }
 
     /// Serie de estadísticas: `tipo` = "mean" (potencia, temperatura) o "change" (energía por período).
+    /// Una pantalla abierta junto con la app (o recién reconectada) pide datos antes de que exista la conexión: esperarla
+    /// hasta 10 s en vez de devolver vacío («Sin datos en este período», 2026-11-08).
+    func conexionLista() async -> Conexion? {
+        for _ in 0..<40 where conexion == nil { try? await Task.sleep(for: .milliseconds(250)) }
+        return conexion
+    }
+
     func estadisticas(_ ids: [String], desde: Date, periodo: String, tipo: String) async -> [String: [Punto]] {
-        guard let c = conexion else { return [:] }
+        guard let c = await conexionLista() else { return [:] }
         let f = ISO8601DateFormatter()
         let r = try? await c.comando(["type": "recorder/statistics_during_period", "start_time": f.string(from: desde),
                                       "statistic_ids": ids, "period": periodo, "types": [tipo]])
@@ -656,7 +663,7 @@ final class Casa {
 
     /// kWh de hoy de cada estadística (cambio desde la medianoche).
     func cambioDeHoy(_ ids: [String]) async -> [String: Double] {
-        guard let c = conexion else { return [:] }
+        guard let c = await conexionLista() else { return [:] }
         return await withTaskGroup(of: (String, Double).self) { g in
             for id in ids {
                 g.addTask {

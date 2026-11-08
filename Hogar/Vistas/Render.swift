@@ -235,10 +235,12 @@ struct VistaGenerica: View {
     /// Marbella (sin resumen de servidores): Homelab = Servidor | Energía (2026-10-23).
     /// Energía+ = Total | Wallbox | Infra (2026-10-23; las subvistas que el sitio tenga).
     static func pestanas(_ clave: String, sitio: Sitio, vistas: [String: [String: Any]] = [:]) -> [(String, String)]? {
-        let nas = [("homelab-nas", "Servidor"), ("homelab-discos", "Discos")]
+        // NAS (2026-11-08, pedido del dueño «muy largo, activa más tabs»): solo las que el manifiesto trae
+        let nas = [("homelab-nas", "Host"), ("homelab-invitados", "VMs"), ("homelab-red", "Red"),
+                   ("homelab-discos", "Discos"), ("homelab-gabinete", "Chasis")].filter { vistas.isEmpty || vistas[$0.0] != nil }
         let marbella = [("homelab", "Servidor"), ("homelab-energia", "Energía")]
         switch clave {
-        case "homelab-nas", "homelab-discos": return nas
+        case "homelab-nas", "homelab-discos", "homelab-invitados", "homelab-red", "homelab-gabinete": return nas
         case "homelab", "homelab-energia": return sitio == .marbella ? marbella : nil
         case let c where c.hasPrefix("energia-plus"):
             let ps = energiaPlus.filter { vistas[$0.0] != nil }

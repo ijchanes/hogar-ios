@@ -67,7 +67,7 @@ final class Cajon {
 
     /// vistas del modelo que la app ya muestra dentro de otra (pestañas, Clima, Energía…): no son destinos
     static let subvistas: Set<String> = ["inicio", "habitaciones", "energia", "seguridad", "aire", "clima-extra",
-                                         "homelab-discos", "homelab-energia", "energia-plus-wallbox", "energia-plus-infra"]
+                                         "homelab-discos", "homelab-invitados", "homelab-red", "homelab-gabinete", "homelab-energia", "energia-plus-wallbox", "energia-plus-infra"]
 
     /// Menú original del dueño (2026-10-23). Para quien no es administrador, sin Homelab ni NOC a la vista (quedan en
     /// «Más» y cada una decide).

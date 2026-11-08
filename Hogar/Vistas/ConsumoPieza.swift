@@ -347,7 +347,10 @@ struct ConsumoPiezaView: View {
         var vistas = Set<String>(), out: [String] = []
         for p in n.split(separator: " ").map(String.init) where vistas.insert(p.lowercased()).inserted { out.append(p) }
         let r = out.joined(separator: " ").trimmingCharacters(in: .whitespaces)
-        let final = r.isEmpty ? base : r
+        // lo que queda es solo un pedazo del nombre de la pieza («Home Office» → «Home», 2026-11-07): no dice qué equipo es
+        let dePieza = Set(quitar.flatMap { $0.lowercased().split(separator: " ").map(String.init) })
+        let soloPieza = !out.isEmpty && out.allSatisfy { dePieza.contains($0.lowercased()) }
+        let final = r.isEmpty || soloPieza ? (e.texto("source_entity") == nil ? "Enchufe" : base) : r
         return final.prefix(1).uppercased() + final.dropFirst()
     }
 }

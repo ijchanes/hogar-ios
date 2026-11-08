@@ -263,16 +263,21 @@ struct FichasAhora: View {
         }
         // 2026-11-06 (pedido del dueño: «una puerta abierta pero son dos»): la ficha contaba solo ventanas
         // (sensor.hogar_ventanas_abiertas) y la hoja lista todas las aperturas; ahora cuenta lo mismo que la hoja.
-        let vanos = (casa.manifiesto?.piezas ?? []).flatMap(\.vanos).filter { casa.e($0.e)?.estado == "on" }
-        let nv = vanos.isEmpty ? Int(casa.e(r.ventanas)?.numero ?? 0) : vanos.filter { $0.tipo == "ventana" }.count
-        let np = vanos.count - vanos.filter { $0.tipo == "ventana" }.count
+        // 2026-11-07 (pedido del dueño: «2 abiertas · 1 ventana · 1 pu…» cortado): como las demás fichas, el valor dice
+        // DÓNDE (la pieza, o «N abiertas» si son varias piezas) y la etiqueta QUÉ, en palabras que caben.
+        let abiertos = (casa.manifiesto?.piezas ?? []).flatMap { p in p.vanos.filter { casa.e($0.e)?.estado == "on" }.map { (p, $0) } }
+        let nv = abiertos.isEmpty ? Int(casa.e(r.ventanas)?.numero ?? 0) : abiertos.filter { $0.1.tipo == "ventana" }.count
+        let np = abiertos.count - abiertos.filter { $0.1.tipo == "ventana" }.count
         if nv + np > 0 {
             let n = nv + np
-            let etiqueta = nv > 0 && np > 0 ? "\(nv) \(nv == 1 ? "ventana" : "ventanas") · \(np) \(np == 1 ? "puerta" : "puertas")"
-                : (np > 0 ? (np == 1 ? "Puerta" : "Puertas") : "Ventanas")
+            let piezas = Array(NSOrderedSet(array: abiertos.map(\.0.nombreCorto))) as? [String] ?? []
+            let que = nv > 0 && np > 0 ? (n == 2 ? "Ventana y puerta" : "\(n) abiertas")
+                : np > 0 ? (np == 1 ? "Puerta abierta" : "\(np) puertas") : (nv == 1 ? "Ventana abierta" : "\(nv) ventanas")
+            let valor = piezas.count == 1 ? piezas[0] : piezas.count == 2 && n == 2 ? "\(piezas[0]) · \(piezas[1])" : "\(n) abiertas"
+            let etiqueta = valor == "\(n) abiertas" ? (nv > 0 && np > 0 ? "Ventanas y puertas" : np > 0 ? "Puertas" : "Ventanas") : que
             boton(.ventanas) {
                 Ficha(icono: nv == 0 ? "mdi:door-open" : "mdi:window-open-variant",
-                      valor: "\(n) \(n == 1 ? "abierta" : "abiertas")", etiqueta: etiqueta, color: .hogar("blue"))
+                      valor: valor, etiqueta: etiqueta, color: .hogar("blue"))
             }
             .prioridad(60 + Double(n))
         }

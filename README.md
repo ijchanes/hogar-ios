@@ -47,7 +47,39 @@ de verdad, no un envoltorio web). Distribución: Apple Developer Program → ins
   App Store Connect `34D7M8KL8N` (rol Administrador, que la firma en la nube exige; `.p8` solo en el Mac). La app en
   App Store Connect se llama «Nutella» (`cl.terralta.hogar`); el número de build es la fecha `yyMMddHHmm`
 
-## v0.26.0 (2026-11-07, en preparación — se junta con la lista de cambios del dueño)
+## v0.30.0 (2026-11-08)
+
+- NAS en cinco pestañas: **Host · VMs · Red · Discos · Chasis** (las que traiga el manifiesto).
+- Gráficos de red y E/S de disco con **eje logarítmico** (`ylog` del manifiesto, marcas por década): el tráfico normal
+  y los picos de respaldo se leen a la vez.
+
+## v0.29.0 (2026-11-08)
+
+- Las lecturas a HA (estadísticas, historial, kWh de hoy, comandos) esperan la conexión hasta 10 s
+  (`Casa.conexionLista`): una pantalla abierta junto con la app ya no queda en «Sin datos en este período».
+- Homelab: pestañas Red y Disco en NAS, Home Assistant e invitados (vienen de las vistas del NOC; mqtt-publisher).
+
+## v0.28.0 (2026-11-07)
+
+- **Clima rehecha** (`ClimaVista.swift`): arriba casa · humedad · equipos andando; pestañas **Piezas** (tarjetas con
+  temperatura grande, humedad, CO₂, curva de 24 h y 🔥/❄️ si la pieza calienta o enfría), **Gráfico** (temperatura /
+  humedad / CO₂, 24 h a 5 min o 7 días, tocar = valores de cada pieza a esa hora, leyenda que oculta curvas, lecturas
+  fuera de rango descartadas), **Equipos** (A/C con su programa, calefacción, purificadores, extractores) y **Uso**
+  (tarjetas propias del sitio). Las estadísticas esperan la conexión (abrir Clima al arrancar ya no queda vacío).
+- El A/C se dibuja como un split de muro (SF Symbol `air.conditioner.horizontal` en vez del ventilador «A/C» de MDI), en
+  toda la app.
+- Living: temperatura del A/C (manifiesto; antes el Netatmo).
+
+## v0.27.0 (2026-11-07)
+
+- **Comandos a HA en orden** (`Conexion.enviar`): HA exige ids crecientes en el orden de llegada; los comandos simultáneos
+  salían desordenados y HA rechazaba los atrasados (`id_reuse`), que la app leía como 0. Se notaba en el consumo por
+  pieza (TV y purificador del Master en «Sin medidor»), pero afectaba a cualquier pantalla que pide varias cosas a la vez.
+- Ficha «Ahora» de aperturas: el valor dice dónde (pieza, «Master · Hall» o «N abiertas») y la etiqueta qué
+  («Ventana abierta», «Ventana y puerta»), sin cortes.
+- Consumo por pieza: un nombre que queda solo en palabras de la pieza («Home Office» → «Home») pasa a «Enchufe».
+
+## v0.26.0 (2026-11-07)
 - **Consumo de una pieza nativo** (`Vistas/ConsumoPieza.swift`; reemplaza el pop-up web `#sensor.hogar_potencia_<pieza>`,
   pedido del dueño: «se desaprovecha la pantalla, textos cortados y de distintos tamaños, nombres repetidos»): arriba
   W ahora · kWh hoy · % de la casa; pestañas **Hoy** (dona + lista con el kWh de hoy de cada equipo) · **Ahora** (W en

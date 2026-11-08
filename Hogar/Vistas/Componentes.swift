@@ -20,10 +20,15 @@ enum MDI {
 struct Icono: View {
     let nombre: String
     var tam: CGFloat = 20
+    /// íconos MDI que se dibujan con un SF Symbol
+    static let sf = ["mdi:air-conditioner": "air.conditioner.horizontal"]
 
     var body: some View {
         if nombre == AnillosAudi.nombre {
             LogoAudi(tam: tam)
+        } else if let sf = Self.sf[nombre] {
+            // 2026-11-07 (pedido del dueño): el A/C es un split de muro, no el ventilador «A/C» de MDI
+            Image(systemName: sf).font(.system(size: tam * 0.82, weight: .medium)).frame(width: tam * 1.15, height: tam)
         } else if let g = MDI.glifo(nombre) {
             Text(g).font(.custom("Material Design Icons", size: tam))
         } else {

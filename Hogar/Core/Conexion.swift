@@ -50,35 +50,18 @@ final class Conexion: @unchecked Sendable {
     /// Comando con respuesta: devuelve `result` o lanza el error de HA.
     @discardableResult
     func comando(_ msg: [String: Any]) async throws -> Any {
-        let id = reservarId()
-        var m = msg
-        m["id"] = id
-        return try await withCheckedThrowingContinuation { (k: CheckedContinuation<Any, Error>) in
-            let abierta = lock.withLock { () -> Bool in
-                if cerrada { return false }
-                pendientes[id] = k
-                return true
-            }
-            if !abierta { k.resume(throwing: Falla.cerrada); return }
-            Task { do { try await self.enviarCrudo(m) } catch { self.responder(id, .failure(error)) } }
+        try await withCheckedThrowingContinuation { (k: CheckedContinuation<Any, Error>) in
+            if enviar(msg, registrar: { pendientes[$0] = k }) == nil { k.resume(throwing: Falla.cerrada) }
         }
     }
 
     /// Suscripción: `alEvento` recibe cada `event`. Devuelve el id (para desuscribir).
     @discardableResult
     func suscribir(_ msg: [String: Any], alEvento: @escaping Evento) async throws -> Int {
-        let id = reservarId()
-        lock.withLock { suscripciones[id] = alEvento }
-        var m = msg
-        m["id"] = id
-        do {
-            _ = try await withCheckedThrowingContinuation { (k: CheckedContinuation<Any, Error>) in
-                lock.withLock { pendientes[id] = k }
-                Task { do { try await self.enviarCrudo(m) } catch { self.responder(id, .failure(error)) } }
-            }
-        } catch {
-            lock.withLock { suscripciones[id] = nil }
-            throw error
+        var id = 0
+        _ = try await withCheckedThrowingContinuation { (k: CheckedContinuation<Any, Error>) in
+            if let i = enviar(msg, registrar: { suscripciones[$0] = alEvento; pendientes[$0] = k }) { id = i }
+            else { k.resume(throwing: Falla.cerrada) }
         }
         return id
     }
@@ -90,10 +73,26 @@ final class Conexion: @unchecked Sendable {
 
     // MARK: interno
 
-    private func reservarId() -> Int {
-        lock.withLock {
+    /// HA exige ids crecientes EN EL ORDEN EN QUE LLEGAN (si no, responde `id_reuse` y el comando falla): antes cada
+    /// comando reservaba su id y lo enviaba desde su propia Task, y con varios a la vez (kWh de hoy de cada equipo,
+    /// 2026-11-07) salían desordenados → la mitad volvía en error y se leía como 0. Ahora el id se asigna y el mensaje
+    /// entra a la cola del socket (que respeta el orden de `send`) dentro del mismo candado.
+    /// Devuelve el id, o nil si la conexión está cerrada (entonces no registra nada).
+    private func enviar(_ msg: [String: Any], registrar: (Int) -> Void) -> Int? {
+        lock.withLock { () -> Int? in
+            if cerrada { return nil }
             siguiente += 1
-            return siguiente
+            let id = siguiente
+            var m = msg
+            m["id"] = id
+            registrar(id)
+            let texto = (try? JSONSerialization.data(withJSONObject: m)).map { String(decoding: $0, as: UTF8.self) } ?? "{}"
+            tarea.send(.string(texto)) { [weak self] error in
+                guard let self, let error else { return }
+                lock.withLock { self.suscripciones[id] = nil }
+                self.responder(id, .failure(error))
+            }
+            return id
         }
     }
 
