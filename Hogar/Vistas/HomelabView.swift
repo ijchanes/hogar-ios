@@ -96,11 +96,18 @@ struct HomelabTab: View {
 struct ServidorHA: View {
     @Environment(Casa.self) private var casa
     @State private var addons = false
+    @State private var salud = false
 
     static let plantilla = """
     {% set c = 'sensor.hogar_dispositivos_caidos' %}{% set r = states.binary_sensor | selectattr('entity_id', 'search', '_running$') | list %}\
+    {% set h_e = 'sensor.system_ha_global_health_score' %}\
     {{ {"cpu": states('sensor.system_monitor_processor_use') | float(-1), "ram": states('sensor.system_monitor_memory_usage') | float(-1), \
-    "disco": states('sensor.system_monitor_disk_usage') | float(-1), "salud": states('sensor.system_ha_global_health_score') | float(-1), \
+    "disco": states('sensor.system_monitor_disk_usage') | float(-1), "salud": states(h_e) | float(-1), \
+    "salud_hw": state_attr(h_e, 'hardware_score') | int(0), "salud_app": state_attr(h_e, 'application_score') | int(0), \
+    "salud_rec": state_attr(h_e, 'recommendations') or '', "salud_zombies": state_attr(h_e, 'zombie_entities') or [], \
+    "salud_zreasons": state_attr(h_e, 'zombie_reasons') or {}, "salud_updates": state_attr(h_e, 'pending_updates') or [], \
+    "salud_db": state_attr(h_e, 'db_size_mb') | float(0), "salud_keep": state_attr(h_e, 'recorder_keep_days') | int(0), \
+    "salud_filter": state_attr(h_e, 'recorder_filter_active') | bool, \
     "caidos": states(c) | int(0), "total": state_attr(c, 'total') | int(0), "detalle": state_attr(c, 'detalle') or [], \
     "respaldo": as_timestamp(states('sensor.backup_last_successful_automatic_backup'), 0), \
     "arranque": as_timestamp(states('sensor.system_monitor_last_boot'), 0), \
@@ -125,7 +132,16 @@ struct ServidorHA: View {
                         barra("CPU", d["cpu"], "#3b82f6")
                         barra("RAM", d["ram"], "#8b5cf6")
                         barra("Disco", d["disco"], "#06b6d4")
-                        barra("Salud", d["salud"], "#10b981")
+                        Button { salud = true } label: {
+                            HStack(spacing: 4) {
+                                barra("Salud", d["salud"], "#10b981")
+                                Image(systemName: "chevron.right")
+                                    .font(.caption2.weight(.bold))
+                                    .foregroundStyle(.tertiary)
+                                    .padding(.top, 14)
+                            }
+                        }
+                        .buttonStyle(.plain)
                     }
                 }
                 let caidos = (d["caidos"] as? Int) ?? 0
@@ -152,6 +168,9 @@ struct ServidorHA: View {
         }
         .task { await casa.suscribirPlantilla(Self.plantilla) }
         .sheet(isPresented: $addons) { AddonsHoja(abierta: $addons) }
+        .sheet(isPresented: $salud) {
+            if let d { SaludHAHoja(d: d, abierta: $salud) }
+        }
     }
 
     private func barra(_ n: String, _ v: Any?, _ color: String) -> some View {
@@ -365,6 +384,191 @@ struct AddonsHoja: View {
             ScrollView { AddonsLista().padding() }
                 .navigationTitle("Add-ons")
                 .toolbar { Button("Listo") { abierta = false } }
+        }
+        .presentationDetents([.medium, .large])
+    }
+}
+
+/// Hoja de detalle de salud HAGHS (desglose de hardware vs higiene, zombies, updates, base de datos).
+struct SaludHAHoja: View {
+    let d: [String: Any]
+    @Binding var abierta: Bool
+
+    var body: some View {
+        NavigationStack {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 16) {
+                    let score = (d["salud"] as? Double) ?? 0
+                    let hw = (d["salud_hw"] as? Int) ?? 0
+                    let app = (d["salud_app"] as? Int) ?? 0
+                    let rec = (d["salud_rec"] as? String) ?? ""
+                    let zombies = (d["salud_zombies"] as? [String]) ?? []
+                    let zreasons = (d["salud_zreasons"] as? [String: String]) ?? [:]
+                    let updates = (d["salud_updates"] as? [String]) ?? []
+                    let db = (d["salud_db"] as? Double) ?? 0
+                    let keep = (d["salud_keep"] as? Int) ?? 0
+                    let filter = (d["salud_filter"] as? Bool) ?? false
+
+                    Tarjeta {
+                        VStack(spacing: 12) {
+                            HStack {
+                                VStack(alignment: .leading, spacing: 4) {
+                                    Text("Puntaje Global")
+                                        .font(.subheadline)
+                                        .foregroundStyle(.secondary)
+                                    Text("\(Int(score))%")
+                                        .font(.system(size: 38, weight: .bold, design: .rounded))
+                                        .foregroundStyle(Color.hogar(score >= 90 ? "green" : (score >= 75 ? "amber" : "red")))
+                                }
+                                Spacer()
+                                Icono(nombre: "mdi:shield-check", tam: 32)
+                                    .foregroundStyle(Color.hogar(score >= 90 ? "green" : "amber"))
+                            }
+                            Divider()
+                            HStack(spacing: 16) {
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text("Hardware (40%)")
+                                        .font(.caption)
+                                        .foregroundStyle(.secondary)
+                                    Text("\(hw) / 100")
+                                        .font(.headline.weight(.semibold))
+                                        .foregroundStyle(Color.hogar(hw >= 90 ? "green" : "amber"))
+                                }
+                                Spacer()
+                                VStack(alignment: .trailing, spacing: 2) {
+                                    Text("Higiene / App (60%)")
+                                        .font(.caption)
+                                        .foregroundStyle(.secondary)
+                                    Text("\(app) / 100")
+                                        .font(.headline.weight(.semibold))
+                                        .foregroundStyle(Color.hogar(app >= 90 ? "green" : (app >= 75 ? "amber" : "red")))
+                                }
+                            }
+                            Text("Fórmula: (\(hw) × 0.4) + (\(app) × 0.6) = \(Int(score))%")
+                                .font(.caption2)
+                                .foregroundStyle(.tertiary)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                        }
+                    }
+
+                    if !rec.isEmpty {
+                        VStack(alignment: .leading, spacing: 8) {
+                            Text("Recomendaciones del Asesor")
+                                .font(.headline)
+                            Tarjeta {
+                                VStack(alignment: .leading, spacing: 8) {
+                                    ForEach(rec.components(separatedBy: "\n").filter { !$0.trimmingCharacters(in: .whitespaces).isEmpty }, id: \.self) { linea in
+                                        Text(linea)
+                                            .font(.subheadline)
+                                            .frame(maxWidth: .infinity, alignment: .leading)
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    if !zombies.isEmpty {
+                        VStack(alignment: .leading, spacing: 8) {
+                            HStack {
+                                Text("Entidades Zombie (\(zombies.count))")
+                                    .font(.headline)
+                                Spacer()
+                                Text("Afectan puntaje")
+                                    .font(.caption)
+                                    .foregroundStyle(Color.hogar("amber"))
+                            }
+                            Tarjeta {
+                                VStack(alignment: .leading, spacing: 8) {
+                                    ForEach(zombies.indices, id: \.self) { i in
+                                        let z = zombies[i]
+                                        let reason = zreasons[z] ?? "unavailable"
+                                        HStack(alignment: .top, spacing: 10) {
+                                            Image(systemName: "exclamationmark.triangle.fill")
+                                                .font(.caption)
+                                                .foregroundStyle(Color.hogar("amber"))
+                                                .padding(.top, 2)
+                                            VStack(alignment: .leading, spacing: 2) {
+                                                Text(z)
+                                                    .font(.caption.weight(.medium))
+                                                    .lineLimit(1)
+                                                    .minimumScaleFactor(0.8)
+                                                Text("Motivo: \(reason)")
+                                                    .font(.caption2)
+                                                    .foregroundStyle(.secondary)
+                                            }
+                                        }
+                                        if i < zombies.count - 1 {
+                                            Divider()
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    if !updates.isEmpty {
+                        VStack(alignment: .leading, spacing: 8) {
+                            Text("Actualizaciones Pendientes (\(updates.count))")
+                                .font(.headline)
+                            Tarjeta {
+                                VStack(alignment: .leading, spacing: 6) {
+                                    ForEach(updates, id: \.self) { u in
+                                        HStack(spacing: 8) {
+                                            Icono(nombre: "mdi:update", tam: 16)
+                                                .foregroundStyle(Color.hogar("amber"))
+                                            Text(u)
+                                                .font(.subheadline)
+                                            Spacer()
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    VStack(alignment: .leading, spacing: 8) {
+                        Text("Base de Datos y Recorder")
+                            .font(.headline)
+                        Tarjeta {
+                            VStack(spacing: 8) {
+                                HStack {
+                                    Text("Tamaño base de datos")
+                                        .font(.subheadline)
+                                        .foregroundStyle(.secondary)
+                                    Spacer()
+                                    Text("\(String(format: "%.1f", db)) MB")
+                                        .font(.subheadline.weight(.semibold))
+                                }
+                                Divider()
+                                HStack {
+                                    Text("Retención del recorder")
+                                        .font(.subheadline)
+                                        .foregroundStyle(.secondary)
+                                    Spacer()
+                                    Text("\(keep) días")
+                                        .font(.subheadline.weight(.semibold))
+                                }
+                                Divider()
+                                HStack {
+                                    Text("Filtro include / exclude")
+                                        .font(.subheadline)
+                                        .foregroundStyle(.secondary)
+                                    Spacer()
+                                    Text(filter ? "Activo" : "Inactivo")
+                                        .font(.subheadline.weight(.semibold))
+                                        .foregroundStyle(Color.hogar(filter ? "green" : "amber"))
+                                }
+                            }
+                        }
+                    }
+                }
+                .padding()
+            }
+            .navigationTitle("Salud HA · HAGHS")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                Button("Listo") { abierta = false }
+            }
         }
         .presentationDetents([.medium, .large])
     }
