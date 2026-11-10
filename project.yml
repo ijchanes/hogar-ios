@@ -9,7 +9,7 @@ options:
 settings:
   base:
     SWIFT_VERSION: "5.0"
-    MARKETING_VERSION: "0.32.1"
+    MARKETING_VERSION: "0.32.2"
     CURRENT_PROJECT_VERSION: "1"
     DEVELOPMENT_TEAM: W4A848659B  # Ignacio Chanes, Apple Developer Program (desde 2026-10-23; el mismo ID del equipo personal)
     CODE_SIGN_STYLE: Automatic

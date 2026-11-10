@@ -22,10 +22,17 @@ struct DetalleEntidad: View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 18) {
-                    if entidad.hasPrefix("alarm_control_panel.") && casa.manifiesto?.seguridad != nil {
+                    if entidad == "sensor.system_ha_global_health_score", let e {
+                        SaludHAContenido(entidad: e)
+                        Divider().padding(.vertical, 8)
+                        Text("Historial y tendencia").font(.headline)
+                        principal(e, numerico: numerico, energia: energia)
+                    } else if entidad.hasPrefix("alarm_control_panel.") && casa.manifiesto?.seguridad != nil {
                         Picker("", selection: $pestana) { Text("Alarma").tag(0); Text("Seguridad").tag(1) }.pickerStyle(.segmented)
+                        if pestana == 1 { ContenidoSeguridad(conAlarma: false) } else { principal(e, numerico: numerico, energia: energia) }
+                    } else {
+                        principal(e, numerico: numerico, energia: energia)
                     }
-                    if pestana == 1 { ContenidoSeguridad(conAlarma: false) } else { principal(e, numerico: numerico, energia: energia) }
                 }
                 .padding()
             }
