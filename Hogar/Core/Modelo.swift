@@ -128,7 +128,7 @@ struct Manifiesto: Decodable {
         let temp_lenta: Bool?
         let ventanas, puertas: [String]
         let termostatos: [Par]
-        let ac, purificador, extractor: String?
+        let ac, purificador, extractor, presencia: String?
         let interruptores, equipos: [ConIcono]
         let parlante, tv: Par?
         let escenas: [ConIcono]?

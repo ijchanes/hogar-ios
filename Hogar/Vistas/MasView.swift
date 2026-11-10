@@ -179,7 +179,9 @@ struct ProgramaAC: View {
                         Label { Text(x.n) } icon: { Icono(nombre: x.i, tam: 18) }
                         Spacer()
                         if let v = e?.numero {
-                            Paso(valor: v, paso: e?.num("step") ?? 0.5, unidad: e?.unidad ?? "") { nv in
+                            let u = e?.unidad ?? ""
+                            Paso(valor: v, paso: e?.num("step") ?? 0.5, unidad: u == "°C" || u.isEmpty ? nil : " \(u)",
+                                 minimo: e?.num("min"), maximo: e?.num("max")) { nv in
                                 casa.servicio("input_number", "set_value", entidad: x.e, datos: ["value": nv])
                             }
                         }

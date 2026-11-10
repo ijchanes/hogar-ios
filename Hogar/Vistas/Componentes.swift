@@ -179,14 +179,24 @@ struct Ficha: View {
     var alIcono: (() -> Void)?
     /// equipos: fondo de encendido / apagado (ver Tarjeta)
     var equipo = false
+    var insignia: (icono: String, color: Color)? = nil
 
     var body: some View {
         Tarjeta(padding: 12, encendido: equipo ? activa : nil, tinte: color) {
             VStack(alignment: .leading, spacing: 8) {
-                if let alIcono {
-                    Button(action: alIcono) { circulo }.buttonStyle(.plain)
-                } else {
-                    circulo
+                HStack(alignment: .top) {
+                    if let alIcono {
+                        Button(action: alIcono) { circulo }.buttonStyle(.plain)
+                    } else {
+                        circulo
+                    }
+                    if let ins = insignia {
+                        Spacer()
+                        Icono(nombre: ins.icono, tam: 13)
+                            .foregroundStyle(ins.color)
+                            .padding(2)
+                            .background(ins.color.opacity(0.16), in: Circle())
+                    }
                 }
                 if valor.trimmingCharacters(in: .whitespaces).isEmpty {
                     // sin «Encendido/Apagado» (2026-10-26): solo el nombre, con el peso del valor

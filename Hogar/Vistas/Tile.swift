@@ -89,7 +89,9 @@ struct TileNodo: View {
             if e.estado == "on", let b = e.num("brightness") { return "\(Int((b / 255 * 100).rounded())) %" }
             return nil
         case "switch", "fan", "input_boolean", "humidifier":
-            return e.estado == "on" ? e.num("percentage").map { "\(Int($0)) %" } : nil
+            guard e.estado == "on" else { return nil }
+            let s = [e.texto("preset_mode").map(Rasgo.traducir), e.num("percentage").map { "\(Int($0)) %" }].compactMap { $0 }.joined(separator: " · ")
+            return s.isEmpty ? nil : s
         case "climate":
             let modo = AireAcondicionado.modos[e.estado] ?? e.estado
             return e.estado == "off" ? Fmt.grados(e.num("current_temperature"))
@@ -99,7 +101,10 @@ struct TileNodo: View {
         case "binary_sensor":
             let dc = e.texto("device_class") ?? ""
             if ["door", "window", "opening", "garage_door"].contains(dc) { return e.estado == "on" ? "Abierta" : "Cerrada" }
-            if ["motion", "occupancy", "presence"].contains(dc) { return e.estado == "on" ? "Detectado" : "Despejado" }
+            if ["motion", "occupancy", "presence"].contains(dc) {
+                if e.estado == "on", let f = e.texto("fuente"), !f.isEmpty { return "Detectado · \(f)" }
+                return e.estado == "on" ? "Detectado" : "Despejado"
+            }
             if ["smoke", "carbon_monoxide", "moisture", "gas", "problem", "safety"].contains(dc) { return e.estado == "on" ? "¡Alerta!" : "OK" }
             return e.estado == "on" ? "Activo" : "Inactivo"
         case "alarm_control_panel": return InicioView.alarma(e.estado)
@@ -198,7 +203,7 @@ struct Rasgo: View {
 
     static func traducir(_ s: String) -> String {
         ["none": "Normal", "wind_free": "Wind-Free", "auto": "Auto", "low": "Bajo", "medium": "Medio", "high": "Alto",
-         "turbo": "Turbo", "Auto": "Auto", "Silent": "Silencioso", "Favorite": "Favorito", "Manual": "Manual"][s] ?? s
+         "turbo": "Turbo", "Auto": "Auto", "Sleep": "Noche", "Silent": "Silencioso", "Favorite": "Favorito", "Manual": "Manual"][s] ?? s
     }
 
     static func iconoHVAC(_ m: String) -> String {

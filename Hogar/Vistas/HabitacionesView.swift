@@ -160,6 +160,69 @@ struct FichaPieza: View {
     let pieza: Manifiesto.Pieza
     var serie: [Casa.Punto]? = nil
 
+    struct ClimaActivo {
+        let icono: String
+        let color: Color
+    }
+
+    static func climaActivo(_ pieza: Manifiesto.Pieza, en casa: Casa) -> ClimaActivo? {
+        let todas = [pieza] + (casa.manifiesto?.hijas(de: pieza) ?? [])
+        // 1. Calefacción
+        for p in todas {
+            for t in p.termostatos {
+                if let e = casa.e(t.e) {
+                    let act = e.texto("hvac_action") ?? ""
+                    if act == "heating" || act == "preheating" || e.estado == "heat" {
+                        return ClimaActivo(icono: "mdi:fire", color: Climatizacion.calor)
+                    }
+                }
+            }
+            if let ac = casa.e(p.ac) {
+                let act = ac.texto("hvac_action") ?? ""
+                if act == "heating" || act == "preheating" || ac.estado == "heat" {
+                    return ClimaActivo(icono: "mdi:fire", color: Climatizacion.calor)
+                }
+            }
+        }
+        // 2. Deshumidificación
+        for p in todas {
+            for eq in (p.interruptores + p.equipos) {
+                if eq.n.localizedCaseInsensitiveContains("deshumid") || eq.e.contains("deshum") {
+                    if let e = casa.e(eq.e), e.estado == "on" {
+                        return ClimaActivo(icono: "mdi:water-minus", color: Climatizacion.frio)
+                    }
+                }
+            }
+            if let ac = casa.e(p.ac) {
+                let act = ac.texto("hvac_action") ?? ""
+                if act == "drying" || ac.estado == "dry" {
+                    return ClimaActivo(icono: "mdi:water-minus", color: Climatizacion.frio)
+                }
+            }
+            if let dh = casa.manifiesto?.ahora?.deshumidificador, let e = casa.e(dh), e.estado == "on" {
+                if p.id == "hall" || p.nombre.localizedCaseInsensitiveContains("hall") {
+                    return ClimaActivo(icono: "mdi:water-minus", color: Climatizacion.frio)
+                }
+            }
+        }
+        // 3. Ventilación
+        for p in todas {
+            if let f = p.purificador, casa.e(f)?.estado == "on" {
+                return ClimaActivo(icono: "mdi:air-purifier", color: Climatizacion.ventilacion)
+            }
+            if let x = p.extractor, casa.e(x)?.estado == "on" {
+                return ClimaActivo(icono: "mdi:fan", color: Climatizacion.ventilacion)
+            }
+            if let ac = casa.e(p.ac) {
+                let act = ac.texto("hvac_action") ?? ""
+                if act == "fan" || ac.estado == "fan_only" {
+                    return ClimaActivo(icono: "mdi:fan", color: Climatizacion.ventilacion)
+                }
+            }
+        }
+        return nil
+    }
+
     var body: some View {
         let todas = ([pieza] + (casa.manifiesto?.hijas(de: pieza) ?? []))
         let luces = todas.flatMap(\.luces)
@@ -174,7 +237,18 @@ struct FichaPieza: View {
                     .frame(width: 30, height: 30)
                     .background((on > 0 ? ambar : .gray).opacity(0.16), in: Circle())
                 Spacer(minLength: 0)
-                if abierta { Icono(nombre: "mdi:window-open-variant", tam: 14).foregroundStyle(Color.hogar("orange")) }
+                if let ca = Self.climaActivo(pieza, en: casa) {
+                    Icono(nombre: ca.icono, tam: 13)
+                        .foregroundStyle(ca.color)
+                        .padding(2)
+                        .background(ca.color.opacity(0.16), in: Circle())
+                }
+                if abierta {
+                    Icono(nombre: "mdi:window-open-variant", tam: 13)
+                        .foregroundStyle(Color.hogar("orange"))
+                        .padding(2)
+                        .background(Color.hogar("orange").opacity(0.16), in: Circle())
+                }
                 if let co2 { Circle().fill(Self.colorCO2(co2)).frame(width: 8, height: 8).padding(.top, 3) }
             }
             Text(pieza.nombreCorto).font(.footnote.weight(.semibold)).lineLimit(1).minimumScaleFactor(0.75)
@@ -312,7 +386,7 @@ struct ContenidoPieza: View {
                     VStack(spacing: 10) {
                         ForEach(pieza.termostatos, id: \.e) { Termostato(nombre: $0.n, entidad: $0.e) }
                         if let ac = pieza.ac { AireAcondicionado(entidad: ac) }
-                        if let f = pieza.purificador { FilaInterruptor(nombre: "Purificador", entidad: f, icono: "mdi:air-purifier") }
+                        if let f = pieza.purificador { FilaInterruptor(nombre: "Purificador", entidad: f, icono: "mdi:air-purifier", presencia: pieza.presencia) }
                         if let f = pieza.extractor { FilaInterruptor(nombre: "Extractor", entidad: f, icono: "mdi:fan") }
                     }
                 }
@@ -433,16 +507,28 @@ struct FilaInterruptor: View {
     let nombre: String
     let entidad: String
     let icono: String
+    var presencia: String? = nil
 
     var body: some View {
         let e = casa.e(entidad)
         let on = e?.estado == "on"
+        let sub = on ? [e?.texto("preset_mode").map(Rasgo.traducir), e?.num("percentage").map { "\(Int($0)) %" }]
+            .compactMap { $0 }.joined(separator: " · ") : ""
         Tarjeta(padding: 12) {
             HStack(spacing: 12) {
                 Icono(nombre: icono, tam: 20).foregroundStyle(on ? (Climatizacion.color(e) ?? Color.hogar("blue")) : .secondary).frame(width: 26)
-                VStack(alignment: .leading, spacing: 1) {
+                VStack(alignment: .leading, spacing: 2) {
                     Text(nombre)
-                    if let p = e?.num("percentage"), on { Text("\(Int(p)) %").font(.caption).foregroundStyle(.secondary) }
+                    if !sub.isEmpty { Text(sub).font(.caption).foregroundStyle(.secondary) }
+                    if let pr = presencia, let ep = casa.e(pr) {
+                        let hay = ep.estado == "on"
+                        HStack(spacing: 4) {
+                            Icono(nombre: hay ? "mdi:account-check-outline" : "mdi:account-off-outline", tam: 13)
+                                .foregroundStyle(hay ? Color.hogar("green") : .secondary)
+                            Text(hay ? (ep.texto("fuente") ?? "En la pieza") : "Sin presencia en la pieza")
+                                .font(.caption).foregroundStyle(hay ? Color.hogar("green") : .secondary).lineLimit(1)
+                        }
+                    }
                 }
                 Spacer()
                 Toggle("", isOn: Binding(get: { on }, set: { _ in casa.alternar(entidad) }))

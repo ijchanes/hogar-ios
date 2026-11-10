@@ -382,7 +382,7 @@ struct ClimaEquipos: View {
                     VStack(spacing: 10) {
                         ForEach(pur) { p in
                             VStack(spacing: 6) {
-                                FilaInterruptor(nombre: "Purificador · \(p.nombreCorto)", entidad: p.purificador!, icono: "mdi:air-purifier")
+                                FilaInterruptor(nombre: "Purificador · \(p.nombreCorto)", entidad: p.purificador!, icono: "mdi:air-purifier", presencia: p.presencia)
                                 if casa.e(p.purificador)?.estado == "on" {
                                     Rasgo(f: ["t": "fan-preset-modes"], id: p.purificador!).padding(.horizontal, 12)
                                 }

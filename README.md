@@ -47,6 +47,15 @@ de verdad, no un envoltorio web). Distribución: Apple Developer Program → ins
   App Store Connect `34D7M8KL8N` (rol Administrador, que la firma en la nube exige; `.p8` solo en el Mac). La app en
   App Store Connect se llama «Nutella» (`cl.terralta.hogar`); el número de build es la fecha `yyMMddHHmm`
 
+## v0.31.0 (2026-11-09)
+
+- **Purificadores por presencia en pieza** (Terralta: Master y Antonia): cada pieza puede traer `presencia` en el manifiesto
+  (`binary_sensor.presencia_pieza_master` / `binary_sensor.presencia_pieza_antonia`, alimentados por el AP WiFi del iPhone
+  —`U7 - Master` / `U7 - Dormitorios`— más señales de baño y luces). En **Clima → Equipos**, en la vista nativa de la pieza
+  y en los chips del pop-up se muestra la señal activa («AP Master (Ignacio)», «AP Dormitorios (Antonia)», «Baño Master»,
+  «Sin presencia en la pieza»), el modo (`Auto` / `Noche` / `Manual`) y en **Programa automático** el umbral «Purificador
+  sin señal» (`input_number.clima_purificador_espera_min`, 30 min por defecto).
+
 ## v0.30.0 (2026-11-08)
 
 - NAS en cinco pestañas: **Host · VMs · Red · Discos · Chasis** (las que traiga el manifiesto).

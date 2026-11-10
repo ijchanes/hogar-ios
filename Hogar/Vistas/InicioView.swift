@@ -340,7 +340,8 @@ struct FichasAhora: View {
                 let sub = humedas.count == 1 ? "\(humedas[0].0) · \(on)" : humedas.count > 1 ? "\(humedas.count) húmedas · \(on)" : "Deshum. · \(on)"
                 detalle(dh) {
                     Ficha(icono: "mdi:air-humidifier", valor: tope, etiqueta: sub,
-                          color: humedas.isEmpty ? .hogar("teal") : .hogar("blue"), activa: e.estado == "on" || !humedas.isEmpty)
+                          color: humedas.isEmpty ? .hogar("teal") : .hogar("blue"), activa: e.estado == "on" || !humedas.isEmpty,
+                          insignia: (icono: "mdi:water-minus", color: Climatizacion.frio))
                 }
                 .prioridad(humedas.isEmpty ? 18 : 65)
             }
@@ -362,12 +363,15 @@ struct FichasAhora: View {
             }
         }
         if let c = m.clima {
-            ForEach([(c.aire, "A/C", "mdi:air-conditioner", "frio"), (c.calefaccion_activa, "Calefacción", "mdi:radiator", "calor")],
-                    id: \.1) { ent, nombre, icono, color in
+            ForEach([(c.aire, "A/C", "mdi:air-conditioner", "frio", "mdi:snowflake"),
+                     (c.calefaccion_activa, "Calefacción", "mdi:radiator", "calor", "mdi:fire")],
+                    id: \.1) { ent, nombre, icono, color, ins in
                 if let e = casa.e(ent), (e.numero ?? 0) > 0 {
                     let l = (e.attrs["piezas"] as? [String]) ?? []
                     boton(.clima) {
-                        Ficha(icono: icono, valor: l.count == 1 ? l[0] : "\(l.count) hab.", etiqueta: nombre, color: .hogar(color))
+                        Ficha(icono: icono, valor: l.count == 1 ? l[0] : "\(l.count) hab.", etiqueta: nombre,
+                              color: .hogar(color),
+                              insignia: (icono: ins, color: color == "calor" ? Climatizacion.calor : Climatizacion.frio))
                     }
                     .prioridad(40)
                 }
@@ -377,14 +381,17 @@ struct FichasAhora: View {
             if let f = p.purificador, casa.e(f)?.estado == "on" {
                 Button { nav.entidad = f } label: {
                     Ficha(icono: "mdi:air-purifier", valor: casa.e(f)?.texto("preset_mode") ?? "On", etiqueta: p.nombreCorto,
-                          color: Climatizacion.ventilacion)
+                          color: Climatizacion.ventilacion,
+                          insignia: (icono: "mdi:fan", color: Climatizacion.ventilacion))
                 }
                 .buttonStyle(.plain)
                 .prioridad(30)
             }
             if let x = p.extractor, casa.e(x)?.estado == "on" {
                 Button { nav.entidad = x } label: {
-                    Ficha(icono: "mdi:fan", valor: "Extractor", etiqueta: p.nombreCorto, color: Climatizacion.ventilacion)
+                    Ficha(icono: "mdi:fan", valor: "Extractor", etiqueta: p.nombreCorto,
+                          color: Climatizacion.ventilacion,
+                          insignia: (icono: "mdi:fan", color: Climatizacion.ventilacion))
                 }
                 .buttonStyle(.plain)
                 .prioridad(30)

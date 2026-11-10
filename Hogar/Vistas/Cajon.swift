@@ -55,6 +55,7 @@ final class Cajon {
                 Destino(id: "baterias", nombre: "Baterías", icono: "mdi:battery-50"),
                 Destino(id: "docker", nombre: "Docker", icono: "mdi:docker"),
                 Destino(id: "homelab-nas", nombre: "ORICO", icono: "mdi:nas"),
+                Destino(id: "homelab-ms01", nombre: "MS-01", icono: "mdi:server"),
                 Destino(id: "homelab-haos", nombre: "Home Assistant", icono: "mdi:home-assistant")]
         // vistas del web que este sitio no tiene (Marbella: sin NAS ni Docker)
         out = out.filter { !Pestanas.esWeb($0.id) || v[$0.id] != nil }
@@ -67,7 +68,9 @@ final class Cajon {
 
     /// vistas del modelo que la app ya muestra dentro de otra (pestañas, Clima, Energía…): no son destinos
     static let subvistas: Set<String> = ["inicio", "habitaciones", "energia", "seguridad", "aire", "clima-extra",
-                                         "homelab-discos", "homelab-invitados", "homelab-red", "homelab-gabinete", "homelab-energia", "energia-plus-wallbox", "energia-plus-infra"]
+                                         "homelab-discos", "homelab-invitados", "homelab-red", "homelab-gabinete",
+                                         "homelab-ms01-discos", "homelab-ms01-invitados", "homelab-ms01-red", "homelab-ms01-gabinete",
+                                         "homelab-energia", "energia-plus-wallbox", "energia-plus-infra"]
 
     /// Menú original del dueño (2026-10-23). Para quien no es administrador, sin Homelab ni NOC a la vista (quedan en
     /// «Más» y cada una decide).
