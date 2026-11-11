@@ -57,7 +57,9 @@ struct Proveedor: TimelineProvider {
 struct ConsumoWidget: Widget {
     var body: some WidgetConfiguration {
         StaticConfiguration(kind: "consumo", provider: Proveedor()) { e in
-            VistaConsumo(e: e).containerBackground(.fill.tertiary, for: .widget)
+            VistaConsumo(e: e).containerBackground(for: .widget) {
+                FondoWidgetLiquidGlass(tinte: .orange)
+            }
         }
         .configurationDisplayName("Consumo")
         .description("Consumo ahora de los departamentos y el gasto de hoy.")

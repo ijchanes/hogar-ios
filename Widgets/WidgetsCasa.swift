@@ -7,6 +7,60 @@ import WidgetKit
 /// deshumidificador, Audi Q6 y Estado de la casa. Datos por `Lector` (una plantilla por widget, entidades del manifiesto);
 /// iOS los refresca cada 15–30 min. Sin red muestran la última lectura con la hora en naranja.
 
+// MARK: - Fondo Liquid Glass para widgets
+
+/// Fondo Liquid Glass para widgets: material translúcido con iluminación ambiental y bisel refractivo con gradiente
+struct FondoWidgetLiquidGlass: View {
+    @Environment(\.colorScheme) private var colorScheme
+    var tinte: Color = .accentColor
+
+    var body: some View {
+        ZStack {
+            if colorScheme == .dark {
+                Color(uiColor: .systemBackground)
+                Circle()
+                    .fill(tinte.opacity(0.18))
+                    .frame(width: 140, height: 140)
+                    .blur(radius: 40)
+                    .offset(x: -45, y: -45)
+                Circle()
+                    .fill(Color.white.opacity(0.04))
+                    .frame(width: 160, height: 160)
+                    .blur(radius: 45)
+                    .offset(x: 45, y: 45)
+            } else {
+                Color(uiColor: .systemGroupedBackground)
+                Circle()
+                    .fill(tinte.opacity(0.15))
+                    .frame(width: 150, height: 150)
+                    .blur(radius: 40)
+                    .offset(x: -40, y: -40)
+                Circle()
+                    .fill(Color.white.opacity(0.55))
+                    .frame(width: 160, height: 160)
+                    .blur(radius: 35)
+                    .offset(x: 40, y: 40)
+            }
+            Rectangle()
+                .fill(.ultraThinMaterial)
+            Rectangle()
+                .stroke(
+                    LinearGradient(
+                        stops: [
+                            .init(color: .white.opacity(colorScheme == .dark ? 0.35 : 0.70), location: 0),
+                            .init(color: .white.opacity(colorScheme == .dark ? 0.08 : 0.20), location: 0.35),
+                            .init(color: .clear, location: 0.65),
+                            .init(color: tinte.opacity(colorScheme == .dark ? 0.25 : 0.40), location: 1.0)
+                        ],
+                        startPoint: .topLeading,
+                        endPoint: .bottomTrailing
+                    ),
+                    lineWidth: 0.75
+                )
+        }
+    }
+}
+
 // MARK: - elegir la casa
 
 enum CasaWidget: String, AppEnum {
@@ -65,7 +119,9 @@ struct ProveedorEnergia: AppIntentTimelineProvider {
 struct EnergiaCasaWidget: Widget {
     var body: some WidgetConfiguration {
         AppIntentConfiguration(kind: "energia-casa", intent: ElegirCasa.self, provider: ProveedorEnergia()) { e in
-            VistaEnergia(e: e).containerBackground(.fill.tertiary, for: .widget)
+            VistaEnergia(e: e).containerBackground(for: .widget) {
+                FondoWidgetLiquidGlass(tinte: .yellow)
+            }
         }
         .configurationDisplayName("Energía")
         .description("Consumo ahora, hoy y del mes, la curva de 24 h y quién consume más. Uno por casa.")
@@ -203,7 +259,9 @@ struct ProveedorHumedad: AppIntentTimelineProvider {
 struct HumedadWidget: Widget {
     var body: some WidgetConfiguration {
         AppIntentConfiguration(kind: "humedad", intent: ElegirCasaHumedad.self, provider: ProveedorHumedad()) { e in
-            VistaHumedad(e: e).containerBackground(.fill.tertiary, for: .widget)
+            VistaHumedad(e: e).containerBackground(for: .widget) {
+                FondoWidgetLiquidGlass(tinte: .cyan)
+            }
         }
         .configurationDisplayName("Humedad")
         .description("La pieza más húmeda, el promedio y el deshumidificador.")
@@ -312,7 +370,9 @@ struct ProveedorAuto: TimelineProvider {
 struct AutoWidget: Widget {
     var body: some WidgetConfiguration {
         StaticConfiguration(kind: "audi-q6", provider: ProveedorAuto()) { e in
-            VistaAuto(e: e).containerBackground(.fill.tertiary, for: .widget)
+            VistaAuto(e: e).containerBackground(for: .widget) {
+                FondoWidgetLiquidGlass(tinte: .red)
+            }
         }
         .configurationDisplayName("Audi Q6")
         .description("Carga, autonomía y si está cargando o en marcha.")
@@ -398,7 +458,9 @@ struct ProveedorCasa: AppIntentTimelineProvider {
 struct EstadoCasaWidget: Widget {
     var body: some WidgetConfiguration {
         AppIntentConfiguration(kind: "estado-casa", intent: ElegirCasa.self, provider: ProveedorCasa()) { e in
-            VistaCasa(e: e).containerBackground(.fill.tertiary, for: .widget)
+            VistaCasa(e: e).containerBackground(for: .widget) {
+                FondoWidgetLiquidGlass(tinte: .blue)
+            }
         }
         .configurationDisplayName("Estado de la casa")
         .description("Alarma, quién está, luces encendidas, ventanas y puerta, temperatura y humedad.")
