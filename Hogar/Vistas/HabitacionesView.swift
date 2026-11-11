@@ -165,62 +165,58 @@ struct FichaPieza: View {
         let color: Color
     }
 
-    static func climaActivo(_ pieza: Manifiesto.Pieza, en casa: Casa) -> ClimaActivo? {
+    /// Todo lo de clima que está funcionando en la pieza (y sus hijas), en este orden: frío, calor, deshumidificación y
+    /// ventilación; cada tipo una sola vez. 2026-11-11: antes devolvía un solo ícono (el primero que encontraba) y no tenía
+    /// el caso del frío, así que un A/C en `cool` no se veía en la ficha (pedido del dueño: ver todos los equipos activos).
+    static func climasActivos(_ pieza: Manifiesto.Pieza, en casa: Casa) -> [ClimaActivo] {
         let todas = [pieza] + (casa.manifiesto?.hijas(de: pieza) ?? [])
-        // 1. Calefacción
+        var out: [ClimaActivo] = []
+        func suma(_ icono: String, _ color: Color) { if !out.contains(where: { $0.icono == icono }) { out.append(ClimaActivo(icono: icono, color: color)) } }
+        // 1. Frío (A/C)
+        for p in todas {
+            if let ac = casa.e(p.ac) {
+                let act = ac.texto("hvac_action") ?? ""
+                if act == "cooling" || ac.estado == "cool" { suma("mdi:snowflake", Climatizacion.frio) }
+            }
+        }
+        // 2. Calefacción
         for p in todas {
             for t in p.termostatos {
                 if let e = casa.e(t.e) {
                     let act = e.texto("hvac_action") ?? ""
-                    if act == "heating" || act == "preheating" || e.estado == "heat" {
-                        return ClimaActivo(icono: "mdi:fire", color: Climatizacion.calor)
-                    }
+                    if act == "heating" || act == "preheating" || e.estado == "heat" { suma("mdi:fire", Climatizacion.calor) }
                 }
             }
             if let ac = casa.e(p.ac) {
                 let act = ac.texto("hvac_action") ?? ""
-                if act == "heating" || act == "preheating" || ac.estado == "heat" {
-                    return ClimaActivo(icono: "mdi:fire", color: Climatizacion.calor)
-                }
+                if act == "heating" || act == "preheating" || ac.estado == "heat" { suma("mdi:fire", Climatizacion.calor) }
             }
         }
-        // 2. Deshumidificación
+        // 3. Deshumidificación
         for p in todas {
             for eq in (p.interruptores + p.equipos) {
                 if eq.n.localizedCaseInsensitiveContains("deshumid") || eq.e.contains("deshum") {
-                    if let e = casa.e(eq.e), e.estado == "on" {
-                        return ClimaActivo(icono: "mdi:water-minus", color: Climatizacion.frio)
-                    }
+                    if let e = casa.e(eq.e), e.estado == "on" { suma("mdi:water-minus", Climatizacion.frio) }
                 }
             }
             if let ac = casa.e(p.ac) {
                 let act = ac.texto("hvac_action") ?? ""
-                if act == "drying" || ac.estado == "dry" {
-                    return ClimaActivo(icono: "mdi:water-minus", color: Climatizacion.frio)
-                }
+                if act == "drying" || ac.estado == "dry" { suma("mdi:water-minus", Climatizacion.frio) }
             }
             if let dh = casa.manifiesto?.ahora?.deshumidificador, let e = casa.e(dh), e.estado == "on" {
-                if p.id == "hall" || p.nombre.localizedCaseInsensitiveContains("hall") {
-                    return ClimaActivo(icono: "mdi:water-minus", color: Climatizacion.frio)
-                }
+                if p.id == "hall" || p.nombre.localizedCaseInsensitiveContains("hall") { suma("mdi:water-minus", Climatizacion.frio) }
             }
         }
-        // 3. Ventilación
+        // 4. Ventilación
         for p in todas {
-            if let f = p.purificador, casa.e(f)?.estado == "on" {
-                return ClimaActivo(icono: "mdi:air-purifier", color: Climatizacion.ventilacion)
-            }
-            if let x = p.extractor, casa.e(x)?.estado == "on" {
-                return ClimaActivo(icono: "mdi:fan", color: Climatizacion.ventilacion)
-            }
+            if let f = p.purificador, casa.e(f)?.estado == "on" { suma("mdi:air-purifier", Climatizacion.ventilacion) }
+            if let x = p.extractor, casa.e(x)?.estado == "on" { suma("mdi:fan", Climatizacion.ventilacion) }
             if let ac = casa.e(p.ac) {
                 let act = ac.texto("hvac_action") ?? ""
-                if act == "fan" || ac.estado == "fan_only" {
-                    return ClimaActivo(icono: "mdi:fan", color: Climatizacion.ventilacion)
-                }
+                if act == "fan" || ac.estado == "fan_only" { suma("mdi:fan", Climatizacion.ventilacion) }
             }
         }
-        return nil
+        return out
     }
 
     var body: some View {
@@ -237,7 +233,7 @@ struct FichaPieza: View {
                     .frame(width: 30, height: 30)
                     .background((on > 0 ? ambar : .gray).opacity(0.16), in: Circle())
                 Spacer(minLength: 0)
-                if let ca = Self.climaActivo(pieza, en: casa) {
+                ForEach(Self.climasActivos(pieza, en: casa), id: \.icono) { ca in
                     Icono(nombre: ca.icono, tam: 13)
                         .foregroundStyle(ca.color)
                         .padding(2)
