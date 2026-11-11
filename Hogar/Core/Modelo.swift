@@ -134,8 +134,17 @@ struct Manifiesto: Decodable {
         let escenas: [ConIcono]?
         let camaras: [Par]?
         let aperturas: [Apertura]?
+        let clima_ext: ClimaExt?
 
         struct Apertura: Decodable, Hashable { let n: String; let e: String; let tipo: String }
+
+        /// Lo exterior que la ficha muestra como insignia (UV, lluvia, viento). Cada dato: entidad, atributo opcional
+        /// (el pronóstico de Terralta trae `uv_index` y `wind_speed` como atributos del `weather`), umbral `min` y,
+        /// para la lluvia del pronóstico, los estados que cuentan como lluvia.
+        struct ClimaExt: Decodable, Hashable {
+            let uv, lluvia, viento: Dato?
+            struct Dato: Decodable, Hashable { let e: String; let attr: String?; let min: Double?; let estados: [String]? }
+        }
 
         var nombreCorto: String { corto ?? nombre }
         /// Aperturas con nombre (v2) o, con un manifiesto viejo, las ventanas y puertas sueltas.

@@ -219,11 +219,88 @@ struct FichaPieza: View {
         return out
     }
 
+    /// Una insignia de la ficha (ícono chico arriba a la derecha).
+    struct Insignia: Identifiable {
+        let id: String
+        let icono: String
+        let color: Color
+    }
+
+    /// Valor de un dato exterior: el estado numérico o un atributo (`weather`).
+    private static func valor(_ d: Manifiesto.Pieza.ClimaExt.Dato?, _ casa: Casa) -> Double? {
+        guard let d, let e = casa.e(d.e), e.disponible else { return nil }
+        if let a = d.attr { return (e.attrs[a] as? NSNumber)?.doubleValue }
+        return e.numero
+    }
+
+    /// ¿Llueve o hay viento fuerte? (de la pieza exterior del sitio; sirve para destacar ventanas abiertas).
+    static func lluvia(_ casa: Casa) -> Bool {
+        guard let x = casa.manifiesto?.piezas.compactMap(\.clima_ext).first, let d = x.lluvia, let e = casa.e(d.e), e.disponible else { return false }
+        if let est = d.estados { return est.contains(e.estado) }
+        return (valor(d, casa) ?? 0) >= (d.min ?? 0.8)
+    }
+    static func vientoFuerte(_ casa: Casa) -> Bool {
+        guard let x = casa.manifiesto?.piezas.compactMap(\.clima_ext).first, let d = x.viento else { return false }
+        return (valor(d, casa) ?? 0) >= (d.min ?? 35)
+    }
+
+    /// Estados de la pieza para la ficha, de más a menos importante: puerta abierta, ventana abierta (en rojo si llueve o
+    /// hay viento fuerte), clima (frío, calor, deshumidificación, ventilación), equipos en marcha y lo exterior (UV, lluvia,
+    /// viento). 2026-11-11, pedido del dueño: la ficha muestra hasta 3 y un «+n» con el resto.
+    static func insignias(_ pieza: Manifiesto.Pieza, en casa: Casa) -> [Insignia] {
+        let todas = [pieza] + (casa.manifiesto?.hijas(de: pieza) ?? [])
+        var out: [Insignia] = []
+        let naranja = Color.hogar("orange")
+        // 1. puertas y ventanas abiertas (por separado: antes todo salía como «ventana»)
+        let vanos = todas.flatMap(\.vanos).filter { casa.e($0.e)?.estado == "on" }
+        if vanos.contains(where: { $0.tipo != "ventana" }) { out.append(Insignia(id: "puerta", icono: "mdi:door-open", color: naranja)) }
+        if vanos.contains(where: { $0.tipo == "ventana" }) {
+            let mal = lluvia(casa) || vientoFuerte(casa)
+            out.append(Insignia(id: "ventana", icono: "mdi:window-open-variant", color: mal ? Color.hogar("red") : naranja))
+        }
+        // 2. clima
+        out += climasActivos(pieza, en: casa).map { Insignia(id: $0.icono, icono: $0.icono, color: $0.color) }
+        // 3. equipos en marcha (lavadora, secadora, lavavajillas, horno, encimera, wallbox; el refri y el freezer siempre consumen)
+        for p in todas {
+            for eq in p.equipos {
+                let nombre = (eq.n + eq.i).lowercased()
+                if nombre.contains("refri") || nombre.contains("freezer") || nombre.contains("fridge") { continue }
+                guard let e = casa.e(eq.e), e.disponible else { continue }
+                let activo: Bool
+                if e.dominio == "sensor", let w = e.numero { activo = w > (eq.i == "mdi:ev-station" ? 200 : 10) }
+                else if e.dominio == "input_boolean" { activo = e.estado == "on" }
+                else { activo = !["Apagada", "Apagado", "Inactiva", "Lista", "off", "idle", "unknown"].contains(e.estado) }
+                if activo, !out.contains(where: { $0.id == "eq-" + eq.i }) { out.append(Insignia(id: "eq-" + eq.i, icono: eq.i, color: Color.hogar("purple"))) }
+            }
+        }
+        // 4. exterior (solo la pieza que tiene `clima_ext`)
+        if let x = pieza.clima_ext {
+            if let uv = valor(x.uv, casa), uv >= 3 {
+                let c: Color = uv >= 11 ? .hogar("purple") : uv >= 8 ? .hogar("red") : uv >= 6 ? naranja : .hogar("amber")
+                out.append(Insignia(id: "uv", icono: "mdi:white-balance-sunny", color: c))
+            }
+            if lluvia(casa) { out.append(Insignia(id: "lluvia", icono: "mdi:weather-rainy", color: Color.hogar("blue"))) }
+            if vientoFuerte(casa) { out.append(Insignia(id: "viento", icono: "mdi:weather-windy", color: Color.hogar("teal"))) }
+        }
+        return out
+    }
+
+    private func fila(_ ins: [Insignia], resto: Int) -> some View {
+        HStack(spacing: 3) {
+            ForEach(ins) { i in
+                Icono(nombre: i.icono, tam: 13)
+                    .foregroundStyle(i.color)
+                    .padding(2)
+                    .background(i.color.opacity(0.16), in: Circle())
+            }
+            if resto > 0 { Text("+\(resto)").font(.caption2.weight(.semibold)).foregroundStyle(.secondary) }
+        }
+    }
+
     var body: some View {
         let todas = ([pieza] + (casa.manifiesto?.hijas(de: pieza) ?? []))
         let luces = todas.flatMap(\.luces)
         let on = luces.filter { casa.e($0.e)?.estado == "on" }.count
-        let abierta = todas.flatMap(\.vanos).contains { casa.e($0.e)?.estado == "on" }
         let co2 = casa.e(pieza.co2)?.numero
         let ambar = Color.hogar("amber")
         VStack(alignment: .leading, spacing: 6) {
@@ -233,17 +310,11 @@ struct FichaPieza: View {
                     .frame(width: 30, height: 30)
                     .background((on > 0 ? ambar : .gray).opacity(0.16), in: Circle())
                 Spacer(minLength: 0)
-                ForEach(Self.climasActivos(pieza, en: casa), id: \.icono) { ca in
-                    Icono(nombre: ca.icono, tam: 13)
-                        .foregroundStyle(ca.color)
-                        .padding(2)
-                        .background(ca.color.opacity(0.16), in: Circle())
-                }
-                if abierta {
-                    Icono(nombre: "mdi:window-open-variant", tam: 13)
-                        .foregroundStyle(Color.hogar("orange"))
-                        .padding(2)
-                        .background(Color.hogar("orange").opacity(0.16), in: Circle())
+                let ins = Self.insignias(pieza, en: casa)
+                // hasta 3 insignias y «+n»; en una ficha angosta, 2 y «+n»
+                ViewThatFits(in: .horizontal) {
+                    fila(Array(ins.prefix(3)), resto: max(0, ins.count - 3))
+                    fila(Array(ins.prefix(2)), resto: max(0, ins.count - 2))
                 }
                 if let co2 { Circle().fill(Self.colorCO2(co2)).frame(width: 8, height: 8).padding(.top, 3) }
             }
