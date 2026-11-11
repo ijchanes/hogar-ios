@@ -44,7 +44,7 @@ final class Cajon {
                    Destino(id: "homelab", nombre: "Homelab", icono: "mdi:server"),
                    Destino(id: "seguridad", nombre: "Seguridad", icono: "mdi:shield-home"),
                    Destino(id: "clima", nombre: "Clima", icono: "mdi:home-thermometer-outline")]
-        if casa.auto != nil { out.append(Destino(id: "auto", nombre: "Auto", icono: AnillosAudi.nombre)) }
+        if casa.auto != nil || casa.esAdmin { out.append(Destino(id: "auto", nombre: "Auto", icono: AnillosAudi.nombre)) }
         if casa.manifiesto?.ahora?.wallbox != nil { out.append(Destino(id: "wallbox", nombre: "Wallbox", icono: "mdi:ev-station")) }
         out += [Destino(id: "camaras", nombre: "Cámaras", icono: "mdi:cctv"),
                 Destino(id: "noc", nombre: "NOC", icono: "mdi:server-network"),
@@ -75,8 +75,14 @@ final class Cajon {
     /// Menú original del dueño (2026-10-23). Para quien no es administrador, sin Homelab ni NOC a la vista (quedan en
     /// «Más» y cada una decide).
     static func porDefecto(_ casa: Casa) -> PrefsCajon {
-        let tercero = casa.auto != nil ? "auto" : casa.manifiesto?.ahora?.wallbox != nil ? "wallbox" : "camaras"
+        let tieneAuto = casa.auto != nil || casa.esAdmin
+        let tieneWallbox = casa.manifiesto?.ahora?.wallbox != nil
+        let tercero = tieneAuto ? "auto" : tieneWallbox ? "wallbox" : "camaras"
         if casa.esAdmin {
+            if casa.sitio.id == "marbella" {
+                return PrefsCajon(fila1: ["inicio", "habitaciones", "luces", "energia", tieneAuto ? "auto" : "seguridad"],
+                                  fila2: [tieneAuto ? "seguridad" : "camaras", "clima", tieneWallbox ? "wallbox" : "camaras", "actividad"])
+            }
             return PrefsCajon(fila1: ["inicio", "habitaciones", "luces", "energia", "homelab"],
                               fila2: ["seguridad", "clima", tercero, "noc"])
         }
@@ -100,6 +106,10 @@ final class Cajon {
         }
         var f1 = tomar(p.fila1, max: Self.maxFila1)
         if f1.isEmpty, let i = porId["inicio"] { f1 = [i]; usados.insert("inicio") }   // nunca un cajón vacío
+        // si en la fila 1 sobra espacio (ej. Marbella sin Homelab) y Auto no está usado ni oculto, Auto entra a fila 1
+        if f1.count < Self.maxFila1, let a = porId["auto"], !usados.contains("auto"), !ocultos.contains("auto") {
+            f1.append(a); usados.insert("auto")
+        }
         let f2 = tomar(p.fila2, max: Self.maxFila2)
         let mas = tomar(p.mas + cat.map(\.id), max: .max)
         return (f1, f2, mas)

@@ -13,7 +13,7 @@ extension Casa {
     var auto: Manifiesto.Auto? {
         guard let a = manifiesto?.auto else { return nil }
         guard let us = a.usuarios, !us.isEmpty else { return a }
-        guard let u = usuario?.lowercased() else { return nil }
+        guard let u = usuario?.lowercased() else { return a }   // si el usuario de HA aún no carga, permitir para no vaciar en el arranque
         return us.contains { u.hasPrefix($0.lowercased()) } ? a : nil
     }
 }
