@@ -71,22 +71,41 @@ struct LecturaAuto {
     }
 }
 
-/// Foto del auto (`/local/hogar/img/q6.webp`, la que eligió el dueño), con caché en memoria.
+/// Foto del auto. El `q6.webp` del servidor (el de la web) es un rectángulo con fondo oscuro y bordes difuminados: sobre otro
+/// fondo —la tarjeta del Inicio, desde la 0.34 con Liquid Glass— se ve como una «sombra» sobre el capot y delante del auto.
+/// La app trae el auto **recortado** (`Recursos/q6-recorte.png`, segmentado de ese mismo archivo) y lo usa mientras la foto del
+/// manifiesto sea la del Q6; cualquier otra foto se descarga (con reintentos: antes `.task` corría una sola vez, al abrir la
+/// app aún sin sesión, y dejaba el ícono diminuto hasta entrar al menú del Auto).
 struct FotoAuto: View {
     @Environment(Casa.self) private var casa
     let ruta: String?
-    @State private var imagen: UIImage? = FotoAuto.cache
+    @State private var imagen: UIImage? = FotoAuto.inicial(nil)
     @MainActor static var cache: UIImage?
+    @MainActor private static let recorte: UIImage? = Bundle.main.url(forResource: "q6-recorte", withExtension: "png")
+        .flatMap { try? Data(contentsOf: $0) }.flatMap { UIImage(data: $0) }
+
+    @MainActor static func inicial(_ ruta: String?) -> UIImage? {
+        if let ruta, !ruta.hasSuffix("q6.webp") { return cache }
+        return recorte ?? cache
+    }
 
     var body: some View {
         Group {
             if let imagen { Image(uiImage: imagen).resizable().scaledToFit() }
-            else { Image(systemName: "car.side").resizable().scaledToFit().foregroundStyle(.secondary).padding(30) }
+            else { Image(systemName: "car.side").resizable().scaledToFit().foregroundStyle(.secondary).padding(8) }
         }
-        .task {
-            guard imagen == nil, let ruta, let d = await casa.datos(ruta), let i = UIImage(data: d) else { return }
-            FotoAuto.cache = i
-            imagen = i
+        .task(id: casa.fase) {
+            if imagen == nil { imagen = FotoAuto.inicial(ruta) }
+            guard imagen == nil, let ruta else { return }
+            for intento in 0..<4 {
+                if let d = await casa.datos(ruta), let i = UIImage(data: d) {
+                    FotoAuto.cache = i
+                    imagen = i
+                    return
+                }
+                try? await Task.sleep(for: .seconds(2 * Double(intento + 1)))
+                if Task.isCancelled { return }
+            }
         }
     }
 }
