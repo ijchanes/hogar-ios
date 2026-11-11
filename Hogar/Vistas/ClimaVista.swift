@@ -18,19 +18,25 @@ struct ClimaView: View {
         let m = casa.manifiesto
         let piezas = (m?.piezas ?? []).filter { !$0.exterior && ($0.temp != nil || $0.hum != nil || $0.co2 != nil) }
         let extra = casa.vistas["clima-extra"]
+        let esMarbella = casa.manifiesto?.ahora?.deshumidificador != nil || casa.e("humidifier.deshumificador_marbella") != nil
+        let tituloExtra = esMarbella ? "Deshum." : "Uso"
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
                 resumen(piezas)
                 Picker("", selection: $pestana) {
                     Text("Piezas").tag("piezas"); Text("Gráfico").tag("grafico"); Text("Equipos").tag("equipos")
-                    if extra != nil { Text("Uso").tag("uso") }
+                    if extra != nil || esMarbella { Text(tituloExtra).tag("uso") }
                 }
                 .pickerStyle(.segmented)
                 switch pestana {
                 case "grafico": GraficoClima(piezas: piezas)
                 case "equipos": ClimaEquipos()
                 case "uso":
-                    if let extra { ForEach(NodoID.lista(extra.ns("secciones"))) { s in BloqueNodos(nodos: s.nodo.ns("c")) } }
+                    if esMarbella {
+                        DeshumidificadorNativoView()
+                    } else if let extra {
+                        ForEach(NodoID.lista(extra.ns("secciones"))) { s in BloqueNodos(nodos: s.nodo.ns("c")) }
+                    }
                 default:
                     LazyVGrid(columns: [GridItem(.flexible(), spacing: 10), GridItem(.flexible(), spacing: 10)], spacing: 10) {
                         ForEach(piezas) { p in TarjetaClimaPieza(pieza: p, curva: p.temp.flatMap { curvas[$0] }) }
@@ -392,6 +398,330 @@ struct ClimaEquipos: View {
                     }
                 }
             }
+            if let dh = m?.ahora?.deshumidificador ?? (casa.e("humidifier.deshumificador_marbella") != nil ? "humidifier.deshumificador_marbella" : nil) {
+                Seccion(titulo: "Deshumidificador", icono: "mdi:air-humidifier") {
+                    DeshumidificadorEquipoCard(entidad: dh)
+                }
+            }
         }
+    }
+}
+
+// MARK: - Deshumidificador nativo (Marbella)
+
+/// Vista gráfica nativa del Plan de Deshumidificación de Marbella (look Apple Home/Weather).
+struct DeshumidificadorNativoView: View {
+    @Environment(Casa.self) private var casa
+    @State private var dias = 1
+    @State private var datosHumedad: [Casa.Punto]?
+    @State private var datosPotencia: [Casa.Punto]?
+    @State private var seleccion: Date?
+
+    private let idHum = "sensor.humedad_promedio_humedas"
+    private let idPot = "sensor.deshumificador_power"
+    private let idDeshu = "humidifier.deshumificador_marbella"
+    private let idHoras = "sensor.hall_deshumificador_deshumidificador_horas_hoy"
+    private let idCiclos = "sensor.hall_deshumificador_deshumidificador_ciclos_hoy"
+    private let idExtraccion = "sensor.tasa_extraccion_deshumificador"
+    private let idMes = "sensor.hall_deshumificador_deshumidificador_energia_mes"
+    private let idFuga = "binary_sensor.hall_acceso_deshumificador_moisture"
+
+    var body: some View {
+        let humActual = casa.e(idHum)?.numero ?? casa.e(idDeshu)?.num("current_humidity") ?? 65
+        let meta = casa.e(idDeshu)?.num("humidity") ?? 63
+        let pot = casa.e(idPot)?.numero ?? 0
+        let activo = pot > 20
+        let fuga = casa.e(idFuga)?.estado == "on"
+        let horas = casa.e(idHoras)?.numero ?? 0
+        let ciclos = Int(casa.e(idCiclos)?.numero ?? 0)
+        let extr = casa.e(idExtraccion)?.numero
+        let kwhMes = casa.e(idMes)?.numero ?? 0
+
+        VStack(spacing: 16) {
+            // MARK: Hero Card de Estado y Confort
+            Tarjeta(padding: 16) {
+                VStack(alignment: .leading, spacing: 14) {
+                    HStack(alignment: .center) {
+                        Label("Deshumidificador", systemImage: "humidity.fill")
+                            .font(.headline.weight(.semibold))
+                            .foregroundStyle(.primary)
+                        Spacer()
+                        if fuga {
+                            Label("Fuga detectada", systemImage: "exclamationmark.triangle.fill")
+                                .font(.caption.bold())
+                                .foregroundStyle(.white)
+                                .padding(.horizontal, 10).padding(.vertical, 4)
+                                .background(Color.red, in: Capsule())
+                        } else if activo {
+                            HStack(spacing: 5) {
+                                Circle().fill(Color.blue).frame(width: 8, height: 8)
+                                Text("Activo · \(Int(pot)) W").font(.caption.bold()).foregroundStyle(.blue)
+                            }
+                            .padding(.horizontal, 10).padding(.vertical, 4)
+                            .background(Color.blue.opacity(0.12), in: Capsule())
+                        } else {
+                            HStack(spacing: 5) {
+                                Circle().fill(Color.secondary).frame(width: 8, height: 8)
+                                Text("En espera").font(.caption.weight(.medium)).foregroundStyle(.secondary)
+                            }
+                            .padding(.horizontal, 10).padding(.vertical, 4)
+                            .background(Color.secondary.opacity(0.1), in: Capsule())
+                        }
+                    }
+
+                    // Valores principales: Humedad actual vs Meta
+                    HStack(alignment: .lastTextBaseline, spacing: 16) {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("Humedad promedio").font(.caption).foregroundStyle(.secondary)
+                            HStack(alignment: .firstTextBaseline, spacing: 4) {
+                                Text(Fmt.num(humActual)).font(.system(size: 42, weight: .bold, design: .rounded))
+                                Text("%").font(.title2.weight(.medium)).foregroundStyle(.secondary)
+                            }
+                        }
+                        Spacer()
+                        VStack(alignment: .trailing, spacing: 4) {
+                            Text("Meta del plan").font(.caption).foregroundStyle(.secondary)
+                            HStack(spacing: 4) {
+                                Image(systemName: "target").font(.caption.bold())
+                                Text("\(Int(meta)) %").font(.subheadline.bold())
+                            }
+                            .padding(.horizontal, 10).padding(.vertical, 6)
+                            .background(Color.green.opacity(0.15), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                            .foregroundStyle(.green)
+                        }
+                    }
+
+                    // Barra visual de nivel de humedad respecto al plan
+                    VStack(alignment: .leading, spacing: 6) {
+                        GeometryReader { geo in
+                            let w = geo.size.width
+                            let pct = CGFloat(min(max((humActual - 40) / 45, 0), 1))
+                            let metaPct = CGFloat(min(max((meta - 40) / 45, 0), 1))
+                            ZStack(alignment: .leading) {
+                                // Barra base degradada
+                                RoundedRectangle(cornerRadius: 6, style: .continuous)
+                                    .fill(LinearGradient(colors: [.green.opacity(0.35), Color.hogar("amber").opacity(0.4), Color.hogar("red").opacity(0.45)], startPoint: .leading, endPoint: .trailing))
+                                    .frame(height: 10)
+                                // Línea de meta
+                                Rectangle()
+                                    .fill(Color.green)
+                                    .frame(width: 2.5, height: 16)
+                                    .offset(x: metaPct * w - 1.25)
+                                // Indicador de valor actual
+                                Circle()
+                                    .fill(Color.white)
+                                    .frame(width: 14, height: 14)
+                                    .shadow(color: .black.opacity(0.2), radius: 2, y: 1)
+                                    .overlay(Circle().stroke(Color.blue, lineWidth: 3))
+                                    .offset(x: pct * w - 7)
+                            }
+                        }
+                        .frame(height: 16)
+                        HStack {
+                            Text("40% Confort").font(.caption2).foregroundStyle(.secondary)
+                            Spacer()
+                            Text("Meta \(Int(meta))%").font(.caption2.bold()).foregroundStyle(.green)
+                            Spacer()
+                            Text("85% Alta").font(.caption2).foregroundStyle(.secondary)
+                        }
+                    }
+
+                    Divider()
+
+                    // Grilla de métricas de hoy y del mes
+                    LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible()), GridItem(.flexible()), GridItem(.flexible())], spacing: 10) {
+                        metricaMini("Hoy", String(format: "%.1f h", horas), "mdi:clock-outline", .blue)
+                        metricaMini("Ciclos", "\(ciclos)", "mdi:sync", .purple)
+                        metricaMini("Extracción", extr.map { String(format: "%.1f L/h", $0) } ?? "–", "mdi:water", .teal)
+                        metricaMini("Mes", String(format: "%.1f kWh", kwhMes), "mdi:lightning-bolt", .orange)
+                    }
+                }
+            }
+
+            // MARK: Gráfico de Correlación
+            Tarjeta(padding: 16) {
+                VStack(alignment: .leading, spacing: 12) {
+                    HStack {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("Correlación con el plan").font(.subheadline.bold())
+                            if let s = seleccion, let datosH = datosHumedad {
+                                let pH = datosH.min(by: { abs($0.t.timeIntervalSince(s)) < abs($1.t.timeIntervalSince(s)) })
+                                let pP = datosPotencia?.min(by: { abs($0.t.timeIntervalSince(s)) < abs($1.t.timeIntervalSince(s)) })
+                                let actS = (pP?.v ?? 0) > 20
+                                Text("\(s.formatted(.dateTime.weekday(.abbreviated).hour().minute())) · Humedad \(Fmt.num(pH?.v))% · \(actS ? "Activo" : "En espera")")
+                                    .font(.caption).foregroundStyle(.secondary)
+                            } else {
+                                Text("Humedad vs encendido del equipo").font(.caption).foregroundStyle(.secondary)
+                            }
+                        }
+                        Spacer()
+                        Picker("", selection: $dias) {
+                            Text("24 h").tag(1)
+                            Text("7 días").tag(7)
+                        }
+                        .pickerStyle(.segmented)
+                        .frame(width: 140)
+                    }
+
+                    if let datosH = datosHumedad, !datosH.isEmpty {
+                        let vals = datosH.map(\.v) + [meta]
+                        let yMin = max(40.0, ((vals.min() ?? 50.0) - 4.0).rounded(.down))
+                        let yMax = min(95.0, ((vals.max() ?? 75.0) + 4.0).rounded(.up))
+
+                        Chart {
+                            // Bloques de funcionamiento del deshumidificador (franja sombreada tenue de fondo)
+                            if let datosP = datosPotencia {
+                                ForEach(datosP) { p in
+                                    AreaMark(
+                                        x: .value("Hora", p.t),
+                                        yStart: .value("Piso", yMin),
+                                        yEnd: .value("Techo", p.v > 20 ? (meta + 2.0) : yMin)
+                                    )
+                                    .interpolationMethod(.stepEnd)
+                                    .foregroundStyle(
+                                        LinearGradient(
+                                            colors: [Color.purple.opacity(0.35), Color.purple.opacity(0.08)],
+                                            startPoint: .top,
+                                            endPoint: .bottom
+                                        )
+                                    )
+                                }
+                            }
+
+                            // Línea de meta constante (63%)
+                            RuleMark(y: .value("Meta", meta))
+                                .foregroundStyle(Color.green)
+                                .lineStyle(StrokeStyle(lineWidth: 1.5, dash: [4, 4]))
+                                .annotation(position: .top, alignment: .trailing) {
+                                    Text("Meta \(Int(meta))%").font(.caption2.bold()).foregroundStyle(.green).padding(.trailing, 4)
+                                }
+
+                            // Curva de humedad
+                            ForEach(datosH) { p in
+                                LineMark(
+                                    x: .value("Hora", p.t),
+                                    y: .value("Humedad", p.v)
+                                )
+                                .interpolationMethod(.monotone)
+                                .foregroundStyle(Color.cyan)
+                                .lineStyle(StrokeStyle(lineWidth: 2.5, lineCap: .round))
+                            }
+
+                            // Cursor de selección al tocar
+                            if let seleccion {
+                                RuleMark(x: .value("Hora", seleccion))
+                                    .foregroundStyle(Color.secondary.opacity(0.6))
+                                    .lineStyle(StrokeStyle(lineWidth: 1, dash: [2, 2]))
+                            }
+                        }
+                        .chartXSelection(value: $seleccion)
+                        .chartYScale(domain: yMin...yMax)
+                        .chartXAxis {
+                            AxisMarks(values: .stride(by: dias == 1 ? .hour : .day, count: dias == 1 ? 6 : 1)) { _ in
+                                AxisGridLine()
+                                AxisValueLabel(format: dias == 1 ? .dateTime.hour() : .dateTime.weekday(.abbreviated))
+                            }
+                        }
+                        .chartYAxis {
+                            AxisMarks(position: .leading, values: .automatic(desiredCount: 5)) { v in
+                                AxisGridLine()
+                                AxisValueLabel {
+                                    if let d = v.as(Double.self) {
+                                        Text("\(Int(d))%").font(.caption2)
+                                    }
+                                }
+                            }
+                        }
+                        .frame(height: 220)
+
+                        // Leyenda interactiva abajo
+                        HStack(spacing: 16) {
+                            HStack(spacing: 6) {
+                                Capsule().fill(Color.cyan).frame(width: 14, height: 4)
+                                Text("Humedad").font(.caption).foregroundStyle(.secondary)
+                            }
+                            HStack(spacing: 6) {
+                                Rectangle().fill(Color.green).frame(width: 14, height: 2)
+                                Text("Meta (\(Int(meta))%)").font(.caption).foregroundStyle(.secondary)
+                            }
+                            HStack(spacing: 6) {
+                                RoundedRectangle(cornerRadius: 2).fill(Color.purple.opacity(0.5)).frame(width: 14, height: 10)
+                                Text("Deshumidificando").font(.caption).foregroundStyle(.secondary)
+                            }
+                        }
+                        .frame(maxWidth: .infinity, alignment: .center)
+                        .padding(.top, 4)
+                    } else {
+                        ProgressView().frame(maxWidth: .infinity, minHeight: 200)
+                    }
+                }
+            }
+        }
+        .task(id: "\(dias)-\(casa.fase == .conectada)") {
+            guard casa.fase == .conectada else { return }
+            await cargarDatos()
+        }
+    }
+
+    private func metricaMini(_ titulo: String, _ valor: String, _ icono: String, _ color: Color) -> some View {
+        VStack(spacing: 4) {
+            Icono(nombre: icono, tam: 16).foregroundStyle(color)
+            Text(valor).font(.subheadline.bold()).monospacedDigit().lineLimit(1)
+            Text(titulo).font(.caption2).foregroundStyle(.secondary)
+        }
+        .frame(maxWidth: .infinity)
+        .padding(.vertical, 8)
+        .background(Color.secondary.opacity(0.06), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+    }
+
+    private func cargarDatos() async {
+        let desde = Date().addingTimeInterval(-86400 * Double(dias))
+        let periodo = dias == 1 ? "5minute" : "hour"
+        let res = await casa.estadisticas([idHum, idPot], desde: desde, periodo: periodo, tipo: "mean")
+        datosHumedad = res[idHum]?.filter { (30...95).contains($0.v) }
+        datosPotencia = res[idPot]
+    }
+}
+
+/// Fila nativa para el Deshumidificador en la pestaña «Equipos».
+struct DeshumidificadorEquipoCard: View {
+    @Environment(Casa.self) private var casa
+    let entidad: String
+
+    var body: some View {
+        let e = casa.e(entidad)
+        let on = e?.estado == "on"
+        let pot = casa.e("sensor.deshumificador_power")?.numero ?? 0
+        let hum = casa.e("sensor.humedad_promedio_humedas")?.numero ?? e?.num("current_humidity")
+        let meta = e?.num("humidity") ?? 63
+
+        Tarjeta(padding: 14) {
+            VStack(alignment: .leading, spacing: 10) {
+                HStack(spacing: 12) {
+                    Icono(nombre: "mdi:air-humidifier", tam: 22)
+                        .foregroundStyle(on ? Color.hogar("blue") : .secondary)
+                        .frame(width: 28)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Deshumidificador").font(.subheadline.weight(.semibold))
+                        Text(on ? (pot > 20 ? "Activo · \(Int(pot)) W" : "En espera") : "Apagado")
+                            .font(.caption).foregroundStyle(on ? Color.hogar("blue") : .secondary)
+                    }
+                    Spacer()
+                    Toggle("", isOn: Binding(get: { on }, set: { _ in casa.alternar(entidad) }))
+                        .labelsHidden()
+                        .disabled(e?.disponible != true)
+                }
+
+                if let hum {
+                    HStack {
+                        Text("Humedad actual: \(Fmt.num(hum))%").font(.caption).foregroundStyle(.secondary)
+                        Spacer()
+                        Text("Meta: \(Int(meta))%").font(.caption.bold()).foregroundStyle(.green)
+                    }
+                    .padding(.top, 2)
+                }
+            }
+        }
+        .menuEntidad(entidad)
     }
 }
