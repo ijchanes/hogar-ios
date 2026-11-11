@@ -9,7 +9,7 @@ options:
 settings:
   base:
     SWIFT_VERSION: "5.0"
-    MARKETING_VERSION: "0.34.0"
+    MARKETING_VERSION: "0.34.1"
     CURRENT_PROJECT_VERSION: "1"
     DEVELOPMENT_TEAM: W4A848659B  # Ignacio Chanes, Apple Developer Program (desde 2026-10-23; el mismo ID del equipo personal)
     CODE_SIGN_STYLE: Automatic
@@ -36,11 +36,11 @@ targets:
         PRODUCT_BUNDLE_IDENTIFIER: cl.terralta.hogar
         TARGETED_DEVICE_FAMILY: "1,2"   # por target (XcodeGen pisa el del proyecto); 2 = iPad (modo pared, 0.23)
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
-        INFOPLIST_KEY_CFBundleDisplayName: Hogar
+        INFOPLIST_KEY_CFBundleDisplayName: Casa Viva
     info:
       path: Hogar/Info.plist
       properties:
-        CFBundleDisplayName: Hogar
+        CFBundleDisplayName: Casa Viva
         CFBundleShortVersionString: "$(MARKETING_VERSION)"   # XcodeGen pone 1.0 / 1 fijos si no se dice
         CFBundleVersion: "$(CURRENT_PROJECT_VERSION)"         # mac.sh testflight lo pasa como fecha yyMMddHHmm
         CFBundleDevelopmentRegion: es
@@ -80,7 +80,7 @@ targets:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: cl.terralta.hogar.widgets
         TARGETED_DEVICE_FAMILY: "1,2"   # las extensiones deben cubrir los mismos dispositivos que la app
-        INFOPLIST_KEY_CFBundleDisplayName: Hogar
+        INFOPLIST_KEY_CFBundleDisplayName: Casa Viva
     entitlements:
       path: Widgets/HogarWidgets.entitlements
       properties:
@@ -89,7 +89,7 @@ targets:
     info:
       path: Widgets/Info.plist
       properties:
-        CFBundleDisplayName: Hogar
+        CFBundleDisplayName: Casa Viva
         CFBundleShortVersionString: "$(MARKETING_VERSION)"   # XcodeGen pone 1.0 / 1 fijos si no se dice
         CFBundleVersion: "$(CURRENT_PROJECT_VERSION)"         # mac.sh testflight lo pasa como fecha yyMMddHHmm
         NSExtension:
@@ -116,7 +116,7 @@ targets:
     info:
       path: Avisos/Info.plist
       properties:
-        CFBundleDisplayName: Hogar
+        CFBundleDisplayName: Casa Viva
         CFBundleShortVersionString: "$(MARKETING_VERSION)"
         CFBundleVersion: "$(CURRENT_PROJECT_VERSION)"
         NSAppTransportSecurity:
