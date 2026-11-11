@@ -57,6 +57,9 @@ enum Rango {
         return h <= 26 ? "5minute" : h <= 24 * 8 ? "hour" : h <= 24 * 95 ? "day" : "month"
     }
 
+    static func componente(_ u: String?) -> Calendar.Component {
+        switch u { case "year": return .year; case "month": return .month; case "week": return .weekOfYear; case "hour": return .hour; default: return .day }
+    }
     static func unidad(_ p: String) -> Calendar.Component {
         switch p { case "month": return .month; case "week": return .weekOfYear; case "day": return .day; case "hour": return .hour; default: return .minute }
     }
@@ -86,6 +89,8 @@ struct GrafNodo: View {
         let nombres = series.map { $0.s("n") ?? $0.s("e") ?? "" }
         let colores = series.enumerated().map { Color.hogar($0.element.s("color") ?? Self.paleta[$0.offset % Self.paleta.count]) }
         let barras = series.contains { $0.s("tipo") == "bar" }
+        // varias series de barras sin grupo «stack» (año en curso vs año anterior): una al lado de la otra, no apiladas
+        let agrupar = series.filter { $0.s("tipo") == "bar" }.count > 1 && !series.contains { $0.s("stack") != nil }
         Tarjeta(padding: 12) {
             VStack(alignment: .leading, spacing: 8) {
                 HStack(alignment: .firstTextBaseline) {
@@ -93,7 +98,7 @@ struct GrafNodo: View {
                     Spacer()
                     if barras, let datos, !datos.isEmpty {
                         let u = casa.e(series.first?.s("e"))?.unidad ?? ""
-                        let suma = datos.map(\.v).reduce(0, +)
+                        let suma = datos.filter { $0.serie == nombres.first }.map(\.v).reduce(0, +)
                         let pesos = u == "CLP" || u == "$" || (series.first?.s("e") ?? "").contains("costo")
                         Text(pesos ? "$\(Fmt.num(suma))" : "\(Fmt.num(suma, suma < 100 ? 1 : 0)) \(u)")
                             .font(.caption.weight(.semibold)).foregroundStyle(.secondary)
@@ -103,8 +108,16 @@ struct GrafNodo: View {
                     let dom = dominio(datos)
                     Chart(datos) { p in
                         if series.first(where: { ($0.s("n") ?? $0.s("e")) == p.serie })?.s("tipo") == "bar" {
-                            BarMark(x: .value("t", p.t, unit: Rango.unidad(periodo)), y: .value("v", p.v))
-                                .foregroundStyle(by: .value("Serie", p.serie))
+                            if agrupar {
+                                BarMark(x: .value("t", p.t, unit: Rango.unidad(periodo)), y: .value("v", p.v), width: .ratio(0.9))
+                                    .foregroundStyle(by: .value("Serie", p.serie))
+                                    .position(by: .value("Serie", p.serie))
+                                    .cornerRadius(3)
+                            } else {
+                                BarMark(x: .value("t", p.t, unit: Rango.unidad(periodo)), y: .value("v", p.v))
+                                    .foregroundStyle(by: .value("Serie", p.serie))
+                                    .cornerRadius(3)
+                            }
                         } else {
                             if series.first(where: { ($0.s("n") ?? $0.s("e")) == p.serie })?.b("fill") == true, series.count == 1 {
                                 // el área parte del piso del eje (no de 0): si no, se pinta fuera de la tarjeta
@@ -125,23 +138,43 @@ struct GrafNodo: View {
                         if esLog {
                             // escala logarítmica (red, E/S de disco; 2026-11-08): una marca por década dentro del rango
                             AxisMarks(values: [0.1, 1, 10, 100, 1_000, 10_000].filter { dom.contains($0) }) { v in
-                                AxisGridLine()
-                                AxisValueLabel { Text(Fmt.num(v.as(Double.self), (v.as(Double.self) ?? 1) < 1 ? 1 : 0)) }
+                                AxisGridLine().foregroundStyle(.secondary.opacity(0.15))
+                                AxisValueLabel { Text(Fmt.num(v.as(Double.self), (v.as(Double.self) ?? 1) < 1 ? 1 : 0)).font(.caption2).foregroundStyle(.secondary) }
                             }
                         } else {
-                            let paso = (dom.upperBound - dom.lowerBound) / 4
-                            AxisMarks { v in AxisGridLine(); AxisValueLabel { Text(Fmt.num(v.as(Double.self), paso < 2 ? 1 : 0)) } }
+                            let paso = (dom.upperBound - dom.lowerBound) / 3
+                            AxisMarks(values: .automatic(desiredCount: 4)) { v in
+                                AxisGridLine().foregroundStyle(.secondary.opacity(0.15))
+                                AxisValueLabel {
+                                    if let d = v.as(Double.self) {
+                                        Text(d.magnitude >= 10_000 ? HogarFichasNodo.compacto(d, pesos: false) : Fmt.num(d, paso < 2 ? 1 : 0))
+                                            .font(.caption2).foregroundStyle(.secondary)
+                                    }
+                                }
+                            }
                         }
                     }
                     .chartXAxis {
-                        AxisMarks(values: .automatic(desiredCount: 4)) { v in
-                            AxisGridLine()
-                            AxisValueLabel {
-                                if let d = v.as(Date.self) { Text(Self.etiqueta(d, periodo: periodo, desde: Rango.inicio(n.n("span")))) }
+                        if periodo == "month" {
+                            // un año por mes: una letra por mes (E F M A M J J A S O N D), sin líneas verticales
+                            AxisMarks(values: .stride(by: .month)) { v in
+                                AxisValueLabel {
+                                    if let d = v.as(Date.self) { Text(d.formatted(.dateTime.month(.narrow))).font(.caption2).foregroundStyle(.secondary) }
+                                }
+                            }
+                        } else {
+                            AxisMarks(values: .automatic(desiredCount: 4)) { v in
+                                AxisGridLine().foregroundStyle(.secondary.opacity(0.10))
+                                AxisValueLabel {
+                                    if let d = v.as(Date.self) {
+                                        Text(Self.etiqueta(d, periodo: periodo, desde: Rango.inicio(n.n("span")))).font(.caption2).foregroundStyle(.secondary)
+                                    }
+                                }
                             }
                         }
                     }
                     .frame(height: alto)
+                    .padding(.top, 6)   // la marca de arriba del eje no queda cortada por el borde de la tarjeta
                     // leyenda propia que salta de línea: la de Swift Charts va en una fila y cortaba «Home Office» (31-oct)
                     if n.b("leyenda"), series.count > 1 {
                         Flujo(espacio: 10) {
@@ -220,6 +253,17 @@ struct GrafNodo: View {
                 let k = calc.compactMap { $0.d("k") }.reduce(0, +)
                 pts = acc.sorted { $0.key < $1.key }.map { Casa.Punto(t: $0.key, v: $0.value + k) }
                 if acc.isEmpty, calc.allSatisfy({ $0.s("e") == nil }) { continue }   // línea de referencia «Sin uso»
+            } else if let e = s.s("e"), let o = s.n("off"), let v = o.d("value"), v != 0 {
+                // «time_offset» (año anterior): se piden las estadísticas desplazadas y se corren al período actual. Antes se
+                // ignoraba y la serie «año anterior» repetía las barras del año en curso (el doble apilado, 2026-11-11)
+                let comp = Rango.componente(o.s("unit"))
+                let cal = Calendar.current
+                let d0 = cal.date(byAdding: comp, value: Int(v), to: desde) ?? desde
+                let crudo = (await casa.estadisticas([e], desde: d0, periodo: p, tipo: s.s("stat") ?? "mean"))[e] ?? []
+                pts = crudo.compactMap { x in
+                    guard let t = cal.date(byAdding: comp, value: -Int(v), to: x.t), t <= Date() else { return nil }
+                    return Casa.Punto(t: t, v: x.v)
+                }
             } else if let e = s.s("e") {
                 pts = datosStat[s.s("stat") ?? "mean"]?[e] ?? []
                 if pts.isEmpty, (s.s("stat") ?? "mean") == "mean" {   // sensor sin estadísticas: historial crudo
@@ -237,7 +281,7 @@ struct GrafNodo: View {
     static func etiqueta(_ d: Date, periodo: String, desde: Date) -> String {
         let h = Date().timeIntervalSince(desde) / 3600
         if periodo == "month" || h > 24 * 95 { return d.formatted(.dateTime.month(.abbreviated)) }
-        if h <= 48 { return d.formatted(.dateTime.hour().minute()) }
+        if h <= 48 { return d.formatted(.dateTime.hour(.twoDigits(amPM: .omitted)).minute()) }   // «15:00», no «3:00 p.m.»
         return d.formatted(.dateTime.day().month(.abbreviated))
     }
 

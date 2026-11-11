@@ -645,7 +645,7 @@ struct FichaNodo: View {
 
 struct TabsNodo: View {
     let n: Nodo
-    @State private var i = 0
+    @State private var i = Int(ProcessInfo.processInfo.environment["HOGAR_SUBTAB"] ?? "") ?? 0   // DEBUG (capturas): pestaña inicial
     var body: some View {
         let tabs = n.ns("tabs")
         VStack(alignment: .leading, spacing: 10) {
@@ -656,6 +656,7 @@ struct TabsNodo: View {
                 .pickerStyle(.segmented)
             }
             if tabs.indices.contains(i) { BloqueNodos(nodos: tabs[i].ns("c")).id(i) }
+            else if let t = tabs.first { BloqueNodos(nodos: t.ns("c")).id(0) }
         }
         .onChange(of: i) { Desplazamiento.acotarLuego() }   // una pestaña más corta no deja la pantalla en negro
     }

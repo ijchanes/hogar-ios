@@ -167,35 +167,17 @@ struct Tarjeta<C: View>: View {
                 endPoint: .bottomTrailing
             )
 
+            // Vidrio barato (2026-11-11): relleno translúcido plano + borde de luz. Sin `.ultraThinMaterial` (re-desenfoca el
+            // fondo en cada cuadro del scroll, uno por tile) ni `.shadow` con blur.
+            let oscuro = colorScheme == .dark
+            let base: Color = encendido == true ? tinte.opacity(oscuro ? 0.22 : 0.16)
+                : encendido == false ? Color.fondoApagado.opacity(oscuro ? 0.6 : 0.8)
+                : (oscuro ? Color.white.opacity(0.07) : Color.white.opacity(0.72))
             contenido
                 .padding(padding)
                 .frame(maxWidth: .infinity, alignment: .leading)
-                .background {
-                    forma
-                        .fill(
-                            encendido == true
-                                ? AnyShapeStyle(tinte.opacity(colorScheme == .dark ? 0.22 : 0.16))
-                                : encendido == false
-                                    ? AnyShapeStyle(Color.fondoApagado.opacity(colorScheme == .dark ? 0.6 : 0.8))
-                                    : AnyShapeStyle(.ultraThinMaterial)
-                        )
-                        .background {
-                            if encendido != false {
-                                forma.fill(.ultraThinMaterial)
-                            }
-                        }
-                }
-                .overlay {
-                    forma.stroke(strokeGradient, lineWidth: 0.75)
-                }
-                .shadow(
-                    color: (encendido == true ? tinte : Color.black).opacity(
-                        encendido == true ? (colorScheme == .dark ? 0.20 : 0.10) : (colorScheme == .dark ? 0.18 : 0.04)
-                    ),
-                    radius: encendido == true ? 9 : 5,
-                    x: 0,
-                    y: encendido == true ? 3 : 2
-                )
+                .background(base, in: forma)
+                .overlay { forma.stroke(strokeGradient, lineWidth: 0.75) }
         } else {
             // dentro de un grupo del Inicio (fondo secondarySystemGrouped) las tarjetas van un tono más arriba para distinguirse
             let neutro = agrupada ? AnyShapeStyle(Color(uiColor: .tertiarySystemGroupedBackground)) : AnyShapeStyle(.background.secondary)
@@ -213,6 +195,31 @@ extension Color {
     /// fondo de un equipo apagado: gris más claro que el de las tarjetas (`secondarySystemBackground`)
     static let fondoApagado = Color(UIColor { $0.userInterfaceStyle == .dark ? UIColor(white: 0.10, alpha: 1)
                                                                              : UIColor(white: 0.985, alpha: 1) })
+}
+
+/// Ficha baja (2026-11-11, sección Wallbox: «achica los tiles»): ícono a la izquierda y, al lado, valor y etiqueta.
+struct FichaCompacta: View {
+    let icono: String
+    let valor: String
+    let etiqueta: String
+    var color: Color = .accentColor
+
+    var body: some View {
+        Tarjeta(padding: 8) {
+            HStack(spacing: 8) {
+                Icono(nombre: icono, tam: 15)
+                    .foregroundStyle(color)
+                    .frame(width: 28, height: 28)
+                    .background(color.opacity(0.16), in: Circle())
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(valor).font(.subheadline.weight(.semibold)).monospacedDigit().lineLimit(1).minimumScaleFactor(0.6)
+                    Text(etiqueta).font(.caption2).foregroundStyle(.secondary).lineLimit(1).minimumScaleFactor(0.8)
+                }
+                Spacer(minLength: 0)
+            }
+            .frame(maxWidth: .infinity, minHeight: 36, maxHeight: 36, alignment: .leading)
+        }
+    }
 }
 
 /// Ficha estilo Homey: ícono en círculo de color, valor y etiqueta.

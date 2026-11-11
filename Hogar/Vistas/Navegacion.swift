@@ -244,46 +244,28 @@ struct CamarasView: View {
 /// Fondo con suave iluminación ambiental orgánica para que las tarjetas Liquid Glass refracten luz natural al desplazarse.
 struct FondoAmbiental: View {
     @Environment(\.colorScheme) private var colorScheme
-    @State private var animar = false
+
+    /// Mancha de luz: gradiente radial (barato). 2026-11-11: antes eran 3-5 círculos con `.blur(70-85)` animados para
+    /// siempre detrás del contenido y, encima, un material translúcido por tile que debía re-desenfocarlos en cada cuadro:
+    /// eso daba el scroll con saltos. Ahora es estático y sin blur.
+    private func mancha(_ c: Color, _ centro: UnitPoint, _ radio: CGFloat) -> some View {
+        RadialGradient(colors: [c, c.opacity(0)], center: centro, startRadius: 0, endRadius: radio)
+    }
 
     var body: some View {
         ZStack {
             if colorScheme == .dark {
-                Color(uiColor: .systemBackground).ignoresSafeArea()
-                Circle()
-                    .fill(Color.accentColor.opacity(0.12))
-                    .frame(width: 320, height: 320)
-                    .blur(radius: 70)
-                    .offset(x: animar ? -80 : 80, y: -220)
-                Circle()
-                    .fill(Color.hogar("amber").opacity(0.08))
-                    .frame(width: 260, height: 260)
-                    .blur(radius: 80)
-                    .offset(x: animar ? 100 : -60, y: 180)
-                Circle()
-                    .fill(Color.hogar("teal").opacity(0.07))
-                    .frame(width: 280, height: 280)
-                    .blur(radius: 75)
-                    .offset(x: animar ? -50 : 120, y: 400)
+                Color(uiColor: .systemBackground)
+                mancha(Color.accentColor.opacity(0.14), UnitPoint(x: 0.2, y: 0.05), 360)
+                mancha(Color.hogar("amber").opacity(0.09), UnitPoint(x: 0.95, y: 0.55), 330)
+                mancha(Color.hogar("teal").opacity(0.08), UnitPoint(x: 0.25, y: 0.95), 340)
             } else {
-                Color(uiColor: .systemGroupedBackground).ignoresSafeArea()
-                Circle()
-                    .fill(Color.accentColor.opacity(0.08))
-                    .frame(width: 340, height: 340)
-                    .blur(radius: 80)
-                    .offset(x: animar ? -60 : 70, y: -200)
-                Circle()
-                    .fill(Color.hogar("orange").opacity(0.05))
-                    .frame(width: 280, height: 280)
-                    .blur(radius: 85)
-                    .offset(x: animar ? 80 : -50, y: 220)
+                Color(uiColor: .systemGroupedBackground)
+                mancha(Color.accentColor.opacity(0.09), UnitPoint(x: 0.2, y: 0.05), 380)
+                mancha(Color.hogar("orange").opacity(0.06), UnitPoint(x: 0.9, y: 0.6), 340)
             }
         }
         .ignoresSafeArea()
-        .onAppear {
-            withAnimation(.easeInOut(duration: 8).repeatForever(autoreverses: true)) {
-                animar.toggle()
-            }
-        }
+        .allowsHitTesting(false)
     }
 }

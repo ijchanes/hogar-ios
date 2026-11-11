@@ -171,6 +171,8 @@ struct HogarFichasNodo: View {
         let u = f.s("unidad") ?? ""
         let d = Int(f.d("decimales") ?? 0)
         if u == "CLP" || u == "$" { return "$\(Fmt.num(v, d))" }
+        if u == "CLP/kWh" { return "$\(Fmt.num(v, d))/kWh" }
+        if u == "Δ%" { return (v > 0 ? "+" : v < 0 ? "−" : "") + "\(Fmt.num(abs(v), d)) %" }   // antes «-12 Δ%»
         if u == "W" { return Fmt.watts(v) }
         return "\(Fmt.num(v, d))\(u.isEmpty ? "" : " \(u)")"
     }
@@ -183,13 +185,19 @@ struct HogarFichasNodo: View {
 
     private var fichasKPI: some View {
         let cols = max(1, Int(n.d("columnas") ?? 3))
+        let compacta = n.b("compacta")
         return VStack(alignment: .leading, spacing: 8) {
             titulo
-            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 10), count: cols), spacing: 10) {
+            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: compacta ? 8 : 10), count: cols), spacing: compacta ? 8 : 10) {
                 ForEach(fichas.indices, id: \.self) { i in
                     BotonDetalle(ficha: fichas[i]) {
-                        Ficha(icono: fichas[i].s("icono") ?? "mdi:flash", valor: texto(valor(i), fichas[i]),
-                              etiqueta: fichas[i].s("nombre") ?? "", color: .hogar(fichas[i].s("color")))
+                        if compacta {
+                            FichaCompacta(icono: fichas[i].s("icono") ?? "mdi:flash", valor: texto(valor(i), fichas[i]),
+                                          etiqueta: fichas[i].s("nombre") ?? "", color: .hogar(fichas[i].s("color")))
+                        } else {
+                            Ficha(icono: fichas[i].s("icono") ?? "mdi:flash", valor: texto(valor(i), fichas[i]),
+                                  etiqueta: fichas[i].s("nombre") ?? "", color: .hogar(fichas[i].s("color")))
+                        }
                     }
                 }
             }
@@ -277,6 +285,16 @@ struct HogarFichasNodo: View {
 
     // MARK: columnas
 
+    /// 15.000 → «15k», 1.250.000 → «1,3M»; con `pesos`, con «$». Para ejes (no para valores exactos).
+    static func compacto(_ v: Double, pesos: Bool) -> String {
+        let a = abs(v), p = pesos ? "$" : ""
+        if a == 0 { return p + "0" }
+        if a >= 1_000_000 { return p + Fmt.num(v / 1_000_000, 1) + "M" }
+        if a >= 10_000 { return p + Fmt.num(v / 1000, 0) + "k" }
+        if a >= 1_000 { return p + Fmt.num(v / 1000, 1) + "k" }
+        return p + Fmt.num(v, a < 10 ? 1 : 0)
+    }
+
     private var columnas: some View {
         let serie = fichas.count == 1 ? (valores[0]?.puntos ?? []) : []
         let unidad = fichas.first ?? [:]
@@ -287,15 +305,32 @@ struct HogarFichasNodo: View {
             Tarjeta {
                 Group {
                     if !serie.isEmpty {
+                        let c = Color.hogar(unidad.s("color") ?? "#0A84FF")
+                        let pesos = (unidad.s("unidad") ?? "") == "CLP"
                         Chart(serie) { p in
-                            BarMark(x: .value("t", p.t, unit: diario ? .day : .month), y: .value("v", p.v))
-                                .foregroundStyle(Color.hogar(unidad.s("color") ?? "#0A84FF"))
-                                .annotation(position: .top) { if n.b("valores") { Text(texto(p.v, unidad)).font(.system(size: 9)) } }
+                            BarMark(x: .value("t", p.t, unit: diario ? .day : .month), y: .value("v", p.v), width: .fixed(diario ? 12 : 18))
+                                .foregroundStyle(LinearGradient(colors: [c, c.opacity(0.55)], startPoint: .top, endPoint: .bottom))
+                                .cornerRadius(4)
+                        }
+                        .chartYAxis {
+                            AxisMarks(values: .automatic(desiredCount: 3)) { v in
+                                AxisGridLine().foregroundStyle(.secondary.opacity(0.15))
+                                AxisValueLabel { if let d = v.as(Double.self) { Text(Self.compacto(d, pesos: pesos)).font(.caption2).foregroundStyle(.secondary) } }
+                            }
+                        }
+                        .chartXAxis {
+                            AxisMarks(values: .automatic(desiredCount: 4)) { v in
+                                AxisValueLabel {
+                                    if let d = v.as(Date.self) {
+                                        Text(d.formatted(diario ? .dateTime.day().month(.abbreviated) : .dateTime.month(.abbreviated)))
+                                            .font(.caption2).foregroundStyle(.secondary)
+                                    }
+                                }
+                            }
                         }
                     } else if porFicha.contains(where: { $0.v > 0 }) {
                         Chart(porFicha, id: \.i) { x in
-                            BarMark(x: .value("n", x.n), y: .value("v", x.v)).foregroundStyle(Color.hogar(x.c ?? "#0A84FF"))
-                                .annotation(position: .top) { if n.b("valores") { Text(texto(x.v, fichas[x.i])).font(.system(size: 9)) } }
+                            BarMark(x: .value("n", x.n), y: .value("v", x.v)).foregroundStyle(Color.hogar(x.c ?? "#0A84FF")).cornerRadius(4)
                         }
                     } else if !valores.isEmpty {
                         Text(n.s("vacio") ?? "Sin datos.").font(.footnote).foregroundStyle(.secondary)
