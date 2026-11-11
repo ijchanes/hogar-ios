@@ -509,14 +509,29 @@ final class Casa {
     /// - fuera la vuelta tras una caída de < 10 min si queda igual que antes de caer o si no se sabe cómo estaba
     /// - fuera los rebotes (< 30 s antes del siguiente cambio de la misma entidad, típico de los Aqara)
     /// - fuera la repetición del mismo estado
-    /// Las entradas con mensaje (logbook.log: avisos, dispositivos) pasan siempre.
+    /// - deduplicación de eventos y mensajes repetidos (< 5 min entre la misma automatización o mensaje)
     nonisolated static func limpiar(_ ev: [Evento]) -> [Evento] {
         let malos: Set<String> = ["unavailable", "unknown", ""]
         var porEntidad: [String: [Evento]] = [:]
-        var out: [Evento] = []
+        var mensajes: [Evento] = []
         for e in ev.sorted(by: { $0.cuando < $1.cuando }) {
-            if e.mensaje != nil { out.append(e) } else { porEntidad[e.entidad, default: []].append(e) }
+            if e.mensaje != nil { mensajes.append(e) } else { porEntidad[e.entidad, default: []].append(e) }
         }
+        var mensajesLimpios: [Evento] = []
+        for e in mensajes {
+            if let u = mensajesLimpios.last,
+               (u.entidad == e.entidad || u.nombre == e.nombre),
+               abs(e.cuando.timeIntervalSince(u.cuando)) < 300 {
+                let eEsRaw = e.mensaje?.hasPrefix("triggered by") ?? false
+                let uEsRaw = u.mensaje?.hasPrefix("triggered by") ?? false
+                if !eEsRaw && uEsRaw {
+                    mensajesLimpios[mensajesLimpios.count - 1] = e
+                }
+                continue
+            }
+            mensajesLimpios.append(e)
+        }
+        var out: [Evento] = mensajesLimpios
         for (_, l) in porEntidad {
             var real: String?            // último estado válido visto
             var caida: Date?             // desde cuándo está sin conexión
@@ -529,7 +544,17 @@ final class Casa {
                 out.append(e)
             }
         }
-        return out
+        let ordenados = out.sorted { $0.cuando > $1.cuando }
+        var resultado: [Evento] = []
+        for e in ordenados {
+            if let u = resultado.last,
+               u.entidad == e.entidad,
+               abs(u.cuando.timeIntervalSince(e.cuando)) < 180 {
+                continue
+            }
+            resultado.append(e)
+        }
+        return resultado
     }
 
     /// Volver a bajar el manifiesto (tirar hacia abajo para actualizar).

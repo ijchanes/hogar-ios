@@ -370,7 +370,19 @@ struct ActividadView: View {
             eventos = await casa.registro([a?.avisos].compactMap { $0 }, horas: 72)
         } else {
             let reglas = a?.entidades ?? [:]
-            eventos = await casa.registro(Array(reglas.keys), horas: 24).filter { reglas[$0.entidad]?.estados[$0.estado] != nil }
+            let raw = await casa.registro(Array(reglas.keys), horas: 24).filter { reglas[$0.entidad]?.estados[$0.estado] != nil }
+            var limpios: [Casa.Evento] = []
+            for ev in raw {
+                let texto = reglas[ev.entidad]?.estados[ev.estado]?[safe: 0] ?? ev.nombre
+                if let u = limpios.last {
+                    let textoU = reglas[u.entidad]?.estados[u.estado]?[safe: 0] ?? u.nombre
+                    if texto == textoU && abs(u.cuando.timeIntervalSince(ev.cuando)) < 300 {
+                        continue
+                    }
+                }
+                limpios.append(ev)
+            }
+            eventos = limpios
         }
     }
 
@@ -389,12 +401,19 @@ struct FilaEvento: View {
 
     var body: some View {
         let r = regla?.estados[evento.estado]
+        let texto = r?[safe: 0] ?? evento.nombre
+        let esDisparoRaw = evento.mensaje?.hasPrefix("triggered by") ?? false
+        let detalle = (evento.mensaje != nil && !esDisparoRaw) ? evento.mensaje : nil
         HStack(spacing: 12) {
             Icono(nombre: r?[safe: 1] ?? "mdi:bell-outline", tam: 18).foregroundStyle(Color.hogar(r?[safe: 2] ?? "blue"))
                 .frame(width: 32, height: 32).background(Color.hogar(r?[safe: 2] ?? "blue").opacity(0.15), in: Circle())
             VStack(alignment: .leading, spacing: 1) {
-                Text(r?[safe: 0] ?? evento.mensaje ?? evento.nombre).lineLimit(2)
-                if r == nil, evento.mensaje != nil { Text(evento.nombre).font(.caption).foregroundStyle(.secondary) }
+                Text(texto).lineLimit(2)
+                if let detalle {
+                    Text(detalle).font(.caption).foregroundStyle(.secondary).lineLimit(2)
+                } else if r == nil, evento.mensaje != nil {
+                    Text(evento.nombre).font(.caption).foregroundStyle(.secondary)
+                }
             }
             Spacer()
             Text(evento.cuando, format: .dateTime.hour().minute()).font(.caption).foregroundStyle(.secondary)
@@ -539,7 +558,15 @@ struct ActividadReciente: View {
                 out.append(Fila(cat: "movimiento", entidad: e.entidad, texto: "Movimiento · \(n)", icono: "mdi:motion-sensor", color: "amber", cuando: e.cuando))
             }
         }
-        filas = out.sorted { $0.cuando > $1.cuando }
+        let ordenadas = out.sorted { $0.cuando > $1.cuando }
+        var limpias: [Fila] = []
+        for f in ordenadas {
+            if let u = limpias.last, u.texto == f.texto, abs(u.cuando.timeIntervalSince(f.cuando)) < 300 {
+                continue
+            }
+            limpias.append(f)
+        }
+        filas = limpias
         cargado = true
     }
 }

@@ -149,16 +149,63 @@ struct Tarjeta<C: View>: View {
     var tinte: Color = .hogar("amber")
     @ViewBuilder let contenido: C
     @Environment(\.agrupada) private var agrupada
+    @Environment(\.colorScheme) private var colorScheme
+    @AppStorage("liquidGlass") private var liquidGlass = true
+
     var body: some View {
         let forma = RoundedRectangle(cornerRadius: 18, style: .continuous)
-        // dentro de un grupo del Inicio (fondo secondarySystemGrouped) las tarjetas van un tono más arriba para distinguirse
-        let neutro = agrupada ? AnyShapeStyle(Color(uiColor: .tertiarySystemGroupedBackground)) : AnyShapeStyle(.background.secondary)
-        contenido
-            .padding(padding)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .background(encendido == true ? AnyShapeStyle(tinte.opacity(0.18))
-                        : encendido == false ? (agrupada ? neutro : AnyShapeStyle(Color.fondoApagado)) : neutro, in: forma)
-            .overlay { if encendido == false { forma.stroke(Color.primary.opacity(0.06), lineWidth: 0.5) } }
+
+        if liquidGlass {
+            let strokeGradient = LinearGradient(
+                stops: [
+                    .init(color: .white.opacity(colorScheme == .dark ? 0.30 : 0.65), location: 0),
+                    .init(color: .white.opacity(colorScheme == .dark ? 0.08 : 0.20), location: 0.35),
+                    .init(color: .clear, location: 0.65),
+                    .init(color: (encendido == true ? tinte : .white).opacity(colorScheme == .dark ? 0.22 : 0.35), location: 1.0)
+                ],
+                startPoint: .topLeading,
+                endPoint: .bottomTrailing
+            )
+
+            contenido
+                .padding(padding)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background {
+                    forma
+                        .fill(
+                            encendido == true
+                                ? AnyShapeStyle(tinte.opacity(colorScheme == .dark ? 0.22 : 0.16))
+                                : encendido == false
+                                    ? AnyShapeStyle(Color.fondoApagado.opacity(colorScheme == .dark ? 0.6 : 0.8))
+                                    : AnyShapeStyle(.ultraThinMaterial)
+                        )
+                        .background {
+                            if encendido != false {
+                                forma.fill(.ultraThinMaterial)
+                            }
+                        }
+                }
+                .overlay {
+                    forma.stroke(strokeGradient, lineWidth: 0.75)
+                }
+                .shadow(
+                    color: (encendido == true ? tinte : Color.black).opacity(
+                        encendido == true ? (colorScheme == .dark ? 0.20 : 0.10) : (colorScheme == .dark ? 0.18 : 0.04)
+                    ),
+                    radius: encendido == true ? 9 : 5,
+                    x: 0,
+                    y: encendido == true ? 3 : 2
+                )
+        } else {
+            // dentro de un grupo del Inicio (fondo secondarySystemGrouped) las tarjetas van un tono más arriba para distinguirse
+            let neutro = agrupada ? AnyShapeStyle(Color(uiColor: .tertiarySystemGroupedBackground)) : AnyShapeStyle(.background.secondary)
+            contenido
+                .padding(padding)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(encendido == true ? AnyShapeStyle(tinte.opacity(0.18))
+                            : encendido == false ? (agrupada ? neutro : AnyShapeStyle(Color.fondoApagado)) : neutro, in: forma)
+                .overlay { if encendido == false { forma.stroke(Color.primary.opacity(0.06), lineWidth: 0.5) } }
+        }
     }
 }
 

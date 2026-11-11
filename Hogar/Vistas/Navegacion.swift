@@ -22,6 +22,9 @@ struct Pestanas: View {
     @State private var altoMenu: CGFloat = 0
     @State private var arriba: [String: Int] = [:]   // toques a la pestaña ya activa (volver arriba)
 
+    @AppStorage("liquidGlass") private var liquidGlass = true
+    @Environment(\.colorScheme) private var colorScheme
+
     private var cajonActual: (fila1: [Destino], fila2: [Destino], mas: [Destino]) { Cajon.shared.efectivo(casa) }
     private var fila1: [Destino] { cajonActual.fila1 }
     private var fila2: [Destino] { cajonActual.fila2 }
@@ -36,6 +39,9 @@ struct Pestanas: View {
 
     var body: some View {
         ZStack {
+            if liquidGlass {
+                FondoAmbiental()
+            }
             // se crean recién al abrirlas y desde ahí conservan su navegación (antes se creaban todas al arrancar:
             // Energía+ y sus ~75 gráficos cargaban aunque nadie las abriera, y una que se colgara colgaba el arranque)
             ForEach(vivas.filter { visitadas.contains($0) }, id: \.self) { id in
@@ -89,7 +95,15 @@ struct Pestanas: View {
 
     private var cajon: some View {
         VStack(spacing: 8) {
-            Capsule().fill(.secondary.opacity(0.5)).frame(width: 38, height: 5).padding(.top, 8)
+            Capsule()
+                .fill(.secondary.opacity(liquidGlass ? 0.35 : 0.5))
+                .frame(width: 38, height: 5)
+                .overlay {
+                    if liquidGlass {
+                        Capsule().stroke(Color.white.opacity(0.3), lineWidth: 0.5)
+                    }
+                }
+                .padding(.top, 8)
                 .frame(maxWidth: .infinity).contentShape(Rectangle())
                 .onTapGesture { withAnimation(.spring(duration: 0.35)) { abierto.toggle() } }
             HStack(spacing: 0) {
@@ -109,10 +123,32 @@ struct Pestanas: View {
         .onGeometryChange(for: CGFloat.self, of: \.size.height) { h in if !abierto { altoMenu = h } }
         .offset(y: max(-30, min(60, arrastre)))
         .background {
-            UnevenRoundedRectangle(topLeadingRadius: 24, topTrailingRadius: 24)
-                .fill(.regularMaterial)
-                .shadow(color: .black.opacity(0.10), radius: 10, y: -2)
-                .ignoresSafeArea(edges: .bottom)
+            let forma = UnevenRoundedRectangle(topLeadingRadius: 26, topTrailingRadius: 26)
+            if liquidGlass {
+                forma
+                    .fill(.ultraThinMaterial)
+                    .overlay {
+                        forma.stroke(
+                            LinearGradient(
+                                stops: [
+                                    .init(color: .white.opacity(0.40), location: 0),
+                                    .init(color: .white.opacity(0.12), location: 0.25),
+                                    .init(color: .clear, location: 0.7)
+                                ],
+                                startPoint: .top,
+                                endPoint: .bottom
+                            ),
+                            lineWidth: 0.8
+                        )
+                    }
+                    .shadow(color: .black.opacity(0.12), radius: 12, y: -3)
+                    .ignoresSafeArea(edges: .bottom)
+            } else {
+                forma
+                    .fill(.regularMaterial)
+                    .shadow(color: .black.opacity(0.10), radius: 10, y: -2)
+                    .ignoresSafeArea(edges: .bottom)
+            }
         }
         .gesture(
             DragGesture(minimumDistance: 8)
@@ -139,7 +175,18 @@ struct Pestanas: View {
             VStack(spacing: 3) {
                 Icono(nombre: d.icono, tam: 22)
                     .frame(width: 46, height: 30)
-                    .background(activo ? Color.accentColor.opacity(0.15) : .clear, in: RoundedRectangle(cornerRadius: 11, style: .continuous))
+                    .background {
+                        if activo {
+                            RoundedRectangle(cornerRadius: 11, style: .continuous)
+                                .fill(liquidGlass ? Color.accentColor.opacity(0.18) : Color.accentColor.opacity(0.15))
+                                .overlay {
+                                    if liquidGlass {
+                                        RoundedRectangle(cornerRadius: 11, style: .continuous)
+                                            .stroke(LinearGradient(colors: [.white.opacity(0.35), Color.accentColor.opacity(0.4)], startPoint: .topLeading, endPoint: .bottomTrailing), lineWidth: 0.75)
+                                    }
+                                }
+                        }
+                    }
                 Text(d.nombre).font(.system(size: 10.5, weight: activo ? .semibold : .regular)).lineLimit(1).minimumScaleFactor(0.8)
             }
             .foregroundStyle(activo ? Color.accentColor : .primary)
@@ -191,5 +238,52 @@ struct CamarasView: View {
             .padding()
         }
         .navigationTitle("Cámaras")
+    }
+}
+
+/// Fondo con suave iluminación ambiental orgánica para que las tarjetas Liquid Glass refracten luz natural al desplazarse.
+struct FondoAmbiental: View {
+    @Environment(\.colorScheme) private var colorScheme
+    @State private var animar = false
+
+    var body: some View {
+        ZStack {
+            if colorScheme == .dark {
+                Color(uiColor: .systemBackground).ignoresSafeArea()
+                Circle()
+                    .fill(Color.accentColor.opacity(0.12))
+                    .frame(width: 320, height: 320)
+                    .blur(radius: 70)
+                    .offset(x: animar ? -80 : 80, y: -220)
+                Circle()
+                    .fill(Color.hogar("amber").opacity(0.08))
+                    .frame(width: 260, height: 260)
+                    .blur(radius: 80)
+                    .offset(x: animar ? 100 : -60, y: 180)
+                Circle()
+                    .fill(Color.hogar("teal").opacity(0.07))
+                    .frame(width: 280, height: 280)
+                    .blur(radius: 75)
+                    .offset(x: animar ? -50 : 120, y: 400)
+            } else {
+                Color(uiColor: .systemGroupedBackground).ignoresSafeArea()
+                Circle()
+                    .fill(Color.accentColor.opacity(0.08))
+                    .frame(width: 340, height: 340)
+                    .blur(radius: 80)
+                    .offset(x: animar ? -60 : 70, y: -200)
+                Circle()
+                    .fill(Color.hogar("orange").opacity(0.05))
+                    .frame(width: 280, height: 280)
+                    .blur(radius: 85)
+                    .offset(x: animar ? 80 : -50, y: 220)
+            }
+        }
+        .ignoresSafeArea()
+        .onAppear {
+            withAnimation(.easeInOut(duration: 8).repeatForever(autoreverses: true)) {
+                animar.toggle()
+            }
+        }
     }
 }

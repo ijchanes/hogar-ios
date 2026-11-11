@@ -11,6 +11,7 @@ struct AjustesView: View {
     @State private var mensaje: String?
     @State private var hayCert = Llavero.hayCertificado
     @AppStorage("faceid") private var faceID = false
+    @AppStorage("liquidGlass") private var liquidGlass = true
     @AppStorage("geocerca.activa") private var geo = false
     @State private var enVivo = EnVivo.shared.encendida
     @State private var errorEnVivo: String?
@@ -113,6 +114,13 @@ struct AjustesView: View {
                     Toggle("Pedir Face ID al abrir", isOn: $faceID)
                 } footer: {
                     Text("Se pide al abrir la app y al volver después de más de un minuto.")
+                }
+                Section {
+                    Toggle("Liquid Glass", isOn: $liquidGlass)
+                } header: {
+                    Text("Apariencia")
+                } footer: {
+                    Text("Efecto de vidrio líquido translúcido con refracción de luz, relieve y reflejos en los bordes de las tarjetas y la barra de navegación.")
                 }
                 let escondidos = casa.registro.filter { $0.value.etiquetas.contains(Etiqueta.oculto) }.map(\.key).sorted()
                 if !escondidos.isEmpty {
