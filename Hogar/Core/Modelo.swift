@@ -135,6 +135,7 @@ struct Manifiesto: Decodable {
         let camaras: [Par]?
         let aperturas: [Apertura]?
         let clima_ext: ClimaExt?
+        let tv_arte: String?   // binary_sensor «modo arte» del Samsung The Frame de la pieza (2026-11-11)
 
         struct Apertura: Decodable, Hashable { let n: String; let e: String; let tipo: String }
 

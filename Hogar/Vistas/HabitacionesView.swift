@@ -273,6 +273,8 @@ struct FichaPieza: View {
                 if activo, !out.contains(where: { $0.id == "eq-" + eq.i }) { out.append(Insignia(id: "eq-" + eq.i, icono: eq.i, color: Color.hogar("purple"))) }
             }
         }
+        // 3b. The Frame en modo arte (consume menos que viendo contenido; ver hogar_paquete.tv_frames)
+        if let a = pieza.tv_arte, casa.e(a)?.estado == "on" { out.append(Insignia(id: "arte", icono: "mdi:image-frame", color: Color.hogar("#FF6482"))) }
         // 4. exterior (solo la pieza que tiene `clima_ext`)
         if let x = pieza.clima_ext {
             if let uv = valor(x.uv, casa), uv >= 3 {
