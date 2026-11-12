@@ -47,6 +47,13 @@ de verdad, no un envoltorio web). Distribución: Apple Developer Program → ins
   App Store Connect `34D7M8KL8N` (rol Administrador, que la firma en la nube exige; `.p8` solo en el Mac). La app en
   App Store Connect se llama «Nutella» (`cl.terralta.hogar`); el número de build es la fecha `yyMMddHHmm`
 
+## v0.35.x (2026-11-12)
+- **0.35.0–0.35.2:** scroll fluido (vidrio barato en `Tarjeta`, fondo ambiental estático), Wallbox rediseñado (fichas compactas, y/y con desfase de año, KPIs 3×3, turquesa), insignias de la ficha de pieza (hasta 3 + «+n»: puerta, ventana, clima, equipos, UV/lluvia/viento), nombre «Casa Viva» e ícono nuevo.
+- **0.35.3–0.35.5:** equipos en marcha iluminados con color por función (`ContenidoPieza.colorEquipo`; lavadora/secadora = `input_select`, en `TileNodo` con `ContenidoPieza.estadosEnReposo`), tile «Calefacción» con el layout del A/C (rojo si calienta), `climate` iluminado solo si de verdad enfría o calienta.
+- **0.35.6:** chips cuyo texto es una plantilla vacía se esconden (`FichaNodo.oculto`; el `.task` va fuera del `if`), Roomba (`vacuum`) iluminada, «Exterior» de Ahora (`EstacionView.relevante` / `exteriorPronostico`, rosa de 16 vientos).
+- **0.35.7:** nodo `tabs` con `plegable` («Ambiente · 24 h»; captura con `PLEGABLE=1`), punto de la ficha de pieza = lo peor de CO₂/PM2,5/humedad (`FichaPieza.colorAire`, `pieza.pm25` del manifiesto).
+- ⚠️ `./mac.sh simulador` **no recompila** (correr `compilar` antes) y **no se corre otro `mac.sh` mientras archiva `testflight`** (su `rsync --delete` borra los `.entitlements` generados y el archivado falla). Los pop-ups de HA llegan al instante: lo que necesita código nuevo se publica en HA **después** de que la build esté `COMPLETE`.
+
 ## v0.31.0 (2026-11-09)
 
 - **Purificadores por presencia en pieza** (Terralta: Master y Antonia): cada pieza puede traer `presencia` en el manifiesto
