@@ -257,7 +257,8 @@ struct Ficha: View {
                     Text(etiqueta).font(.subheadline.weight(.semibold)).lineLimit(2).minimumScaleFactor(0.8)
                 } else {
                     Text(valor).font(.headline).lineLimit(1).minimumScaleFactor(0.7)
-                    Text(etiqueta).font(.caption).foregroundStyle(.secondary).lineLimit(1).truncationMode(.tail)
+                    // 2026-11-12: «Ventana abie…» / «1 reproducie…» cortados: la etiqueta se reduce un poco antes de truncar
+                    Text(etiqueta).font(.caption).foregroundStyle(.secondary).lineLimit(1).minimumScaleFactor(0.78).truncationMode(.tail)
                 }
             }
             // alto fijo (2026-10-28, pedido del dueño): toda ficha mide lo mismo, con o sin subtítulo → grilla simétrica

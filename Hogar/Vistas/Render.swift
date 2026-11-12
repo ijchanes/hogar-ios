@@ -157,7 +157,7 @@ struct PestanaNav<C: View>: View {
     /// Lo último de cada pantalla no queda bajo el menú inferior (todo ScrollView y List de la raíz y de las pantallas
     /// empujadas; antes solo la raíz: los destinos de la pila quedaban tapados). El menú no reserva espacio solo (el
     /// inset no llega a las pilas de cada sección): margen = su alto medido + aire (2026-10-23). Las hojas no lo llevan.
-    private var margenMenu: CGFloat { max(112, altoMenu + 28) }
+    private var margenMenu: CGFloat { max(112, altoMenu + 36) }
 
     var body: some View {
         NavigationStack(path: $nav.ruta) {
@@ -342,6 +342,7 @@ struct PopupGenerico: View {
             }
             .padding()
         }
+        .defaultScrollAnchor(ProcessInfo.processInfo.environment["HOGAR_ABAJO"] == "1" ? .bottom : nil)   // DEBUG (capturas)
         .environment(periodo)
         .navigationTitle(p.s("titulo") ?? "")
         .navigationBarTitleDisplayMode(.inline)
@@ -596,12 +597,16 @@ struct FichaNodo: View {
         Group { if !oculto {
         Button { ejecutar(n.n("tap"), entidad: e, casa: casa, nav: nav) } label: {
             if chip || n.b("chip") {
+                // chip (2026-11-12, «armonizar»): cápsula teñida con el color del dato, cifra en negrita y la unidad atenuada;
+                // sin color propio (temperatura, ventana…) vuelve al gris neutro de siempre
+                let tenido = !["", "grey", "gray", "disabled"].contains(n.s("c").map { casa.plantilla($0, entidad: e) ?? "" }?.trimmingCharacters(in: .whitespacesAndNewlines) ?? "")
                 HStack(spacing: 6) {
                     if !icono.isEmpty { Icono(nombre: icono, tam: 15).foregroundStyle(color) }
-                    if !p.isEmpty { Text(p).font(.subheadline.weight(.medium)).lineLimit(1) }
+                    if !p.isEmpty { Self.textoChip(p) }
                 }
-                .padding(.horizontal, 10).padding(.vertical, 7)
-                .background(.background.secondary, in: Capsule())
+                .padding(.horizontal, 11).padding(.vertical, 7)
+                .background(tenido ? AnyShapeStyle(color.opacity(0.14)) : AnyShapeStyle(.background.secondary), in: Capsule())
+                .overlay(Capsule().strokeBorder(tenido ? color.opacity(0.28) : Color.primary.opacity(0.06), lineWidth: 0.5))
             } else if compacta {
                 // en grilla: vertical estilo Homey, todas del mismo alto
                 Tarjeta(padding: 10) {
@@ -634,6 +639,15 @@ struct FichaNodo: View {
         .task(id: e) {   // fuera del if: un chip oculto debe seguir suscrito para reaparecer
             for k in ["p", "s", "i", "c"] { if let t = n.s(k) { await casa.suscribirPlantilla(t, entidad: e) } }
         }
+    }
+
+    /// «447 ppm» → cifra en negrita + unidad atenuada; sin cifra al comienzo («Sin presencia», «Dormitorio») va entero
+    static func textoChip(_ p: String) -> Text {
+        let cifra = p.prefix { $0.isNumber || $0 == "," || $0 == "." || $0 == "-" }
+        guard !cifra.isEmpty else { return Text(p).font(.subheadline.weight(.medium)) }
+        let resto = String(p.dropFirst(cifra.count))
+        return Text(String(cifra)).font(.subheadline.weight(.semibold)).monospacedDigit()
+            + Text(resto).font(.subheadline).foregroundColor(.secondary)
     }
 
     @ViewBuilder private func circulo(_ icono: String, _ color: Color) -> some View {
@@ -874,6 +888,7 @@ struct NativoNodo: View {
         case "resumen": ResumenCasa()
         case "red": RedNodo(cfg: cfg)
         case "caidos": DispositivosCaidos()
+        case "ups_energia": UpsEnergia(cfg: cfg)
         default: EmptyView()
         }
     }

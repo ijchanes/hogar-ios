@@ -380,14 +380,21 @@ struct FichaPieza: View {
 
 struct PiezaView: View {
     @Environment(Casa.self) private var casa
+    @Environment(\.altoMenu) private var altoMenu
     let pieza: Manifiesto.Pieza
 
     var body: some View {
-        if let h = pieza.orden.map({ "#" + $0 }), casa.popups[h] != nil {
-            PopupGenerico(hash: h).navigationTitle(pieza.titulo).navigationBarTitleDisplayMode(.large)
-        } else {
-            nativa
+        Group {
+            if let h = pieza.orden.map({ "#" + $0 }), casa.popups[h] != nil {
+                PopupGenerico(hash: h).navigationTitle(pieza.titulo).navigationBarTitleDisplayMode(.large)
+            } else {
+                nativa
+            }
         }
+        // la pieza se abre con `navigationDestination(isPresented:)`, fuera de la pila de rutas de `PestanaNav`: el margen
+        // que esa pila pone a sus destinos no llegaba aquí y lo último (A/C, secciones plegadas de Ambiente) quedaba bajo
+        // el menú inferior (2026-11-12, pedido del dueño). Mismo margen: alto del menú + aire
+        .contentMargins(.bottom, max(112, altoMenu + 36), for: .scrollContent)
     }
 
     private var nativa: some View {

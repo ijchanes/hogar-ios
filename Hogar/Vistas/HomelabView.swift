@@ -606,3 +606,114 @@ struct SaludHAContenido: View {
         }
     }
 }
+
+// MARK: UPS y consumo del Home Office (2026-11-12, pedido del dueño: «mucho texto y gráficamente débil»)
+
+/// Dos fichas gráficas en lugar de dos tarjetas de texto truncado: el UPS con un anillo de batería, la autonomía como
+/// dato principal y la carga en una barra; el Home Office con los W y una barra contra su escala (verde < 300 W,
+/// ámbar < 500 W, rojo arriba). Entidades por `cfg`; lleva a la pantalla de Energía como el web.
+struct UpsEnergia: View {
+    @Environment(Casa.self) private var casa
+    @Environment(Navegador.self) private var nav
+    let cfg: Nodo
+
+    var body: some View {
+        let carga = casa.e(cfg.s("bateria"))?.numero
+        let uso = casa.e(cfg.s("carga"))?.numero
+        let seg = casa.e(cfg.s("autonomia"))?.numero
+        let estado = casa.e(cfg.s("estado"))?.estado ?? ""
+        let color: Color = estado.contains("OB") || estado.contains("LB") ? .hogar("red") : (estado.contains("OL") ? .hogar("green") : .hogar("amber"))
+        let w = casa.e(cfg.s("consumo"))?.numero
+        let colorW: Color = (w ?? 0) < 300 ? .hogar("green") : ((w ?? 0) < 500 ? .hogar("amber") : .hogar("red"))
+        Button { if let r = cfg.s("nav") { navegar(r, casa: casa, nav: nav) } } label: {
+            HStack(alignment: .top, spacing: 10) {
+                Tarjeta(padding: 14) {
+                    VStack(alignment: .leading, spacing: 12) {
+                        HStack(spacing: 6) {
+                            Icono(nombre: "mdi:power-plug-battery", tam: 15).foregroundStyle(color)
+                            Text("UPS · ORICO").font(.caption.weight(.semibold)).foregroundStyle(.secondary)
+                        }
+                        HStack(spacing: 14) {
+                            Anillo(fraccion: (carga ?? 0) / 100, color: color) {
+                                Text(carga.map { "\(Int($0.rounded()))" } ?? "–").font(.title3.weight(.bold)).monospacedDigit()
+                            }
+                            .frame(width: 62, height: 62)
+                            VStack(alignment: .leading, spacing: 1) {
+                                HStack(alignment: .firstTextBaseline, spacing: 3) {
+                                    Text(seg.map { "\(Int(($0 / 60).rounded()))" } ?? "–").font(.title.weight(.bold)).monospacedDigit()
+                                    Text("min").font(.subheadline.weight(.semibold)).foregroundStyle(.secondary)
+                                }
+                                Text("autonomía").font(.caption).foregroundStyle(.secondary)
+                            }
+                            Spacer(minLength: 0)
+                        }
+                        BarraFina(etiqueta: "Carga", texto: uso.map { "\(Int($0.rounded())) %" } ?? "–", fraccion: (uso ?? 0) / 100, color: color)
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                }
+                Tarjeta(padding: 14) {
+                    VStack(alignment: .leading, spacing: 12) {
+                        HStack(spacing: 6) {
+                            Icono(nombre: "mdi:desk", tam: 15).foregroundStyle(colorW)
+                            Text("Home Office").font(.caption.weight(.semibold)).foregroundStyle(.secondary)
+                        }
+                        VStack(alignment: .leading, spacing: 1) {
+                            HStack(alignment: .firstTextBaseline, spacing: 3) {
+                                Text(w.map { "\(Int($0.rounded()))" } ?? "–").font(.system(size: 40, weight: .bold, design: .rounded)).monospacedDigit()
+                                Text("W").font(.title3.weight(.semibold)).foregroundStyle(.secondary)
+                            }
+                            .lineLimit(1).minimumScaleFactor(0.7)
+                            Text("consumo ahora").font(.caption).foregroundStyle(.secondary)
+                        }
+                        .frame(maxHeight: .infinity, alignment: .center)
+                        BarraFina(etiqueta: "Escala", texto: "500 W", fraccion: (w ?? 0) / 500, color: colorW)
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                }
+            }
+            .fixedSize(horizontal: false, vertical: true)
+        }
+        .buttonStyle(.plain)
+        .task { await casa.suscribirExtra(["bateria", "carga", "autonomia", "estado", "consumo"].compactMap { cfg.s($0) }) }
+    }
+}
+
+/// Anillo de progreso con contenido al centro.
+struct Anillo<C: View>: View {
+    let fraccion: Double
+    let color: Color
+    @ViewBuilder let centro: C
+    var body: some View {
+        ZStack {
+            Circle().stroke(color.opacity(0.18), lineWidth: 7)
+            Circle().trim(from: 0, to: max(0.02, min(1, fraccion)))
+                .stroke(color, style: StrokeStyle(lineWidth: 7, lineCap: .round))
+                .rotationEffect(.degrees(-90))
+            centro
+        }
+    }
+}
+
+/// Barra fina con etiqueta a la izquierda y valor a la derecha.
+struct BarraFina: View {
+    let etiqueta: String
+    let texto: String
+    let fraccion: Double
+    let color: Color
+    var body: some View {
+        VStack(spacing: 4) {
+            HStack {
+                Text(etiqueta).font(.caption).foregroundStyle(.secondary)
+                Spacer()
+                Text(texto).font(.caption.weight(.semibold)).monospacedDigit()
+            }
+            GeometryReader { g in
+                ZStack(alignment: .leading) {
+                    Capsule().fill(color.opacity(0.18))
+                    Capsule().fill(color).frame(width: max(5, g.size.width * min(1, max(0, fraccion))))
+                }
+            }
+            .frame(height: 6)
+        }
+    }
+}
