@@ -514,6 +514,7 @@ struct ContenidoPieza: View {
     static func colorEquipo(_ nombre: String, _ icono: String) -> Color {
         let t = (nombre + " " + icono).lowercased()
         if t.contains("secad") || t.contains("tumble") || t.contains("horno") || t.contains("oven") || t.contains("encimera") { return .hogar("orange") }
+        if t.contains("roomba") || t.contains("robot-vacuum") || t.contains("aspiradora") { return .hogar("blue") }
         if t.contains("lavavaj") || t.contains("dishwasher") { return .hogar("teal") }
         if t.contains("refri") || t.contains("freez") || t.contains("fridge") { return .hogar("cyan") }
         if t.contains("lavadora") || t.contains("washing") { return .hogar("blue") }
@@ -522,7 +523,7 @@ struct ContenidoPieza: View {
     }
 
     /// estados de lavadora / secadora / equipos que no están funcionando
-    static let estadosEnReposo: Set<String> = ["Apagada", "Apagado", "Inactiva", "Lista", "Listo", "Terminó", "Ropa adentro", "off", "idle"]
+    static let estadosEnReposo: Set<String> = ["Apagada", "Apagado", "Inactiva", "Lista", "Listo", "Terminó", "Ropa adentro", "off", "idle", "docked", "paused"]
 
     static func equipo(_ e: Entidad?) -> (String, Bool) {
         guard let e, e.disponible else { return ("–", false) }

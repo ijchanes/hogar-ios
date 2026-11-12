@@ -18,10 +18,13 @@ struct TileNodo: View {
         let on = medidor ? casa.consumoW(id) != nil
             : ciclo ? (e?.disponible == true && !ContenidoPieza.estadosEnReposo.contains(e?.estado ?? ""))
             // clima: iluminado solo si de verdad hace algo (calefacción en `auto` sin calentar = apagada)
+            // aspiradora: iluminada mientras limpia, vuelve a la base o está en error
+            : e?.dominio == "vacuum" ? ["cleaning", "returning", "error"].contains(e?.estado ?? "")
             : e?.dominio == "climate" ? (Climatizacion.color(e).map { $0 != Color.secondary } ?? false)
             : (e?.encendido ?? false)
         let color = medidor ? Color.hogar("orange")
             : ciclo ? ContenidoPieza.colorEquipo(n.s("n") ?? e?.nombre ?? "", n.s("i") ?? "")
+            : e?.dominio == "vacuum" ? (e?.estado == "error" ? Color.hogar("red") : Color.hogar("blue"))
             : Climatizacion.color(e) ?? Color.hogar(Self.color(n.s("c"), dominio: String(id.split(separator: ".").first ?? "")))
         // el elegido por el dueño en el registro gana al fijo de la tarjeta web
         let icono = casa.registro[id]?.icono ?? n.s("i")
@@ -29,7 +32,7 @@ struct TileNodo: View {
         let nombre = n.s("n") ?? e?.nombre ?? id
         let estado = n.b("hide") ? nil : Self.estado(e, atributo: n.s("sc"), dp: casa.registro[id]?.dp)
         let feats = n.ns("f")
-        let equipo = medidor || ["light", "switch", "fan", "input_boolean", "input_select", "humidifier", "media_player", "climate"]
+        let equipo = medidor || ["light", "switch", "fan", "input_boolean", "input_select", "humidifier", "media_player", "climate", "vacuum"]
             .contains(e?.dominio ?? "")
         Tarjeta(padding: 10, encendido: equipo ? on : nil, tinte: color) {
             VStack(alignment: .leading, spacing: 10) {
@@ -116,6 +119,8 @@ struct TileNodo: View {
             return e.estado == "on" ? "Activo" : "Inactivo"
         case "alarm_control_panel": return InicioView.alarma(e.estado)
         case "valve", "cover": return ["open": "Abierta", "closed": "Cerrada", "opening": "Abriendo", "closing": "Cerrando"][e.estado] ?? e.estado
+        case "vacuum": return ["cleaning": "Limpiando", "returning": "Vuelve a la base", "docked": "En la base", "idle": "En pausa",
+                               "paused": "En pausa", "error": "Error"][e.estado] ?? e.estado
         case "script", "scene", "button": return nil
         case "sensor":
             if e.texto("device_class") == "power" { return nil }   // los W van en el círculo

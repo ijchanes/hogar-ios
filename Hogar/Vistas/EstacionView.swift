@@ -7,26 +7,57 @@ struct EstacionView: View {
     @State private var detalle: String?
     @State private var lluviaHoy: Double?
 
-    /// Lo que más importa ahora, en orden: rayos cerca, lluvia, ráfagas fuertes, UV alto; si no, sensación, humedad y viento.
-    static func relevante(_ casa: Casa, _ st: [String: String]) -> (String, String) {
+    /// «Exterior» de Ahora (2026-11-12, pedido del dueño: temperatura y viento siempre, lo demás cuando importa): ícono y color
+    /// por lo más importante: rayos > lluvia > ráfaga fuerte (≥ 25 ámbar, ≥ 40 rojo) > UV desde 3 (ámbar, naranja desde 6, rojo
+    /// desde 8, morado desde 11); el texto siempre trae el viento con su dirección y suma UV, ráfaga y lluvia si aplican.
+    static func relevante(_ casa: Casa, _ st: [String: String]) -> (String, String, Color) {
         let n = { (k: String) in casa.e(st[k])?.numero }
-        if let r = n("rayos"), r > 0 {
-            return ("mdi:weather-lightning", "Rayos\(n("rayos_km").map { " a \(Int($0)) km" } ?? "") · \(Int(r))")
-        }
-        if let i = n("intensidad"), i > 0 { return ("mdi:weather-pouring", "Lloviendo · \(Fmt.num(i, 1)) mm/h") }
-        if let g = n("rafaga"), g >= 30 { return ("mdi:weather-windy", "Ráfagas \(Int(g.rounded())) km/h") }
-        if let uv = n("uv"), uv >= 6 { return ("mdi:weather-sunny-alert", "UV \(Fmt.num(uv, 0)) · \(uv >= 8 ? "muy alto" : "alto")") }
         var partes: [String] = []
-        if let s = n("sensacion"), let t = n("temp"), abs(s - t) >= 1.5 { partes.append("Sens. \(Fmt.grados(s))") }
-        if let h = n("hum") { partes.append("\(Int(h.rounded())) %") }
-        if let v = n("viento") { partes.append("\(Int(v.rounded())) km/h") }
-        return ("mdi:weather-partly-cloudy", partes.isEmpty ? "Estación" : partes.joined(separator: " · "))
+        if let v = n("viento") {
+            let dir = direccion(n("direccion"))
+            partes.append("\(Int(v.rounded())) km/h" + (dir.isEmpty ? "" : " \(dir)"))
+            if let g = n("rafaga"), g - v >= 8 { partes.append("ráf. \(Int(g.rounded()))") }
+        } else if let h = n("hum") { partes.append("\(Int(h.rounded())) %") }
+        let uv = n("uv") ?? 0, g = n("rafaga") ?? 0
+        let llueve = (n("intensidad") ?? 0) > 0
+        let rayos = (n("rayos") ?? 0) > 0
+        if uv >= 3 { partes.append("UV \(Fmt.num(uv, 0))") }
+        if llueve { partes.append("lluvia") }
+        if rayos { partes.append("rayos\(n("rayos_km").map { " a \(Int($0)) km" } ?? "")") }
+        let sub = partes.isEmpty ? "Estación" : partes.joined(separator: " · ")
+        let colorUV: Color = uv >= 11 ? .hogar("purple") : uv >= 8 ? .hogar("red") : uv >= 6 ? .hogar("orange") : .hogar("amber")
+        if rayos { return ("mdi:weather-lightning", sub, .hogar("red")) }
+        if llueve { return ("mdi:weather-pouring", sub, .hogar("blue")) }
+        if g >= 25 { return ("mdi:weather-windy", sub, g >= 40 ? .hogar("red") : .hogar("amber")) }
+        if uv >= 3 { return ("mdi:sun-wireless-outline", sub, colorUV) }
+        return ("mdi:weather-partly-cloudy", sub, .hogar("teal"))
     }
 
+    /// «Exterior» sin estación (Terralta): del pronóstico (`weather.*`: temperatura, viento y UV en sus atributos).
+    static func exteriorPronostico(_ w: Entidad) -> (icono: String, valor: String, sub: String, color: Color)? {
+        guard let t = w.num("temperature") else { return nil }
+        let v = w.num("wind_speed") ?? 0, uv = w.num("uv_index") ?? 0
+        let llueve = ["rainy", "pouring", "lightning-rainy", "snowy-rainy"].contains(w.estado)
+        let rayos = ["lightning", "lightning-rainy"].contains(w.estado)
+        var partes = ["\(Int(v.rounded())) km/h"]
+        if uv >= 3 { partes.append("UV \(Fmt.num(uv, 0))") }
+        if llueve { partes.append("lluvia") }
+        if rayos { partes.append("tormenta") }
+        let sub = partes.joined(separator: " · ")
+        let colorUV: Color = uv >= 11 ? .hogar("purple") : uv >= 8 ? .hogar("red") : uv >= 6 ? .hogar("orange") : .hogar("amber")
+        let valor = Fmt.grados(t)
+        if rayos { return ("mdi:weather-lightning", valor, sub, .hogar("red")) }
+        if llueve { return ("mdi:weather-pouring", valor, sub, .hogar("blue")) }
+        if v >= 25 { return ("mdi:weather-windy", valor, sub, v >= 40 ? .hogar("red") : .hogar("amber")) }
+        if uv >= 3 { return ("mdi:sun-wireless-outline", valor, sub, colorUV) }
+        return (InicioView.iconoClima(w.estado), valor, sub, .hogar("teal"))
+    }
+
+    /// Rosa de 16 vientos en español (NNE, SSO…).
     static func direccion(_ g: Double?) -> String {
         guard let g else { return "" }
-        let d = ["N", "NE", "E", "SE", "S", "SO", "O", "NO"]
-        return d[Int(((g.truncatingRemainder(dividingBy: 360)) / 45).rounded()) % 8]
+        let d = ["N", "NNE", "NE", "ENE", "E", "ESE", "SE", "SSE", "S", "SSO", "SO", "OSO", "O", "ONO", "NO", "NNO"]
+        return d[Int((g.truncatingRemainder(dividingBy: 360) / 22.5).rounded()) % 16]
     }
 
     var body: some View {

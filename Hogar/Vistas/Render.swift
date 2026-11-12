@@ -591,6 +591,9 @@ struct FichaNodo: View {
         let p = txt("p", e), s = txt("s", e)
         let color = Color.hogar(txt("c", e))
         let icono = txt("i", e)
+        // un chip cuyo texto es una plantilla que da vacío se esconde (como mushroom en el web): lluvia sin lluvia, rayos…
+        let oculto = (chip || n.b("chip")) && n.s("p") != nil && p.isEmpty
+        Group { if !oculto {
         Button { ejecutar(n.n("tap"), entidad: e, casa: casa, nav: nav) } label: {
             if chip || n.b("chip") {
                 HStack(spacing: 6) {
@@ -625,7 +628,10 @@ struct FichaNodo: View {
         }
         .buttonStyle(.plain)
         .menuEntidad(e)
-        .task(id: e) {
+        } else {
+            Color.clear.frame(width: 0, height: 0)   // una vista real: el .task de abajo no corre sobre un EmptyView
+        } }
+        .task(id: e) {   // fuera del if: un chip oculto debe seguir suscrito para reaparecer
             for k in ["p", "s", "i", "c"] { if let t = n.s(k) { await casa.suscribirPlantilla(t, entidad: e) } }
         }
     }

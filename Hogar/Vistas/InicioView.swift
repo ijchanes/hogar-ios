@@ -348,11 +348,16 @@ struct FichasAhora: View {
             if let st = a.estacion, let t = casa.e(st["temp"])?.numero {
                 boton(.estacion) {
                     // la estación reemplaza a la ficha del pronóstico: su ícono es la condición de ahora
-                    let (icono, sub) = EstacionView.relevante(casa, st)
+                    let (icono, sub, color) = EstacionView.relevante(casa, st)
                     let cond = casa.e(r.clima).map { InicioView.iconoClima($0.estado) }
-                    Ficha(icono: icono == "mdi:weather-partly-cloudy" ? (cond ?? icono) : icono, valor: Fmt.grados(t), etiqueta: sub, color: .hogar("teal"))
+                    Ficha(icono: icono == "mdi:weather-partly-cloudy" ? (cond ?? icono) : icono, valor: Fmt.grados(t), etiqueta: sub, color: color)
                 }
                 .prioridad(10)
+            }
+            // sin estación (Terralta): «Exterior» desde el pronóstico, con lo mismo que importa (viento, UV, lluvia)
+            if a.estacion == nil, let w = casa.e(r.clima), let x = EstacionView.exteriorPronostico(w) {
+                boton(.clima) { Ficha(icono: x.icono, valor: x.valor, etiqueta: x.sub, color: x.color) }
+                    .prioridad(10)
             }
             if let d = casa.e(a.depto)?.numero, let id = a.depto {
                 detalle(id) { Ficha(icono: "mdi:home-city-outline", valor: Fmt.watts(d), etiqueta: "Depto", color: .hogar("amber")) }.prioridad(25 + Self.consumo(d))
