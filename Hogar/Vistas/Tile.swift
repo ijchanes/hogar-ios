@@ -13,8 +13,13 @@ struct TileNodo: View {
         let id = (n.s("e") == "this.entity_id" ? entidadVar : n.s("e")) ?? ""
         let e = casa.e(id)
         let medidor = e?.dominio == "sensor" && e?.texto("device_class") == "power"
-        let on = medidor ? casa.consumoW(id) != nil : (e?.encendido ?? false)
+        // lavadora / secadora (input_select con su estado: «Lavando», «Secando»…): en marcha = iluminado, con el color de su función
+        let ciclo = e?.dominio == "input_select"
+        let on = medidor ? casa.consumoW(id) != nil
+            : ciclo ? (e?.disponible == true && !ContenidoPieza.estadosEnReposo.contains(e?.estado ?? ""))
+            : (e?.encendido ?? false)
         let color = medidor ? Color.hogar("orange")
+            : ciclo ? ContenidoPieza.colorEquipo(n.s("n") ?? e?.nombre ?? "", n.s("i") ?? "")
             : Climatizacion.color(e) ?? Color.hogar(Self.color(n.s("c"), dominio: String(id.split(separator: ".").first ?? "")))
         // el elegido por el dueño en el registro gana al fijo de la tarjeta web
         let icono = casa.registro[id]?.icono ?? n.s("i")
@@ -22,7 +27,7 @@ struct TileNodo: View {
         let nombre = n.s("n") ?? e?.nombre ?? id
         let estado = n.b("hide") ? nil : Self.estado(e, atributo: n.s("sc"), dp: casa.registro[id]?.dp)
         let feats = n.ns("f")
-        let equipo = medidor || ["light", "switch", "fan", "input_boolean", "humidifier", "media_player", "climate"]
+        let equipo = medidor || ["light", "switch", "fan", "input_boolean", "input_select", "humidifier", "media_player", "climate"]
             .contains(e?.dominio ?? "")
         Tarjeta(padding: 10, encendido: equipo ? on : nil, tinte: color) {
             VStack(alignment: .leading, spacing: 10) {

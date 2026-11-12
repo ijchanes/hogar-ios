@@ -521,11 +521,14 @@ struct ContenidoPieza: View {
         return .hogar("blue")
     }
 
+    /// estados de lavadora / secadora / equipos que no están funcionando
+    static let estadosEnReposo: Set<String> = ["Apagada", "Apagado", "Inactiva", "Lista", "Listo", "Terminó", "Ropa adentro", "off", "idle"]
+
     static func equipo(_ e: Entidad?) -> (String, Bool) {
         guard let e, e.disponible else { return ("–", false) }
         if e.dominio == "sensor", let w = e.numero { return (Fmt.watts(w), w > 5) }
         if e.dominio == "input_boolean" { return (e.estado == "on" ? "En ciclo" : "Listo", e.estado == "on") }
-        return (e.estado, !["Apagada", "Apagado", "Inactiva", "Lista", "off", "idle"].contains(e.estado))
+        return (e.estado, !estadosEnReposo.contains(e.estado))
     }
 
     static func nombreApertura(_ e: Entidad?) -> String {
