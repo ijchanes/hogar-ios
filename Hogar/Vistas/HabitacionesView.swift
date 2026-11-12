@@ -303,7 +303,6 @@ struct FichaPieza: View {
         let todas = ([pieza] + (casa.manifiesto?.hijas(de: pieza) ?? []))
         let luces = todas.flatMap(\.luces)
         let on = luces.filter { casa.e($0.e)?.estado == "on" }.count
-        let co2 = casa.e(pieza.co2)?.numero
         let ambar = Color.hogar("amber")
         VStack(alignment: .leading, spacing: 6) {
             HStack(alignment: .top, spacing: 4) {
@@ -318,7 +317,7 @@ struct FichaPieza: View {
                     fila(Array(ins.prefix(3)), resto: max(0, ins.count - 3))
                     fila(Array(ins.prefix(2)), resto: max(0, ins.count - 2))
                 }
-                if let co2 { Circle().fill(Self.colorCO2(co2)).frame(width: 8, height: 8).padding(.top, 3) }
+                if let c = Self.colorAire(pieza, casa) { Circle().fill(c).frame(width: 8, height: 8).padding(.top, 3) }
             }
             Text(pieza.nombreCorto).font(.footnote.weight(.semibold)).lineLimit(1).minimumScaleFactor(0.75)
             // temperatura · humedad y, si hay, las luces prendidas en ámbar (💡 n/total)
@@ -359,6 +358,18 @@ struct FichaPieza: View {
         .chartXAxis(.hidden).chartYAxis(.hidden)
         .frame(height: 20)
         .allowsHitTesting(false)
+    }
+
+    /// Punto de la ficha (2026-11-12, pedido del dueño): lo peor entre CO₂, PM2,5 (OMS 12 / 35 µg/m³) y humedad (ámbar sobre
+    /// 65 % o bajo 30 %, rojo sobre 80 %; no en lo exterior). nil si la pieza no mide nada de eso.
+    static func colorAire(_ p: Manifiesto.Pieza, _ casa: Casa) -> Color? {
+        var peor: Int?   // 0 verde, 1 ámbar, 2 rojo
+        func suma(_ n: Int) { peor = max(peor ?? 0, n) }
+        if let v = casa.e(p.co2)?.numero { suma(v <= 1000 ? 0 : v <= 1500 ? 1 : 2) }
+        if let v = casa.e(p.pm25)?.numero { suma(v <= 12 ? 0 : v <= 35 ? 1 : 2) }
+        if !p.exterior, let v = casa.e(p.hum)?.numero { suma(v > 80 ? 2 : (v > 65 || v < 30) ? 1 : 0) }
+        guard let peor else { return nil }
+        return [Color.hogar("green"), Color.hogar("amber"), Color.hogar("red")][peor]
     }
 
     static func colorCO2(_ v: Double) -> Color {

@@ -652,7 +652,29 @@ struct FichaNodo: View {
 struct TabsNodo: View {
     let n: Nodo
     @State private var i = Int(ProcessInfo.processInfo.environment["HOGAR_SUBTAB"] ?? "") ?? 0   // DEBUG (capturas): pestaña inicial
+    @State private var abierto = !(ProcessInfo.processInfo.environment["HOGAR_PLEGABLE"] ?? "").isEmpty   // DEBUG (capturas): desplegado
     var body: some View {
+        // plegable (2026-11-12, «Ambiente» de cada habitación): un título con flecha que despliega las pestañas
+        if let titulo = n.s("plegable") {
+            VStack(alignment: .leading, spacing: 4) {
+                Button { withAnimation(.snappy) { abierto.toggle() } } label: {
+                    HStack {
+                        Text(titulo).font(.title3.weight(.semibold))
+                        Spacer()
+                        Image(systemName: "chevron.down").font(.footnote.weight(.semibold)).foregroundStyle(.secondary)
+                            .rotationEffect(.degrees(abierto ? 180 : 0))
+                    }
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                if abierto { contenido }
+            }
+        } else {
+            contenido
+        }
+    }
+
+    @ViewBuilder private var contenido: some View {
         let tabs = n.ns("tabs")
         VStack(alignment: .leading, spacing: 10) {
             if tabs.count > 1 {

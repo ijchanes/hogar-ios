@@ -125,6 +125,7 @@ struct Manifiesto: Decodable {
         let exterior: Bool
         let luces: [Par]
         let temp, hum, co2: String?
+        var pm25: String?   // 2026-11-12: el punto de la ficha toma lo peor entre CO₂, PM2,5 y humedad
         let temp_lenta: Bool?
         let ventanas, puertas: [String]
         let termostatos: [Par]
