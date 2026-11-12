@@ -198,7 +198,7 @@ struct ControlesEntidad: View {
             if e?.attrs["hvac_modes"] as? [String] != nil, ((e?.attrs["hvac_modes"] as? [String]) ?? []).contains("cool") {
                 AireAcondicionado(entidad: entidad)
             } else {
-                Termostato(nombre: e?.nombre ?? "", entidad: entidad)
+                Termostato(nombre: "", entidad: entidad)
             }
         case "media_player": ReproductorView(pieza: "", nombre: e?.nombre ?? "", entidad: entidad)
         case "input_number", "number":

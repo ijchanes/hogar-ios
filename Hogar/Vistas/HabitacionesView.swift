@@ -453,7 +453,7 @@ struct ContenidoPieza: View {
             if hayClima {
                 Seccion(titulo: "Clima", icono: "mdi:thermostat") {
                     VStack(spacing: 10) {
-                        ForEach(pieza.termostatos, id: \.e) { Termostato(nombre: $0.n, entidad: $0.e) }
+                        ForEach(pieza.termostatos, id: \.e) { Termostato(nombre: pieza.termostatos.count > 1 ? $0.n : "", entidad: $0.e) }
                         if let ac = pieza.ac { AireAcondicionado(entidad: ac) }
                         if let f = pieza.purificador { FilaInterruptor(nombre: "Purificador", entidad: f, icono: "mdi:air-purifier", presencia: pieza.presencia) }
                         if let f = pieza.extractor { FilaInterruptor(nombre: "Extractor", entidad: f, icono: "mdi:fan") }
@@ -474,7 +474,7 @@ struct ContenidoPieza: View {
                             let (v, activo) = Self.equipo(casa.e(q.e))
                             // tocar abre su gráfico de consumo (2026-10-23: refri y freezer salieron del Homelab de Marbella)
                             Button { Presentador.hoja(casa) { DetalleEntidad(entidad: q.e) } } label: {
-                                Ficha(icono: q.i, valor: v, etiqueta: q.n, color: .hogar("blue"), activa: activo)
+                                Ficha(icono: q.i, valor: v, etiqueta: q.n, color: Self.colorEquipo(q.n, q.i), activa: activo, equipo: true)
                             }
                             .buttonStyle(.plain)
                         }
@@ -507,6 +507,18 @@ struct ContenidoPieza: View {
                 }
             }
         }
+    }
+
+    /// Color de un equipo en marcha según su función (2026-11-12, pedido del dueño): agua azul (lavadora), calor naranja
+    /// (secadora, horno), lavavajillas turquesa, frío cian (refri, freezer); otro, azul.
+    static func colorEquipo(_ nombre: String, _ icono: String) -> Color {
+        let t = (nombre + " " + icono).lowercased()
+        if t.contains("secad") || t.contains("tumble") || t.contains("horno") || t.contains("oven") || t.contains("encimera") { return .hogar("orange") }
+        if t.contains("lavavaj") || t.contains("dishwasher") { return .hogar("teal") }
+        if t.contains("refri") || t.contains("freez") || t.contains("fridge") { return .hogar("cyan") }
+        if t.contains("lavadora") || t.contains("washing") { return .hogar("blue") }
+        if t.contains("deshum") { return Climatizacion.frio }
+        return .hogar("blue")
     }
 
     static func equipo(_ e: Entidad?) -> (String, Bool) {
@@ -583,9 +595,10 @@ struct FilaInterruptor: View {
         let on = e?.estado == "on"
         let sub = on ? [e?.texto("preset_mode").map(Rasgo.traducir), e?.num("percentage").map { "\(Int($0)) %" }]
             .compactMap { $0 }.joined(separator: " · ") : ""
-        Tarjeta(padding: 12) {
+        let tinte = Climatizacion.color(e) ?? Color.hogar("blue")
+        Tarjeta(padding: 12, encendido: on ? true : nil, tinte: tinte) {
             HStack(spacing: 12) {
-                Icono(nombre: icono, tam: 20).foregroundStyle(on ? (Climatizacion.color(e) ?? Color.hogar("blue")) : .secondary).frame(width: 26)
+                Icono(nombre: icono, tam: 20).foregroundStyle(on ? tinte : .secondary).frame(width: 26)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(nombre)
                     if !sub.isEmpty { Text(sub).font(.caption).foregroundStyle(.secondary) }
@@ -610,21 +623,24 @@ struct FilaInterruptor: View {
 
 struct Termostato: View {
     @Environment(Casa.self) private var casa
+    /// subtítulo opcional (circuito o pieza); el título siempre es «Calefacción»
     let nombre: String
     let entidad: String
 
     var body: some View {
         let e = casa.e(entidad)
         let objetivo = e?.num("temperature")
-        let calentando = e?.texto("hvac_action") == "heating"
-        Tarjeta(padding: 12) {
+        let act = e?.texto("hvac_action") ?? ""
+        let calentando = act == "heating" || act == "preheating"
+        let titulo = nombre.isEmpty || nombre == "Calefacción" ? "Calefacción" : "Calefacción · \(nombre)"
+        Tarjeta(padding: 12, encendido: calentando ? true : nil, tinte: Climatizacion.calor) {
             HStack(spacing: 12) {
-                Icono(nombre: calentando ? "mdi:fire" : "mdi:thermostat", tam: 20)
+                Icono(nombre: "mdi:radiator", tam: 20)
                     .foregroundStyle(calentando ? Climatizacion.calor : .secondary).frame(width: 26)
                 VStack(alignment: .leading, spacing: 1) {
-                    Text(nombre)
+                    Text(titulo)
                     Text("Ahora \(Fmt.grados(e?.num("current_temperature")))" + (calentando ? " · calentando" : ""))
-                        .font(.caption).foregroundStyle(.secondary)
+                        .font(.caption).foregroundStyle(calentando ? Climatizacion.calor : .secondary)
                 }
                 Spacer()
                 if e?.estado != "off", let objetivo {
@@ -648,7 +664,9 @@ struct AireAcondicionado: View {
     var body: some View {
         let e = casa.e(entidad)
         let disponibles = ((e?.attrs["hvac_modes"] as? [String]) ?? ["off", "cool", "heat"]).filter { Self.modos[$0] != nil }
-        Tarjeta(padding: 12) {
+        let colorAC = Climatizacion.color(e)
+        let acOn = !["off", "unavailable", "unknown"].contains(e?.estado ?? "off") && colorAC != nil && colorAC != .secondary
+        Tarjeta(padding: 12, encendido: acOn ? true : nil, tinte: colorAC ?? .secondary) {
             VStack(alignment: .leading, spacing: 10) {
                 HStack(spacing: 12) {
                     Icono(nombre: "mdi:air-conditioner", tam: 20)

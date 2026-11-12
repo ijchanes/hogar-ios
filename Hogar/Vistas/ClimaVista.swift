@@ -377,7 +377,7 @@ struct ClimaEquipos: View {
                 let termos = ps.flatMap { p in p.termostatos.map { (p.nombreCorto, $0) } }
                 if !termos.isEmpty {
                     Seccion(titulo: "Calefacción", icono: "mdi:radiator") {
-                        VStack(spacing: 10) { ForEach(termos, id: \.1.e) { Termostato(nombre: "\($0.0) · \($0.1.n)", entidad: $0.1.e) } }
+                        VStack(spacing: 10) { ForEach(termos, id: \.1.e) { Termostato(nombre: $0.0, entidad: $0.1.e) } }
                     }
                 }
             }
