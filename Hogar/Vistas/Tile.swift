@@ -17,6 +17,8 @@ struct TileNodo: View {
         let ciclo = e?.dominio == "input_select"
         let on = medidor ? casa.consumoW(id) != nil
             : ciclo ? (e?.disponible == true && !ContenidoPieza.estadosEnReposo.contains(e?.estado ?? ""))
+            // clima: iluminado solo si de verdad hace algo (calefacción en `auto` sin calentar = apagada)
+            : e?.dominio == "climate" ? (Climatizacion.color(e).map { $0 != Color.secondary } ?? false)
             : (e?.encendido ?? false)
         let color = medidor ? Color.hogar("orange")
             : ciclo ? ContenidoPieza.colorEquipo(n.s("n") ?? e?.nombre ?? "", n.s("i") ?? "")
