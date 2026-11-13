@@ -83,6 +83,8 @@ struct Manifiesto: Decodable {
         let nombre: String
         /// id corto («q6», «edge»), VIN (lo lee la app del adaptador OBD para saber de qué auto es), nombre corto y tipo («ev» / «gasolina»)
         let id, vin, corto, tipo: String?
+        /// 2026-11-13: alerta de nivel bajo en el Inicio (bencina del Edge, batería del Q6): bajo `bajo` % aparece, sobre `rearmar` % se re-arma
+        let alerta: AlertaNivel?
         let foto: String?
         let usuarios: [String]?
         let carga, autonomia, energia, maxima, lectura, velocidad, exterior, bat12, v12, odometro, consumo, celdas: String?
@@ -98,6 +100,8 @@ struct Manifiesto: Decodable {
         /// fichas del catálogo se agrupan por su `seccion`. Sin esto (manifiesto viejo) = el grupo «Batería» de antes
         let secciones: [SeccionAuto]?
     }
+
+    struct AlertaNivel: Decodable { let bajo, rearmar: Double; let titulo: String }
 
     struct SeccionAuto: Decodable, Identifiable, Hashable {
         let id, titulo, icono: String

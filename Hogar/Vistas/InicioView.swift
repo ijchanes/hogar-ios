@@ -26,6 +26,7 @@ struct InicioView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
                 EstadoConexion()
+                AlertasAuto()   // bencina / batería baja (2026-11-13): persistente hasta descartar o hasta que el nivel suba
                     .task {   // DEBUG: HOGAR_HOJA=clima|luces|… abre esa hoja del inicio (capturas del simulador)
                         if let h = ProcessInfo.processInfo.environment["HOGAR_HOJA"].flatMap(Hoja.init(rawValue:)), hoja == nil {
                             try? await Task.sleep(nanoseconds: 1_500_000_000)

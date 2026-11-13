@@ -26,6 +26,15 @@ final class EnVivo {
     }
     var wallboxEncendida: Bool { !Activity<WallboxAtributos>.activities.isEmpty }
 
+    /// Ajustes → «Alerta de nivel del auto» (por omisión, sí): Live Activity «Nivel bajo» (bencina del Edge, batería del Q6).
+    var nivelAuto: Bool {
+        get { Lector.compartidos.object(forKey: "nivel.auto") as? Bool ?? true }
+        set {
+            Lector.compartidos.set(newValue, forKey: "nivel.auto")
+            Task { await reportarPreferenciaNivel(newValue); if !newValue { await apagarNivel() } }
+        }
+    }
+
     var encendida: Bool { !Activity<ConsumoAtributos>.activities.isEmpty }
     var permitida: Bool { ActivityAuthorizationInfo().areActivitiesEnabled }
 
@@ -36,12 +45,15 @@ final class EnVivo {
         Task { for await a in Activity<ConsumoAtributos>.activityUpdates { observar(a) } }
         Activity<WallboxAtributos>.activities.forEach(observarWallbox)
         Task { for await a in Activity<WallboxAtributos>.activityUpdates { observarWallbox(a) } }
+        Activity<NivelAutoAtributos>.activities.forEach(observarNivel)
+        Task { for await a in Activity<NivelAutoAtributos>.activityUpdates { observarNivel(a) } }
         if #available(iOS 17.2, *), !inicioObservado {
             inicioObservado = true
             Task { for await t in Activity<ConsumoAtributos>.pushToStartTokenUpdates { await registrar("inicio", t) } }
             Task { for await t in Activity<WallboxAtributos>.pushToStartTokenUpdates { await registrar("inicio_wb", t) } }
+            Task { for await t in Activity<NivelAutoAtributos>.pushToStartTokenUpdates { await registrar("inicio_nivel", t) } }
         }
-        Task { await reportarPreferencia(wallboxAuto) }
+        Task { await reportarPreferencia(wallboxAuto); await reportarPreferenciaNivel(nivelAuto) }
     }
 
     func encender() async throws {
@@ -95,6 +107,59 @@ final class EnVivo {
         Task { for await t in a.pushTokenUpdates { await registrar("actividad_wb", t) } }
     }
 
+    // MARK: Nivel bajo (2026-11-13)
+
+    /// Con la app abierta: enciende la alerta de los autos bajo su umbral (si no está descartada) y quita la de los que ya
+    /// subieron del `rearmar`. Cerrada, la enciende y actualiza hogar-push por push-to-start.
+    func sincronizarNivel(_ autos: [(a: Manifiesto.Auto, nivel: Double?, km: Double?, descartada: Bool)]) async {
+        guard nivelAuto, permitida else { return }
+        for (a, nivel, km, descartada) in autos {
+            guard let id = a.id, let al = a.alerta, let n = nivel else { continue }
+            let viva = Activity<NivelAutoAtributos>.activities.first { $0.attributes.auto == id }
+            if n >= al.rearmar { if let v = viva { await v.end(nil, dismissalPolicy: .immediate) }; continue }
+            guard n < al.bajo, !descartada else { continue }
+            let c = ActivityContent(state: NivelAutoAtributos.ContentState(nivel: n, km: km, t: Date().timeIntervalSince1970),
+                                    staleDate: Date().addingTimeInterval(8 * 3600))
+            if let v = viva { await v.update(c); continue }
+            let atr = NivelAutoAtributos(auto: id, nombre: a.nombre, gasolina: a.tipo == "gasolina", titulo: al.titulo,
+                                         umbral: al.bajo, inicio: Date().timeIntervalSince1970)
+            if let nueva = try? Activity.request(attributes: atr, content: c, pushType: .token) { observarNivel(nueva) }
+        }
+    }
+
+    /// «Descartar» en la app: se quita de la pantalla de bloqueo y hogar-push no la vuelve a encender hasta que el nivel suba
+    func descartarNivel(_ id: String) async {
+        for a in Activity<NivelAutoAtributos>.activities where a.attributes.auto == id { await a.end(nil, dismissalPolicy: .immediate) }
+        _ = await Lector.script("hogar_app_push_token", datos: ["tipo": "nivel_descartado", "auto": id, "dispositivo": dispositivo], sitio: .terralta)
+    }
+
+    func apagarNivel() async {
+        for a in Activity<NivelAutoAtributos>.activities { await a.end(nil, dismissalPolicy: .immediate) }
+    }
+
+    /// El token de cada actividad (una por auto); si la actividad termina sin que la app la haya cerrado (la quitaron de la
+    /// pantalla de bloqueo), se avisa a hogar-push para que no la vuelva a encender
+    private func observarNivel(_ a: Activity<NivelAutoAtributos>) {
+        guard observando.insert(a.id).inserted else { return }
+        let id = a.attributes.auto
+        Task { for await t in a.pushTokenUpdates { await registrar("actividad_nivel", t, auto: id) } }
+        Task {
+            for await e in a.activityStateUpdates where e == .dismissed {
+                _ = await Lector.script("hogar_app_push_token", datos: ["tipo": "nivel_descartado", "auto": id, "dispositivo": dispositivo], sitio: .terralta)
+            }
+        }
+    }
+
+    private func reportarPreferenciaNivel(_ si: Bool) async {
+        let tipo = si ? "nivel_si" : "nivel_no"
+        guard Lector.compartidos.string(forKey: "apns.nivel.pref") != tipo
+              || Lector.compartidos.double(forKey: "apns.nivel.pref.t") < Date().timeIntervalSince1970 - 86_400 else { return }
+        if await Lector.script("hogar_app_push_token", datos: ["tipo": tipo, "dispositivo": dispositivo], sitio: .terralta) {
+            Lector.compartidos.set(tipo, forKey: "apns.nivel.pref")
+            Lector.compartidos.set(Date().timeIntervalSince1970, forKey: "apns.nivel.pref.t")
+        }
+    }
+
     private func reportarPreferencia(_ si: Bool) async {
         let tipo = si ? "wb_si" : "wb_no"
         guard Lector.compartidos.string(forKey: "apns.wb.pref") != tipo
@@ -117,14 +182,16 @@ final class EnVivo {
 
     private var dispositivo: String { UIDevice.current.identifierForVendor?.uuidString ?? "desconocido" }
 
-    private func registrar(_ tipo: String, _ token: Data) async {
+    private func registrar(_ tipo: String, _ token: Data, auto: String? = nil) async {
         let hex = token.map { String(format: "%02x", $0) }.joined()
-        guard Lector.compartidos.string(forKey: "apns.\(tipo)") != hex
-              || Lector.compartidos.double(forKey: "apns.\(tipo).t") < Date().timeIntervalSince1970 - 86_400 else { return }
-        if await Lector.script("hogar_app_push_token", datos: ["tipo": tipo, "token": hex, "dispositivo": dispositivo],
-                               sitio: .terralta) {
-            Lector.compartidos.set(hex, forKey: "apns.\(tipo)")
-            Lector.compartidos.set(Date().timeIntervalSince1970, forKey: "apns.\(tipo).t")
+        let clave = auto.map { "\(tipo).\($0)" } ?? tipo
+        guard Lector.compartidos.string(forKey: "apns.\(clave)") != hex
+              || Lector.compartidos.double(forKey: "apns.\(clave).t") < Date().timeIntervalSince1970 - 86_400 else { return }
+        var datos: [String: Any] = ["tipo": tipo, "token": hex, "dispositivo": dispositivo]
+        if let auto { datos["auto"] = auto }
+        if await Lector.script("hogar_app_push_token", datos: datos, sitio: .terralta) {
+            Lector.compartidos.set(hex, forKey: "apns.\(clave)")
+            Lector.compartidos.set(Date().timeIntervalSince1970, forKey: "apns.\(clave).t")
         }
     }
 }

@@ -16,6 +16,7 @@ struct AjustesView: View {
     @State private var enVivo = EnVivo.shared.encendida
     @State private var errorEnVivo: String?
     @State private var wallbox = EnVivo.shared.wallboxAuto
+    @State private var nivelAuto = EnVivo.shared.nivelAuto
 
     static func permiso(_ a: CLAuthorizationStatus) -> String {
         switch a {
@@ -104,6 +105,11 @@ struct AjustesView: View {
                     Toggle("Wallbox al cargar", isOn: Binding(get: { wallbox }, set: { v in
                         wallbox = v
                         EnVivo.shared.wallboxAuto = v
+                    }))
+                    // 2026-11-13: tercera Live Activity: bencina del Edge < 20 %, batería del Q6 < 40 %
+                    Toggle("Alerta de nivel del auto", isOn: Binding(get: { nivelAuto }, set: { v in
+                        nivelAuto = v
+                        EnVivo.shared.nivelAuto = v
                     }))
                 } header: {
                     Text("Pantalla bloqueada")

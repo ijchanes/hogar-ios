@@ -15,6 +15,7 @@ struct HogarWidgets: WidgetBundle {
         EstadoCasaWidget()
         ConsumoEnVivoWidget()
         WallboxEnVivoWidget()
+        NivelAutoEnVivoWidget()
     }
 }
 
@@ -323,5 +324,72 @@ private struct PieWallbox: View {
     static func duracion(_ s: TimeInterval) -> String {
         let m = max(0, Int(s) / 60)
         return m >= 60 ? "\(m / 60) h \(m % 60) min" : "\(m) min"
+    }
+}
+
+
+// MARK: - Live Activity «Nivel bajo» (2026-11-13)
+
+struct NivelAutoEnVivoWidget: Widget {
+    var body: some WidgetConfiguration {
+        ActivityConfiguration(for: NivelAutoAtributos.self) { ctx in
+            BloqueoNivel(atr: ctx.attributes, estado: ctx.state)
+                .padding(.horizontal, 16).padding(.vertical, 12)
+                .activityBackgroundTint(Color.black.opacity(0.55))
+                .activitySystemActionForegroundColor(.white)
+        } dynamicIsland: { ctx in
+            let a = ctx.attributes, e = ctx.state
+            let color: Color = (e.nivel ?? 100) < a.umbral / 2 ? .red : .orange
+            let icono = a.gasolina ? "fuelpump.fill" : "battery.25percent"
+            return DynamicIsland {
+                DynamicIslandExpandedRegion(.leading) {
+                    Label(a.titulo, systemImage: icono).font(.caption).foregroundStyle(color)
+                }
+                DynamicIslandExpandedRegion(.trailing) {
+                    Text(e.nivel.map { "\(Int($0.rounded())) %" } ?? "—").font(.title3.weight(.semibold)).monospacedDigit()
+                }
+                DynamicIslandExpandedRegion(.bottom) {
+                    Text(a.nombre + (e.km.map { " · ~\(Int($0.rounded())) km" } ?? "")).font(.caption).foregroundStyle(.secondary)
+                }
+            } compactLeading: {
+                Image(systemName: icono).foregroundStyle(color)
+            } compactTrailing: {
+                Text(e.nivel.map { "\(Int($0.rounded()))%" } ?? "—").monospacedDigit().foregroundStyle(color)
+            } minimal: {
+                Image(systemName: icono).foregroundStyle(color)
+            }
+        }
+    }
+}
+
+private struct BloqueoNivel: View {
+    let atr: NivelAutoAtributos
+    let estado: NivelAutoAtributos.ContentState
+
+    var body: some View {
+        let n = estado.nivel
+        let color: Color = (n ?? 100) < atr.umbral / 2 ? .red : .orange
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 6) {
+                Image(systemName: atr.gasolina ? "fuelpump.fill" : "battery.25percent").foregroundStyle(color)
+                Text(atr.titulo).font(.caption.weight(.semibold)).foregroundStyle(color)
+                Spacer()
+                Text(atr.nombre).font(.caption).foregroundStyle(.secondary)
+            }
+            HStack(alignment: .firstTextBaseline) {
+                Text(n.map { "\(Int($0.rounded())) %" } ?? "—").font(.system(.largeTitle, design: .rounded).weight(.semibold))
+                    .monospacedDigit()
+                if let km = estado.km { Text("~\(Int(km.rounded())) km").font(.subheadline).foregroundStyle(.secondary) }
+                Spacer()
+            }
+            ProgressView(value: min(1, max(0, (n ?? 0) / 100))).tint(color)
+            HStack {
+                Text(atr.gasolina ? "Hora de cargar bencina" : "Hora de cargar el auto")
+                Spacer()
+                Text("lectura \(Date(timeIntervalSince1970: estado.t).formatted(date: .omitted, time: .shortened))")
+            }
+            .font(.caption2).foregroundStyle(.secondary)
+        }
+        .foregroundStyle(.white)
     }
 }
