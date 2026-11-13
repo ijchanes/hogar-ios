@@ -16,7 +16,7 @@ struct InicioView: View {
 
     /// Bloques del inicio (en el orden por defecto); Personalizar los reordena, oculta o suma secciones de otras vistas.
     static let bloques: [Unidad] = [("cabecera", "Saludo, familia y clima"),
-                                    ("atencion", "Atención (alertas)"), ("ahora", "Ahora"), ("auto", "Auto"), ("resumen", "Resumen de la casa"),
+                                    ("atencion", "Atención (alertas)"), ("ahora", "Ahora"), ("auto", "Auto · Audi Q6"), ("auto_edge", "Auto · Ford Edge"), ("resumen", "Resumen de la casa"),
                                     ("energia", "Energía"), ("clima", "Clima interior"), ("favoritos", "Favoritos"),
                                     ("flujos", "Flujos"), ("habitaciones", "Habitaciones"), ("actividad", "Actividad")]
         .map { Unidad(id: $0.0, titulo: $0.1, nodos: []) }
@@ -99,7 +99,10 @@ struct InicioView: View {
                         GrillaPrioridad(columnas: 3, espacio: 10) { FichasAhora(m: m, hoja: $hoja) }   // de lo más relevante a lo menos (31-oct)
                     }
                     .grupo()
-            case "auto": ForEach(casa.autos, id: \.nombre) { AutoResumen(a: $0).grupo() }
+            case "auto":   // el Q6 (o el único auto de un manifiesto viejo); el Edge tiene su propio bloque para poder ocultarlo (2026-11-13)
+                if let a = casa.autos.first(where: { $0.id == nil || $0.id == "q6" }) { AutoResumen(a: a).grupo() }
+            case "auto_edge":
+                if let a = casa.autos.first(where: { $0.id == "edge" }) { AutoResumen(a: a).grupo() }
             case "resumen": ResumenCasa()
             case "energia":
                     VStack(alignment: .leading, spacing: 10) {

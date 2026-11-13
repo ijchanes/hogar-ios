@@ -535,7 +535,12 @@ struct ActividadReciente: View {
 
     private func cargar() async {
         if let a = casa.manifiesto?.actividad?.avisos {
-            avisos = await casa.registro([a], horas: 72).filter { $0.mensaje != nil }
+            let ocultar = casa.manifiesto?.actividad?.ocultar ?? []
+            avisos = await casa.registro([a], horas: 72).filter { ev in
+                guard let m = ev.mensaje else { return false }
+                let texto = "\(ev.nombre) \(m)"
+                return !ocultar.contains { texto.range(of: $0, options: [.regularExpression, .caseInsensitive]) != nil }
+            }
         }
         let reglas = casa.manifiesto?.actividad?.entidades ?? [:]
         var vanos: [String: (String, Bool)] = [:]   // entidad → (texto, es ventana)

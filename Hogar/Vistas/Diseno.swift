@@ -99,9 +99,11 @@ enum Unidades {
     static func ordenar(_ base: [Unidad], _ p: PrefsVista, catalogo: (String) -> Unidad?) -> [Unidad] {
         var todas = base + p.extra.compactMap { k in catalogo(k).map { Unidad(id: "x:" + k, titulo: $0.titulo, nodos: $0.nodos) } }
         let pos = Dictionary(uniqueKeysWithValues: p.orden.enumerated().map { ($1, $0) })
-        todas = todas.enumerated().sorted { a, b in
-            (pos[a.element.id] ?? 10_000 + a.offset) < (pos[b.element.id] ?? 10_000 + b.offset)
-        }.map(\.element)
+        // un bloque que el usuario aún no ordenó (p. ej. «auto_edge», 2026-11-13) queda justo detrás del que lo precede en el orden base
+        var clave: [String: Double] = [:]
+        var previo = -1.0
+        for u in todas { if let q = pos[u.id] { previo = Double(q) } else { previo += 0.001 }; clave[u.id] = previo }
+        todas = todas.sorted { (clave[$0.id] ?? 0) < (clave[$1.id] ?? 0) }
         return todas.filter { !p.ocultas.contains($0.id) }
     }
 

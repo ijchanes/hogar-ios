@@ -221,6 +221,8 @@ struct Manifiesto: Decodable {
     struct Actividad: Decodable {
         let entidades: [String: Regla]
         let avisos: String?
+        /// 2026-11-13: expresiones (sin distinguir mayúsculas) de avisos viejos y verbosos que la pestaña Avisos esconde
+        let ocultar: [String]?
         /// estado → [texto, ícono, color]
         struct Regla: Decodable { let cat: String; let estados: [String: [String]] }
     }

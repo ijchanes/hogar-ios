@@ -137,15 +137,15 @@ private let fondoAuto = RadialGradient(colors: [Color(red: 0.165, green: 0.165, 
 
 struct AutoResumen: View {
     @Environment(Casa.self) private var casa
-    @Environment(Navegador.self) private var nav
+    @Environment(Navegador.self) private var nav: Navegador?   // dentro de una hoja (habitación) puede no haber navegador
     let a: Manifiesto.Auto
 
     var body: some View {
         let l = LecturaAuto(a, casa)
-        Button { if let id = a.id { casa.autoSel = id }; nav.ruta.append(.nativa("auto")) } label: {
+        Button { if let id = a.id { casa.autoSel = id }; nav?.ruta.append(.nativa("auto")) } label: {
             VStack(alignment: .leading, spacing: 10) {
                 HStack(spacing: 6) {
-                    if a.tipo == "gasolina" { Image(systemName: "car.side").font(.system(size: 15)).foregroundStyle(.secondary) }
+                    if a.tipo == "gasolina" { LogoFord(tam: 20) }
                     else { Icono(nombre: AnillosAudi.nombre, tam: 17).foregroundStyle(.secondary) }
                     Text(casa.autos.count > 1 ? (a.corto ?? a.nombre) : "Auto").font(.title3.bold()).foregroundStyle(.primary)
                     Image(systemName: "chevron.right").font(.caption.weight(.semibold)).foregroundStyle(.tertiary)
@@ -495,7 +495,9 @@ struct AutoDetalle: View {
         VStack(spacing: 10) {
             HStack(alignment: .firstTextBaseline) {
                 VStack(alignment: .leading, spacing: 4) {
-                    if a.tipo != "gasolina" { LogoAudi(tam: 30).foregroundStyle(.white.opacity(0.9)) }   // 2026-11-01: los anillos sobre el nombre
+                    // 2026-11-01: los anillos sobre el nombre; 2026-11-13: el óvalo de Ford en el Edge, de la misma altura, así al
+                    // cambiar de auto el encabezado no se mueve
+                    if a.tipo == "gasolina" { LogoFord(tam: 30) } else { LogoAudi(tam: 30).foregroundStyle(.white.opacity(0.9)) }
                     Text(a.nombre).font(.title2.weight(.semibold))
                     HStack(spacing: 6) {
                         Circle().fill(l.estado.color).frame(width: 8, height: 8).shadow(color: l.estado.color, radius: 4)
@@ -950,5 +952,23 @@ struct AlertasAuto: View {
         .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(color.opacity(0.35), lineWidth: 1))
         .contentShape(Rectangle())
         .onTapGesture { casa.autoSel = id; nav.ruta.append(.nativa("auto")) }
+    }
+}
+
+
+/// Óvalo de Ford (2026-11-13): el logo del Edge, de la misma altura de recuadro que `LogoAudi` para que las tarjetas de los dos
+/// autos se alineen. Dibujado (no es el archivo oficial): óvalo azul, borde blanco y «Ford» en cursiva.
+struct LogoFord: View {
+    var tam: CGFloat = 20
+
+    var body: some View {
+        let h = tam * 0.72, w = h * 2.5
+        ZStack {
+            Ellipse().fill(Color(red: 0.0, green: 0.2, blue: 0.47))
+            Ellipse().strokeBorder(Color.white.opacity(0.92), lineWidth: max(1, h * 0.05)).padding(h * 0.07)
+            Text("Ford").font(.custom("SnellRoundhand-Bold", size: h * 0.66)).foregroundStyle(.white).offset(y: -h * 0.03)
+        }
+        .frame(width: w, height: h)
+        .frame(height: tam)
     }
 }

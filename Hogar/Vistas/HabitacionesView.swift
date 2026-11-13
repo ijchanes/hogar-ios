@@ -422,6 +422,9 @@ struct ContenidoPieza: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 22) {
+            if pieza.id == "estacionamientos" {   // los autos de la casa, con su nivel y estado (2026-11-13)
+                ForEach(casa.autos, id: \.nombre) { AutoResumen(a: $0).grupo() }
+            }
             if pieza.temp != nil || pieza.hum != nil || pieza.co2 != nil {
                 LazyVGrid(columns: cols, spacing: 10) {
                     if let t = pieza.temp {
