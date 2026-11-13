@@ -120,6 +120,29 @@ final class AutoQ6: NSObject {
         }
     }
 
+    /// «Conectar a» (Ajustes, 2026-11-13): «auto» = el primer adaptador que aparezca (de cualquiera de los autos) o el id de un
+    /// auto para conectarse solo a su adaptador (los dos autos duermen en el mismo garage y el iPhone conectaba antes al otro).
+    var destino: String {
+        get { UserDefaults.standard.string(forKey: "auto.destino") ?? "auto" }
+        set { UserDefaults.standard.set(newValue, forKey: "auto.destino") }
+    }
+
+    /// Cambia el destino: suelta el adaptador que esté conectado si no es el elegido y deja pendiente solo el del auto elegido.
+    func elegirDestino(_ id: String) {
+        destino = id
+        if let p = periferico, p.state != .disconnected, id != "auto", mapa[p.identifier.uuidString] != id {
+            central?.cancelPeripheralConnection(p)
+        }
+        candidatos.values.filter { $0.state == .connecting && (id != "auto") && mapa[$0.identifier.uuidString] != id }
+            .forEach { central?.cancelPeripheralConnection($0) }
+        sesion?.cancel(); sesion = nil
+        actual = nil; conectadoA = nil
+        pausaHasta = .distantPast
+        if central?.isScanning == true { central?.stopScan() }
+        estado = id == "auto" ? "Buscando el auto…" : "Esperando el adaptador elegido"
+        conectar()
+    }
+
     /// Modo «Explorar» (Ajustes): en la próxima conexión con el auto encendido lee el VIN, los PID soportados y pedidos de
     /// prueba de Ford, y los sube a HA para decidir qué mostrar (se apaga solo al terminar).
     var explorar: Bool {
@@ -214,7 +237,8 @@ final class AutoQ6: NSObject {
         guard activo, let c = central, c.state == .poweredOn, Date() >= pausaHasta else { return }
         if let p = periferico, p.state == .connected || p.state == .connecting { return }
         // conexión pendiente a cada adaptador conocido de un auto que este usuario lee: iOS conecta cuando alguno aparezca
-        let autos = Set(cfgs.map { $0.id })
+        let elegido = destino
+        let autos = Set(cfgs.map { $0.id }).filter { elegido == "auto" || $0 == elegido }
         let ids = mapa.filter { autos.contains($0.value) }.compactMap { UUID(uuidString: $0.key) }
         let ps = c.retrievePeripherals(withIdentifiers: ids)
         for p in ps {
@@ -271,6 +295,12 @@ final class AutoQ6: NSObject {
         for c in base.obd.inicio { _ = await enviar(c, espera: c == "ATZ" ? 3 : 2) }
         // ¿de qué auto es este adaptador? (el mismo modelo en los dos autos: se distingue por el VIN)
         guard let car = await identificar(todos) else {
+            sesion = nil
+            if let p = periferico { central?.cancelPeripheralConnection(p) }
+            return
+        }
+        if destino != "auto", car.id != destino {   // este adaptador es de otro auto: se suelta y se sigue con el elegido
+            estado = "Ese adaptador es del \(car.nombre): busco el elegido"
             sesion = nil
             if let p = periferico { central?.cancelPeripheralConnection(p) }
             return
@@ -566,6 +596,7 @@ extension AutoQ6: CBCentralManagerDelegate, CBPeripheralDelegate, CLLocationMana
             let nombre = p.name ?? advertisementData[CBAdvertisementDataLocalNameKey] as? String
             guard let n = nombre, n == adaptador else { return }
             if mapa[p.identifier.uuidString] == "-" { return }   // el adaptador de un auto que este usuario no lee
+            if destino != "auto", let m = mapa[p.identifier.uuidString], m != destino { return }   // es del otro auto
             if let q = periferico, q.state == .connected || q.state == .connecting { return }
             c.stopScan()
             periferico = p

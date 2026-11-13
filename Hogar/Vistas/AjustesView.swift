@@ -177,11 +177,20 @@ private struct SeccionAuto: View {
     @AppStorage("auto.activo") private var activo = false
     private var auto: AutoQ6 { AutoQ6.compartido }
     @State private var explorarAuto = AutoQ6.compartido.explorar
+    @Environment(Casa.self) private var casa
+    @State private var destino = AutoQ6.compartido.destino
 
     var body: some View {
         Section {
             Toggle("Leer el auto por Bluetooth", isOn: Binding(get: { activo }, set: { activo = $0; auto.activar($0) }))
             if activo {
+                // 2026-11-13: con dos autos en el mismo garage, elegir a cuál adaptador se conecta este iPhone
+                if casa.autos.count > 1 {
+                    Picker("Conectar a", selection: Binding(get: { destino }, set: { destino = $0; auto.elegirDestino($0) })) {
+                        Text("Automático (el primero que aparezca)").tag("auto")
+                        ForEach(casa.autos, id: \.nombre) { Text($0.nombre).tag($0.id ?? "q6") }
+                    }
+                }
                 LabeledContent("Estado", value: auto.estado)
                 if let n = auto.conectadoA { LabeledContent("Auto conectado", value: n) }
                 if let t = auto.ultimoEnvio { LabeledContent("Último envío", value: t.formatted(date: .omitted, time: .standard)) }
