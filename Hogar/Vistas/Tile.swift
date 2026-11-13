@@ -29,7 +29,7 @@ struct TileNodo: View {
         // el elegido por el dueño en el registro gana al fijo de la tarjeta web
         let icono = casa.registro[id]?.icono ?? n.s("i")
             ?? (e != nil ? FichaEntidad.icono(e) : FichaEntidad.iconoDominio(String(id.split(separator: ".").first ?? ""), on: on))
-        let nombre = n.s("n") ?? e?.nombre ?? id
+        let nombre = casa.renombradosAqui[id] ?? n.s("n") ?? e?.nombre ?? id   // el renombrado desde la app se ve al instante
         let estado = n.b("hide") ? nil : Self.estado(e, atributo: n.s("sc"), dp: casa.registro[id]?.dp)
         let feats = n.ns("f")
         let equipo = medidor || ["light", "switch", "fan", "input_boolean", "input_select", "humidifier", "media_player", "climate", "vacuum"]

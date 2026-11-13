@@ -52,6 +52,9 @@ final class Casa {
     /// Registro de entidades de HA (área, dispositivo, etiquetas, nombre e ícono propios): lo usan la dona por pieza,
     /// los favoritos y el menú contextual. Se baja una vez por conexión, al primer uso (~0,7 MB).
     private(set) var registro: [String: Reg] = [:]
+    /// Renombrados hechos desde esta app (2026-11-13): se ven al instante en los tiles; el manifiesto trae el nombre nuevo
+    /// recién cuando el timer `hogar-areas` republica (hasta 5 min), y mientras tanto mandaba el nombre fijo de la tarjeta.
+    private(set) var renombradosAqui: [String: String] = [:]
     private(set) var areasHA: [(id: String, nombre: String)] = []
     @ObservationIgnored private var areaDispositivo: [String: String] = [:]
     @ObservationIgnored private var cargaRegistro: Task<Void, Never>?
@@ -775,6 +778,7 @@ final class Casa {
         var m: [String: Any] = ["type": "config/entity_registry/update", "entity_id": id]
         m.merge(campos) { _, b in b }
         guard let r = (try? await comando(m)) as? [String: Any], let x = r["entity_entry"] as? [String: Any] else { return }
+        if campos["name"] != nil { renombradosAqui[id] = x["name"] as? String }   // nil (nombre original) lo quita
         registro[id] = Reg(area: x["area_id"] as? String, dispositivo: x["device_id"] as? String,
                            etiquetas: x["labels"] as? [String] ?? [], nombre: x["name"] as? String, icono: x["icon"] as? String)
     }
