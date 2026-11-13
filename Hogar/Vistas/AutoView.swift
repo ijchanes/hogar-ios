@@ -145,7 +145,7 @@ struct AutoResumen: View {
         Button { if let id = a.id { casa.autoSel = id }; nav?.ruta.append(.nativa("auto")) } label: {
             VStack(alignment: .leading, spacing: 10) {
                 HStack(spacing: 6) {
-                    if a.tipo == "gasolina" { LogoFord(tam: 20) }
+                    if a.tipo == "gasolina" { LogoFord(tam: 20).foregroundStyle(.secondary) }
                     else { Icono(nombre: AnillosAudi.nombre, tam: 17).foregroundStyle(.secondary) }
                     Text(casa.autos.count > 1 ? (a.corto ?? a.nombre) : "Auto").font(.title3.bold()).foregroundStyle(.primary)
                     Image(systemName: "chevron.right").font(.caption.weight(.semibold)).foregroundStyle(.tertiary)
@@ -497,7 +497,7 @@ struct AutoDetalle: View {
                 VStack(alignment: .leading, spacing: 4) {
                     // 2026-11-01: los anillos sobre el nombre; 2026-11-13: el óvalo de Ford en el Edge, de la misma altura, así al
                     // cambiar de auto el encabezado no se mueve
-                    if a.tipo == "gasolina" { LogoFord(tam: 30) } else { LogoAudi(tam: 30).foregroundStyle(.white.opacity(0.9)) }
+                    if a.tipo == "gasolina" { LogoFord(tam: 30).foregroundStyle(.white.opacity(0.9)) } else { LogoAudi(tam: 30).foregroundStyle(.white.opacity(0.9)) }
                     Text(a.nombre).font(.title2.weight(.semibold))
                     HStack(spacing: 6) {
                         Circle().fill(l.estado.color).frame(width: 8, height: 8).shadow(color: l.estado.color, radius: 4)
@@ -516,7 +516,7 @@ struct AutoDetalle: View {
                 Button { nav.entidad = a.autonomia } label: { grande(l.km, "km") }.buttonStyle(.plain)
             }
             BarraCarga(fraccion: (l.carga ?? 0) / 100, color: l.colorCarga, animada: l.cargando).frame(height: 6).padding(.horizontal, 20)
-            Text(a.tipo == "gasolina" ? "Combustible del tanque (70 L) · autonomía con tu consumo promedio"
+            Text(a.tipo == "gasolina" ? "% de combustible · autonomía según tu consumo"
                  : l.estimada ? "Estimado con lo que entregó el wallbox desde la última lectura"
                             : "% estimado con la energía, calibrado con el MMI")
                 .font(.caption2).foregroundStyle(.white.opacity(0.45))
@@ -957,16 +957,17 @@ struct AlertasAuto: View {
 
 
 /// Óvalo de Ford (2026-11-13): el logo del Edge, de la misma altura de recuadro que `LogoAudi` para que las tarjetas de los dos
-/// autos se alineen. Dibujado (no es el archivo oficial): óvalo azul, borde blanco y «Ford» en cursiva.
+/// autos se alineen, y **monocromo** como los anillos del Audi (toma el color del texto donde se use: gris en el Inicio, blanco
+/// en la cabecera). Dibujado (no es el archivo oficial): óvalo con doble filo y «Ford» en cursiva.
 struct LogoFord: View {
     var tam: CGFloat = 20
 
     var body: some View {
         let h = tam * 0.72, w = h * 2.5
         ZStack {
-            Ellipse().fill(Color(red: 0.0, green: 0.2, blue: 0.47))
-            Ellipse().strokeBorder(Color.white.opacity(0.92), lineWidth: max(1, h * 0.05)).padding(h * 0.07)
-            Text("Ford").font(.custom("SnellRoundhand-Bold", size: h * 0.66)).foregroundStyle(.white).offset(y: -h * 0.03)
+            Ellipse().stroke(lineWidth: max(1, h * 0.07))
+            Ellipse().stroke(lineWidth: max(0.5, h * 0.03)).padding(h * 0.1)
+            Text("Ford").font(.custom("SnellRoundhand-Bold", size: h * 0.62)).offset(y: -h * 0.03)
         }
         .frame(width: w, height: h)
         .frame(height: tam)
