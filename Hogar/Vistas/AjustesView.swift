@@ -83,7 +83,7 @@ struct AjustesView: View {
                 } footer: {
                     Text("Con el permiso de ubicación «Siempre», iOS despierta la app al cruzar el límite de la casa (aunque la hayas cerrado) y la app actualiza device_tracker.hogar_app_<tu nombre> en HA.")
                 }
-                if casa.auto?.obd != nil { SeccionAuto() }
+                if casa.autos.contains(where: { $0.obd != nil }) { SeccionAuto() }
                 SeccionCasaApple()
                 Section {
                     Toggle("Consumo en vivo", isOn: Binding(get: { enVivo }, set: { v in
@@ -170,19 +170,22 @@ struct AjustesView: View {
 private struct SeccionAuto: View {
     @AppStorage("auto.activo") private var activo = false
     private var auto: AutoQ6 { AutoQ6.compartido }
+    @State private var explorarAuto = AutoQ6.compartido.explorar
 
     var body: some View {
         Section {
             Toggle("Leer el auto por Bluetooth", isOn: Binding(get: { activo }, set: { activo = $0; auto.activar($0) }))
             if activo {
                 LabeledContent("Estado", value: auto.estado)
+                if let n = auto.conectadoA { LabeledContent("Auto conectado", value: n) }
                 if let t = auto.ultimoEnvio { LabeledContent("Último envío", value: t.formatted(date: .omitted, time: .standard)) }
                 if auto.porEnviar > 0 { LabeledContent("Por enviar (sin señal)", value: "\(auto.porEnviar)") }
                 if let e = auto.ultimoError { Text(e).font(.footnote).foregroundStyle(.red) }
                 Button("Buscar el adaptador de nuevo") { auto.olvidarAdaptador() }
+                Toggle("Explorar el auto (con el auto encendido)", isOn: Binding(get: { explorarAuto }, set: { explorarAuto = $0; auto.explorar = $0 }))
             }
         } header: {
-            Text("Audi Q6")
+            Text("Autos por Bluetooth")
         } footer: {
             Text("Con el auto encendido el iPhone se conecta solo al adaptador OBD (IOS-Vlink) y manda a HA la batería, autonomía, odómetro y el GPS del viaje, aunque la app esté cerrada. Para que «en marcha» llegue al instante: Atajos → Automatización → CarPlay → Al conectar → «Audi Q6: CarPlay» (y otra al desconectar, con Conectado apagado). El adaptador acepta una sola conexión: Car Scanner del Otto queda sin él.")
         }

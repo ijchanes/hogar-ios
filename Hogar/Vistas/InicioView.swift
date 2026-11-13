@@ -98,7 +98,7 @@ struct InicioView: View {
                         GrillaPrioridad(columnas: 3, espacio: 10) { FichasAhora(m: m, hoja: $hoja) }   // de lo más relevante a lo menos (31-oct)
                     }
                     .grupo()
-            case "auto": if let a = casa.auto { AutoResumen(a: a).grupo() }
+            case "auto": ForEach(casa.autos, id: \.nombre) { AutoResumen(a: $0).grupo() }
             case "resumen": ResumenCasa()
             case "energia":
                     VStack(alignment: .leading, spacing: 10) {

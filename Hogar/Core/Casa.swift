@@ -52,6 +52,10 @@ final class Casa {
     /// Registro de entidades de HA (área, dispositivo, etiquetas, nombre e ícono propios): lo usan la dona por pieza,
     /// los favoritos y el menú contextual. Se baja una vez por conexión, al primer uso (~0,7 MB).
     private(set) var registro: [String: Reg] = [:]
+    /// Auto que se ve en la pestaña Auto cuando el sitio tiene más de uno (se guarda en el iPhone)
+    var autoSel: String = UserDefaults.standard.string(forKey: "auto.sel") ?? "" {
+        didSet { UserDefaults.standard.set(autoSel, forKey: "auto.sel") }
+    }
     /// Renombrados hechos desde esta app (2026-11-13): se ven al instante en los tiles; el manifiesto trae el nombre nuevo
     /// recién cuando el timer `hogar-areas` republica (hasta 5 min), y mientras tanto mandaba el nombre fijo de la tarjeta.
     private(set) var renombradosAqui: [String: String] = [:]
@@ -266,7 +270,7 @@ final class Casa {
         manifiesto = try JSONDecoder().decode(Manifiesto.self, from: data)
         guardarEnCache(data, "manifest")
         // pedidos OBD del Audi (AutoQ6): iOS puede lanzar la app en segundo plano por el Bluetooth sin la interfaz
-        if let o = auto?.obd { AutoQ6.compartido.configurar(o, sitio: sitio.id) }
+        if !autos.isEmpty { AutoQ6.compartido.configurar(autos: autos.compactMap { a in a.obd.map { AutoQ6.Cfg(id: a.id ?? "q6", vin: a.vin, nombre: a.nombre, obd: $0) } }, sitio: sitio.id) }
     }
 
     // MARK: caché del manifiesto y las vistas (por sitio, en Caches: iOS puede borrarla, se vuelve a bajar)

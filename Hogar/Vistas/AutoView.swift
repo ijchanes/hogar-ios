@@ -9,13 +9,18 @@ import Charts
 /// Solo Terralta y solo para los usuarios del manifiesto (`auto.usuarios`).
 
 extension Casa {
-    /// La sección del auto, si este sitio la tiene y el usuario está autorizado.
-    var auto: Manifiesto.Auto? {
-        guard let a = manifiesto?.auto else { return nil }
-        guard let us = a.usuarios, !us.isEmpty else { return a }
-        guard let u = usuario?.lowercased() else { return a }   // si el usuario de HA aún no carga, permitir para no vaciar en el arranque
-        return us.contains { u.hasPrefix($0.lowercased()) } ? a : nil
+    /// Los autos del sitio que este usuario puede ver (manifiesto `autos`; con uno solo, el `auto` de las apps viejas).
+    var autos: [Manifiesto.Auto] {
+        let todos = manifiesto?.autos ?? manifiesto?.auto.map { [$0] } ?? []
+        guard let u = usuario?.lowercased() else { return todos }   // si el usuario de HA aún no carga, permitir para no vaciar en el arranque
+        return todos.filter { a in
+            guard let us = a.usuarios, !us.isEmpty else { return true }
+            return us.contains { u.hasPrefix($0.lowercased()) }
+        }
     }
+
+    /// El auto que se está viendo (el elegido en la pestaña Auto, o el primero).
+    var auto: Manifiesto.Auto? { autos.first { $0.id == autoSel } ?? autos.first }
 }
 
 /// Lectura del auto ya calculada (la usan el resumen del Inicio y la pantalla completa).
@@ -79,14 +84,27 @@ struct LecturaAuto {
 struct FotoAuto: View {
     @Environment(Casa.self) private var casa
     let ruta: String?
-    @State private var imagen: UIImage? = FotoAuto.inicial(nil)
+    @State private var imagen: UIImage?
+    init(ruta: String?) {
+        self.ruta = ruta
+        _imagen = State(initialValue: FotoAuto.inicial(ruta))   // la foto de ESTE auto desde el primer cuadro (2026-11-13: con dos autos)
+    }
     @MainActor static var cache: UIImage?
-    @MainActor private static let recorte: UIImage? = Bundle.main.url(forResource: "q6-recorte", withExtension: "png")
-        .flatMap { try? Data(contentsOf: $0) }.flatMap { UIImage(data: $0) }
+    @MainActor private static let recortes: [String: UIImage] = {
+        var d: [String: UIImage] = [:]
+        for (clave, archivo) in [("q6.webp", "q6-recorte"), ("edge.webp", "edge-recorte")] {
+            if let i = Bundle.main.url(forResource: archivo, withExtension: "png").flatMap({ try? Data(contentsOf: $0) }).flatMap({ UIImage(data: $0) }) {
+                d[clave] = i
+            }
+        }
+        return d
+    }()
 
     @MainActor static func inicial(_ ruta: String?) -> UIImage? {
-        if let ruta, !ruta.hasSuffix("q6.webp") { return cache }
-        return recorte ?? cache
+        // los autos que la app trae recortados (Q6, Edge) no se descargan
+        if let ruta, let i = recortes.first(where: { ruta.hasSuffix($0.key) })?.value { return i }
+        if ruta != nil { return cache }
+        return recortes["q6.webp"] ?? cache
     }
 
     var body: some View {
@@ -124,11 +142,12 @@ struct AutoResumen: View {
 
     var body: some View {
         let l = LecturaAuto(a, casa)
-        Button { nav.ruta.append(.nativa("auto")) } label: {
+        Button { if let id = a.id { casa.autoSel = id }; nav.ruta.append(.nativa("auto")) } label: {
             VStack(alignment: .leading, spacing: 10) {
                 HStack(spacing: 6) {
-                    Icono(nombre: AnillosAudi.nombre, tam: 17).foregroundStyle(.secondary)
-                    Text("Auto").font(.title3.bold()).foregroundStyle(.primary)
+                    if a.tipo == "gasolina" { Image(systemName: "car.side").font(.system(size: 15)).foregroundStyle(.secondary) }
+                    else { Icono(nombre: AnillosAudi.nombre, tam: 17).foregroundStyle(.secondary) }
+                    Text(casa.autos.count > 1 ? (a.corto ?? a.nombre) : "Auto").font(.title3.bold()).foregroundStyle(.primary)
                     Image(systemName: "chevron.right").font(.caption.weight(.semibold)).foregroundStyle(.tertiary)
                     Spacer()
                     HStack(spacing: 5) {
@@ -247,14 +266,44 @@ struct FranjaCarga: View {
 
 // MARK: pantalla completa
 
+/// Pestaña Auto: con más de un auto en el sitio, un selector arriba (2026-11-13, Ford Edge ST).
 struct AutoView: View {
     @Environment(Casa.self) private var casa
+
+    var body: some View {
+        VStack(spacing: 0) {
+            if casa.autos.count > 1 {
+                Picker("Auto", selection: Binding(get: { casa.auto?.id ?? "" }, set: { casa.autoSel = $0 })) {
+                    ForEach(casa.autos, id: \.nombre) { Text($0.corto ?? $0.nombre).tag($0.id ?? "") }
+                }
+                .pickerStyle(.segmented)
+                .padding(.horizontal).padding(.vertical, 8)
+            }
+            if let a = casa.auto { AutoDetalle(a: a).id(a.id ?? a.nombre) }
+            else { ContentUnavailableView("Sin auto en este sitio", systemImage: "car.side") }
+        }
+        .background(Color(uiColor: .systemGroupedBackground))
+    }
+}
+
+struct AutoDetalle: View {
+    @Environment(Casa.self) private var casa
     @Environment(Navegador.self) private var nav
+    let a: Manifiesto.Auto
     private let cols = [GridItem(.flexible(), spacing: 10), GridItem(.flexible(), spacing: 10), GridItem(.flexible(), spacing: 10)]
+
+    /// La elección de fichas y bloques es por auto; el Q6 conserva las claves de antes
+    init(a: Manifiesto.Auto) {
+        self.a = a
+        let suf = (a.id == nil || a.id == "q6") ? "" : "." + (a.id ?? "")
+        _fichasRaw = AppStorage(wrappedValue: "", "auto.fichas" + suf)
+        _bloquesRaw = AppStorage(wrappedValue: "", "auto.bloques" + suf)
+        _bateriaElegidas = AppStorage(wrappedValue: "", "auto.bateria" + suf)
+    }
 
     var body: some View {
         ScrollView {
-            if let a = casa.auto {
+            if let a = Optional(a) {
                 let l = LecturaAuto(a, casa)
                 VStack(alignment: .leading, spacing: 16) {
                     cabecera(a, l)
@@ -268,7 +317,7 @@ struct AutoView: View {
                             case BloqueAuto.recorridos:
                                 MapaRecorridos(entidad: a.ubicacion ?? "device_tracker.otto_q6", anterior: a.ubicacion_otto)
                             case BloqueAuto.grafico:
-                                GraficoAuto(series: [(a.carga, "Carga", "%", Color.green), (a.autonomia, "Autonomía", "km", Color.blue)])
+                                GraficoAuto(series: [(a.carga, a.tipo == "gasolina" ? "Combustible" : "Carga", "%", Color.green), (a.autonomia, "Autonomía", "km", Color.blue)])
                             case BloqueAuto.wallbox:
                                 VStack(alignment: .leading, spacing: 10) {
                                     Text("Wallbox").font(.title3.bold()).padding(.horizontal, 4)
@@ -297,7 +346,7 @@ struct AutoView: View {
                             }
                         }
                         MapaRecorridos(entidad: a.ubicacion ?? "device_tracker.otto_q6", anterior: a.ubicacion_otto)
-                        GraficoAuto(series: [(a.carga, "Carga", "%", Color.green), (a.autonomia, "Autonomía", "km", Color.blue)])
+                        GraficoAuto(series: [(a.carga, a.tipo == "gasolina" ? "Combustible" : "Carga", "%", Color.green), (a.autonomia, "Autonomía", "km", Color.blue)])
                         if casa.manifiesto?.ahora?.wallbox != nil {
                             VStack(alignment: .leading, spacing: 10) {
                                 Text("Wallbox").font(.title3.bold()).padding(.horizontal, 4)
@@ -321,15 +370,15 @@ struct AutoView: View {
         .navigationTitle("Auto")   // el nombre del auto ya va en la tarjeta de arriba
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
-            if casa.auto?.secciones != nil, casa.auto?.bateria != nil {
+            if a.secciones != nil, a.bateria != nil {
                 ToolbarItem(placement: .topBarTrailing) { Button("Editar") { editarBateria = true } }
             }
         }
         .sheet(isPresented: $editarBateria) {
-            if let cat = casa.auto?.bateria {
-                EditarBateria(catalogo: cat, secciones: casa.auto?.secciones,
+            if let cat = a.bateria {
+                EditarBateria(catalogo: cat, secciones: a.secciones,
                               elegidasRaw: Binding(get: { rawEfectivo }, set: { fichasRaw = $0 }),
-                              bloques: casa.auto?.secciones.map(bloques) ?? [], bloquesRaw: $bloquesRaw)
+                              bloques: a.secciones.map(bloques) ?? [], bloquesRaw: $bloquesRaw)
             }
         }
     }
@@ -342,7 +391,7 @@ struct AutoView: View {
     /// v0.22: orden de los bloques de la pantalla; un «-» delante = oculto (p. ej. «viaje,-recorridos,hv,…»)
     @AppStorage("auto.bloques") private var bloquesRaw = ""
     private func bloques(_ secs: [Manifiesto.SeccionAuto]) -> [BloqueAuto] {
-        BloqueAuto.todos(secs, wallbox: casa.manifiesto?.ahora?.wallbox != nil)
+        BloqueAuto.todos(secs, wallbox: a.tipo != "gasolina" && casa.manifiesto?.ahora?.wallbox != nil)
     }
     private var rawEfectivo: String {
         if !fichasRaw.isEmpty { return fichasRaw }
@@ -419,7 +468,7 @@ struct AutoView: View {
     @State private var editarBateria = false
 
     private func elegidas(_ cat: [Manifiesto.FichaBateria]) -> [Manifiesto.FichaBateria] {
-        EditarBateria.elegidas(cat, casa.auto?.secciones != nil ? rawEfectivo : bateriaElegidas)
+        EditarBateria.elegidas(cat, a.secciones != nil ? rawEfectivo : bateriaElegidas)
     }
 
     private func fichaBateria(_ f: Manifiesto.FichaBateria) -> some View {
@@ -446,7 +495,7 @@ struct AutoView: View {
         VStack(spacing: 10) {
             HStack(alignment: .firstTextBaseline) {
                 VStack(alignment: .leading, spacing: 4) {
-                    LogoAudi(tam: 30).foregroundStyle(.white.opacity(0.9))   // 2026-11-01: los anillos sobre el nombre
+                    if a.tipo != "gasolina" { LogoAudi(tam: 30).foregroundStyle(.white.opacity(0.9)) }   // 2026-11-01: los anillos sobre el nombre
                     Text(a.nombre).font(.title2.weight(.semibold))
                     HStack(spacing: 6) {
                         Circle().fill(l.estado.color).frame(width: 8, height: 8).shadow(color: l.estado.color, radius: 4)
@@ -465,7 +514,8 @@ struct AutoView: View {
                 Button { nav.entidad = a.autonomia } label: { grande(l.km, "km") }.buttonStyle(.plain)
             }
             BarraCarga(fraccion: (l.carga ?? 0) / 100, color: l.colorCarga, animada: l.cargando).frame(height: 6).padding(.horizontal, 20)
-            Text(l.estimada ? "Estimado con lo que entregó el wallbox desde la última lectura"
+            Text(a.tipo == "gasolina" ? "Combustible del tanque (70 L) · autonomía con tu consumo promedio"
+                 : l.estimada ? "Estimado con lo que entregó el wallbox desde la última lectura"
                             : "% estimado con la energía, calibrado con el MMI")
                 .font(.caption2).foregroundStyle(.white.opacity(0.45))
         }

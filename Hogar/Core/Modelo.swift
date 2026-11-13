@@ -76,9 +76,13 @@ struct Manifiesto: Decodable {
     let potencias: [String: String]?
     /// Audi Q6 (2026-10-29): sección Auto (grupo del Inicio + pestaña). Solo Terralta y solo para `usuarios`.
     let auto: Auto?
+    /// 2026-11-13 (app ≥ 0.36): todos los autos del sitio (Audi Q6, Ford Edge ST), cada uno con `id` y `vin`; `auto` queda para las apps viejas
+    let autos: [Auto]?
 
     struct Auto: Decodable {
         let nombre: String
+        /// id corto («q6», «edge»), VIN (lo lee la app del adaptador OBD para saber de qué auto es), nombre corto y tipo («ev» / «gasolina»)
+        let id, vin, corto, tipo: String?
         let foto: String?
         let usuarios: [String]?
         let carga, autonomia, energia, maxima, lectura, velocidad, exterior, bat12, v12, odometro, consumo, celdas: String?

@@ -35,8 +35,14 @@ final class AutoQ6: NSObject {
         enum CodingKeys: String, CodingKey { case adaptador, cada, inicio = "init", grupos, encendido, pausaApagado = "pausa_apagado" }
     }
 
+    /// Un auto del sitio con su adaptador (2026-11-13, app ≥ 0.36): el manifiesto trae uno por auto; la app lee el VIN
+    /// del adaptador que conecta (modo 09 PID 02) y elige la configuración de ese auto.
+    struct Cfg: Codable { let id: String; let vin: String?; let nombre: String; let obd: OBD }
+
     // estado para Ajustes
     private(set) var estado = "Apagado"
+    /// Auto reconocido en la conexión actual (nombre), para Ajustes
+    private(set) var conectadoA: String?
     private(set) var ultimoEnvio: Date?
     private(set) var ultimoError: String?
     private(set) var porEnviar = 0
@@ -45,6 +51,9 @@ final class AutoQ6: NSObject {
 
     @ObservationIgnored private var central: CBCentralManager?
     @ObservationIgnored private var periferico: CBPeripheral?
+    /// adaptadores conocidos en espera de conexión (uno por auto) y el auto de la conexión actual
+    @ObservationIgnored private var candidatos: [UUID: CBPeripheral] = [:]
+    @ObservationIgnored private var actual: Cfg?
     @ObservationIgnored private var escribir: CBCharacteristic?
     @ObservationIgnored private var leer: CBCharacteristic?
     @ObservationIgnored private var buffer = ""
@@ -82,17 +91,40 @@ final class AutoQ6: NSObject {
 
     // MARK: configuración
 
-    private var config: OBD? {
-        guard let d = UserDefaults.standard.data(forKey: "auto.obd") else { return nil }
-        return try? JSONDecoder().decode(OBD.self, from: d)
+    /// Los autos que este usuario puede leer (los guarda Casa al bajar el manifiesto).
+    private var cfgs: [Cfg] {
+        if let d = UserDefaults.standard.data(forKey: "auto.cfg"), let l = try? JSONDecoder().decode([Cfg].self, from: d) { return l }
+        // manifiesto de antes del 0.36: un solo auto (el Q6)
+        if let d = UserDefaults.standard.data(forKey: "auto.obd"), let o = try? JSONDecoder().decode(OBD.self, from: d) {
+            return [Cfg(id: "q6", vin: nil, nombre: "Audi Q6", obd: o)]
+        }
+        return []
     }
+    private var adaptador: String { cfgs.first?.obd.adaptador ?? "IOS-Vlink" }
     private var sitio: Sitio { Sitio.porId(UserDefaults.standard.string(forKey: "auto.sitio")) }
 
-    /// La guarda Casa al bajar el manifiesto (si el sitio tiene auto y el usuario está autorizado): iOS puede lanzar la
+    /// adaptador (UUID en este iPhone) → id del auto, o «-» si es de un auto que este usuario no lee
+    private var mapa: [String: String] {
+        get { (UserDefaults.standard.dictionary(forKey: "auto.mapa") as? [String: String]) ?? [:] }
+        set { UserDefaults.standard.set(newValue, forKey: "auto.mapa") }
+    }
+
+    /// La guarda Casa al bajar el manifiesto (si el sitio tiene autos y el usuario está autorizado): iOS puede lanzar la
     /// app en segundo plano por el Bluetooth sin que la interfaz cargue nada.
-    func configurar(_ o: OBD, sitio: String) {
-        if let d = try? JSONEncoder().encode(o) { UserDefaults.standard.set(d, forKey: "auto.obd") }
+    func configurar(autos: [Cfg], sitio: String) {
+        if let d = try? JSONEncoder().encode(autos) { UserDefaults.standard.set(d, forKey: "auto.cfg") }
         UserDefaults.standard.set(sitio, forKey: "auto.sitio")
+        // el adaptador que ya estaba guardado (antes del 0.36 había un solo auto, el Q6) queda asignado al Q6
+        if let u = UserDefaults.standard.string(forKey: "auto.periferico"), mapa[u] == nil, autos.contains(where: { $0.id == "q6" }) {
+            mapa[u] = "q6"
+        }
+    }
+
+    /// Modo «Explorar» (Ajustes): en la próxima conexión con el auto encendido lee el VIN, los PID soportados y pedidos de
+    /// prueba de Ford, y los sube a HA para decidir qué mostrar (se apaga solo al terminar).
+    var explorar: Bool {
+        get { UserDefaults.standard.bool(forKey: "auto.explorar") }
+        set { UserDefaults.standard.set(newValue, forKey: "auto.explorar") }
     }
 
     func activar(_ si: Bool) {
@@ -103,6 +135,7 @@ final class AutoQ6: NSObject {
         } else {
             sesion?.cancel()
             if let p = periferico { central?.cancelPeripheralConnection(p) }
+            candidatos.values.forEach { central?.cancelPeripheralConnection($0) }
             detenerGPS()
             gps.stopMonitoringSignificantLocationChanges()
             estado = "Apagado"
@@ -119,11 +152,15 @@ final class AutoQ6: NSObject {
         conectar()
     }
 
-    /// Olvida el adaptador guardado (si se cambia por otro) y busca de nuevo por nombre.
+    /// Olvida los adaptadores guardados (si se cambian por otros) y busca de nuevo por nombre.
     func olvidarAdaptador() {
         UserDefaults.standard.removeObject(forKey: "auto.periferico")
+        UserDefaults.standard.removeObject(forKey: "auto.mapa")
         if let p = periferico { central?.cancelPeripheralConnection(p) }
+        candidatos.values.forEach { central?.cancelPeripheralConnection($0) }
+        candidatos = [:]
         periferico = nil
+        actual = nil
         conectar()
     }
 
@@ -132,13 +169,14 @@ final class AutoQ6: NSObject {
     func carplay(_ conectado: Bool) async {
         carplay = conectado
         if conectado {
+            actual = cfgs.first { $0.id == "q6" } ?? actual
             pausaHasta = .distantPast
             if activo { encender(); iniciarGPS(); vigilarAdaptador() }
         } else {
             vigia?.cancel(); vigia = nil
             if sesion == nil { detenerGPS() }
         }
-        await reportar(["tipo": "carplay", "conectado": conectado])
+        await reportar(["tipo": "carplay", "conectado": conectado, "auto": "q6"])   // CarPlay solo lo avisa el atajo del Q6
     }
 
     /// Escaneo preventivo (2026-10-31, pedido del dueño: con CarPlay ya enchufado el adaptador a veces no conectaba).
@@ -158,6 +196,7 @@ final class AutoQ6: NSObject {
     private func reintentar() {
         guard let c = central, c.state == .poweredOn else { return }
         if let p = periferico, p.state == .connecting { c.cancelPeripheralConnection(p) }
+        candidatos.values.filter { $0.state == .connecting }.forEach { c.cancelPeripheralConnection($0) }
         pausaHasta = .distantPast
         if c.isScanning { c.stopScan() }
         // además de la conexión pendiente por identificador: un escaneo por los servicios ELM327 (por nombre al frente)
@@ -174,18 +213,24 @@ final class AutoQ6: NSObject {
     private func conectar() {
         guard activo, let c = central, c.state == .poweredOn, Date() >= pausaHasta else { return }
         if let p = periferico, p.state == .connected || p.state == .connecting { return }
-        if let id = UserDefaults.standard.string(forKey: "auto.periferico").flatMap(UUID.init),
-           let p = c.retrievePeripherals(withIdentifiers: [id]).first {
-            periferico = p
+        // conexión pendiente a cada adaptador conocido de un auto que este usuario lee: iOS conecta cuando alguno aparezca
+        let autos = Set(cfgs.map { $0.id })
+        let ids = mapa.filter { autos.contains($0.value) }.compactMap { UUID(uuidString: $0.key) }
+        let ps = c.retrievePeripherals(withIdentifiers: ids)
+        for p in ps {
             p.delegate = self
-            c.connect(p)   // pendiente: iOS conecta cuando el adaptador aparezca (auto encendido), sin plazo
-            estado = "Esperando el auto"
-        } else if !c.isScanning {
-            // la primera vez se busca por nombre. En segundo plano iOS exige UUID de servicio: se piden los de los
-            // adaptadores ELM327 BLE conocidos (Vgate/vLinker y genéricos), así no hace falta abrir la app en el auto
+            candidatos[p.identifier] = p
+            if p.state == .disconnected { c.connect(p) }
+        }
+        if !ps.isEmpty { estado = "Esperando el auto" }
+        // si a algún auto le falta su adaptador (primera vez), se busca por nombre; los conocidos pasan por el mapa
+        let faltan = autos.subtracting(mapa.values)
+        if !faltan.isEmpty, !c.isScanning {
+            // en segundo plano iOS exige UUID de servicio: se piden los de los adaptadores ELM327 BLE conocidos
+            // (Vgate/vLinker y genéricos), así no hace falta abrir la app en el auto
             let enFrente = UIApplication.shared.applicationState == .active
             c.scanForPeripherals(withServices: enFrente ? nil : Self.serviciosELM)
-            estado = "Buscando \(config?.adaptador ?? "el adaptador")…"
+            if ps.isEmpty { estado = "Buscando \(adaptador)…" }
         }
     }
 
@@ -221,8 +266,19 @@ final class AutoQ6: NSObject {
     }
 
     private func leerAuto() async {
-        guard let o = config else { estado = "Falta el manifiesto (abrir la app en casa)"; sesion = nil; return }
-        for c in o.inicio { _ = await enviar(c, espera: c == "ATZ" ? 3 : 2) }
+        let todos = cfgs
+        guard let base = todos.first else { estado = "Falta el manifiesto (abrir la app en casa)"; sesion = nil; return }
+        for c in base.obd.inicio { _ = await enviar(c, espera: c == "ATZ" ? 3 : 2) }
+        // ¿de qué auto es este adaptador? (el mismo modelo en los dos autos: se distingue por el VIN)
+        guard let car = await identificar(todos) else {
+            sesion = nil
+            if let p = periferico { central?.cancelPeripheralConnection(p) }
+            return
+        }
+        actual = car
+        conectadoA = car.nombre
+        let o = car.obd
+        if explorar { await explorarAuto(car); explorar = false }
         var vacias = 0
         while !Task.isCancelled, periferico?.state == .connected {
             // auto apagado (1-nov, pedido del dueño): el OBD tiene 12 V siempre y el gateway contesta aunque el auto esté
@@ -266,7 +322,103 @@ final class AutoQ6: NSObject {
             }
         }
         sesion = nil
-        if !carplay { detenerGPS() }
+        conectadoA = nil
+        if !carplay { detenerGPS(); actual = nil }
+    }
+
+    // MARK: identificar el auto (VIN) y modo «Explorar»
+
+    /// Id del auto de este adaptador: lo recordado en este iPhone (UUID → auto) o, la primera vez, el VIN (modo 09 PID 02);
+    /// sin VIN, una sonda con el primer pedido de cada auto. nil = adaptador de un auto que este usuario no lee (queda ignorado).
+    private func identificar(_ todos: [Cfg]) async -> Cfg? {
+        let uuid = periferico?.identifier.uuidString ?? ""
+        if let id = mapa[uuid] { return id == "-" ? nil : todos.first { $0.id == id } }
+        if todos.count == 1, todos[0].vin == nil { mapa[uuid] = todos[0].id; return todos[0] }
+        estado = "Identificando el auto…"
+        _ = await enviar("ATH0"); _ = await enviar("ATSP0", espera: 3)
+        let r = await enviar("0902", espera: 12)
+        _ = await enviar("ATH1")
+        if let vin = Self.vin(r) {
+            if let c = todos.first(where: { $0.vin == vin }) { mapa[uuid] = c.id; return c }
+            mapa[uuid] = "-"; estado = "Adaptador de otro auto (ignorado)"; return nil
+        }
+        for c in todos {   // sin VIN: ¿contesta el pedido de cabecera de este auto?
+            guard let g = c.obd.grupos.first, let p = g.pedidos.first else { continue }
+            for x in g.at { _ = await enviar(x) }
+            let r = await enviar(p, espera: 3)
+            if r.contains("62") || r.contains("41") { mapa[uuid] = c.id; return c }
+        }
+        pausaHasta = Date().addingTimeInterval(300)   // auto apagado o sin respuesta: se vuelve a intentar en 5 min
+        estado = "No pude identificar el auto (¿apagado?)"
+        return nil
+    }
+
+    /// VIN de la respuesta a `0902` con ATH0 («014» / «0: 49 02 01 …» / «1: …»); nil si no se lee.
+    static func vin(_ r: String) -> String? {
+        var bytes: [UInt8] = []
+        for l in r.replacingOccurrences(of: "\r", with: "\n").split(separator: "\n") {
+            var t = String(l).trimmingCharacters(in: .whitespaces)
+            if let i = t.firstIndex(of: ":") { t = String(t[t.index(after: i)...]) }
+            else if t.count <= 3, t.allSatisfy({ $0.isHexDigit }) { continue }   // la longitud, «014»
+            for h in t.split(separator: " ") where h.count == 2 { if let b = UInt8(h, radix: 16) { bytes.append(b) } }
+        }
+        guard let i = bytes.firstIndex(of: 0x49), i + 3 < bytes.count, bytes[i + 1] == 0x02 else { return nil }
+        let v = bytes[(i + 3)...].prefix(17)
+        guard v.count == 17 else { return nil }
+        let s = String(decoding: v, as: UTF8.self)
+        return s.allSatisfy { $0.isASCII && ($0.isLetter || $0.isNumber) } ? s : nil
+    }
+
+    /// Mapa de PID soportados de una respuesta `01 <base>` (con encabezados): 4 bytes tras «41 <base>».
+    static func bitmap(_ r: String, base: String) -> UInt32? {
+        for l in r.replacingOccurrences(of: "\r", with: "\n").split(separator: "\n") {
+            let t = l.split(separator: " ").map(String.init)
+            guard let i = t.indices.first(where: { t[$0] == "41" && $0 + 5 < t.count && t[$0 + 1] == base }) else { continue }
+            let b = t[(i + 2)...(i + 5)].compactMap { UInt32($0, radix: 16) }
+            if b.count == 4 { return b[0] << 24 | b[1] << 16 | b[2] << 8 | b[3] }
+        }
+        return nil
+    }
+
+    /// «Explorar» (2026-11-13): para decidir qué pedidos agregar a un auto nuevo. Lee VIN, calibraciones, los PID de modo 01
+    /// que el auto declara y su valor, los códigos de falla y, en los que no son el Q6, pedidos de Ford (odómetro, neumáticos,
+    /// transmisión) por módulo. Todo crudo a HA (`tipo` «explorar» → exploracion_edge.jsonl). Con el auto encendido.
+    private func explorarAuto(_ car: Cfg) async {
+        estado = "Explorando \(car.nombre)…"
+        var crudo: [String: String] = [:]
+        func pedir(_ k: String, _ cmd: String, _ seg: Double = 3) async { crudo[k] = await enviar(cmd, espera: seg) }
+        _ = await enviar("ATSP0", espera: 3)
+        await pedir("ATDP", "ATDP", 2); await pedir("ATDPN", "ATDPN", 2); await pedir("ELM:ATRV", "ATRV", 1)
+        await pedir("0100", "0100", 12)
+        let bloques = ["00", "20", "40", "60", "80", "A0", "C0"]
+        var soportados: [String] = []
+        for base in bloques {
+            let r: String
+            if base == "00" { r = crudo["0100"] ?? "" } else { r = await enviar("01" + base, espera: 3); crudo["01" + base] = r }
+            guard let m = Self.bitmap(r, base: base) else { break }
+            let b0 = Int(base, radix: 16) ?? 0
+            for i in 0..<32 where m & (UInt32(1) << UInt32(31 - i)) != 0 { soportados.append(String(format: "%02X", b0 + i + 1)) }
+            if m & 1 == 0 { break }
+        }
+        let siguientes = Set(bloques.dropFirst().map { String(format: "%02X", (Int($0, radix: 16) ?? 0)) })
+        for pid in soportados where !siguientes.contains(pid) { await pedir("01" + pid, "01" + pid, 2) }
+        for c in ["0902", "0904", "090A", "03", "07", "0A"] { await pedir(c, c, 6) }
+        if car.id != "q6" {
+            let hex = { (tx: String, rx: String) in ["ATSP6", "ATST32", "ATSH" + tx, "ATCRA" + rx, "ATFCSH" + tx, "ATFCSD300000", "ATFCSM1"] }
+            let modulos: [(String, String, [String])] = [
+                ("7E0", "7E8", ["22F190", "22DD01", "22DD00", "22F40D", "22F42F"]),
+                ("7E1", "7E9", ["22F190", "221E1C"]),
+                ("726", "72E", ["22F190", "222813", "222814", "222815", "222816", "224140"]),
+                ("720", "728", ["22F190", "22DD01", "22404C", "22DE00"]),
+                ("760", "768", ["22F190"]), ("7D0", "7D8", ["22F190"]), ("727", "72F", ["22F190"]),
+            ]
+            for (tx, rx, ps) in modulos {
+                for c in hex(tx, rx) { _ = await enviar(c) }
+                for p in ps { await pedir("\(tx):\(p)", p, 3) }
+            }
+        }
+        for c in car.obd.grupos.first?.at ?? [] { _ = await enviar(c) }   // deja el adaptador como lo espera la lectura normal
+        await reportar(["tipo": "explorar", "crudo": crudo, "t": Date().timeIntervalSince1970])
     }
 
     // MARK: GPS del viaje
@@ -307,7 +459,12 @@ final class AutoQ6: NSObject {
     private func reportar(_ datos: [String: Any]) async {
         let tarea = UIApplication.shared.beginBackgroundTask(withName: "auto")
         defer { UIApplication.shared.endBackgroundTask(tarea) }
-        if ["obd", "gps"].contains(datos["tipo"] as? String ?? "") {
+        var datos = datos
+        if datos["auto"] == nil {
+            datos["auto"] = actual?.id ?? "q6"
+            if let v = actual?.vin { datos["vin"] = v }
+        }
+        if ["obd", "gps", "explorar"].contains(datos["tipo"] as? String ?? "") {
             pendientes.append(datos)
             if pendientes.count > Self.maxPendientes { pendientes.removeFirst(pendientes.count - Self.maxPendientes) }
         } else {
@@ -396,10 +553,10 @@ extension AutoQ6: CBCentralManagerDelegate, CBPeripheralDelegate, CLLocationMana
 
     nonisolated func centralManager(_ c: CBCentralManager, willRestoreState dict: [String: Any]) {
         MainActor.assumeIsolated {
-            if let p = (dict[CBCentralManagerRestoredStatePeripheralsKey] as? [CBPeripheral])?.first {
-                periferico = p
+            for p in (dict[CBCentralManagerRestoredStatePeripheralsKey] as? [CBPeripheral]) ?? [] {
                 p.delegate = self
-                if p.state == .connected { p.discoverServices(nil) }
+                candidatos[p.identifier] = p
+                if p.state == .connected { periferico = p; p.discoverServices(nil) }
             }
         }
     }
@@ -407,11 +564,13 @@ extension AutoQ6: CBCentralManagerDelegate, CBPeripheralDelegate, CLLocationMana
     nonisolated func centralManager(_ c: CBCentralManager, didDiscover p: CBPeripheral, advertisementData: [String: Any], rssi: NSNumber) {
         MainActor.assumeIsolated {
             let nombre = p.name ?? advertisementData[CBAdvertisementDataLocalNameKey] as? String
-            guard let n = nombre, n == (config?.adaptador ?? "IOS-Vlink") else { return }
+            guard let n = nombre, n == adaptador else { return }
+            if mapa[p.identifier.uuidString] == "-" { return }   // el adaptador de un auto que este usuario no lee
+            if let q = periferico, q.state == .connected || q.state == .connecting { return }
             c.stopScan()
-            UserDefaults.standard.set(p.identifier.uuidString, forKey: "auto.periferico")
             periferico = p
             p.delegate = self
+            candidatos[p.identifier] = p
             c.connect(p)
             estado = "Conectando con \(n)…"
         }
@@ -420,6 +579,9 @@ extension AutoQ6: CBCentralManagerDelegate, CBPeripheralDelegate, CLLocationMana
     nonisolated func centralManager(_ c: CBCentralManager, didConnect p: CBPeripheral) {
         MainActor.assumeIsolated {
             if c.isScanning { c.stopScan() }
+            periferico = p
+            // una sola conexión por adaptador y un solo auto a la vez: se sueltan las demás conexiones pendientes
+            candidatos.values.filter { $0.identifier != p.identifier && $0.state != .connected }.forEach { c.cancelPeripheralConnection($0) }
             escribir = nil; leer = nil
             p.discoverServices(nil)
         }
