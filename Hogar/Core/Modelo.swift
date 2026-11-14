@@ -170,6 +170,8 @@ struct Manifiesto: Decodable {
         let categorias: [Cat]
         let precio: String
         let gas: Gas?
+        let depto: Depto?     // base del «% del depto» (Terralta: canal 1; Marbella: el empalme)
+        struct Depto: Decodable, Hashable { let nombre: String; let e: [String] }
         struct Cat: Decodable, Identifiable, Hashable {
             let id, nombre, icono, color: String
             let equipos: [Eq]

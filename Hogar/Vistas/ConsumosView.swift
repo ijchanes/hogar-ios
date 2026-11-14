@@ -9,7 +9,11 @@ import Charts
 @MainActor @Observable final class ConsumosDatos {
     struct Horas { var kwh: [Date: Double] = [:]; var clp: [Date: Double] = [:] }
     var porEquipo: [String: Horas] = [:]
+    var precioHoras: [Date: Double] = [:]
+    var deptoKwh: [Date: Double] = [:]
+    var potHoras: [String: [Date: Double]] = [:]   // potencia media por hora de los equipos con ciclos (lavado, secado)
     var cargado = false
+    static let conCiclos: Set<String> = ["lavado", "secado", "planchado"]
 
     func cargar(_ casa: Casa, _ c: Manifiesto.Consumos) async {
         let ahora = Date()
@@ -20,9 +24,16 @@ import Charts
         async let a = casa.estadisticas(ids, desde: desde, periodo: "hour", tipo: "change", crudo: true)
         async let b = casa.estadisticas(costos + [c.precio], desde: desde, periodo: "hour", tipo: "change", crudo: true)
         async let p = casa.estadisticas([c.precio], desde: desde, periodo: "hour", tipo: "mean", crudo: true)
-        let (en, co, pr) = await (a, b, p)
+        async let d = casa.estadisticas(c.depto?.e ?? [], desde: desde, periodo: "hour", tipo: "change", crudo: true)
+        let ciclosEq = c.categorias.filter { Self.conCiclos.contains($0.id) }.flatMap(\.equipos).filter { !$0.p.isEmpty && $0.conSensor }
+        async let w = casa.estadisticas(ciclosEq.flatMap(\.p), desde: ahora.addingTimeInterval(-86400 * 60), periodo: "hour", tipo: "mean", crudo: true)
+        let (en, co, pr, dp, pw) = await (a, b, p, d, w)
+        deptoKwh = [:]
+        for (_, pts) in dp { for pt in pts { deptoKwh[pt.t, default: 0] += max(0, pt.v) } }
+        for q in ciclosEq { var m: [Date: Double] = [:]; for id in q.p { for pt in pw[id] ?? [] { m[pt.t, default: 0] += pt.v } }; potHoras[q.id] = m }
         let actual = casa.e(c.precio)?.numero ?? 185
         let precio = Dictionary((pr[c.precio] ?? []).map { ($0.t, $0.v) }, uniquingKeysWith: { x, _ in x })
+        precioHoras = precio
         var out: [String: Horas] = [:]
         for q in eq {
             var h = Horas()
@@ -49,6 +60,41 @@ import Charts
         return (k, c)
     }
 
+    /// Hoy y últimos 30 días por tramo de tarifa (barata / media / cara según el precio de cada hora). nil si la tarifa es plana.
+    struct Tramo: Identifiable { let id: String; var kwh = 0.0; var clp = 0.0 }
+    func tramos(_ eqs: [Manifiesto.Consumos.Eq]) -> (lista: [Tramo], ahorro: Double)? {
+        let ahora = Date(), desde = ahora.addingTimeInterval(-30 * 86400)
+        let ps = precioHoras.filter { $0.key >= desde }.map(\.value).sorted()
+        guard ps.count > 48 else { return nil }
+        let med = ps[ps.count / 2]
+        guard (ps.last! - ps.first!) > med * 0.15 else { return nil }
+        func nivel(_ p: Double) -> String { p < med * 0.9 ? "Barata" : (p > med * 1.1 ? "Cara" : "Media") }
+        var t: [String: Tramo] = ["Barata": Tramo(id: "Barata"), "Media": Tramo(id: "Media"), "Cara": Tramo(id: "Cara")]
+        for q in eqs where !q.esGas {
+            guard let h = porEquipo[q.id] else { continue }
+            for (hora, k) in h.kwh where hora >= desde {
+                let n = nivel(precioHoras[hora] ?? med)
+                t[n]!.kwh += k; t[n]!.clp += h.clp[hora] ?? 0
+            }
+        }
+        let barata = t["Barata"]!, cara = t["Cara"]!
+        let pB = barata.kwh > 0 ? barata.clp / barata.kwh : ps.first!, pC = cara.kwh > 0 ? cara.clp / cara.kwh : ps.last!
+        return (["Barata", "Media", "Cara"].map { t[$0]! }, max(0, cara.kwh * (pC - pB)))
+    }
+
+    /// Ciclos de los últimos 30 días (bloques de horas seguidas con potencia media > 10 W) y su costo promedio.
+    func ciclos(_ q: Manifiesto.Consumos.Eq) -> (n: Int, clpPorCiclo: Double)? {
+        guard let pw = potHoras[q.id], let h = porEquipo[q.id] else { return nil }
+        let desde = Date().addingTimeInterval(-30 * 86400)
+        var n = 0, prev = false, costo = 0.0
+        for t in pw.keys.sorted() where t >= desde {
+            let on = (pw[t] ?? 0) > 10
+            if on { costo += h.clp[t] ?? 0; if !prev { n += 1 } }
+            prev = on
+        }
+        return n > 0 ? (n, costo / Double(n)) : nil
+    }
+
     struct Resumen { var hoy = (kwh: 0.0, clp: 0.0), mes = (kwh: 0.0, clp: 0.0), antes = (kwh: 0.0, clp: 0.0)
                      var proyMes = (kwh: 0.0, clp: 0.0), proyAnio = (kwh: 0.0, clp: 0.0) }
 
@@ -68,20 +114,15 @@ import Charts
         let dias = Double(cal.range(of: .day, in: .month, for: ahora)?.count ?? 30)
         let restan = max(0, dias - Double(cal.component(.day, from: ahora)))
         r.proyMes = (r.mes.kwh + sem.kwh / 7 * restan, r.mes.clp + sem.clp / 7 * restan)
-        let anioIni = cal.dateInterval(of: .year, for: ahora)!.start
-        let aniaALaFecha = suma(eqs, anioIni, mesIni)
-        var futuro = (kwh: 0.0, clp: 0.0)
-        let m = cal.component(.month, from: ahora)
-        if m < 12 {
-            for mm in (m + 1)...12 {
-                let ini = cal.date(byAdding: .year, value: -1, to: cal.date(from: DateComponents(year: cal.component(.year, from: ahora), month: mm))!)!
-                let fin = cal.date(byAdding: .month, value: 1, to: ini)!
-                let s = suma(eqs, ini, fin)
-                if s.kwh > 0 || s.clp > 0 { futuro.kwh += s.kwh; futuro.clp += s.clp }
-                else { futuro.kwh += r.proyMes.kwh; futuro.clp += r.proyMes.clp }
-            }
+        // año proyectado = ritmo de los últimos 30 días × 365/30 (igual que la antigua sección Iluminación), salvo que ya haya 12 meses
+        // de historia: entonces, lo real de los últimos 365 días
+        let primera = eqs.compactMap { porEquipo[$0.id]?.kwh.keys.min() }.min() ?? ahora
+        if ahora.timeIntervalSince(primera) >= 365 * 86400 {
+            r.proyAnio = suma(eqs, ahora.addingTimeInterval(-365 * 86400), ahora.addingTimeInterval(3600))
+        } else {
+            let m30 = suma(eqs, ahora.addingTimeInterval(-30 * 86400), ahora.addingTimeInterval(3600))
+            r.proyAnio = (m30.kwh * 365 / 30, m30.clp * 365 / 30)
         }
-        r.proyAnio = (aniaALaFecha.kwh + r.proyMes.kwh + futuro.kwh, aniaALaFecha.clp + r.proyMes.clp + futuro.clp)
         return r
     }
 }
@@ -150,6 +191,20 @@ struct ConsumosView: View {
         .background(Color.secondary.opacity(0.07), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
     }
 
+    /// W de ahora de la categoría (suma de la potencia de sus equipos).
+    private func ahoraW(_ cat: Manifiesto.Consumos.Cat) -> Double {
+        cat.equipos.flatMap(\.p).reduce(0) { $0 + max(0, casa.e($1)?.numero ?? 0) }
+    }
+
+    /// «N % del depto» (kWh eléctricos del mes de la categoría ÷ kWh del mes del depto/casa); sin la base, % del total.
+    private func pctDepto(_ cat: Manifiesto.Consumos.Cat, _ r: ConsumosDatos.Resumen) -> String {
+        let mesIni = Calendar.current.dateInterval(of: .month, for: Date())!.start
+        let d = datos.deptoKwh.filter { $0.key >= mesIni }.values.reduce(0, +)
+        let k = datos.suma(cat.equipos.filter { !$0.esGas }, mesIni, Date().addingTimeInterval(3600)).kwh
+        if d > 1, let n = casa.manifiesto?.consumos?.depto?.nombre { return "\(Fmt.num(k / d * 100, 1)) % del \(n)" }
+        return ""
+    }
+
     private func fila(_ cat: Manifiesto.Consumos.Cat, _ r: ConsumosDatos.Resumen, _ totalMes: Double) -> some View {
         let color = Color.hogar(cat.color)
         let sin = cat.equipos.filter { !$0.conSensor }
@@ -161,7 +216,7 @@ struct ConsumosView: View {
                         .background(color.opacity(0.16), in: Circle())
                     VStack(alignment: .leading, spacing: 2) {
                         Text(cat.nombre).font(.subheadline.weight(.semibold))
-                        Text(medidos.isEmpty ? "Sin medir" : "\(Fmt.num(r.mes.kwh, r.mes.kwh < 10 ? 1 : 0)) kWh este mes")
+                        Text(medidos.isEmpty ? "Sin medir" : "\(Fmt.num(r.mes.kwh, r.mes.kwh < 10 ? 1 : 0)) kWh este mes" + (ahoraW(cat) > 1 ? " · \(Fmt.num(ahoraW(cat), 0)) W" : ""))
                             .font(.caption).foregroundStyle(.secondary)
                     }
                     Spacer()
@@ -178,7 +233,7 @@ struct ConsumosView: View {
                         }
                     }.frame(height: 6)
                     HStack {
-                        Text("\(Int((totalMes > 0 ? r.mes.clp / totalMes * 100 : 0).rounded())) % del total").font(.caption2).foregroundStyle(.secondary)
+                        Text(pctDepto(cat, r)).font(.caption2).foregroundStyle(.secondary)
                         Spacer()
                         Text("Fin de mes \(pesosCL(r.proyMes.clp)) · año \(pesosCL(r.proyAnio.clp))").font(.caption2).foregroundStyle(.secondary)
                     }
@@ -279,6 +334,28 @@ struct ConsumoDetalle: View {
                         grafico(medidos)
                     }
                 }
+                if let tr = datos.tramos(cat.equipos), tr.lista.reduce(0, { $0 + $1.kwh }) > 0.5 {
+                    let tot = tr.lista.reduce(0) { $0 + $1.kwh }
+                    Tarjeta(padding: 16) {
+                        VStack(alignment: .leading, spacing: 10) {
+                            Text("Por tramo de tarifa · 30 días").font(.subheadline.bold())
+                            ForEach(tr.lista) { t in
+                                HStack {
+                                    Circle().fill(t.id == "Cara" ? Color.hogar("red") : (t.id == "Barata" ? Color.hogar("green") : Color.hogar("amber")))
+                                        .frame(width: 8, height: 8)
+                                    Text(t.id).font(.subheadline)
+                                    Spacer()
+                                    Text("\(Int((tot > 0 ? t.kwh / tot * 100 : 0).rounded())) % · \(Fmt.num(t.kwh, 1)) kWh · \(pesosCL(t.clp))")
+                                        .font(.caption).foregroundStyle(.secondary).monospacedDigit()
+                                }
+                            }
+                            if tr.ahorro > 500, let cara = tr.lista.last, tot > 0, cara.kwh / tot > 0.15 {
+                                Text("Pasar lo que cae en horas caras a horas baratas ahorraría ≈ \(pesosCL(tr.ahorro)) al mes.")
+                                    .font(.caption).foregroundStyle(Color.hogar("green"))
+                            }
+                        }
+                    }
+                }
                 Tarjeta(padding: 16) {
                     VStack(alignment: .leading, spacing: 10) {
                         Text("Equipos").font(.subheadline.bold())
@@ -289,6 +366,10 @@ struct ConsumoDetalle: View {
                                 VStack(alignment: .leading, spacing: 1) {
                                     Text(q.n).font(.subheadline)
                                     if let n = q.nota { Text(n).font(.caption2).foregroundStyle(.secondary) }
+                                    if let cc = datos.ciclos(q) {
+                                        Text("\(cc.n) ciclos en 30 días · ≈ \(pesosCL(cc.clpPorCiclo)) por ciclo · ≈ \(pesosCL(cc.clpPorCiclo * Double(cc.n))) al mes")
+                                            .font(.caption2).foregroundStyle(Color.hogar(cat.color))
+                                    }
                                 }
                                 Spacer()
                                 if q.conSensor {
