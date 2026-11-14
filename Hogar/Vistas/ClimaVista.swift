@@ -660,6 +660,12 @@ struct DeshumidificadorNativoView: View {
             NavigationStack { DeshumDetalle(metrica: m).toolbar { Button("Listo") { detalle = nil } } }
                 .environment(casa)
         }
+        .task {   // DEBUG / simulador: HOGAR_RESUMEN=deshum-<métrica> abre ese detalle (horas, ciclos, extraccion, consumo, costo)
+            if let k = ProcessInfo.processInfo.environment["HOGAR_RESUMEN"], k.hasPrefix("deshum-"),
+               let m = MetricaDeshum(rawValue: String(k.dropFirst(7))) {
+                try? await Task.sleep(for: .seconds(3)); detalle = m
+            }
+        }
         .task(id: "\(dias)-\(casa.fase == .conectada)") {
             guard casa.fase == .conectada else { return }
             await cargarDatos()

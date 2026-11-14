@@ -633,17 +633,19 @@ struct UpsEnergia: View {
                             Icono(nombre: "mdi:power-plug-battery", tam: 15).foregroundStyle(color)
                             Text("UPS · ORICO").font(.caption.weight(.semibold)).foregroundStyle(.secondary)
                         }
-                        HStack(spacing: 14) {
+                        HStack(spacing: 10) {
                             Anillo(fraccion: (carga ?? 0) / 100, color: color) {
                                 Text(carga.map { "\(Int($0.rounded()))" } ?? "–").font(.title3.weight(.bold)).monospacedDigit()
                             }
-                            .frame(width: 62, height: 62)
+                            .frame(width: 56, height: 56)
+                            // dentro del recuadro de sección hay menos ancho (2026-11-14): «min» y «autonomía» no se parten, se achican
                             VStack(alignment: .leading, spacing: 1) {
                                 HStack(alignment: .firstTextBaseline, spacing: 3) {
                                     Text(seg.map { "\(Int(($0 / 60).rounded()))" } ?? "–").font(.title.weight(.bold)).monospacedDigit()
                                     Text("min").font(.subheadline.weight(.semibold)).foregroundStyle(.secondary)
                                 }
-                                Text("autonomía").font(.caption).foregroundStyle(.secondary)
+                                .lineLimit(1).minimumScaleFactor(0.6).fixedSize(horizontal: true, vertical: false)
+                                Text("autonomía").font(.caption).foregroundStyle(.secondary).lineLimit(1).minimumScaleFactor(0.7)
                             }
                             Spacer(minLength: 0)
                         }

@@ -152,7 +152,7 @@ struct PiezasMini: View {
     var body: some View {
         LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: 3), spacing: 8) {
             ForEach(casa.piezasOrdenadas) { p in
-                NavigationLink { PiezaView(pieza: p) } label: { FichaPieza(pieza: p) }.buttonStyle(.plain)
+                NavigationLink(value: Ruta.pieza(p.id)) { FichaPieza(pieza: p) }.buttonStyle(.plain)
             }
         }
     }

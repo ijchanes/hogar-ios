@@ -618,6 +618,23 @@ final class Casa {
         return (Self.reducir(pts), Array(est.suffix(1500)))
     }
 
+    /// Momentos en que `id` pasó a `estado` (p. ej. el enchufe del deshumidificador a «on» = arranque del compresor), de los últimos
+    /// `dias`. Solo cambios de estado: pocas filas aunque sean días.
+    func encendidos(_ id: String, dias: Double, estado: String = "on") async -> [Date] {
+        let f = ISO8601DateFormatter()
+        let r = try? await comando(["type": "history/history_during_period", "entity_ids": [id], "minimal_response": true,
+                                    "no_attributes": true, "significant_changes_only": true,
+                                    "start_time": f.string(from: Date().addingTimeInterval(-dias * 86400))])
+        let filas = ((r as? [String: Any])?[id] as? [[String: Any]]) ?? []
+        var out: [Date] = [], prev = ""
+        for (i, x) in filas.enumerated() {
+            let st = x["s"] as? String ?? ""
+            if st == estado && (i > 0 && prev != estado) { out.append(Date(timeIntervalSince1970: (x["lc"] as? Double) ?? (x["lu"] as? Double) ?? 0)) }
+            prev = st
+        }
+        return out
+    }
+
     /// A lo más `max` puntos (promedio por tramo): Swift Charts con decenas de miles de puntos bloquea la pantalla.
     nonisolated static func reducir(_ pts: [Punto], max: Int = 500) -> [Punto] {
         guard pts.count > max else { return pts }

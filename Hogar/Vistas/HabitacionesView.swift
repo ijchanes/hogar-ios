@@ -3,7 +3,7 @@ import Charts
 
 struct HabitacionesView: View {
     @Environment(Casa.self) private var casa
-    @State private var piezaInicial: Manifiesto.Pieza?
+    @Environment(Navegador.self) private var nav
     @State private var ordenar = false
     @State private var abrioInicial = false
     @State private var series: [String: [Casa.Punto]] = [:]
@@ -19,7 +19,7 @@ struct HabitacionesView: View {
                     TemperaturasPiezas(series: series)
                     LazyVGrid(columns: cols, spacing: 8) {
                         ForEach(casa.piezasOrdenadas) { p in
-                            NavigationLink { PiezaView(pieza: p) } label: { FichaPieza(pieza: p, serie: p.temp.flatMap { series[$0] } ?? []) }
+                            NavigationLink(value: Ruta.pieza(p.id)) { FichaPieza(pieza: p, serie: p.temp.flatMap { series[$0] } ?? []) }
                                 .buttonStyle(.plain)
                         }
                     }
@@ -37,12 +37,9 @@ struct HabitacionesView: View {
             }
             .sheet(isPresented: $ordenar) { OrdenPiezas() }
         }
-        .navigationDestination(isPresented: Binding(get: { piezaInicial != nil }, set: { if !$0 { piezaInicial = nil } })) {
-            if let p = piezaInicial { PiezaView(pieza: p) }
-        }
         .task {   // DEBUG: HOGAR_PIEZA=<id> abre esa pieza (capturas del simulador)
             if let id = ProcessInfo.processInfo.environment["HOGAR_PIEZA"], !id.isEmpty, !abrioInicial,
-               let p = casa.manifiesto?.piezas.first(where: { $0.id == id }) { abrioInicial = true; piezaInicial = p }
+               casa.manifiesto?.piezas.contains(where: { $0.id == id }) == true { abrioInicial = true; nav.ruta.append(.pieza(id)) }
         }
     }
 }

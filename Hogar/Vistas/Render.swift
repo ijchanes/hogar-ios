@@ -31,6 +31,9 @@ enum Ruta: Hashable {
     case vista(String)
     case popup(String)
     case nativa(String)     // pantallas de la app que reemplazan una vista del web («aire» → Clima)
+    /// una pieza (2026-11-14): en la pila de rutas de la pestaña, no en un NavigationLink suelto. Así lo que se abre desde ella
+    /// (la dona de Energía, una vista) vuelve a la pieza, y tocar otra vez la pestaña vuelve al selector de piezas
+    case pieza(String)
 }
 
 final class HojaDet: Identifiable {
@@ -180,6 +183,7 @@ struct PestanaNav<C: View>: View {
                         case .vista(let k): VistaGenerica(clave: k)
                         case .popup(let h): PopupGenerico(hash: h)
                         case .nativa(let k): if k == "auto" { AutoView() } else { ClimaView() }
+                        case .pieza(let id): if let p = casa.manifiesto?.piezas.first(where: { $0.id == id }) { PiezaView(pieza: p) }
                         }
                     }
                     .contentMargins(.bottom, margenMenu, for: .scrollContent)
@@ -288,11 +292,14 @@ struct VistaGenerica: View {
                 let p = Diseno.shared.de(clave)
                 let unidades = Unidades.ordenar(Unidades.de(v), p, catalogo: PersonalizarView.catalogo(casa))
                 ForEach(Self.filtrar(unidades)) { u in
-                    BloqueNodos(nodos: Unidades.conTiles(u.nodos, unidad: u.id, p))
+                    // cada sección en su recuadro, como el Inicio y las piezas (2026-11-14, pedido del dueño: vistas consistentes)
+                    let ns = Unidades.conTiles(u.nodos, unidad: u.id, p)
+                    if ns.contains(where: { visible($0, casa) }) { BloqueNodos(nodos: ns).grupo() }
                 }
             }
             .padding()
         }
+        .background(Color(uiColor: .systemGroupedBackground))
         // DEBUG (capturas): HOGAR_ABAJO=1 abre la vista desplazada al final
         .defaultScrollAnchor(ProcessInfo.processInfo.environment["HOGAR_ABAJO"] == "1" ? .bottom : .top)
         .environment(\.perezoso, Self.nodos(v) > 100)
@@ -345,16 +352,51 @@ struct PopupGenerico: View {
 
     private var generico: some View {
         let p = casa.popups[hash] ?? [:]
+        let secciones = Self.secciones(p.ns("c"))
         return ScrollView {
             VStack(alignment: .leading, spacing: 16) {
-                BloqueNodos(nodos: p.ns("c"))
+                ForEach(secciones.indices, id: \.self) { i in
+                    let sec = secciones[i]
+                    if let cab = sec.cab {
+                        // cada sección en su recuadro, como los grupos del Inicio (2026-11-14, pedido del dueño: «saber dónde empieza
+                        // y termina»); una sección sin nada visible (alertas sin ninguna activa) no deja un recuadro vacío
+                        if sec.nodos.contains(where: { visible($0, casa) }) {
+                            VStack(alignment: .leading, spacing: 12) {
+                                NodoView(n: cab)
+                                BloqueNodos(nodos: sec.nodos)
+                            }
+                            .grupo()
+                        }
+                    } else {
+                        BloqueNodos(nodos: sec.nodos)
+                    }
+                }
             }
             .padding()
         }
+        .background(Color(uiColor: .systemGroupedBackground))
         .defaultScrollAnchor(ProcessInfo.processInfo.environment["HOGAR_ABAJO"] == "1" ? .bottom : nil)   // DEBUG (capturas)
         .environment(periodo)
         .navigationTitle(p.s("titulo") ?? "")
         .navigationBarTitleDisplayMode(.inline)
+    }
+}
+
+extension PopupGenerico {
+    /// Corta la lista en secciones: un encabezado («cab») abre la suya hasta el siguiente; lo de antes del primero (el resumen)
+    /// queda suelto. Un encabezado sin texto (`app_corte` del generador) cierra la sección: lo que sigue («Apagar todo») va suelto.
+    static func secciones(_ ns: [Nodo]) -> [(cab: Nodo?, nodos: [Nodo])] {
+        // el pop-up del web llega envuelto en un vertical-stack (popup_base): se corta lo de adentro
+        let lista = (ns.count == 1 && ns[0].s("t") == "pila" && !ns[0].b("unida")) ? ns[0].ns("c") : ns
+        var out: [(cab: Nodo?, nodos: [Nodo])] = [(nil, [])]
+        for n in lista {
+            if n.s("t") == "cab" {
+                out.append(((n.s("x") ?? "").isEmpty ? nil : n, []))
+            } else {
+                out[out.count - 1].nodos.append(n)
+            }
+        }
+        return out.filter { $0.cab != nil || !$0.nodos.isEmpty }
     }
 }
 

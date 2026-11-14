@@ -58,8 +58,11 @@ struct DeshumDetalle: View {
     @State private var horarios: [Bin]?
     @State private var finos: [Bin]?
     @State private var seleccion: Date?
+    /// arranques del compresor (enchufe a «on») de los últimos 10 días: el conteo exacto, igual al «ciclos hoy» de HA
+    @State private var arranques: [Date] = []
 
     private let idPot = "sensor.deshumificador_power"
+    private let idEnchufe = "switch.smart_switch"   // el que prende el higrostato (fuente del history_stats «ciclos hoy»)
     private let idEnergia = "sensor.deshumificador_energy"
     private let idTasa = "sensor.tasa_extraccion_deshumificador"
     private let idPrecio = "sensor.costo_kwh_tarifa_variable"
@@ -101,7 +104,7 @@ struct DeshumDetalle: View {
                             grafico(rango == .hora ? f : h, tasa)
                         }
                     }
-                    Text("Tiempo y ciclos estimados de la potencia medida; extracción = horas × \(Fmt.num(tasa, 2)) L/h.")
+                    Text("Tiempo y ciclos de la potencia medida (ciclos exactos los últimos 10 días; antes, estimados por la duración media de un ciclo); extracción = horas × \(Fmt.num(tasa, 2)) L/h.")
                         .font(.caption2).foregroundStyle(.secondary).multilineTextAlignment(.center)
                 } else {
                     ProgressView().frame(maxWidth: .infinity, minHeight: 300)
@@ -124,14 +127,21 @@ struct DeshumDetalle: View {
         let ahora = Date()
         async let hp = casa.estadisticas([idPot], desde: ahora.addingTimeInterval(-86400 * 800), periodo: "hour", tipo: "mean", crudo: true)
         async let he = casa.estadisticas([idEnergia], desde: ahora.addingTimeInterval(-86400 * 800), periodo: "hour", tipo: "change", crudo: true)
-        async let fp = casa.estadisticas([idPot], desde: ahora.addingTimeInterval(-86400 * 2), periodo: "5minute", tipo: "mean", crudo: true)
-        async let fe = casa.estadisticas([idEnergia], desde: ahora.addingTimeInterval(-86400 * 2), periodo: "5minute", tipo: "change", crudo: true)
+        // 5 minutos: lo que guarda el recorder (10 días). Ahí los ciclos son arranques reales del compresor; con promedios por hora dos
+        // arranques en horas seguidas se juntaban en uno (2026-11-14: el detalle decía 5 y el compresor había arrancado 11 veces)
+        async let fp = casa.estadisticas([idPot], desde: ahora.addingTimeInterval(-86400 * 10), periodo: "5minute", tipo: "mean", crudo: true)
+        async let fe = casa.estadisticas([idEnergia], desde: ahora.addingTimeInterval(-86400 * 10), periodo: "5minute", tipo: "change", crudo: true)
         async let pr = casa.estadisticas([idPrecio], desde: ahora.addingTimeInterval(-86400 * 800), periodo: "hour", tipo: "mean", crudo: true)
+        async let ar = casa.encendidos(idEnchufe, dias: 10)
         let (a, b, c, d, q) = await (hp, he, fp, fe, pr)
+        arranques = await ar
         let actual = casa.e(idPrecio)?.numero ?? 185
         let precios = Dictionary((q[idPrecio] ?? []).map { ($0.t, $0.v) }, uniquingKeysWith: { x, _ in x })
-        horarios = Self.bins(a[idPot] ?? [], b[idEnergia] ?? [], dt: 1, precios: precios, actual: actual)
-        finos = Self.bins(c[idPot] ?? [], d[idEnergia] ?? [], dt: 5.0 / 60, precios: precios, actual: actual)
+        let h = Self.bins(a[idPot] ?? [], b[idEnergia] ?? [], dt: 1, precios: precios, actual: actual)
+        let f = Self.bins(c[idPot] ?? [], d[idEnergia] ?? [], dt: 5.0 / 60, precios: precios, actual: actual)
+        finos = f
+        // día, mes y año: lo fino donde existe y las horas antes de eso (sin contar dos veces el tramo en común)
+        if let ini = f.first?.t { horarios = h.filter { $0.t < ini } + f } else { horarios = h }
     }
 
     private static func bins(_ p: [Casa.Punto], _ e: [Casa.Punto], dt: Double, precios: [Date: Double], actual: Double) -> [Bin] {
@@ -145,14 +155,33 @@ struct DeshumDetalle: View {
     }
 
     /// Valor por intervalo: (fracción en marcha × dt, ciclo nuevo, kWh).
+    /// Ciclos: en los tramos de 5 min, cada arranque (de < 20 W a > 20 W); en los de una hora (más de 10 días atrás) no se ven los
+    /// arranques, así que se estiman = horas en marcha ÷ duración media de un ciclo medida en los tramos finos.
     private func medir(_ bins: [Bin]) -> [(t: Date, h: Double, c: Double, k: Double, p: Double)] {
         let encendidos = bins.map(\.w).filter { $0 > 20 }.sorted()
         let pRun = max(50, encendidos.isEmpty ? 100 : encendidos[Int(Double(encendidos.count - 1) * 0.9)])
         var prev = 0.0
-        return bins.map { b in
+        let base = bins.map { b -> (t: Date, h: Double, arranque: Bool, fino: Bool, k: Double, p: Double) in
             let f = b.w > 20 ? min(1, b.w / pRun) : 0
             defer { prev = f }
-            return (b.t, f * b.dt, (prev == 0 && f > 0) ? 1 : 0, b.kwh, b.kwh * b.precio)
+            return (b.t, f * b.dt, prev == 0 && f > 0, b.dt < 1, b.kwh, b.kwh * b.precio)
+        }
+        let finos = base.filter(\.fino)
+        // en los tramos finos, los arranques reales del enchufe que caen en cada tramo (los posteriores al último tramo, al último)
+        let ini = finos.first?.t ?? .distantFuture, ultimo = finos.last?.t
+        var porTramo: [Date: Double] = [:]
+        if !arranques.isEmpty, let ultimo {
+            let tiempos = finos.map(\.t)
+            for a in arranques where a >= ini {
+                let i = tiempos.lastIndex(where: { $0 <= a }) ?? 0
+                porTramo[a > ultimo ? ultimo : tiempos[i], default: 0] += 1
+            }
+        }
+        let usarHistorial = !arranques.isEmpty
+        let n = usarHistorial ? Double(arranques.filter { $0 >= ini }.count) : Double(finos.filter(\.arranque).count)
+        let durCiclo = n > 0 ? max(0.1, finos.reduce(0) { $0 + $1.h } / n) : 1
+        return base.map { x in
+            (x.t, x.h, x.fino ? (usarHistorial ? porTramo[x.t] ?? 0 : (x.arranque ? 1 : 0)) : x.h / durCiclo, x.k, x.p)
         }
     }
 

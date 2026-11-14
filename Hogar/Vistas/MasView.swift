@@ -66,7 +66,6 @@ struct MasView: View {
 
 struct LucesView: View {
     @Environment(Casa.self) private var casa
-    private let columnas = Array(repeating: GridItem(.flexible(), spacing: 8), count: 3)
 
     /// Mosaicos de 3 por fila (2026-10-23, pedido del dueño: con filas e interruptores había que desplazarse mucho).
     /// Tocar = encender/apagar; mantener = menú (detalle con brillo, ícono, nombre…). Por pieza, un botón para todas.
@@ -90,8 +89,11 @@ struct LucesView: View {
                     let on = ids.filter { casa.e($0)?.estado == "on" }
                     VStack(alignment: .leading, spacing: 8) {
                         HStack {
-                            Text(p.titulo).font(.title3.bold())
-                            if !on.isEmpty { Text("\(on.count) de \(ids.count)").font(.caption).foregroundStyle(.secondary) }
+                            // mismo encabezado que las secciones de las piezas (2026-11-14): «Luces · N de M encendidas»
+                            VStack(alignment: .leading, spacing: 1) {
+                                Text(p.titulo).font(.headline).lineLimit(1).minimumScaleFactor(0.8)
+                                Text(on.isEmpty ? "Todas apagadas" : "\(on.count) de \(ids.count) encendidas").font(.subheadline).foregroundStyle(.secondary)
+                            }
                             Spacer()
                             Button(on.isEmpty ? "Prender" : "Apagar") {
                                 casa.servicio("light", on.isEmpty ? "turn_on" : "turn_off", entidad: nil,
@@ -101,9 +103,13 @@ struct LucesView: View {
                             .tint(on.isEmpty ? Color.hogar("amber") : .secondary)
                         }
                         .padding(.horizontal, 4)
-                        LazyVGrid(columns: columnas, spacing: 8) {
-                            ForEach(p.luces, id: \.e) { TileLuz(nombre: $0.n, entidad: $0.e) }
+                        // la ficha de toda la app (estilo Homey): tocar = detalle con brillo y tonos; ⏻ = encender/apagar
+                        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 10), count: 3), spacing: 10) {
+                            ForEach(p.luces, id: \.e) { l in
+                                TileNodo(n: ["t": "tile", "e": l.e, "n": l.n, "v": true, "c": "amber", "itap": ["toggle": l.e]])
+                            }
                         }
+                        .environment(\.fichaCompacta, true)
                     }
                     .grupo()
                 }
