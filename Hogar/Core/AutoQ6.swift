@@ -1,5 +1,6 @@
 import Foundation
 import CoreBluetooth
+import Network
 import CoreLocation
 import UIKit
 import Observation
@@ -65,6 +66,7 @@ final class AutoQ6: NSObject {
     @ObservationIgnored private var carplay = false
     @ObservationIgnored private var ultimoGps: (t: Date, l: CLLocation)?
     @ObservationIgnored private var token: (base: URL, access: String, vence: Date)?
+    @ObservationIgnored private let monitorRed = NWPathMonitor()
     @ObservationIgnored private var pendientes: [[String: Any]] = []
     /// Una sola vuelta vacía la cola: el GPS y el OBD llaman a `reportar` a la vez y dos vueltas mandaban el mismo
     /// dato y el segundo `removeFirst` caía sobre la cola vacía (cierre de la 0.14.2, 31-oct)
@@ -86,6 +88,7 @@ final class AutoQ6: NSObject {
         if let d = try? Data(contentsOf: Self.archivoPendientes),
            let l = try? JSONSerialization.jsonObject(with: d) as? [[String: Any]] { pendientes = l }
         porEnviar = pendientes.count
+        vigilarCola()
         if activo { encender() }
     }
 
@@ -503,7 +506,13 @@ final class AutoQ6: NSObject {
             guard await enviar(datos) else { return }
         }
         porEnviar = pendientes.count
-        guard !vaciando else { guardarPendientes(); return }
+        await vaciarCola()
+    }
+
+    /// Sube lo guardado (hasta 40 por vez). Además de cada lectura nueva, se llama al volver la red, al abrir la app y cada
+    /// minuto con cola (13-nov: con el auto apagado nada nuevo empujaba la cola y quedaban «5 por enviar» estando en casa).
+    func vaciarCola() async {
+        guard !vaciando, !pendientes.isEmpty else { porEnviar = pendientes.count; return }
         vaciando = true
         defer { vaciando = false }
         var enviados = 0
@@ -514,6 +523,20 @@ final class AutoQ6: NSObject {
         }
         porEnviar = pendientes.count
         guardarPendientes()
+    }
+
+    private func vigilarCola() {
+        monitorRed.pathUpdateHandler = { [weak self] ruta in
+            guard ruta.status == .satisfied else { return }
+            Task { @MainActor in await self?.vaciarCola() }
+        }
+        monitorRed.start(queue: DispatchQueue(label: "auto.red"))
+        NotificationCenter.default.addObserver(forName: UIApplication.didBecomeActiveNotification, object: nil, queue: .main) { [weak self] _ in
+            Task { @MainActor in await self?.vaciarCola() }
+        }
+        Timer.scheduledTimer(withTimeInterval: 60, repeats: true) { [weak self] _ in
+            Task { @MainActor in await self?.vaciarCola() }
+        }
     }
 
     private func guardarPendientes() {
