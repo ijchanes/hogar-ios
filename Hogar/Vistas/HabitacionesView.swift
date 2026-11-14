@@ -573,7 +573,8 @@ struct ContenidoPieza: View {
         if t.contains("lavavaj") || t.contains("dishwasher") { return .hogar("teal") }
         if t.contains("refri") || t.contains("freez") || t.contains("fridge") || t.contains("snowflake") { return .hogar("cyan") }
         if t.contains("nas") || t.contains("server") || t.contains("servidor") || t.contains("ms-01") { return .hogar("purple") }
-        if t.contains("ups") || t.contains("battery") { return .hogar("green") }
+        if t.contains("ups") || t.contains("battery") || t.contains("ev-station") || t.contains("wallbox") || t.contains("shield") || t.contains("ajax") { return .hogar("green") }
+        if t.contains("nvr") || t.contains("cctv") { return .hogar("indigo") }
         if t.contains("lavadora") || t.contains("washing") { return .hogar("blue") }
         if t.contains("deshum") { return Climatizacion.frio }
         return .hogar("blue")
@@ -796,20 +797,24 @@ struct Medio: View {
 
     var body: some View {
         let e = casa.e(entidad)
-        let sonando = e?.estado == "playing"
-        Tarjeta(padding: 12) {
+        let vivo = e?.disponible == true
+        let sonando = e?.estado == "playing" || e?.estado == "on"
+        // siempre encendido (2026-11-14): reproduciendo / encendido = color fuerte con indicador; en espera = ícono suave; sin respuesta = gris
+        let color = Color.hogar("purple")
+        Tarjeta(padding: 12, encendido: sonando ? true : nil, tinte: color) {
             HStack(spacing: 12) {
                 Icono(nombre: sonando ? "mdi:music" : "mdi:speaker", tam: 20)
-                    .foregroundStyle(sonando ? Color.hogar("purple") : .secondary).frame(width: 26)
+                    .foregroundStyle(sonando ? color : (vivo ? color.opacity(0.8) : .secondary)).frame(width: 26)
                 VStack(alignment: .leading, spacing: 1) {
                     Text(nombre)
                     Text([e?.texto("media_title"), e?.texto("media_artist")].compactMap { $0 }.joined(separator: " · ")
-                         .ifEmpty(e?.disponible == true ? (sonando ? "Sonando" : "En pausa") : "Apagado"))
+                         .ifEmpty(vivo ? (sonando ? "Sonando" : "En espera") : "Sin respuesta"))
                         .font(.caption).foregroundStyle(.secondary).lineLimit(1)
                 }
                 Spacer()
-                if e?.disponible == true, e?.estado != "off" {
-                    Button { casa.alternar(entidad) } label: { Image(systemName: sonando ? "pause.fill" : "play.fill") }
+                if sonando { Image(systemName: "waveform").foregroundStyle(color).symbolEffect(.variableColor.iterative) }
+                if vivo, e?.estado != "off" {
+                    Button { casa.alternar(entidad) } label: { Image(systemName: e?.estado == "playing" ? "pause.fill" : "play.fill") }
                         .buttonStyle(.bordered)
                 }
             }

@@ -60,6 +60,7 @@ struct ImagenHA: View {
 }
 
 struct Camara: View {
+    @Environment(Casa.self) private var casa
     let nombre: String
     let entidad: String
     @State private var completa = false
@@ -72,6 +73,12 @@ struct Camara: View {
                 .overlay(alignment: .bottomLeading) {
                     Text(nombre).font(.caption.weight(.semibold)).padding(.horizontal, 8).padding(.vertical, 4)
                         .background(.ultraThinMaterial, in: Capsule()).padding(8)
+                }
+                // siempre encendida (2026-11-14): punto de salud (verde grabando · ámbar conectada sin grabar · rojo sin respuesta)
+                .overlay(alignment: .topTrailing) {
+                    let est = casa.e(entidad)?.estado
+                    let c: Color = est == "recording" ? .hogar("green") : (est == nil || est == "unavailable" || est == "unknown") ? .hogar("red") : .hogar("amber")
+                    Circle().fill(c).frame(width: 10, height: 10).overlay(Circle().stroke(.white.opacity(0.8), lineWidth: 1)).padding(10)
                 }
         }
         .buttonStyle(.plain)
