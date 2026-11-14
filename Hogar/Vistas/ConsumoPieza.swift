@@ -166,6 +166,10 @@ struct ConsumoPiezaView: View {
                 VStack(alignment: .leading, spacing: 6) {
                     HStack(alignment: .firstTextBaseline) {
                         Text(p.eq?.nombre ?? "Sin medidor").font(sangria ? .subheadline : .body).lineLimit(1)
+                        if let eq = p.eq, (eq.potencias + eq.energias).contains(where: { $0.contains("estimad") }) {
+                            Text("estimado").font(.caption2.weight(.medium)).foregroundStyle(.secondary)
+                                .padding(.horizontal, 6).padding(.vertical, 2).background(Color.secondary.opacity(0.14), in: Capsule())
+                        }
                         if p.eq?.id == "luces" {
                             Image(systemName: luzAbierta ? "chevron.up" : "chevron.down").font(.caption2.weight(.semibold)).foregroundStyle(.tertiary)
                         }
@@ -339,6 +343,8 @@ struct ConsumoPiezaView: View {
         var n = base
             .replacingOccurrences(of: #"(?i)\s*air purifier\b"#, with: "", options: .regularExpression)
             .replacingOccurrences(of: #"(?i)^samsung\s+"#, with: "", options: .regularExpression)
+            // «… potencia estimada» / «… energía estimada» (The Frame, 2026-11-14): el nombre limpio y la etiqueta «estimado» aparte
+            .replacingOccurrences(of: #"(?i)\s+(potencia|energ[ií]a)\s+estimad[ao]\b"#, with: "", options: .regularExpression)
         for q in quitar where !q.isEmpty {
             let r = n.replacingOccurrences(of: "(?i)\\b" + NSRegularExpression.escapedPattern(for: q) + "\\b", with: " ",
                                            options: .regularExpression)

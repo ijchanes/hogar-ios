@@ -20,7 +20,7 @@ struct ClimaView: View {
         let extra = casa.vistas["clima-extra"]
         let esMarbella = casa.manifiesto?.ahora?.deshumidificador != nil || casa.e("humidifier.deshumificador_marbella") != nil
         let tituloExtra = esMarbella ? "Deshum." : "Uso"
-        ScrollView {
+        ScrollView {   // DEBUG (capturas): HOGAR_FONDO=medio abre desplazado al medio
             VStack(alignment: .leading, spacing: 16) {
                 resumen(piezas)
                 Picker("", selection: $pestana) {
@@ -45,6 +45,7 @@ struct ClimaView: View {
             }
             .padding()
         }
+        .defaultScrollAnchor(ProcessInfo.processInfo.environment["HOGAR_FONDO"] == "medio" ? .center : nil)
         .background(Color(uiColor: .systemGroupedBackground))
         .navigationTitle("Clima")
         .task(id: casa.fase == .conectada) {   // abierta al arrancar la app: esperar la conexión
@@ -430,6 +431,11 @@ struct DeshumidificadorNativoView: View {
     var body: some View {
         let humActual = casa.e(idHum)?.numero ?? casa.e(idDeshu)?.num("current_humidity") ?? 65
         let meta = casa.e(idDeshu)?.num("humidity") ?? 63
+        // techo dinámico (2026-11-14): enciende al techo, apaga a la meta (= techo − 5); el motivo sale del muro estimado
+        let eTecho = casa.e("sensor.deshumificador_techo")
+        let techo = eTecho?.numero ?? (meta + 5)
+        let motivo = eTecho?.texto("motivo")
+        let piezaHumeda = casa.e(idHum)?.texto("pieza")
         let pot = casa.e(idPot)?.numero ?? 0
         let estadoDh = EstadoDeshum.de(casa, idDeshu, "binary_sensor.deshumificador_secando")
         let fuga = casa.e(idFuga)?.estado == "on"
@@ -469,7 +475,7 @@ struct DeshumidificadorNativoView: View {
                     // Valores principales: Humedad actual vs Meta
                     HStack(alignment: .lastTextBaseline, spacing: 16) {
                         VStack(alignment: .leading, spacing: 2) {
-                            Text("Humedad promedio").font(.caption).foregroundStyle(.secondary)
+                            Text(piezaHumeda.map { "Pieza más húmeda · \($0)" } ?? "Pieza más húmeda").font(.caption).foregroundStyle(.secondary)
                             HStack(alignment: .firstTextBaseline, spacing: 4) {
                                 Text(Fmt.num(humActual)).font(.system(size: 42, weight: .bold, design: .rounded))
                                 Text("%").font(.title2.weight(.medium)).foregroundStyle(.secondary)
@@ -477,10 +483,10 @@ struct DeshumidificadorNativoView: View {
                         }
                         Spacer()
                         VStack(alignment: .trailing, spacing: 4) {
-                            Text("Meta del plan").font(.caption).foregroundStyle(.secondary)
+                            Text("Enciende · apaga").font(.caption).foregroundStyle(.secondary)
                             HStack(spacing: 4) {
                                 Image(systemName: "target").font(.caption.bold())
-                                Text("\(Int(meta)) %").font(.subheadline.bold())
+                                Text("\(Int(techo)) · \(Int(meta)) %").font(.subheadline.bold())
                             }
                             .padding(.horizontal, 10).padding(.vertical, 6)
                             .background(Color.green.opacity(0.15), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
@@ -499,11 +505,15 @@ struct DeshumidificadorNativoView: View {
                                 RoundedRectangle(cornerRadius: 6, style: .continuous)
                                     .fill(LinearGradient(colors: [.green.opacity(0.35), Color.hogar("amber").opacity(0.4), Color.hogar("red").opacity(0.45)], startPoint: .leading, endPoint: .trailing))
                                     .frame(height: 10)
-                                // Línea de meta
+                                // Línea de meta (apaga) y del techo (enciende)
                                 Rectangle()
                                     .fill(Color.green)
                                     .frame(width: 2.5, height: 16)
                                     .offset(x: metaPct * w - 1.25)
+                                Rectangle()
+                                    .fill(Color.hogar("amber"))
+                                    .frame(width: 2.5, height: 16)
+                                    .offset(x: CGFloat(min(max((techo - 40) / 45, 0), 1)) * w - 1.25)
                                 // Indicador de valor actual
                                 Circle()
                                     .fill(Color.white)
@@ -518,8 +528,13 @@ struct DeshumidificadorNativoView: View {
                             Text("40% Confort").font(.caption2).foregroundStyle(.secondary)
                             Spacer()
                             Text("Meta \(Int(meta))%").font(.caption2.bold()).foregroundStyle(.green)
+                            Text("Techo \(Int(techo))%").font(.caption2.bold()).foregroundStyle(Color.hogar("amber"))
                             Spacer()
                             Text("85% Alta").font(.caption2).foregroundStyle(.secondary)
+                        }
+                        if let motivo, !motivo.isEmpty {
+                            Label("Techo dinámico: \(motivo)", systemImage: "wand.and.stars")
+                                .font(.caption2).foregroundStyle(.secondary)
                         }
                     }
 
@@ -656,6 +671,7 @@ struct DeshumidificadorNativoView: View {
                 }
             }
         }
+        .task { await casa.suscribirExtra(["sensor.deshumificador_techo", idHum]) }
         .sheet(item: $detalle) { m in
             NavigationStack { DeshumDetalle(metrica: m).toolbar { Button("Listo") { detalle = nil } } }
                 .environment(casa)

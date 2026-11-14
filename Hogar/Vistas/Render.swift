@@ -669,27 +669,33 @@ struct FichaNodo: View {
                 .padding(.horizontal, 11).padding(.vertical, 7)
                 .background(tenido ? AnyShapeStyle(color.opacity(0.14)) : AnyShapeStyle(.background.secondary), in: Capsule())
                 .overlay(Capsule().strokeBorder(tenido ? color.opacity(0.28) : Color.primary.opacity(0.06), lineWidth: 0.5))
-            } else if compacta {
-                // en grilla: vertical estilo Homey, todas del mismo alto
-                Tarjeta(padding: 10) {
-                    VStack(alignment: .leading, spacing: 6) {
-                        circulo(icono, color)
-                        Text(p.isEmpty ? " " : p).font(.subheadline.weight(.semibold)).lineLimit(1).minimumScaleFactor(0.6)
-                        Text(s.isEmpty ? " " : s).font(.caption).foregroundStyle(.secondary).lineLimit(1).minimumScaleFactor(0.75)
-                    }
-                    .frame(maxWidth: .infinity, minHeight: 84, alignment: .topLeading)
-                }
             } else {
-                Tarjeta(padding: 10) {
-                    HStack(spacing: 10) {
-                        circulo(icono, color)
-                        VStack(alignment: .leading, spacing: 2) {
-                            if !p.isEmpty { Text(p).font(.subheadline.weight(.semibold)).lineLimit(1).minimumScaleFactor(0.7) }
-                            if !s.isEmpty { Text(s).font(.caption).foregroundStyle(.secondary).lineLimit(2) }
+                // formato de toda la app (2026-11-14, pedido del dueño: «las tarjetas del NOC al mismo formato»): ícono de línea con su
+                // color, el NOMBRE arriba en negrita y el VALOR abajo. Las plantillas del web traen «57.0 °C / UDM-SE temp» (valor
+                // primero): si el primario empieza con una cifra y hay secundario, se invierten. Decimales con coma.
+                let (titulo, valor) = Self.ordenar(p, s)
+                if compacta {
+                    Tarjeta(padding: 12) {
+                        VStack(alignment: .leading, spacing: 0) {
+                            if !icono.isEmpty { Icono(nombre: icono, tam: 24).foregroundStyle(color).frame(width: 30, height: 30, alignment: .leading) }
+                            Spacer(minLength: 8)
+                            Text(titulo.isEmpty ? " " : titulo).font(.subheadline.weight(.semibold)).lineLimit(2).minimumScaleFactor(0.8)
+                            Text(valor.isEmpty ? " " : valor).font(.subheadline).foregroundStyle(.secondary).lineLimit(1).minimumScaleFactor(0.7)
                         }
-                        Spacer(minLength: 0)
+                        .frame(maxWidth: .infinity, minHeight: 96, alignment: .topLeading)
                     }
-                    .frame(minHeight: 40)
+                } else {
+                    Tarjeta(padding: 12) {
+                        HStack(spacing: 10) {
+                            if !icono.isEmpty { Icono(nombre: icono, tam: 24).foregroundStyle(color).frame(width: 30) }
+                            VStack(alignment: .leading, spacing: 2) {
+                                if !titulo.isEmpty { Text(titulo).font(.subheadline.weight(.semibold)).lineLimit(1).minimumScaleFactor(0.7) }
+                                if !valor.isEmpty { Text(valor).font(.subheadline).foregroundStyle(.secondary).lineLimit(2).minimumScaleFactor(0.8) }
+                            }
+                            Spacer(minLength: 0)
+                        }
+                        .frame(maxWidth: .infinity, minHeight: 40, alignment: .leading)
+                    }
                 }
             }
         }
@@ -703,6 +709,13 @@ struct FichaNodo: View {
         }
     }
 
+    /// (título, valor): «57.0 °C» + «UDM-SE temp» → («UDM-SE temp», «57,0 °C»); «Equipos de red · 2/2» + «Activos: …» queda igual.
+    static func ordenar(_ p: String, _ s: String) -> (String, String) {
+        let coma = { (x: String) in x.replacingOccurrences(of: #"(\d)\.(\d)"#, with: "$1,$2", options: .regularExpression) }
+        let esValor = p.first.map { $0.isNumber || "-−+$<>~".contains($0) } ?? false
+        return esValor && !s.isEmpty ? (s, coma(p)) : (p, coma(s))
+    }
+
     /// «447 ppm» → cifra en negrita + unidad atenuada; sin cifra al comienzo («Sin presencia», «Dormitorio») va entero
     static func textoChip(_ p: String) -> Text {
         let cifra = p.prefix { $0.isNumber || $0 == "," || $0 == "." || $0 == "-" }
@@ -710,13 +723,6 @@ struct FichaNodo: View {
         let resto = String(p.dropFirst(cifra.count))
         return Text(String(cifra)).font(.subheadline.weight(.semibold)).monospacedDigit()
             + Text(resto).font(.subheadline).foregroundColor(.secondary)
-    }
-
-    @ViewBuilder private func circulo(_ icono: String, _ color: Color) -> some View {
-        if !icono.isEmpty {
-            Icono(nombre: icono, tam: 19).foregroundStyle(color).frame(width: 36, height: 36)
-                .background(color.opacity(0.16), in: Circle())
-        }
     }
 
     private func txt(_ k: String, _ e: String?) -> String {

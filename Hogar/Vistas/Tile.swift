@@ -212,7 +212,7 @@ struct TileNodo: View {
             let dc = e.texto("device_class") ?? ""
             if ["door", "window", "opening", "garage_door"].contains(dc) { return e.estado == "on" ? "Abierta" : "Cerrada" }
             if ["motion", "occupancy", "presence"].contains(dc) {
-                if e.estado == "on", let f = e.texto("fuente"), !f.isEmpty { return "Detectado · \(f)" }
+                if e.estado == "on", let f = e.texto("fuente"), !f.isEmpty { return ResumenPieza.fuente(f) }
                 return e.estado == "on" ? "Detectado" : "Despejado"
             }
             if ["smoke", "carbon_monoxide", "moisture", "gas", "problem", "safety", "heat", "vibration", "tamper"].contains(dc)

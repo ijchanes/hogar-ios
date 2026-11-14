@@ -48,6 +48,18 @@ struct ResumenPieza: View {
 
     // MARK: valores
 
+    /// «AP Dormitorios (Antonia)» → «Antonia»; «AP Master (Ignacio, Francisca)» → «Ignacio y Francisca» (2026-11-14: el texto del
+    /// AP cortaba el nombre de la persona, que es lo que importa); otra fuente («Baño», «Luces») queda igual, sin el «AP ».
+    static func fuente(_ f: String) -> String {
+        if let r = f.range(of: #"\(([^)]+)\)\s*$"#, options: .regularExpression) {
+            let nombres = f[r].dropFirst().dropLast().split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
+            if !nombres.isEmpty {
+                return nombres.count == 1 ? nombres[0] : nombres.dropLast().joined(separator: ", ") + " y " + nombres.last!
+            }
+        }
+        return f.replacingOccurrences(of: #"^AP\s+"#, with: "", options: .regularExpression)
+    }
+
     /// «Baño · Ventana»: el prefijo de la pieza hija (`g`) + el nombre (que puede venir renombrado desde HA)
     static func nombre(_ it: Nodo) -> String {
         let n = it.s("n") ?? ""
@@ -141,7 +153,7 @@ struct ResumenPieza: View {
         case "presencia":
             if let on = items.first(where: { activo($0, casa) }) {
                 let e = casa.e(on.s("e"))
-                let donde = e?.texto("fuente").flatMap { $0.isEmpty ? nil : $0 } ?? on.s("g")
+                let donde = e?.texto("fuente").flatMap { $0.isEmpty ? nil : Self.fuente($0) } ?? on.s("g")
                 return Resultado(texto: donde ?? "Detectado", color: .hogar("blue"),
                                  icono: "mdi:account-check-outline", destacar: true)
             }
