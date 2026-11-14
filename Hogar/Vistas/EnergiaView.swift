@@ -316,8 +316,8 @@ struct EnergiaTab: View {
     @AppStorage("energia.vista") private var vista = "energia"
 
     var body: some View {
-        let ps = [("energia", casa.sitio == .marbella ? "Casa" : "Depto")] + VistaGenerica.energiaPlus
-        let hay = ps.filter { casa.vistas[$0.0] != nil }
+        let ps = [("energia", casa.sitio == .marbella ? "Casa" : "Depto"), ("consumos", "Consumos")] + VistaGenerica.energiaPlus
+        let hay = ps.filter { $0.0 == "consumos" ? casa.manifiesto?.consumos != nil : casa.vistas[$0.0] != nil }
         let actual = hay.contains { $0.0 == vista } ? vista : (hay.first?.0 ?? "energia")
         // el selector va al comienzo del contenido (antes en un safeAreaInset arriba: el título grande quedaba montado
         // o cortado bajo la barra, 2026-10-23)
@@ -325,7 +325,10 @@ struct EnergiaTab: View {
             Picker("", selection: $vista) { ForEach(hay, id: \.0) { Text($0.1).tag($0.0) } }
                 .pickerStyle(.segmented)) : nil
         Group {
-            if casa.vistas[actual] != nil { VistaGenerica(clave: actual, cabeza: selector, conPestanas: false) }
+            if actual == "consumos" {
+                ScrollView { VStack(alignment: .leading, spacing: 12) { if let selector { selector }; ConsumosView() }.padding(16) }
+            }
+            else if casa.vistas[actual] != nil { VistaGenerica(clave: actual, cabeza: selector, conPestanas: false) }
             else { EnergiaView() }
         }
         .id(actual)

@@ -74,6 +74,8 @@ struct Manifiesto: Decodable {
     let atencion: String?
     /// equipo → su sensor de potencia (ha_dashboards/potencias.py): «Encendida · 45 W» en fichas y tiles
     let potencias: [String: String]?
+    /// Pestaña «Consumos» de Energía (2026-11-14): categorías y equipos de consumos.json + gas.json (ha_dashboards/consumos.py)
+    let consumos: Consumos?
     /// Audi Q6 (2026-10-29): sección Auto (grupo del Inicio + pestaña). Solo Terralta y solo para `usuarios`.
     let auto: Auto?
     /// 2026-11-13 (app ≥ 0.36): todos los autos del sitio (Audi Q6, Ford Edge ST), cada uno con `id` y `vin`; `auto` queda para las apps viejas
@@ -161,6 +163,28 @@ struct Manifiesto: Decodable {
         var vanos: [Apertura] {
             aperturas ?? (ventanas.map { Apertura(n: "Ventana", e: $0, tipo: "ventana") }
                           + puertas.map { Apertura(n: "Puerta", e: $0, tipo: "puerta") })
+        }
+    }
+
+    struct Consumos: Decodable {
+        let categorias: [Cat]
+        let precio: String
+        let gas: Gas?
+        struct Cat: Decodable, Identifiable, Hashable {
+            let id, nombre, icono, color: String
+            let equipos: [Eq]
+        }
+        struct Eq: Decodable, Identifiable, Hashable {
+            let id, n, i: String
+            let e, p: [String]          // energía (kWh) y potencia (W); vacío = «Sin medir»
+            let fuente, costo, volumen, nota: String?
+            let medido: Bool?
+            var esGas: Bool { fuente == "gas" }
+            var conSensor: Bool { !e.isEmpty }
+        }
+        struct Gas: Decodable, Hashable {
+            let proveedor, modelo, precio, ciclo, unidad: String
+            let base: Double?
         }
     }
 
