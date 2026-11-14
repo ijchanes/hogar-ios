@@ -300,6 +300,8 @@ struct ConsumoDetalle: View {
     @Environment(Casa.self) private var casa
     let cat: Manifiesto.Consumos.Cat
     let datos: ConsumosDatos
+    /// potencia en vivo del equipo (gráfico de W arriba) cuando se abre desde su ficha de la pieza
+    var potencia: String? = nil
     private enum Rango: String, CaseIterable, Identifiable {
         case hora = "Hora", dia = "Día", mes = "Mes", anio = "Año"
         var id: String { rawValue }
@@ -314,6 +316,7 @@ struct ConsumoDetalle: View {
         let r = datos.resumen(cat.equipos)
         ScrollView {
             VStack(spacing: 16) {
+                if let potencia { GraficoPotencia(entidad: potencia) }
                 Tarjeta(padding: 16) {
                     VStack(alignment: .leading, spacing: 10) {
                         Text("Acumulado").font(.subheadline.bold())
@@ -419,5 +422,41 @@ struct ConsumoDetalle: View {
         }
         .chartXAxis { AxisMarks(values: .automatic(desiredCount: 6)) { _ in AxisGridLine(); AxisValueLabel(format: formato) } }
         .frame(height: 260)
+    }
+}
+
+
+/// Hoja de un equipo de la pieza (tocar su ficha en Equipos): si el equipo está en el registro de Consumos, todo su detalle (potencia en
+/// vivo, kWh y $ por hora/día/mes/año, acumulados, proyecciones, tramos de tarifa); si no, el detalle genérico de la entidad.
+/// 2026-11-14: todo equipo medido nuevo (refrigerador, plancha, caldera…) se anota en consumos.json y su ficha de la pieza abre esto.
+struct EquipoConsumoHoja: View {
+    @Environment(Casa.self) private var casa
+    @Environment(\.dismiss) private var cerrar
+    let entidad: String
+    @State private var datos = ConsumosDatos()
+
+    private var hallado: (Manifiesto.Consumos, Manifiesto.Consumos.Cat)? {
+        guard let c = casa.manifiesto?.consumos else { return nil }
+        for cat in c.categorias {
+            if let q = cat.equipos.first(where: { $0.p.contains(entidad) || $0.e.contains(entidad) }) {
+                return (c, Manifiesto.Consumos.Cat(id: cat.id, nombre: q.n, icono: q.i, color: cat.color, equipos: [q]))
+            }
+        }
+        return nil
+    }
+
+    var body: some View {
+        if let (c, cat) = hallado {
+            NavigationStack {
+                Group {
+                    if datos.cargado { ConsumoDetalle(cat: cat, datos: datos, potencia: cat.equipos.first?.p.first) }
+                    else { ProgressView().frame(maxWidth: .infinity, minHeight: 300) }
+                }
+                .toolbar { Button("Listo") { cerrar() } }
+            }
+            .task { await datos.cargar(casa, c) }
+        } else {
+            DetalleEntidad(entidad: entidad)
+        }
     }
 }
