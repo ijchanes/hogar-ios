@@ -69,6 +69,7 @@ final class AutoQ6: NSObject {
     @ObservationIgnored private var gpsActivo = false
     @ObservationIgnored private var carplay = false
     @ObservationIgnored private var audioCarplay = false
+    @ObservationIgnored private var ultimoSondeo = Date.distantPast
     @ObservationIgnored private var ultimoGps: (t: Date, l: CLLocation)?
     @ObservationIgnored private var token: (base: URL, access: String, vence: Date)?
     @ObservationIgnored private let monitorRed = NWPathMonitor()
@@ -349,7 +350,9 @@ final class AutoQ6: NSObject {
             // sola lectura y se suelta el adaptador por `pausaApagado`. Con CarPlay siempre se lee
             let atrv = await enviar("ATRV", espera: 1)
             let voltaje = Double(atrv.filter { $0.isNumber || $0 == "." })
-            let apagado = !carplay && (voltaje ?? .infinity) < (o.encendido ?? 13.0)
+            var apagado = !carplay && (voltaje ?? .infinity) < (o.encendido ?? 13.0)
+            // alternador inteligente (2026-11-14: el Edge marca 12,7 V con el motor en ralentí): con voltaje bajo manda el RPM, no el voltaje
+            if apagado, let rpm = await sondearRPM(o), rpm > 300 { apagado = false }
             if !apagado { iniciarGPS() }
             var crudo: [String: String] = ["ELM:ATRV": atrv]
             for g in o.grupos {
@@ -371,7 +374,13 @@ final class AutoQ6: NSObject {
                     while Date() < limite, !Task.isCancelled, periferico?.state == .connected {
                         try? await Task.sleep(for: .seconds(4))
                         let r = await enviar("ATRV", espera: 1)
-                        if carplay || (Double(r.filter { $0.isNumber || $0 == "." }) ?? 0) >= (o.encendido ?? 13.0) { arranco = true; break }
+                        let v = Double(r.filter { $0.isNumber || $0 == "." }) ?? 0
+                        if carplay || v >= (o.encendido ?? 13.0) { arranco = true; break }
+                        // voltaje de batería con el motor andando (alternador inteligente): se mira el RPM cada ~16 s
+                        if v >= 12.5, Date().timeIntervalSince(ultimoSondeo) > 15 {
+                            ultimoSondeo = Date()
+                            if let rpm = await sondearRPM(o), rpm > 300 { arranco = true; break }
+                        }
                     }
                     if arranco { estado = "Auto encendido: leyendo"; continue }
                 }
@@ -400,6 +409,16 @@ final class AutoQ6: NSObject {
     }
 
     // MARK: identificar el auto (VIN) y modo «Explorar»
+
+    /// RPM del motor por OBD (PID 010C con las cabeceras del primer grupo del auto); nil si no contesta (auto apagado: NO DATA).
+    private func sondearRPM(_ o: OBD) async -> Double? {
+        for c in o.grupos.first?.at ?? [] { _ = await enviar(c) }
+        let r = await enviar("010C", espera: 2)
+        let hex = r.uppercased().filter { $0.isHexDigit }
+        guard let rg = hex.range(of: "410C"), hex.distance(from: rg.upperBound, to: hex.endIndex) >= 4,
+              let v = Int(hex[rg.upperBound...].prefix(4), radix: 16) else { return nil }
+        return Double(v) / 4
+    }
 
     /// Id del auto de este adaptador: lo recordado en este iPhone (UUID → auto) o, la primera vez, el VIN (modo 09 PID 02);
     /// sin VIN, una sonda con el primer pedido de cada auto. nil = adaptador de un auto que este usuario no lee (queda ignorado).
