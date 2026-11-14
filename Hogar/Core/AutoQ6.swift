@@ -308,7 +308,7 @@ final class AutoQ6: NSObject {
         actual = car
         conectadoA = car.nombre
         let o = car.obd
-        if explorar { await explorarAuto(car); explorar = false }
+        if explorar { explorar = !(await explorarAuto(car)) }   // si no pudo leer los PID (sin motor, sin protocolo) se repite en la próxima conexión
         var vacias = 0
         while !Task.isCancelled, periferico?.state == .connected {
             // auto apagado (1-nov, pedido del dueño): el OBD tiene 12 V siempre y el gateway contesta aunque el auto esté
@@ -413,11 +413,12 @@ final class AutoQ6: NSObject {
     /// «Explorar» (2026-11-13): para decidir qué pedidos agregar a un auto nuevo. Lee VIN, calibraciones, los PID de modo 01
     /// que el auto declara y su valor, los códigos de falla y, en los que no son el Q6, pedidos de Ford (odómetro, neumáticos,
     /// transmisión) por módulo. Todo crudo a HA (`tipo` «explorar» → exploracion_edge.jsonl). Con el auto encendido.
-    private func explorarAuto(_ car: Cfg) async {
+    private func explorarAuto(_ car: Cfg) async -> Bool {
         estado = "Explorando \(car.nombre)…"
         var crudo: [String: String] = [:]
         func pedir(_ k: String, _ cmd: String, _ seg: Double = 3) async { crudo[k] = await enviar(cmd, espera: seg) }
-        _ = await enviar("ATSP0", espera: 3)
+        // el Edge es CAN 11 bit (protocolo 6): con ATSP0 la búsqueda automática falló («UNABLE TO CONNECT», 13-nov)
+        if car.id == "q6" { _ = await enviar("ATSP0", espera: 3) } else { for c in car.obd.grupos.first?.at ?? [] { _ = await enviar(c) } }
         await pedir("ATDP", "ATDP", 2); await pedir("ATDPN", "ATDPN", 2); await pedir("ELM:ATRV", "ATRV", 1)
         await pedir("0100", "0100", 12)
         let bloques = ["00", "20", "40", "60", "80", "A0", "C0"]
@@ -449,6 +450,7 @@ final class AutoQ6: NSObject {
         }
         for c in car.obd.grupos.first?.at ?? [] { _ = await enviar(c) }   // deja el adaptador como lo espera la lectura normal
         await reportar(["tipo": "explorar", "crudo": crudo, "t": Date().timeIntervalSince1970])
+        return !soportados.isEmpty
     }
 
     // MARK: GPS del viaje
