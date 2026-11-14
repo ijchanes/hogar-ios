@@ -195,17 +195,17 @@ final class AutoQ6: NSObject {
 
     // MARK: CarPlay (atajo de iOS)
 
-    func carplay(_ conectado: Bool) async {
+    func carplay(_ conectado: Bool, auto: String = "q6") async {
         carplay = conectado
         if conectado {
-            actual = cfgs.first { $0.id == "q6" } ?? actual
+            actual = cfgs.first { $0.id == auto } ?? actual
             pausaHasta = .distantPast
             if activo { encender(); iniciarGPS(); vigilarAdaptador() }
         } else {
             vigia?.cancel(); vigia = nil
             if sesion == nil { detenerGPS() }
         }
-        await reportar(["tipo": "carplay", "conectado": conectado, "auto": "q6"])   // CarPlay solo lo avisa el atajo del Q6
+        await reportar(["tipo": "carplay", "conectado": conectado, "auto": auto])
     }
 
     /// Escaneo preventivo (2026-10-31, pedido del dueño: con CarPlay ya enchufado el adaptador a veces no conectaba).
