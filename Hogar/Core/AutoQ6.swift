@@ -3,6 +3,7 @@ import CoreBluetooth
 import Network
 import CoreLocation
 import UIKit
+import AVFoundation
 import Observation
 
 /// Audi Q6 desde el iPhone (2026-10-30, pedido del dueño: «no depender del Otto», que queda como tablet de respaldo).
@@ -67,6 +68,7 @@ final class AutoQ6: NSObject {
     @ObservationIgnored private let gps = CLLocationManager()
     @ObservationIgnored private var gpsActivo = false
     @ObservationIgnored private var carplay = false
+    @ObservationIgnored private var audioCarplay = false
     @ObservationIgnored private var ultimoGps: (t: Date, l: CLLocation)?
     @ObservationIgnored private var token: (base: URL, access: String, vence: Date)?
     @ObservationIgnored private let monitorRed = NWPathMonitor()
@@ -92,6 +94,7 @@ final class AutoQ6: NSObject {
            let l = try? JSONSerialization.jsonObject(with: d) as? [[String: Any]] { pendientes = l }
         porEnviar = pendientes.count
         vigilarCola()
+        vigilarAudio()
         if activo { encender() }
     }
 
@@ -191,6 +194,29 @@ final class AutoQ6: NSObject {
         periferico = nil
         actual = nil
         conectar()
+    }
+
+    // MARK: CarPlay por la salida de audio (refuerzo del atajo, 2026-11-14)
+
+    /// Sin el atajo de Atajos (o si no corrió), CarPlay se detecta porque iOS cambia la salida de audio a «audio del auto»
+    /// (`.carAudio`). Solo cuenta con la app viva (en segundo plano la despiertan el GPS o el Bluetooth); con dos autos y sin
+    /// «Conectar a» elegido no se sabe cuál es y solo vale el atajo.
+    private func vigilarAudio() {
+        NotificationCenter.default.addObserver(forName: AVAudioSession.routeChangeNotification, object: nil, queue: .main) { [weak self] _ in
+            Task { @MainActor in self?.revisarAudio() }
+        }
+        revisarAudio()
+    }
+
+    private func revisarAudio() {
+        let enAuto = AVAudioSession.sharedInstance().currentRoute.outputs.contains { $0.portType == .carAudio }
+        guard enAuto != audioCarplay else { return }
+        audioCarplay = enAuto
+        guard enAuto != carplay else { return }   // el atajo ya lo avisó
+        let todos = cfgs
+        let id = todos.count == 1 ? todos[0].id : (destino != "auto" ? destino : nil)
+        guard let id, activo else { return }
+        Task { await carplay(enAuto, auto: id) }
     }
 
     // MARK: CarPlay (atajo de iOS)
