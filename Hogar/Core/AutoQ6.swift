@@ -424,6 +424,8 @@ final class AutoQ6: NSObject {
         if car.id == "q6" { _ = await enviar("ATSP0", espera: 3) } else { for c in car.obd.grupos.first?.at ?? [] { _ = await enviar(c) } }
         await pedir("ATDP", "ATDP", 2); await pedir("ATDPN", "ATDPN", 2); await pedir("ELM:ATRV", "ATRV", 1)
         await pedir("0100", "0100", 12)
+        // auto apagado («CAN ERROR»: el adaptador tiene corriente pero el motor no contesta): no sirve y no se reporta; se repite al encender
+        if car.id != "q6", !(crudo["0100"] ?? "").contains("41") { for c in car.obd.grupos.first?.at ?? [] { _ = await enviar(c) }; return false }
         let bloques = ["00", "20", "40", "60", "80", "A0", "C0"]
         var soportados: [String] = []
         for base in bloques {
