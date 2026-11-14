@@ -286,7 +286,9 @@ struct GasCiclo: View {
                                       : "Ciclo: \(Fmt.num(usado, 1)) m³s · sobre el base, gas de la Metrobolsa (prepagada)")
                         .font(.caption2).foregroundStyle(.secondary)
                 } else {
-                    Text("Precio = promedio de las últimas compras").font(.caption2).foregroundStyle(.secondary)
+                    Text(gas.base != nil ? "Medidor R049 · en invierno, sobre \(Fmt.num(gas.base ?? 0, 0)) m³ del ciclo el m³ sale más barato · cargo fijo del medidor aparte"
+                                         : "Precio del m³ de la última boleta")
+                        .font(.caption2).foregroundStyle(.secondary)
                 }
             }
         }
