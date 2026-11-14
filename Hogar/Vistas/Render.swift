@@ -666,7 +666,7 @@ struct FichaNodo: View {
 struct TabsNodo: View {
     let n: Nodo
     @State private var i = Int(ProcessInfo.processInfo.environment["HOGAR_SUBTAB"] ?? "") ?? 0   // DEBUG (capturas): pestaña inicial
-    @State private var abierto = !(ProcessInfo.processInfo.environment["HOGAR_PLEGABLE"] ?? "").isEmpty   // DEBUG (capturas): desplegado
+    @State private var abierto = true   // Ambiente abierto por omisión (2026-11-14, pedido del dueño)
     var body: some View {
         // plegable (2026-11-12, «Ambiente» de cada habitación): un título con flecha que despliega las pestañas
         if let titulo = n.s("plegable") {

@@ -422,7 +422,8 @@ struct DeshumidificadorNativoView: View {
     private let idDeshu = "humidifier.deshumificador_marbella"
     private let idHoras = "sensor.hall_deshumificador_deshumidificador_horas_hoy"
     private let idCiclos = "sensor.hall_deshumificador_deshumidificador_ciclos_hoy"
-    private let idExtraccion = "sensor.tasa_extraccion_deshumificador"
+    private let idExtraccion = "sensor.litros_extraidos_hoy"
+    @State private var detalle: MetricaDeshum?
     private let idMes = "sensor.hall_deshumificador_deshumidificador_energia_mes"
     private let idFuga = "binary_sensor.hall_acceso_deshumificador_moisture"
 
@@ -434,7 +435,8 @@ struct DeshumidificadorNativoView: View {
         let fuga = casa.e(idFuga)?.estado == "on"
         let horas = casa.e(idHoras)?.numero ?? 0
         let ciclos = Int(casa.e(idCiclos)?.numero ?? 0)
-        let extr = casa.e(idExtraccion)?.numero
+        let extrSensor = casa.e(idExtraccion)?.numero
+        let extr: Double? = (extrSensor ?? 0) > 0 ? extrSensor : horas * (casa.e("sensor.tasa_extraccion_deshumificador")?.numero ?? 1.5)
         let kwhMes = casa.e(idMes)?.numero ?? 0
 
         VStack(spacing: 16) {
@@ -530,10 +532,10 @@ struct DeshumidificadorNativoView: View {
 
                     // Grilla de métricas de hoy y del mes
                     LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible()), GridItem(.flexible()), GridItem(.flexible())], spacing: 10) {
-                        metricaMini("Hoy", String(format: "%.1f h", horas), "mdi:clock-outline", .blue)
-                        metricaMini("Ciclos", "\(ciclos)", "mdi:sync", .purple)
-                        metricaMini("Extracción", extr.map { String(format: "%.1f L/h", $0) } ?? "–", "mdi:water", .teal)
-                        metricaMini("Mes", String(format: "%.1f kWh", kwhMes), "mdi:lightning-bolt", .orange)
+                        boton(.horas) { metricaMini("Hoy", String(format: "%.1f h", horas), "mdi:clock-outline", .blue) }
+                        boton(.ciclos) { metricaMini("Ciclos", "\(ciclos)", "mdi:sync", .purple) }
+                        boton(.extraccion) { metricaMini("Extracción", extr.map { String(format: "%.1f L", $0) } ?? "–", "mdi:water", .teal) }
+                        boton(.consumo) { metricaMini("Mes", String(format: "%.1f kWh", kwhMes), "mdi:lightning-bolt", .orange) }
                     }
                 }
             }
@@ -657,10 +659,18 @@ struct DeshumidificadorNativoView: View {
                 }
             }
         }
+        .sheet(item: $detalle) { m in
+            NavigationStack { DeshumDetalle(metrica: m).toolbar { Button("Listo") { detalle = nil } } }
+                .environment(casa)
+        }
         .task(id: "\(dias)-\(casa.fase == .conectada)") {
             guard casa.fase == .conectada else { return }
             await cargarDatos()
         }
+    }
+
+    private func boton<V: View>(_ m: MetricaDeshum, @ViewBuilder _ v: () -> V) -> some View {
+        Button { detalle = m } label: { v() }.buttonStyle(.plain)
     }
 
     private func metricaMini(_ titulo: String, _ valor: String, _ icono: String, _ color: Color) -> some View {

@@ -678,7 +678,7 @@ final class Casa {
         return conexion
     }
 
-    func estadisticas(_ ids: [String], desde: Date, periodo: String, tipo: String) async -> [String: [Punto]] {
+    func estadisticas(_ ids: [String], desde: Date, periodo: String, tipo: String, crudo: Bool = false) async -> [String: [Punto]] {
         guard let c = await conexionLista() else { return [:] }
         let f = ISO8601DateFormatter()
         let r = try? await c.comando(["type": "recorder/statistics_during_period", "start_time": f.string(from: desde),
@@ -689,7 +689,7 @@ final class Casa {
                 guard let ms = x["start"] as? Double, let v = x[tipo] as? Double else { return nil }
                 return Punto(t: Date(timeIntervalSince1970: ms / 1000), v: v)
             }
-            return tipo == "change" ? pts : Self.reducir(pts)   // las barras de energía se suman: no se promedian
+            return (tipo == "change" || crudo) ? pts : Self.reducir(pts)   // las barras de energía se suman: no se promedian
         }
     }
 

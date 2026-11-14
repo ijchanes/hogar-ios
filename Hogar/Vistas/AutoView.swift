@@ -145,9 +145,7 @@ struct AutoResumen: View {
         Button { if let id = a.id { casa.autoSel = id }; nav?.ruta.append(.nativa("auto")) } label: {
             VStack(alignment: .leading, spacing: 10) {
                 HStack(spacing: 6) {
-                    if a.tipo == "gasolina" { LogoFord(tam: 20).foregroundStyle(.secondary) }
-                    else { Icono(nombre: AnillosAudi.nombre, tam: 17).foregroundStyle(.secondary) }
-                    Text(casa.autos.count > 1 ? (a.corto ?? a.nombre) : "Auto").font(.title3.bold()).foregroundStyle(.primary)
+                    NombreAuto(a: a, fuente: .title3).foregroundStyle(.primary)
                     Image(systemName: "chevron.right").font(.caption.weight(.semibold)).foregroundStyle(.tertiary)
                     Spacer()
                     HStack(spacing: 5) {
@@ -497,8 +495,7 @@ struct AutoDetalle: View {
                 VStack(alignment: .leading, spacing: 4) {
                     // 2026-11-01: los anillos sobre el nombre; 2026-11-13: el óvalo de Ford en el Edge, de la misma altura, así al
                     // cambiar de auto el encabezado no se mueve
-                    if a.tipo == "gasolina" { LogoFord(tam: 30).foregroundStyle(.white.opacity(0.9)) } else { LogoAudi(tam: 30).foregroundStyle(.white.opacity(0.9)) }
-                    Text(a.nombre).font(.title2.weight(.semibold))
+                    NombreAuto(a: a, fuente: .title2)
                     HStack(spacing: 6) {
                         Circle().fill(l.estado.color).frame(width: 8, height: 8).shadow(color: l.estado.color, radius: 4)
                         Text(l.estado.texto).font(.subheadline).foregroundStyle(.white.opacity(0.7))
@@ -971,5 +968,19 @@ struct LogoFord: View {
         }
         .frame(width: w, height: h)
         .frame(height: tam)
+    }
+}
+
+
+/// Nombre del auto en negrita, sin logo (2026-11-14, pedido del dueño): «Q6 e-tron» y «Ford Edge» + «ST» en rojo.
+struct NombreAuto: View {
+    let a: Manifiesto.Auto
+    let fuente: Font
+    var body: some View {
+        Group {
+            if a.tipo == "gasolina" { Text("Ford Edge ") + Text("ST").foregroundColor(.red) }
+            else { Text("Q6 e-tron") }
+        }
+        .font(fuente.bold())
     }
 }
