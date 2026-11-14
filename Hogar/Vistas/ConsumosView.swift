@@ -62,9 +62,10 @@ import Charts
 
     /// Hoy y últimos 30 días por tramo de tarifa (barata / media / cara según el precio de cada hora). nil si la tarifa es plana.
     struct Tramo: Identifiable { let id: String; var kwh = 0.0; var clp = 0.0 }
-    func tramos(_ eqs: [Manifiesto.Consumos.Eq]) -> (lista: [Tramo], ahorro: Double)? {
-        let ahora = Date(), desde = ahora.addingTimeInterval(-30 * 86400)
-        let ps = precioHoras.filter { $0.key >= desde }.map(\.value).sorted()
+    func tramos(_ eqs: [Manifiesto.Consumos.Eq], desde ventana: Date? = nil) -> (lista: [Tramo], ahorro: Double)? {
+        let ahora = Date(), desde = ventana ?? ahora.addingTimeInterval(-30 * 86400)
+        // el precio «mediano» (para clasificar barata / media / cara) se toma de los últimos 30 días; la suma, de la ventana pedida
+        let ps = precioHoras.filter { $0.key >= ahora.addingTimeInterval(-30 * 86400) }.map(\.value).sorted()
         guard ps.count > 48 else { return nil }
         let med = ps[ps.count / 2]
         guard (ps.last! - ps.first!) > med * 0.15 else { return nil }
@@ -314,6 +315,17 @@ struct ConsumoDetalle: View {
     @State private var rango: Rango = .dia
     @State private var pesos = true
 
+    /// La ventana que dibuja el gráfico (24 horas · 30 días · 12 meses · 3 años): los totales de abajo suman exactamente lo mismo.
+    private var desde: Date {
+        let cal = Calendar.current
+        var t = cal.dateInterval(of: rango.comp, for: Date())?.start ?? Date()
+        for _ in 1..<rango.cuantas { t = cal.date(byAdding: rango.comp, value: -1, to: t) ?? t }
+        return t
+    }
+    private var etiquetaVentana: String {
+        switch rango { case .hora: "últimas 24 h"; case .dia: "últimos 30 días"; case .mes: "últimos 12 meses"; case .anio: "últimos 3 años" }
+    }
+
     var body: some View {
         let medidos = cat.equipos.filter(\.conSensor)
         let r = datos.resumen(cat.equipos)
@@ -343,11 +355,11 @@ struct ConsumoDetalle: View {
                         grafico(medidos)
                     }
                 }
-                if let tr = datos.tramos(cat.equipos), tr.lista.reduce(0, { $0 + $1.kwh }) > 0.5 {
+                if let tr = datos.tramos(cat.equipos, desde: desde), tr.lista.reduce(0, { $0 + $1.kwh }) > 0.005 {
                     let tot = tr.lista.reduce(0) { $0 + $1.kwh }
                     Tarjeta(padding: 16) {
                         VStack(alignment: .leading, spacing: 10) {
-                            Text("Por tramo de tarifa · 30 días").font(.subheadline.bold())
+                            Text("Por tramo de tarifa · \(etiquetaVentana)").font(.subheadline.bold())
                             ForEach(tr.lista) { t in
                                 HStack {
                                     Circle().fill(t.id == "Cara" ? Color.hogar("red") : (t.id == "Barata" ? Color.hogar("green") : Color.hogar("amber")))
@@ -358,8 +370,8 @@ struct ConsumoDetalle: View {
                                         .font(.caption).foregroundStyle(.secondary).monospacedDigit()
                                 }
                             }
-                            if tr.ahorro > 500, let cara = tr.lista.last, tot > 0, cara.kwh / tot > 0.15 {
-                                Text("Pasar lo que cae en horas caras a horas baratas ahorraría ≈ \(pesosCL(tr.ahorro)) al mes.")
+                            if tr.ahorro > 100, let cara = tr.lista.last, tot > 0, cara.kwh / tot > 0.15 {
+                                Text("Pasar lo que cae en horas caras a horas baratas habría ahorrado ≈ \(pesosCL(tr.ahorro)) en este periodo.")
                                     .font(.caption).foregroundStyle(Color.hogar("green"))
                             }
                         }
@@ -367,9 +379,9 @@ struct ConsumoDetalle: View {
                 }
                 Tarjeta(padding: 16) {
                     VStack(alignment: .leading, spacing: 10) {
-                        Text("Equipos").font(.subheadline.bold())
+                        Text("Equipos · \(etiquetaVentana)").font(.subheadline.bold())
                         ForEach(cat.equipos) { q in
-                            let s = datos.resumen([q])
+                            let s = datos.suma([q], desde, Date().addingTimeInterval(3600))
                             HStack(spacing: 8) {
                                 Icono(nombre: q.i, tam: 15).foregroundStyle(q.conSensor ? Color.hogar(cat.color) : .secondary).frame(width: 24)
                                 VStack(alignment: .leading, spacing: 1) {
@@ -383,10 +395,22 @@ struct ConsumoDetalle: View {
                                 Spacer()
                                 if q.conSensor {
                                     VStack(alignment: .trailing, spacing: 1) {
-                                        Text(pesosCL(s.mes.clp)).font(.subheadline.bold()).monospacedDigit()
-                                        Text("\(kwhTexto(s.mes.kwh)) kWh").font(.caption2).foregroundStyle(.secondary)
+                                        Text(pesosCL(s.clp)).font(.subheadline.bold()).monospacedDigit()
+                                        Text("\(kwhTexto(s.kwh)) kWh").font(.caption2).foregroundStyle(.secondary)
                                     }
                                 } else { Text("Sin medir").font(.caption).foregroundStyle(.tertiary) }
+                            }
+                        }
+                        if cat.equipos.filter(\.conSensor).count > 1 {
+                            let t = datos.suma(cat.equipos, desde, Date().addingTimeInterval(3600))
+                            Divider()
+                            HStack {
+                                Text("Total").font(.subheadline.weight(.semibold))
+                                Spacer()
+                                VStack(alignment: .trailing, spacing: 1) {
+                                    Text(pesosCL(t.clp)).font(.subheadline.bold()).monospacedDigit()
+                                    Text("\(kwhTexto(t.kwh)) kWh").font(.caption2).foregroundStyle(.secondary)
+                                }
                             }
                         }
                     }
