@@ -22,25 +22,48 @@ struct TileNodo: View {
             : e?.dominio == "vacuum" ? ["cleaning", "returning", "error"].contains(e?.estado ?? "")
             : e?.dominio == "climate" ? (Climatizacion.color(e).map { $0 != Color.secondary } ?? false)
             : (e?.encendido ?? false)
-        let color = medidor ? Color.hogar("orange")
+        // siempre encendido (2026-11-14, `siempre` del modelo): gris = sin respuesta · reposo = prendido sin trabajar (ícono suave, tarjeta neutra) ·
+        // activo = trabajando (color fuerte). El activo sale de `sensor.salud_<id>` (compresor, CPU, carga…) o del estado (reproduciendo, armada)
+        let sie = n.b("sie")
+        let salud = sie ? casa.saludDe(id) : nil
+        let vivo = e?.disponible == true
+        let activoSie: Bool = {
+            if let a = salud?.attrs["activo"] as? Bool { return a }
+            switch e?.dominio {
+            case "media_player": return ["playing", "on"].contains(e?.estado ?? "")
+            case "alarm_control_panel": return (e?.estado ?? "").hasPrefix("armed") || e?.estado == "triggered"
+            default: return on
+            }
+        }()
+        let encendido = sie ? (vivo && activoSie) : on
+        let reposo = sie && vivo && !activoSie
+        let colorBase = medidor ? Color.hogar("orange")
             : ciclo ? ContenidoPieza.colorEquipo(n.s("n") ?? e?.nombre ?? "", n.s("i") ?? "")
             : e?.dominio == "vacuum" ? (e?.estado == "error" ? Color.hogar("red") : Color.hogar("blue"))
             : Climatizacion.color(e) ?? Color.hogar(Self.color(n.s("c"), dominio: String(id.split(separator: ".").first ?? "")))
+        let color: Color = !sie ? colorBase
+            : e?.dominio == "media_player" && n.s("c") == nil ? Color.hogar("purple")
+            : e?.dominio == "alarm_control_panel" ? Color.hogar("green")
+            : salud != nil ? ContenidoPieza.colorEquipo(n.s("n") ?? e?.nombre ?? "", n.s("i") ?? "")
+            : colorBase
         // el elegido por el dueño en el registro gana al fijo de la tarjeta web
         let icono = casa.registro[id]?.icono ?? n.s("i")
             ?? (e != nil ? FichaEntidad.icono(e) : FichaEntidad.iconoDominio(String(id.split(separator: ".").first ?? ""), on: on))
         let nombre = casa.renombradosAqui[id] ?? n.s("n") ?? e?.nombre ?? id   // el renombrado desde la app se ve al instante
-        let estado = n.b("hide") ? nil : Self.estado(e, atributo: n.s("sc"), dp: casa.registro[id]?.dp)
+        let estado = n.b("hide") ? nil
+            : (sie && salud != nil) ? salud?.texto("resumen")
+            : (sie && e?.dominio == "media_player" && vivo && e?.estado != "playing" && e?.estado != "paused") ? "En espera"
+            : Self.estado(e, atributo: n.s("sc"), dp: casa.registro[id]?.dp)
         let feats = n.ns("f")
         let equipo = medidor || ["light", "switch", "fan", "input_boolean", "input_select", "humidifier", "media_player", "climate", "vacuum"]
             .contains(e?.dominio ?? "")
-        Tarjeta(padding: 10, encendido: equipo ? on : nil, tinte: color) {
+        Tarjeta(padding: 10, encendido: equipo ? (reposo ? nil : encendido) : nil, tinte: color) {
             VStack(alignment: .leading, spacing: 10) {
                 Button { ejecutar(n.n("tap"), entidad: id, casa: casa, nav: nav) } label: {
                     if n.b("v") || compacta {
                         // alto fijo: el mismo para todos los tiles de la grilla, encendidos, apagados o reproduciendo
                         VStack(alignment: .leading, spacing: 8) {
-                            botonIcono(icono, on: on, color: color, id: id)
+                            botonIcono(icono, on: encendido, reposo: reposo, color: color, id: id)
                             VStack(alignment: .leading, spacing: 1) {
                                 Text(nombre).font(.subheadline.weight(.semibold)).lineLimit(1).minimumScaleFactor(0.8)
                                 Text(estado ?? " ").font(.caption).foregroundStyle(.secondary).lineLimit(1).minimumScaleFactor(0.8)
@@ -49,7 +72,7 @@ struct TileNodo: View {
                         .frame(maxWidth: .infinity, minHeight: 74, alignment: .topLeading)   // sin «Encendido/Apagado» (2026-10-26) sobraba alto
                     } else {
                         HStack(spacing: 10) {
-                            botonIcono(icono, on: on, color: color, id: id)
+                            botonIcono(icono, on: encendido, reposo: reposo, color: color, id: id)
                             VStack(alignment: .leading, spacing: 1) {
                                 Text(nombre).font(.subheadline.weight(.semibold)).lineLimit(1)
                                 if let estado { Text(estado).font(.caption).foregroundStyle(.secondary).lineLimit(1) }
@@ -62,16 +85,20 @@ struct TileNodo: View {
                 ForEach(NodoID.lista(feats)) { f in Rasgo(f: f.nodo, id: id) }
             }
         }
-        .overlay(alignment: .topTrailing) { CirculoConsumo(entidad: id) }
+        .overlay(alignment: .topTrailing) {
+            if let salud { Circle().fill(NivelSalud(salud.disponible ? salud.estado : nil).color).frame(width: 9, height: 9).padding(10) }
+            else { CirculoConsumo(entidad: id) }
+        }
         .opacity(e?.disponible == false ? 0.55 : 1)
         .menuEntidad(id)
         .ocultable(id)
     }
 
-    private func botonIcono(_ icono: String, on: Bool, color: Color, id: String) -> some View {
+    private func botonIcono(_ icono: String, on: Bool, reposo: Bool = false, color: Color, id: String) -> some View {
         Button { ejecutar(n.n("itap"), entidad: id, casa: casa, nav: nav) } label: {
-            Icono(nombre: icono, tam: 20).foregroundStyle(on ? color : .secondary)
-                .frame(width: 36, height: 36).background(on ? color.opacity(0.16) : Color.gray.opacity(0.08), in: Circle())
+            Icono(nombre: icono, tam: 20).foregroundStyle(on ? color : (reposo ? color.opacity(0.8) : .secondary))
+                .frame(width: 36, height: 36)
+                .background(on ? color.opacity(0.16) : (reposo ? color.opacity(0.10) : Color.gray.opacity(0.08)), in: Circle())
         }
         .buttonStyle(.plain)
         .sensoryFeedback(.selection, trigger: on)
