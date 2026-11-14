@@ -12,7 +12,8 @@ struct TileNodo: View {
     var body: some View {
         let id = (n.s("e") == "this.entity_id" ? entidadVar : n.s("e")) ?? ""
         let e = casa.e(id)
-        let medidor = e?.dominio == "sensor" && e?.texto("device_class") == "power"
+        // `val` (tablero eléctrico, 2026-11-14): la medida es lo que se mira → valor en el texto, tarjeta neutra (no es un equipo)
+        let medidor = !n.b("val") && e?.dominio == "sensor" && e?.texto("device_class") == "power"
         // lavadora / secadora (input_select con su estado: «Lavando», «Secando»…): en marcha = iluminado, con el color de su función
         let ciclo = e?.dominio == "input_select"
         let on = medidor ? casa.consumoW(id) != nil
@@ -64,6 +65,7 @@ struct TileNodo: View {
             ?? (e != nil ? FichaEntidad.icono(e) : FichaEntidad.iconoDominio(String(id.split(separator: ".").first ?? ""), on: on))
         let nombre = casa.renombradosAqui[id] ?? n.s("n") ?? e?.nombre ?? id   // el renombrado desde la app se ve al instante
         let estado = n.b("hide") ? nil
+            : n.b("val") ? e.flatMap { x in x.numero.map { x.texto("device_class") == "power" ? Fmt.watts($0) : "\(Fmt.num($0, x.unidad == "A" ? 2 : 1)) \(x.unidad)" } }
             : infoAuto != nil ? infoAuto?.texto
             : e?.dominio == "vacuum" ? Optional(textoAspiradora(e, id: id))
             : (sie && salud != nil) ? salud?.texto("resumen")
@@ -173,7 +175,10 @@ struct TileNodo: View {
                 if e.estado == "on", let f = e.texto("fuente"), !f.isEmpty { return "Detectado · \(f)" }
                 return e.estado == "on" ? "Detectado" : "Despejado"
             }
-            if ["smoke", "carbon_monoxide", "moisture", "gas", "problem", "safety"].contains(dc) { return e.estado == "on" ? "¡Alerta!" : "OK" }
+            if ["smoke", "carbon_monoxide", "moisture", "gas", "problem", "safety", "heat", "vibration", "tamper"].contains(dc)
+                || e.id.hasSuffix("_alarm_detected") { return e.estado == "on" ? "¡Alerta!" : "OK" }
+            if dc == "connectivity" { return e.estado == "on" ? "Conectado" : "Sin conexión" }
+            if e.id.hasSuffix("_detected") { return e.estado == "on" ? "Detectado" : "Despejado" }
             return e.estado == "on" ? "Activo" : "Inactivo"
         case "alarm_control_panel": return InicioView.alarma(e.estado)
         case "valve", "cover": return ["open": "Abierta", "closed": "Cerrada", "opening": "Abriendo", "closing": "Cerrando"][e.estado] ?? e.estado
