@@ -500,11 +500,36 @@ struct ContenidoPieza: View {
                             let siempre = q.siempre == true
                             let salud = q.salud.flatMap { casa.e($0) }
                             let v = siempre ? (salud?.texto("resumen") ?? v0) : v0
-                            let activo = siempre ? (casa.e(q.e)?.disponible == true) : activo0
+                            // «prendido» siempre; «activo» solo cuando de verdad trabaja (compresor, CPU…): color fuerte; en reposo, suave
+                            let vivo = casa.e(q.e)?.disponible == true
+                            let activo = siempre ? (vivo && (salud?.attrs["activo"] as? Bool) == true) : activo0
+                            let reposo = siempre && vivo && !activo
                             // tocar abre su detalle: consumo, potencia en vivo y la salud explicada
                             Button { Presentador.hoja(casa) { EquipoConsumoHoja(entidad: q.e) } } label: {
                                 Ficha(icono: q.i, valor: v, etiqueta: q.n, color: Self.colorEquipo(q.n, q.i), activa: activo, equipo: true,
-                                      insignia: siempre ? (icono: "mdi:circle", color: NivelSalud(salud?.disponible == true ? salud?.estado : nil).color) : nil)
+                                      insignia: siempre ? (icono: "mdi:circle", color: NivelSalud(salud?.disponible == true ? salud?.estado : nil).color) : nil, reposo: reposo)
+                            }
+                            .buttonStyle(.plain)
+                        }
+                    }
+                }
+            }
+            if pieza.autos == true, !casa.autos.isEmpty {
+                // los autos del sitio por geocerca (2026-11-14): la zona de la casa dice si están estacionados o fuera; fuerte si andan o cargan
+                Seccion(titulo: "Autos", icono: "mdi:car-multiple") {
+                    LazyVGrid(columns: cols, spacing: 10) {
+                        ForEach(casa.autos, id: \.nombre) { a in
+                            let l = LecturaAuto(a, casa)
+                            let enZona = casa.e(a.ubicacion)?.estado == "home"
+                            let fuera = !enZona && casa.e(a.ubicacion)?.disponible == true
+                            let (txt, activo): (String, Bool) = l.cargando ? ("Cargando · \(Fmt.watts(l.watts))", true)
+                                : (l.enLinea && fuera) ? ("En ruta" + ((l.velocidad ?? 0) > 3 ? " · \(Fmt.num(l.velocidad)) km/h" : ""), true)
+                                : l.enLinea ? ("Encendido", true)
+                                : enZona ? ("Estacionado", false) : ("Fuera de casa", false)
+                            Button { casa.autoSel = a.id ?? ""; Presentador.hoja(casa) { NavigationStack { AutoView().environment(Navegador()) } } } label: {
+                                Ficha(icono: a.tipo == "gasolina" ? "mdi:car-side" : "mdi:car-electric", valor: txt, etiqueta: a.corto ?? a.nombre,
+                                      color: l.cargando ? .hogar("green") : .hogar("blue"), activa: activo, equipo: true,
+                                      reposo: !activo && enZona)
                             }
                             .buttonStyle(.plain)
                         }

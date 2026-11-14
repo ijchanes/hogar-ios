@@ -234,9 +234,11 @@ struct Ficha: View {
     /// equipos: fondo de encendido / apagado (ver Tarjeta)
     var equipo = false
     var insignia: (icono: String, color: Color)? = nil
+    /// siempre encendido y sin hacer nada ahora (compresor apagado, Sonos en espera…): ícono con su color suave y tarjeta neutra; activo = tarjeta teñida
+    var reposo = false
 
     var body: some View {
-        Tarjeta(padding: 12, encendido: equipo ? activa : nil, tinte: color) {
+        Tarjeta(padding: 12, encendido: equipo ? (reposo ? nil : activa) : nil, tinte: color) {
             VStack(alignment: .leading, spacing: 8) {
                 HStack(alignment: .top) {
                     if let alIcono {
@@ -270,9 +272,9 @@ struct Ficha: View {
 
     private var circulo: some View {
         Icono(nombre: icono, tam: 20)
-            .foregroundStyle(activa ? color : .secondary)
+            .foregroundStyle(activa ? color : (reposo ? color.opacity(0.8) : .secondary))
             .frame(width: 36, height: 36)
-            .background(activa ? color.opacity(0.16) : Color.gray.opacity(0.08), in: Circle())
+            .background(activa ? color.opacity(0.16) : (reposo ? color.opacity(0.10) : Color.gray.opacity(0.08)), in: Circle())
     }
 }
 
