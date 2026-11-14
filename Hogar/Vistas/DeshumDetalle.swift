@@ -6,7 +6,7 @@ import Charts
 /// `sensor.deshumificador_energy`; el tiempo de ejecución y los ciclos se estiman de la potencia (fracción de cada intervalo
 /// con el equipo funcionando); extracción = horas × tasa de extracción.
 enum MetricaDeshum: String, Identifiable {
-    case horas, ciclos, extraccion, consumo
+    case horas, ciclos, extraccion, consumo, costo
     var id: String { rawValue }
     var titulo: String {
         switch self {
@@ -14,6 +14,7 @@ enum MetricaDeshum: String, Identifiable {
         case .ciclos: "Ciclos del compresor"
         case .extraccion: "Extracción"
         case .consumo: "Consumo"
+        case .costo: "Costo"
         }
     }
     var unidad: String {
@@ -22,6 +23,7 @@ enum MetricaDeshum: String, Identifiable {
         case .ciclos: ""
         case .extraccion: "L"
         case .consumo: "kWh"
+        case .costo: "$"
         }
     }
     var color: Color {
@@ -30,16 +32,19 @@ enum MetricaDeshum: String, Identifiable {
         case .ciclos: .purple
         case .extraccion: .teal
         case .consumo: .orange
+        case .costo: .green
         }
     }
-    var decimales: Int { self == .ciclos ? 0 : (self == .consumo ? 2 : 1) }
+    var decimales: Int { self == .ciclos || self == .costo ? 0 : (self == .consumo ? 2 : 1) }
 }
 
 struct DeshumDetalle: View {
     @Environment(Casa.self) private var casa
     let metrica: MetricaDeshum
+    /// solo la fila de costos (Hoy · Mes · Fin de mes · Fin de año) para la tarjeta de Clima
+    var compacto = false
 
-    private struct Bin { let t: Date; let dt: Double; let w: Double; let kwh: Double }
+    private struct Bin { let t: Date; let dt: Double; let w: Double; let kwh: Double; let precio: Double }
     private enum Rango: String, CaseIterable, Identifiable {
         case hora = "Hora", dia = "Día", mes = "Mes", anio = "Año"
         var id: String { rawValue }
@@ -57,9 +62,34 @@ struct DeshumDetalle: View {
     private let idPot = "sensor.deshumificador_power"
     private let idEnergia = "sensor.deshumificador_energy"
     private let idTasa = "sensor.tasa_extraccion_deshumificador"
+    private let idPrecio = "sensor.costo_kwh_tarifa_variable"
+    /// kWh típicos por mes (`PERFIL_KWH` de deshumidificador_resumen.py): casa de veraneo, el ritmo de un mes no dice nada del año
+    static let perfilKwh: [Int: Double] = [1: 57.6, 2: 57.6, 3: 1.3, 4: 2.7, 5: 15.6, 6: 12.7, 7: 12.6, 8: 12.5, 9: 6.0, 10: 10.0, 11: 10.0, 12: 34.9]
 
     var body: some View {
         let tasa = casa.e(idTasa)?.numero ?? 1.5
+        if compacto {
+            Group {
+                if let h = horarios {
+                    let pr = proyecciones(h, tasa)
+                    HStack(spacing: 8) {
+                        ForEach([("Hoy", total(h, .day, tasa)), ("Mes", total(h, .month, tasa)), ("Fin de mes", pr.mes), ("Fin de año", pr.anio)], id: \.0) { it in
+                            VStack(spacing: 4) {
+                                Icono(nombre: "mdi:cash", tam: 14).foregroundStyle(metrica.color)
+                                Text(Self.pesos(it.1)).font(.subheadline.bold()).monospacedDigit().lineLimit(1).minimumScaleFactor(0.6)
+                                Text(it.0).font(.caption2).foregroundStyle(.secondary)
+                            }
+                            .frame(maxWidth: .infinity).padding(.vertical, 8)
+                            .background(Color.secondary.opacity(0.06), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                        }
+                    }
+                } else { ProgressView().frame(maxWidth: .infinity, minHeight: 60) }
+            }
+            .task(id: casa.fase == .conectada) {
+                guard casa.fase == .conectada else { return }
+                await cargar()
+            }
+        } else {
         ScrollView {
             VStack(spacing: 16) {
                 if let h = horarios, let f = finos {
@@ -85,6 +115,7 @@ struct DeshumDetalle: View {
             guard casa.fase == .conectada else { return }
             await cargar()
         }
+        }
     }
 
     // MARK: datos
@@ -95,34 +126,43 @@ struct DeshumDetalle: View {
         async let he = casa.estadisticas([idEnergia], desde: ahora.addingTimeInterval(-86400 * 800), periodo: "hour", tipo: "change", crudo: true)
         async let fp = casa.estadisticas([idPot], desde: ahora.addingTimeInterval(-86400 * 2), periodo: "5minute", tipo: "mean", crudo: true)
         async let fe = casa.estadisticas([idEnergia], desde: ahora.addingTimeInterval(-86400 * 2), periodo: "5minute", tipo: "change", crudo: true)
-        let (a, b, c, d) = await (hp, he, fp, fe)
-        horarios = Self.bins(a[idPot] ?? [], b[idEnergia] ?? [], dt: 1)
-        finos = Self.bins(c[idPot] ?? [], d[idEnergia] ?? [], dt: 5.0 / 60)
+        async let pr = casa.estadisticas([idPrecio], desde: ahora.addingTimeInterval(-86400 * 800), periodo: "hour", tipo: "mean", crudo: true)
+        let (a, b, c, d, q) = await (hp, he, fp, fe, pr)
+        let actual = casa.e(idPrecio)?.numero ?? 185
+        let precios = Dictionary((q[idPrecio] ?? []).map { ($0.t, $0.v) }, uniquingKeysWith: { x, _ in x })
+        horarios = Self.bins(a[idPot] ?? [], b[idEnergia] ?? [], dt: 1, precios: precios, actual: actual)
+        finos = Self.bins(c[idPot] ?? [], d[idEnergia] ?? [], dt: 5.0 / 60, precios: precios, actual: actual)
     }
 
-    private static func bins(_ p: [Casa.Punto], _ e: [Casa.Punto], dt: Double) -> [Bin] {
+    private static func bins(_ p: [Casa.Punto], _ e: [Casa.Punto], dt: Double, precios: [Date: Double], actual: Double) -> [Bin] {
         let kwh = Dictionary(e.map { ($0.t, max(0, $0.v)) }, uniquingKeysWith: { a, _ in a })
-        return p.sorted { $0.t < $1.t }.map { Bin(t: $0.t, dt: dt, w: $0.v, kwh: kwh[$0.t] ?? 0) }
+        let cal = Calendar.current
+        return p.sorted { $0.t < $1.t }.map { x in
+            // precio de la hora (tarifa horaria); sin dato, el último conocido
+            let hora = cal.dateInterval(of: .hour, for: x.t)?.start ?? x.t
+            return Bin(t: x.t, dt: dt, w: x.v, kwh: kwh[x.t] ?? 0, precio: precios[hora] ?? actual)
+        }
     }
 
     /// Valor por intervalo: (fracción en marcha × dt, ciclo nuevo, kWh).
-    private func medir(_ bins: [Bin]) -> [(t: Date, h: Double, c: Double, k: Double)] {
+    private func medir(_ bins: [Bin]) -> [(t: Date, h: Double, c: Double, k: Double, p: Double)] {
         let encendidos = bins.map(\.w).filter { $0 > 20 }.sorted()
         let pRun = max(50, encendidos.isEmpty ? 100 : encendidos[Int(Double(encendidos.count - 1) * 0.9)])
         var prev = 0.0
         return bins.map { b in
             let f = b.w > 20 ? min(1, b.w / pRun) : 0
             defer { prev = f }
-            return (b.t, f * b.dt, (prev == 0 && f > 0) ? 1 : 0, b.kwh)
+            return (b.t, f * b.dt, (prev == 0 && f > 0) ? 1 : 0, b.kwh, b.kwh * b.precio)
         }
     }
 
-    private func valor(_ x: (t: Date, h: Double, c: Double, k: Double), _ tasa: Double) -> Double {
+    private func valor(_ x: (t: Date, h: Double, c: Double, k: Double, p: Double), _ tasa: Double) -> Double {
         switch metrica {
         case .horas: x.h
         case .ciclos: x.c
         case .extraccion: x.h * tasa
         case .consumo: x.k
+        case .costo: x.p
         }
     }
 
@@ -144,7 +184,35 @@ struct DeshumDetalle: View {
 
     // MARK: vistas
 
-    private func texto(_ v: Double) -> String { "\(Fmt.num(v, metrica.decimales))\(metrica.unidad.isEmpty ? "" : " " + metrica.unidad)" }
+    private func texto(_ v: Double) -> String {
+        metrica == .costo ? Self.pesos(v) : "\(Fmt.num(v, metrica.decimales))\(metrica.unidad.isEmpty ? "" : " " + metrica.unidad)"
+    }
+    static func pesos(_ v: Double) -> String { "$" + Fmt.num(v.rounded(), 0) }
+
+    /// Proyección del mes (a la fecha + días que faltan × promedio de los últimos 7 días) y del año (a la fecha + resto del mes
+    /// proyectado + meses que faltan según el perfil típico: no se proyecta «a este ritmo», casa de veraneo).
+    private func proyecciones(_ h: [Bin], _ tasa: Double) -> (mes: Double, anio: Double) {
+        let cal = Calendar.current, hoy = Date()
+        let mes = total(h, .month, tasa), anio = total(h, .year, tasa)
+        let diaMes = cal.component(.day, from: hoy)
+        let dias = cal.range(of: .day, in: .month, for: hoy)?.count ?? 30
+        let sem = agrupar(h.filter { $0.t >= hoy.addingTimeInterval(-7 * 86400) }, .day, tasa).reduce(0) { $0 + $1.1 } / 7
+        let proyMes = mes + sem * Double(max(0, dias - diaMes))
+        let mesActual = cal.component(.month, from: hoy)
+        let kwhAnio = agruparKwh(h)
+        // $/kWh efectivo del año (o el precio actual) para valorar los meses que faltan
+        let pKwh: Double = {
+            if metrica == .costo { return kwhAnio > 0.5 ? total(h, .year, tasa) / kwhAnio : (casa.e(idPrecio)?.numero ?? 185) }
+            return 1
+        }()
+        let faltan = ((mesActual + 1)...max(mesActual + 1, 12)).filter { $0 <= 12 }.reduce(0.0) { $0 + (Self.perfilKwh[$1] ?? 0) } * pKwh
+        return (proyMes, anio - mes + proyMes + faltan)
+    }
+
+    private func agruparKwh(_ bins: [Bin]) -> Double {
+        let ini = Calendar.current.dateInterval(of: .year, for: Date())?.start ?? Date()
+        return bins.filter { $0.t >= ini }.reduce(0) { $0 + $1.kwh }
+    }
 
     private func acumulados(_ h: [Bin], _ f: [Bin], _ tasa: Double) -> some View {
         let items: [(String, Double)] = [("Esta hora", total(f, .hour, tasa)), ("Hoy", total(h, .day, tasa)),
@@ -152,6 +220,19 @@ struct DeshumDetalle: View {
         return Tarjeta(padding: 16) {
             VStack(alignment: .leading, spacing: 10) {
                 Text("Acumulado").font(.subheadline.bold())
+                fila(items)
+                if metrica == .costo || metrica == .consumo {
+                    let pr = proyecciones(h, tasa)
+                    Text("Proyección").font(.subheadline.bold()).padding(.top, 4)
+                    fila([("Fin de mes", pr.mes), ("Fin de año", pr.anio)])
+                }
+            }
+        }
+    }
+
+    private func fila(_ items: [(String, Double)]) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            VStack(alignment: .leading, spacing: 10) {
                 HStack(spacing: 8) {
                     ForEach(items, id: \.0) { it in
                         VStack(spacing: 4) {

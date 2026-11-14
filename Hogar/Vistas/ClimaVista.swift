@@ -532,6 +532,8 @@ struct DeshumidificadorNativoView: View {
                         boton(.extraccion) { metricaMini("Extracción", extr.map { String(format: "%.1f L", $0) } ?? "–", "mdi:water", .teal) }
                         boton(.consumo) { metricaMini("Mes", String(format: "%.1f kWh", kwhMes), "mdi:lightning-bolt", .orange) }
                     }
+                    // costos en pesos (hoy, mes y proyecciones): tocar abre el detalle por hora/día/mes/año
+                    Button { detalle = .costo } label: { DeshumDetalle(metrica: .costo, compacto: true) }.buttonStyle(.plain)
                 }
             }
 

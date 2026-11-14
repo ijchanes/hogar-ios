@@ -135,7 +135,12 @@ struct Distribucion: View {
         let val: (Manifiesto.Energia.Item) -> Double = { x in
             hoy ? x.k.reduce(0) { $0 + (kwh[$1] ?? 0) } : x.e.reduce(0) { $0 + max(0, casa.e($1)?.numero ?? 0) }
         }
-        let u: (Double) -> String = { hoy ? Fmt.kwh($0) : Fmt.watts($0) }
+        // «Hoy»: kWh y su costo (≈ al precio de ahora; el detalle exacto por tarifa horaria está en el detalle de cada equipo)
+        let precio = casa.e("sensor.costo_kwh_tarifa_variable")?.numero
+        let u: (Double) -> String = { v in
+            guard hoy else { return Fmt.watts(v) }
+            return Fmt.kwh(v) + (precio.map { " · ≈$" + Fmt.num((v * $0).rounded(), 0) } ?? "")
+        }
         let hijos = energia.always.map { ($0, val($0)) }.sorted { $0.1 > $1.1 }
         let siempre = hijos.reduce(0) { $0 + $1.1 }
         let filas = energia.items.map { ($0, val($0)) }.filter { $0.1 >= (hoy ? 0.005 : 1) }.sorted { $0.1 > $1.1 }
