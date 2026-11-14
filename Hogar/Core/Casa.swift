@@ -686,7 +686,8 @@ final class Casa {
         guard let c = await conexionLista() else { return [:] }
         let f = ISO8601DateFormatter()
         let r = try? await c.comando(["type": "recorder/statistics_during_period", "start_time": f.string(from: desde),
-                                      "statistic_ids": ids, "period": periodo, "types": [tipo]])
+                                      "statistic_ids": ids, "period": periodo, "types": [tipo],
+                                      "units": ["energy": "kWh"]])   // un contador en Wh (MSS715) llega convertido a kWh
         guard let d = r as? [String: [[String: Any]]] else { return [:] }
         return d.mapValues { filas in
             let pts = filas.compactMap { x -> Punto? in

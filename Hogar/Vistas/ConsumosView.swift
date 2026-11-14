@@ -129,6 +129,9 @@ import Charts
 
 func pesosCL(_ v: Double) -> String { "$" + Fmt.num(v.rounded(), 0) }
 
+/// kWh con los decimales que hacen falta: un refrigerador con 16 Wh no puede decir «0,0 kWh».
+func kwhTexto(_ v: Double) -> String { Fmt.num(v, v < 0.1 ? 3 : v < 1 ? 2 : v < 10 ? 1 : 0) }
+
 struct ConsumosView: View {
     @Environment(Casa.self) private var casa
     @State private var datos = ConsumosDatos()
@@ -216,7 +219,7 @@ struct ConsumosView: View {
                         .background(color.opacity(0.16), in: Circle())
                     VStack(alignment: .leading, spacing: 2) {
                         Text(cat.nombre).font(.subheadline.weight(.semibold))
-                        Text(medidos.isEmpty ? "Sin medir" : "\(Fmt.num(r.mes.kwh, r.mes.kwh < 10 ? 1 : 0)) kWh este mes" + (ahoraW(cat) > 1 ? " · \(Fmt.num(ahoraW(cat), 0)) W" : ""))
+                        Text(medidos.isEmpty ? "Sin medir" : "\(kwhTexto(r.mes.kwh)) kWh este mes" + (ahoraW(cat) > 1 ? " · \(Fmt.num(ahoraW(cat), 0)) W" : ""))
                             .font(.caption).foregroundStyle(.secondary)
                     }
                     Spacer()
@@ -381,7 +384,7 @@ struct ConsumoDetalle: View {
                                 if q.conSensor {
                                     VStack(alignment: .trailing, spacing: 1) {
                                         Text(pesosCL(s.mes.clp)).font(.subheadline.bold()).monospacedDigit()
-                                        Text("\(Fmt.num(s.mes.kwh, 1)) kWh").font(.caption2).foregroundStyle(.secondary)
+                                        Text("\(kwhTexto(s.mes.kwh)) kWh").font(.caption2).foregroundStyle(.secondary)
                                     }
                                 } else { Text("Sin medir").font(.caption).foregroundStyle(.tertiary) }
                             }
@@ -395,7 +398,7 @@ struct ConsumoDetalle: View {
         .navigationBarTitleDisplayMode(.inline)
     }
 
-    private func valor(_ x: (kwh: Double, clp: Double)) -> String { pesos ? pesosCL(x.clp) : "\(Fmt.num(x.kwh, x.kwh < 10 ? 1 : 0)) kWh" }
+    private func valor(_ x: (kwh: Double, clp: Double)) -> String { pesos ? pesosCL(x.clp) : "\(kwhTexto(x.kwh)) kWh" }
 
     private func grafico(_ eqs: [Manifiesto.Consumos.Eq]) -> some View {
         let cal = Calendar.current
