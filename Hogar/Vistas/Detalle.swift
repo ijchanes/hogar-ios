@@ -22,6 +22,7 @@ struct DetalleEntidad: View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 18) {
+                    if let s = casa.saludDe(entidad) { SaludTarjeta(salud: s) }
                     if entidad == "sensor.system_ha_global_health_score", let e {
                         SaludHAContenido(entidad: e)
                         Divider().padding(.vertical, 8)

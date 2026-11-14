@@ -316,6 +316,7 @@ struct ConsumoDetalle: View {
         let r = datos.resumen(cat.equipos)
         ScrollView {
             VStack(spacing: 16) {
+                if let s = casa.saludDe(potencia) { SaludTarjeta(salud: s) }
                 if let potencia { GraficoPotencia(entidad: potencia) }
                 Tarjeta(padding: 16) {
                     VStack(alignment: .leading, spacing: 10) {

@@ -126,7 +126,8 @@ struct Manifiesto: Decodable {
     }
 
     struct Par: Decodable, Hashable { let n: String; let e: String }
-    struct ConIcono: Decodable, Hashable { let n: String; let e: String; let i: String }
+    /// `siempre` / `salud`: equipos siempre encendidos (hogar_sitios.SIEMPRE): ícono siempre iluminado y `sensor.salud_<id>` para el punto de salud
+    struct ConIcono: Decodable, Hashable { let n: String; let e: String; let i: String; let siempre: Bool?; let salud: String? }
 
     struct Pieza: Decodable, Identifiable, Hashable {
         let id, nombre, titulo, icono: String

@@ -495,10 +495,16 @@ struct ContenidoPieza: View {
                 Seccion(titulo: "Equipos", icono: "mdi:power-plug-outline") {
                     LazyVGrid(columns: cols, spacing: 10) {
                         ForEach(pieza.equipos, id: \.e) { q in
-                            let (v, activo) = Self.equipo(casa.e(q.e))
-                            // tocar abre su gráfico de consumo (2026-10-23: refri y freezer salieron del Homelab de Marbella)
+                            let (v0, activo0) = Self.equipo(casa.e(q.e))
+                            // siempre encendidos (2026-11-14): ícono siempre iluminado, qué hace ahora y punto de salud
+                            let siempre = q.siempre == true
+                            let salud = q.salud.flatMap { casa.e($0) }
+                            let v = siempre ? (salud?.texto("resumen") ?? v0) : v0
+                            let activo = siempre ? (casa.e(q.e)?.disponible == true) : activo0
+                            // tocar abre su detalle: consumo, potencia en vivo y la salud explicada
                             Button { Presentador.hoja(casa) { EquipoConsumoHoja(entidad: q.e) } } label: {
-                                Ficha(icono: q.i, valor: v, etiqueta: q.n, color: Self.colorEquipo(q.n, q.i), activa: activo, equipo: true)
+                                Ficha(icono: q.i, valor: v, etiqueta: q.n, color: Self.colorEquipo(q.n, q.i), activa: activo, equipo: true,
+                                      insignia: siempre ? (icono: "mdi:circle", color: NivelSalud(salud?.disponible == true ? salud?.estado : nil).color) : nil)
                             }
                             .buttonStyle(.plain)
                         }
@@ -540,7 +546,9 @@ struct ContenidoPieza: View {
         if t.contains("secad") || t.contains("tumble") || t.contains("horno") || t.contains("oven") || t.contains("encimera") { return .hogar("orange") }
         if t.contains("roomba") || t.contains("robot-vacuum") || t.contains("aspiradora") { return .hogar("blue") }
         if t.contains("lavavaj") || t.contains("dishwasher") { return .hogar("teal") }
-        if t.contains("refri") || t.contains("freez") || t.contains("fridge") { return .hogar("cyan") }
+        if t.contains("refri") || t.contains("freez") || t.contains("fridge") || t.contains("snowflake") { return .hogar("cyan") }
+        if t.contains("nas") || t.contains("server") || t.contains("servidor") || t.contains("ms-01") { return .hogar("purple") }
+        if t.contains("ups") || t.contains("battery") { return .hogar("green") }
         if t.contains("lavadora") || t.contains("washing") { return .hogar("blue") }
         if t.contains("deshum") { return Climatizacion.frio }
         return .hogar("blue")
