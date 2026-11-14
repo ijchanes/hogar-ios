@@ -320,7 +320,9 @@ final class Casa {
     }
 
     private func cargarVistas() async {
-        var r = URLRequest(url: base.appendingPathComponent("local/hogar-app/vistas.json"))
+        // DEBUG / simulador: HOGAR_VISTAS=vistas-prueba.json lee el modelo de prueba (hogar_app.py --prueba) sin tocar el publicado
+        let archivo = ProcessInfo.processInfo.environment["HOGAR_VISTAS"].flatMap { $0.isEmpty ? nil : $0 } ?? "vistas.json"
+        var r = URLRequest(url: base.appendingPathComponent("local/hogar-app/\(archivo)"))
         r.cachePolicy = .reloadIgnoringLocalCacheData
         guard let (data, resp) = try? await sesion.data(for: r), (resp as? HTTPURLResponse)?.statusCode == 200 else { return }
         aplicarVistas(data)

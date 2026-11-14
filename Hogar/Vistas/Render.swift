@@ -559,6 +559,11 @@ struct Encabezado: View {
         HStack(spacing: 8) {
             if let i = n.s("i") { Icono(nombre: i, tam: titulo ? 19 : 16).foregroundStyle(.secondary) }
             Text(n.s("x") ?? "").font(titulo ? .title3.weight(.semibold) : .headline)
+            // «Luces · 2 de 6» (2026-11-14): cuántas están encendidas, como Homey
+            if let ids = n["cnt"] as? [String], !ids.isEmpty {
+                let on = ids.filter { casa.e($0)?.estado == "on" }.count
+                Text(on == 0 ? "Todas apagadas" : "\(on) de \(ids.count) encendidas").font(.subheadline).foregroundStyle(.secondary)
+            }
             if n.n("tap")?.s("nav") != nil { Image(systemName: "chevron.right").font(.caption.weight(.semibold)).foregroundStyle(.tertiary) }
             Spacer()
             ForEach(NodoID.lista(n.ns("sub"))) { b in
@@ -575,9 +580,15 @@ struct Encabezado: View {
 }
 
 struct GrillaNodo: View {
+    @Environment(Casa.self) private var casa
     let n: Nodo
     var entidadVar: String?
     var body: some View {
+        // una grilla cuyos hijos están todos ocultos (alertas de la pieza sin ninguna activa) no deja hueco
+        if n.ns("c").contains(where: { visible($0, casa) }) { grilla }
+    }
+
+    @ViewBuilder private var grilla: some View {
         let cols = max(1, Int(n.d("cols") ?? 3))
         let c = LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 10), count: cols), spacing: 10) {
             ForEach(NodoID.lista(n.ns("c"))) { NodoView(n: $0.nodo, entidadVar: entidadVar) }
@@ -898,6 +909,7 @@ struct NativoNodo: View {
         case "red": RedNodo(cfg: cfg)
         case "caidos": DispositivosCaidos()
         case "ups_energia": UpsEnergia(cfg: cfg)
+        case "resumen-pieza": ResumenPieza(cfg: cfg)
         default: EmptyView()
         }
     }

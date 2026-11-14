@@ -69,30 +69,56 @@ struct TileNodo: View {
             : infoAuto != nil ? infoAuto?.texto
             : e?.dominio == "vacuum" ? Optional(textoAspiradora(e, id: id))
             : (sie && salud != nil) ? salud?.texto("resumen")
+            : (medidor && !sie) ? (casa.consumoW(id).map { $0 >= 1 ? Fmt.watts($0) : "Apagado" } ?? "Apagado")   // horno, encimera
             : (sie && e?.dominio == "media_player" && vivo && e?.estado != "playing" && e?.estado != "paused") ? "En espera"
             : Self.estado(e, atributo: n.s("sc"), dp: casa.registro[id]?.dp)
         let feats = n.ns("f")
+        // anatomía Homey (2026-11-14, aprobada por el dueño): botón ⏻ arriba a la derecha en lo que se enciende (sin abrir la ficha),
+        // estado siempre escrito y con símbolo de color: «Apagada», «▶ This & That», «⚠ Sin respuesta»
+        let dom = String(id.split(separator: ".").first ?? "")
+        let itap = n.n("itap")
+        let poder = !n.b("val") && ["light", "switch", "fan", "input_boolean", "humidifier", "media_player"].contains(dom)
+            && (itap?["toggle"] != nil || itap?.s("svc") != nil)
+        let sonando = dom == "media_player" && e?.estado == "playing"
+        let titulo = sonando ? (e?.texto("media_title") ?? e?.texto("media_artist")) : nil
+        let w = poder && encendido ? casa.consumoW(id).flatMap { $0 >= 1 ? $0 : nil } : nil
+        let estadoFinal: String? = vivo || e == nil ? ([titulo ?? estado, w.map { Fmt.watts($0) }].compactMap { $0 }.joined(separator: " · ")
+                                                       .ifEmpty(estado ?? "")) : "Sin respuesta"
+        let estadoVisible = estadoFinal?.isEmpty == true ? nil : estadoFinal
+        let simbolo: String? = !vivo && e != nil ? "exclamationmark.triangle.fill" : sonando ? "waveform" : infoAuto?.simbolo
+        let colorEstado: Color = !vivo && e != nil ? .hogar("red")
+            : (sonando || (dom == "binary_sensor" && encendido)) ? color : .secondary
         let equipo = sie || medidor || ["light", "switch", "fan", "input_boolean", "input_select", "humidifier", "media_player", "climate", "vacuum"]
             .contains(e?.dominio ?? "")
         Tarjeta(padding: 10, encendido: equipo ? (reposo ? true : encendido) : nil, tinte: color, suave: reposo) {
             VStack(alignment: .leading, spacing: 10) {
                 Button { ejecutar(n.n("tap"), entidad: id, casa: casa, nav: nav) } label: {
                     if n.b("v") || compacta {
-                        // alto fijo: el mismo para todos los tiles de la grilla, encendidos, apagados o reproduciendo
-                        VStack(alignment: .leading, spacing: 8) {
-                            botonIcono(icono, on: encendido, reposo: reposo, color: color, id: id)
-                            VStack(alignment: .leading, spacing: 1) {
-                                Text(nombre).font(.subheadline.weight(.semibold)).lineLimit(1).minimumScaleFactor(0.8)
-                                lineaEstado(estado, infoAuto?.simbolo)
-                            }
+                        // alto fijo: el mismo para todos los tiles de la grilla (nombre de hasta dos líneas, estado abajo)
+                        VStack(alignment: .leading, spacing: 0) {
+                            Icono(nombre: icono, tam: 26)
+                                .foregroundStyle(encendido ? color : (reposo ? color.opacity(0.85) : .secondary))
+                                .frame(width: 30, height: 30, alignment: .leading)
+                                .overlay(alignment: .bottomTrailing) {
+                                    if let salud {
+                                        Circle().fill(NivelSalud(salud.disponible ? salud.estado : nil).color).frame(width: 9, height: 9)
+                                            .overlay(Circle().stroke(Color(.systemBackground), lineWidth: 1.5)).offset(x: 4, y: 3)
+                                    }
+                                }
+                            Spacer(minLength: 8)
+                            Text(nombre).font(.subheadline.weight(.semibold))
+                                // una palabra larga («Deshumidificador») se achica en una línea en vez de cortarse con guion
+                                .lineLimit(nombre.contains(" ") ? 2 : 1).minimumScaleFactor(nombre.contains(" ") ? 0.85 : 0.6)
+                                .multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
+                            lineaEstado(estadoVisible, simbolo, colorEstado)
                         }
-                        .frame(maxWidth: .infinity, minHeight: 74, alignment: .topLeading)   // sin «Encendido/Apagado» (2026-10-26) sobraba alto
+                        .frame(maxWidth: .infinity, minHeight: 96, alignment: .topLeading)
                     } else {
                         HStack(spacing: 10) {
                             botonIcono(icono, on: encendido, reposo: reposo, color: color, id: id)
                             VStack(alignment: .leading, spacing: 1) {
                                 Text(nombre).font(.subheadline.weight(.semibold)).lineLimit(1)
-                                if estado != nil { lineaEstado(estado, infoAuto?.simbolo) }
+                                if estadoVisible != nil { lineaEstado(estadoVisible, simbolo, colorEstado) }
                             }
                             Spacer(minLength: 0)
                         }
@@ -103,8 +129,22 @@ struct TileNodo: View {
             }
         }
         .overlay(alignment: .topTrailing) {
-            if let salud { Circle().fill(NivelSalud(salud.disponible ? salud.estado : nil).color).frame(width: 9, height: 9).padding(10) }
-            else { CirculoConsumo(entidad: id) }
+            if poder && (n.b("v") || compacta) {
+                Button { ejecutar(itap, entidad: id, casa: casa, nav: nav) } label: {
+                    Image(systemName: dom == "media_player" ? (sonando ? "pause.fill" : "play.fill") : "power")
+                        .font(.system(size: 13, weight: .bold))
+                        .foregroundStyle(encendido ? color : .secondary)
+                        .frame(width: 32, height: 32)
+                        .background(encendido ? color.opacity(0.22) : Color.gray.opacity(0.16), in: Circle())
+                }
+                .buttonStyle(.plain)
+                .sensoryFeedback(.selection, trigger: encendido)
+                .padding(8)
+            } else if salud != nil && !(n.b("v") || compacta) {
+                Circle().fill(NivelSalud(salud!.disponible ? salud!.estado : nil).color).frame(width: 9, height: 9).padding(10)
+            } else if salud == nil {
+                CirculoConsumo(entidad: id)
+            }
         }
         .opacity(e?.disponible == false ? 0.55 : 1)
         .menuEntidad(id)
@@ -119,12 +159,12 @@ struct TileNodo: View {
         return partes.joined(separator: " · ")
     }
 
-    private func lineaEstado(_ estado: String?, _ simbolo: String?) -> some View {
+    private func lineaEstado(_ estado: String?, _ simbolo: String?, _ color: Color = .secondary) -> some View {
         HStack(spacing: 4) {
             if let simbolo { Image(systemName: simbolo).font(.caption2) }
             Text(estado ?? " ")
         }
-        .font(.caption).foregroundStyle(.secondary).lineLimit(1).minimumScaleFactor(0.8)
+        .font(.caption).foregroundStyle(color).lineLimit(1).minimumScaleFactor(0.8)
     }
 
     private func botonIcono(_ icono: String, on: Bool, reposo: Bool = false, color: Color, id: String) -> some View {
@@ -146,7 +186,7 @@ struct TileNodo: View {
     /// «Apagado» ya no se escribe (2026-10-26, pedido del dueño: el gris ya lo dice); `dp` = precisión del registro de HA.
     static func estado(_ e: Entidad?, atributo: String? = nil, dp: Int? = nil) -> String? {
         guard let e else { return "Sin datos" }
-        if !e.disponible { return "Sin señal" }
+        if !e.disponible { return "Sin respuesta" }
         if let a = atributo, let v = e.attrs[a] {
             if let d = (v as? Double) ?? (v as? Int).map(Double.init) {
                 return a.contains("temperature") ? Fmt.grados(d) : Fmt.num(d, 1)
@@ -157,17 +197,17 @@ struct TileNodo: View {
         case "light":
             // ni «Encendida» ni «Apagada» (2026-10-26, pedido del dueño): el color del tile ya lo dice
             if e.estado == "on", let b = e.num("brightness") { return "\(Int((b / 255 * 100).rounded())) %" }
-            return nil
+            return e.estado == "on" ? "Encendida" : "Apagada"
         case "switch", "fan", "input_boolean", "humidifier":
-            guard e.estado == "on" else { return nil }
+            guard e.estado == "on" else { return "Apagado" }
             let s = [e.texto("preset_mode").map(Rasgo.traducir), e.num("percentage").map { "\(Int($0)) %" }].compactMap { $0 }.joined(separator: " · ")
-            return s.isEmpty ? nil : s
+            return s.isEmpty ? "Encendido" : s
         case "climate":
             let modo = AireAcondicionado.modos[e.estado] ?? e.estado
             return e.estado == "off" ? Fmt.grados(e.num("current_temperature"))
                 : "\(modo) · \(Fmt.grados(e.num("temperature"))) (ahora \(Fmt.grados(e.num("current_temperature"))))"
         case "media_player":
-            return ["playing": "Sonando", "paused": "En pausa"][e.estado]
+            return ["playing": "Sonando", "paused": "En pausa", "off": "Apagado", "standby": "En espera", "idle": "En espera", "on": "En espera"][e.estado]
         case "binary_sensor":
             let dc = e.texto("device_class") ?? ""
             if ["door", "window", "opening", "garage_door"].contains(dc) { return e.estado == "on" ? "Abierta" : "Cerrada" }
