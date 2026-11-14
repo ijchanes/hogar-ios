@@ -809,7 +809,7 @@ struct SelectorNodo: View {
                 Label { Text(n.s("n") ?? "") } icon: { Icono(nombre: n.s("i") ?? "mdi:tune", tam: 18) }
                 Picker("", selection: Binding(get: { sel }, set: { v in
                     let real = alias.first { $0.value == v }?.key ?? v
-                    casa.servicio("select", "select_option", entidad: e, datos: ["option": real])
+                    casa.servicio(String(e.split(separator: ".").first ?? "select"), "select_option", entidad: e, datos: ["option": real])
                 })) {
                     ForEach(n["op"] as? [String] ?? [], id: \.self) { Text($0).tag($0) }
                 }
