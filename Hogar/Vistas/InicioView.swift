@@ -339,13 +339,14 @@ struct FichasAhora: View {
                 let hums = m.piezas.filter { !$0.exterior }.compactMap { p in casa.e(p.hum)?.numero.map { (p.nombreCorto, $0) } }
                     .sorted { $0.1 > $1.1 }
                 let humedas = hums.filter { $0.1 > meta }
-                let on = e.estado == "on" ? "On" : e.disponible ? "Off" : "sin señal"
+                let estadoDh = EstadoDeshum.de(casa, dh, a.deshum_secando)
+                let on = e.disponible ? estadoDh.texto : "sin señal"
                 let tope = (humedas.first ?? hums.first).map { "\(Int($0.1.rounded())) %" } ?? "–"
                 let sub = humedas.count == 1 ? "\(humedas[0].0) · \(on)" : humedas.count > 1 ? "\(humedas.count) húmedas · \(on)" : "Deshum. · \(on)"
                 detalle(dh) {
                     Ficha(icono: "mdi:air-humidifier", valor: tope, etiqueta: sub,
-                          color: humedas.isEmpty ? .hogar("teal") : .hogar("blue"), activa: e.estado == "on" || !humedas.isEmpty,
-                          insignia: (icono: "mdi:water-minus", color: Climatizacion.frio))
+                          color: humedas.isEmpty ? .hogar("teal") : .hogar("blue"), activa: estadoDh == .secando || !humedas.isEmpty,
+                          insignia: estadoDh == .secando ? (icono: "mdi:water-minus", color: Climatizacion.frio) : nil)
                 }
                 .prioridad(humedas.isEmpty ? 18 : 65)
             }

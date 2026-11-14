@@ -431,7 +431,7 @@ struct DeshumidificadorNativoView: View {
         let humActual = casa.e(idHum)?.numero ?? casa.e(idDeshu)?.num("current_humidity") ?? 65
         let meta = casa.e(idDeshu)?.num("humidity") ?? 63
         let pot = casa.e(idPot)?.numero ?? 0
-        let activo = pot > 20
+        let estadoDh = EstadoDeshum.de(casa, idDeshu, "binary_sensor.deshumificador_secando")
         let fuga = casa.e(idFuga)?.estado == "on"
         let horas = casa.e(idHoras)?.numero ?? 0
         let ciclos = Int(casa.e(idCiclos)?.numero ?? 0)
@@ -454,20 +454,15 @@ struct DeshumidificadorNativoView: View {
                                 .foregroundStyle(.white)
                                 .padding(.horizontal, 10).padding(.vertical, 4)
                                 .background(Color.red, in: Capsule())
-                        } else if activo {
-                            HStack(spacing: 5) {
-                                Circle().fill(Color.blue).frame(width: 8, height: 8)
-                                Text("Activo · \(Int(pot)) W").font(.caption.bold()).foregroundStyle(.blue)
-                            }
-                            .padding(.horizontal, 10).padding(.vertical, 4)
-                            .background(Color.blue.opacity(0.12), in: Capsule())
                         } else {
                             HStack(spacing: 5) {
-                                Circle().fill(Color.secondary).frame(width: 8, height: 8)
-                                Text("En espera").font(.caption.weight(.medium)).foregroundStyle(.secondary)
+                                if estadoDh == .secando { Icono(nombre: "mdi:water-minus", tam: 12).foregroundStyle(estadoDh.color) }
+                                else { Circle().fill(estadoDh.color).frame(width: 8, height: 8) }
+                                Text(estadoDh == .secando ? "Secando · \(Int(pot)) W" : estadoDh.texto)
+                                    .font(.caption.weight(.bold)).foregroundStyle(estadoDh.color)
                             }
                             .padding(.horizontal, 10).padding(.vertical, 4)
-                            .background(Color.secondary.opacity(0.1), in: Capsule())
+                            .background(estadoDh.color.opacity(estadoDh == .secando ? 0.16 : 0.08), in: Capsule())
                         }
                     }
 
@@ -532,7 +527,7 @@ struct DeshumidificadorNativoView: View {
 
                     // Grilla de métricas de hoy y del mes
                     LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible()), GridItem(.flexible()), GridItem(.flexible())], spacing: 10) {
-                        boton(.horas) { metricaMini("Hoy", String(format: "%.1f h", horas), "mdi:clock-outline", .blue) }
+                        boton(.horas) { metricaMini("Compresor", String(format: "%.1f h", horas), "mdi:clock-outline", .blue) }
                         boton(.ciclos) { metricaMini("Ciclos", "\(ciclos)", "mdi:sync", .purple) }
                         boton(.extraccion) { metricaMini("Extracción", extr.map { String(format: "%.1f L", $0) } ?? "–", "mdi:water", .teal) }
                         boton(.consumo) { metricaMini("Mes", String(format: "%.1f kWh", kwhMes), "mdi:lightning-bolt", .orange) }
@@ -702,6 +697,7 @@ struct DeshumidificadorEquipoCard: View {
         let e = casa.e(entidad)
         let on = e?.estado == "on"
         let pot = casa.e("sensor.deshumificador_power")?.numero ?? 0
+        let estadoDh = EstadoDeshum.de(casa, entidad, "binary_sensor.deshumificador_secando")
         let hum = casa.e("sensor.humedad_promedio_humedas")?.numero ?? e?.num("current_humidity")
         let meta = e?.num("humidity") ?? 63
 
@@ -713,13 +709,22 @@ struct DeshumidificadorEquipoCard: View {
                         .frame(width: 28)
                     VStack(alignment: .leading, spacing: 2) {
                         Text("Deshumidificador").font(.subheadline.weight(.semibold))
-                        Text(on ? (pot > 20 ? "Activo · \(Int(pot)) W" : "En espera") : "Apagado")
+                        Text(on ? "Sistema activo" : "Sistema apagado")
                             .font(.caption).foregroundStyle(on ? Color.hogar("blue") : .secondary)
                     }
                     Spacer()
                     Toggle("", isOn: Binding(get: { on }, set: { _ in casa.alternar(entidad) }))
                         .labelsHidden()
                         .disabled(e?.disponible != true)
+                }
+
+                if on {
+                    HStack(spacing: 6) {
+                        Icono(nombre: "mdi:water-minus", tam: 13).foregroundStyle(estadoDh.color)
+                        Text(estadoDh == .secando ? "Compresor funcionando · \(Int(pot)) W" : "Compresor parado")
+                            .font(.caption.weight(estadoDh == .secando ? .bold : .regular)).foregroundStyle(estadoDh.color)
+                        Spacer()
+                    }
                 }
 
                 if let hum {
@@ -734,4 +739,17 @@ struct DeshumidificadorEquipoCard: View {
         }
         .menuEntidad(entidad)
     }
+}
+
+/// Sistema activo ≠ secando (2026-11-14): el sistema vigila la humedad (`humidifier` on) y el compresor funciona solo a
+/// ratos (`binary_sensor.deshumificador_secando`, > 20 W). Sin el binary_sensor, la potencia.
+@MainActor enum EstadoDeshum {
+    case apagado, espera, secando
+    static func de(_ casa: Casa, _ humidifier: String?, _ secando: String?) -> EstadoDeshum {
+        guard let h = humidifier, casa.e(h)?.estado == "on" else { return .apagado }
+        if let s = secando, let e = casa.e(s), e.disponible { return e.estado == "on" ? .secando : .espera }
+        return (casa.e("sensor.deshumificador_power")?.numero ?? 0) > 20 ? .secando : .espera
+    }
+    var texto: String { switch self { case .apagado: "Apagado"; case .espera: "En espera"; case .secando: "Secando" } }
+    var color: Color { switch self { case .apagado: .secondary; case .espera: Color.hogar("blue").opacity(0.7); case .secando: Color.hogar("blue") } }
 }

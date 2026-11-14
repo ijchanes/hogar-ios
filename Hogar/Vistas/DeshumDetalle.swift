@@ -10,8 +10,8 @@ enum MetricaDeshum: String, Identifiable {
     var id: String { rawValue }
     var titulo: String {
         switch self {
-        case .horas: "Tiempo de ejecución"
-        case .ciclos: "Ciclos"
+        case .horas: "Tiempo del compresor"
+        case .ciclos: "Ciclos del compresor"
         case .extraccion: "Extracción"
         case .consumo: "Consumo"
         }

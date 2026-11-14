@@ -196,14 +196,17 @@ struct FichaPieza: View {
         for p in todas {
             for eq in (p.interruptores + p.equipos) {
                 if eq.n.localizedCaseInsensitiveContains("deshumid") || eq.e.contains("deshum") {
-                    if let e = casa.e(eq.e), e.estado == "on" { suma("mdi:water-minus", Climatizacion.frio) }
+                    // el equipo del manifiesto: solo cuenta cuando el compresor seca (activo ≠ secando, 2026-11-14)
+                    if eq.e == casa.manifiesto?.ahora?.deshumidificador {
+                        if EstadoDeshum.de(casa, eq.e, casa.manifiesto?.ahora?.deshum_secando) == .secando { suma("mdi:water-minus", Climatizacion.frio) }
+                    } else if let e = casa.e(eq.e), e.estado == "on" { suma("mdi:water-minus", Climatizacion.frio) }
                 }
             }
             if let ac = casa.e(p.ac) {
                 let act = ac.texto("hvac_action") ?? ""
                 if act == "drying" || ac.estado == "dry" { suma("mdi:water-minus", Climatizacion.frio) }
             }
-            if let dh = casa.manifiesto?.ahora?.deshumidificador, let e = casa.e(dh), e.estado == "on" {
+            if let dh = casa.manifiesto?.ahora?.deshumidificador, EstadoDeshum.de(casa, dh, casa.manifiesto?.ahora?.deshum_secando) == .secando {
                 if p.id == "hall" || p.nombre.localizedCaseInsensitiveContains("hall") { suma("mdi:water-minus", Climatizacion.frio) }
             }
         }

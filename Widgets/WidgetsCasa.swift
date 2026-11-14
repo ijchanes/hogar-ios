@@ -329,8 +329,8 @@ struct VistaHumedad: View {
     /// texto): ícono + W (o «espera» / «apagado») · gasto del mes
     private func deshum(_ d: HumedadSitio) -> some View {
         HStack(spacing: 4) {
-            Image(systemName: "dehumidifier.fill")
-            Text(d.deshum != "on" ? "apagado" : d.deshumidificando ? Formato.potencia(d.deshumW) : "espera")
+            Image(systemName: d.deshum != "on" ? "power" : d.deshumidificando ? "dehumidifier.fill" : "dehumidifier")
+            Text(d.deshum != "on" ? "apagado" : d.deshumidificando ? "secando " + Formato.potencia(d.deshumW) : "en espera")
             if let c = d.clpMes { Text("· \(Formato.pesos(c))").foregroundStyle(.secondary) }
         }
         .font(.caption2).lineLimit(1).minimumScaleFactor(0.8).monospacedDigit()

@@ -193,6 +193,7 @@ struct Manifiesto: Decodable {
         let lavavajillas, aspiradora, plex, parlante_activo, parlantes_activos, depto, red, gasto_mes: String?
         let wallbox: Wallbox?
         let deshumidificador: String?
+        let deshum_secando: String?   // binary_sensor del compresor funcionando (2026-11-14)
         let estacion: [String: String]?   // WeatherFlow: temp, hum, viento, rafaga, lluvia, intensidad, uv, rayos…
         struct Wallbox: Decodable {
             let p: String
