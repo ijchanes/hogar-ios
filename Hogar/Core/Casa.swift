@@ -72,6 +72,9 @@ final class Casa {
     private let ruta = NWPathMonitor()
     @ObservationIgnored nonisolated(unsafe) private var redLocalPosible = true
 
+    /// La Casa viva de la app (para presentar detalles desde cualquier pantalla: ver `Navegador.entidad`).
+    nonisolated(unsafe) static weak var actual: Casa?
+
     init() {
         let s = Sitio.porId(UserDefaults.standard.string(forKey: "sitio"))
         sitio = s
@@ -83,6 +86,7 @@ final class Casa {
                 && (r.usesInterfaceType(.wifi) || r.usesInterfaceType(.wiredEthernet) || r.usesInterfaceType(.other))
         }
         ruta.start(queue: .global(qos: .utility))
+        Casa.actual = self
     }
 
     private var cuentaToken: String { "refresh.\(sitio.id)" }

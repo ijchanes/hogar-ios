@@ -27,7 +27,19 @@ struct TileNodo: View {
         let sie = n.b("sie")
         let salud = sie ? casa.saludDe(id) : nil
         let vivo = e?.disponible == true
+        // un auto (su device_tracker): símbolo + texto de dónde está y qué hace; en la casa = casita (2026-11-14, pedido del dueño)
+        let autoSie = sie ? casa.autos.first(where: { $0.ubicacion == id }) : nil
+        let infoAuto: (simbolo: String, texto: String, activo: Bool, fuera: Bool)? = autoSie.map { a in
+            let l = LecturaAuto(a, casa)
+            let enZona = e?.estado == "home"
+            if l.cargando { return ("bolt.fill", "Cargando · \(Fmt.watts(l.watts))", true, false) }
+            if l.enLinea && !enZona { return ("location.fill", "En ruta" + ((l.velocidad ?? 0) > 3 ? " · \(Fmt.num(l.velocidad)) km/h" : ""), true, true) }
+            if l.enLinea { return ("car.fill", "Encendido", true, false) }
+            if enZona { return ("house.fill", "En casa", false, false) }
+            return ("location.slash.fill", "Fuera de casa", false, true)
+        }
         let activoSie: Bool = {
+            if let i = infoAuto { return i.activo }
             if let a = salud?.attrs["activo"] as? Bool { return a }
             switch e?.dominio {
             case "media_player": return ["playing", "on"].contains(e?.estado ?? "")
@@ -36,12 +48,13 @@ struct TileNodo: View {
             }
         }()
         let encendido = sie ? (vivo && activoSie) : on
-        let reposo = sie && vivo && !activoSie
+        let reposo = sie && vivo && !activoSie && !(infoAuto?.fuera ?? false)
         let colorBase = medidor ? Color.hogar("orange")
             : ciclo ? ContenidoPieza.colorEquipo(n.s("n") ?? e?.nombre ?? "", n.s("i") ?? "")
             : e?.dominio == "vacuum" ? (e?.estado == "error" ? Color.hogar("red") : Color.hogar("blue"))
             : Climatizacion.color(e) ?? Color.hogar(Self.color(n.s("c"), dominio: String(id.split(separator: ".").first ?? "")))
         let color: Color = !sie ? colorBase
+            : infoAuto != nil ? Color.hogar(infoAuto?.simbolo == "bolt.fill" ? "green" : "blue")
             : e?.dominio == "media_player" && n.s("c") == nil ? Color.hogar("purple")
             : e?.dominio == "alarm_control_panel" ? Color.hogar("green")
             : salud != nil ? ContenidoPieza.colorEquipo(n.s("n") ?? e?.nombre ?? "", n.s("i") ?? "")
@@ -51,6 +64,7 @@ struct TileNodo: View {
             ?? (e != nil ? FichaEntidad.icono(e) : FichaEntidad.iconoDominio(String(id.split(separator: ".").first ?? ""), on: on))
         let nombre = casa.renombradosAqui[id] ?? n.s("n") ?? e?.nombre ?? id   // el renombrado desde la app se ve al instante
         let estado = n.b("hide") ? nil
+            : infoAuto != nil ? infoAuto?.texto
             : (sie && salud != nil) ? salud?.texto("resumen")
             : (sie && e?.dominio == "media_player" && vivo && e?.estado != "playing" && e?.estado != "paused") ? "En espera"
             : Self.estado(e, atributo: n.s("sc"), dp: casa.registro[id]?.dp)
@@ -66,7 +80,7 @@ struct TileNodo: View {
                             botonIcono(icono, on: encendido, reposo: reposo, color: color, id: id)
                             VStack(alignment: .leading, spacing: 1) {
                                 Text(nombre).font(.subheadline.weight(.semibold)).lineLimit(1).minimumScaleFactor(0.8)
-                                Text(estado ?? " ").font(.caption).foregroundStyle(.secondary).lineLimit(1).minimumScaleFactor(0.8)
+                                lineaEstado(estado, infoAuto?.simbolo)
                             }
                         }
                         .frame(maxWidth: .infinity, minHeight: 74, alignment: .topLeading)   // sin «Encendido/Apagado» (2026-10-26) sobraba alto
@@ -75,7 +89,7 @@ struct TileNodo: View {
                             botonIcono(icono, on: encendido, reposo: reposo, color: color, id: id)
                             VStack(alignment: .leading, spacing: 1) {
                                 Text(nombre).font(.subheadline.weight(.semibold)).lineLimit(1)
-                                if let estado { Text(estado).font(.caption).foregroundStyle(.secondary).lineLimit(1) }
+                                if estado != nil { lineaEstado(estado, infoAuto?.simbolo) }
                             }
                             Spacer(minLength: 0)
                         }
@@ -92,6 +106,14 @@ struct TileNodo: View {
         .opacity(e?.disponible == false ? 0.55 : 1)
         .menuEntidad(id)
         .ocultable(id)
+    }
+
+    private func lineaEstado(_ estado: String?, _ simbolo: String?) -> some View {
+        HStack(spacing: 4) {
+            if let simbolo { Image(systemName: simbolo).font(.caption2) }
+            Text(estado ?? " ")
+        }
+        .font(.caption).foregroundStyle(.secondary).lineLimit(1).minimumScaleFactor(0.8)
     }
 
     private func botonIcono(_ icono: String, on: Bool, reposo: Bool = false, color: Color, id: String) -> some View {

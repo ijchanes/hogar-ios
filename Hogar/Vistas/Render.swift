@@ -44,7 +44,16 @@ final class HojaDet: Identifiable {
 @MainActor @Observable
 final class Navegador {
     var ruta: [Ruta] = []
-    var entidad: String?          // detalle universal (sheet)
+    /// Detalle universal. REGLA (2026-11-14, pedido del dueño): todo drill-down termina en una tarjeta COMPLETA —el auto en su detalle,
+    /// el Wallbox con sus controles, el parlante con sus controles, el resto con su consumo/estado/historial—. Poner un id aquí lo
+    /// presenta desde cualquier pantalla (también dentro de una pieza, donde una hoja del Navegador no existe y antes no pasaba nada).
+    var entidad: String? {
+        didSet {
+            guard let e = entidad else { return }
+            entidad = nil
+            if let c = Casa.actual { Presentador.hoja(c) { DetalleInteligente(entidad: e) } }
+        }
+    }
     var det: HojaDet?             // detalle con pestañas del web (sheet)
     var confirmar: (texto: String, accion: () -> Void)?
 }
@@ -207,7 +216,7 @@ struct PestanaNav<C: View>: View {
             }
         }
         .sheet(item: Binding(get: { nav.entidad.map(IdTexto.init) }, set: { nav.entidad = $0?.id })) { x in
-            DetalleEntidad(entidad: x.id).environment(nav).environment(periodoRaiz)
+            DetalleInteligente(entidad: x.id).environment(nav).environment(periodoRaiz)
         }
         .sheet(item: $nav.det) { d in DetalleNodos(hoja: d).environment(nav).environment(periodoRaiz) }
         .alert(nav.confirmar?.texto ?? "", isPresented: Binding(get: { nav.confirmar != nil }, set: { if !$0 { nav.confirmar = nil } })) {
