@@ -306,6 +306,9 @@ struct ConsumoDetalle: View {
     let datos: ConsumosDatos
     /// potencia en vivo del equipo (gráfico de W arriba) cuando se abre desde su ficha de la pieza
     var potencia: String? = nil
+    /// el control del equipo (purificador, enchufe, A/C…) arriba de su consumo, y su estado (lavadora: «Lavando»…)
+    var control: String? = nil
+    var estado: String? = nil
     private enum Rango: String, CaseIterable, Identifiable {
         case hora = "Hora", dia = "Día", mes = "Mes", anio = "Año"
         var id: String { rawValue }
@@ -331,8 +334,19 @@ struct ConsumoDetalle: View {
         let r = datos.resumen(cat.equipos)
         ScrollView {
             VStack(spacing: 16) {
+                if let est = estado, let ee = casa.e(est) {
+                    Tarjeta(padding: 14) {
+                        HStack {
+                            Icono(nombre: cat.icono, tam: 20).foregroundStyle(Color.hogar(cat.color))
+                            Text(ContenidoPieza.equipo(ee).0).font(.headline)
+                            Spacer()
+                            Text("desde \(Fmt.hace(ee.cambio))").font(.caption).foregroundStyle(.secondary)
+                        }
+                    }
+                }
+                if let control { ControlesEntidad(entidad: control) }
                 if let s = casa.saludDe(potencia) { SaludTarjeta(salud: s) }
-                if let potencia { GraficoPotencia(entidad: potencia) }
+                if let potencia { GraficoPotencia(entidad: potencia, titulo: "Potencia") }
                 Tarjeta(padding: 16) {
                     VStack(alignment: .leading, spacing: 10) {
                         Text("Acumulado").font(.subheadline.bold())
@@ -465,8 +479,10 @@ struct EquipoConsumoHoja: View {
 
     private var hallado: (Manifiesto.Consumos, Manifiesto.Consumos.Cat)? {
         guard let c = casa.manifiesto?.consumos else { return nil }
+        let pot = casa.manifiesto?.potencias?[entidad]
         for cat in c.categorias {
-            if let q = cat.equipos.first(where: { $0.p.contains(entidad) || $0.e.contains(entidad) }) {
+            if let q = cat.equipos.first(where: { x in x.p.contains(entidad) || x.e.contains(entidad) || x.estado == entidad
+                                                    || (pot.map { x.p.contains($0) } ?? false) }) {
                 return (c, Manifiesto.Consumos.Cat(id: cat.id, nombre: q.n, icono: q.i, color: cat.color, equipos: [q]))
             }
         }
@@ -477,7 +493,12 @@ struct EquipoConsumoHoja: View {
         if let (c, cat) = hallado {
             NavigationStack {
                 Group {
-                    if datos.cargado { ConsumoDetalle(cat: cat, datos: datos, potencia: cat.equipos.first?.p.first) }
+                    if datos.cargado {
+                        let dom = String(entidad.split(separator: ".").first ?? "")
+                        let controlable = ["fan", "switch", "light", "climate", "media_player", "humidifier"].contains(dom)
+                        ConsumoDetalle(cat: cat, datos: datos, potencia: cat.equipos.first?.p.first,
+                                       control: controlable ? entidad : nil, estado: cat.equipos.first?.estado)
+                    }
                     else { ProgressView().frame(maxWidth: .infinity, minHeight: 300) }
                 }
                 .toolbar { Button("Listo") { cerrar() } }

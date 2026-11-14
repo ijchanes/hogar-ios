@@ -4,7 +4,11 @@ import SwiftUI
 /// los controles que corresponden). Elige la tarjeta completa:
 ///   · un dato del auto (ubicación, carga, velocidad…)  → el detalle del auto (el mismo del Inicio)
 ///   · el Wallbox                                       → su panel con controles
-///   · un equipo del registro de Consumos               → potencia en vivo, kWh y $ por hora/día/mes/año, proyecciones, salud
+///   · la aspiradora                                    → sus controles + batería, depósito, limpiezas de la semana
+///   · el clima exterior                                → el pronóstico
+///   · el deshumidificador                              → su vista completa (humedad vs. meta, compresor, costos)
+///   · un equipo del registro de Consumos (o su estado, o un control cuyo medidor es un equipo) → controles arriba + potencia en
+///     vivo, kWh y $ por hora/día/mes/año, proyecciones, salud
 ///   · todo lo demás                                    → `DetalleEntidad`: estado, controles del dominio (luz, parlante, alarma…),
 ///                                                         historial/gráfico y atributos
 struct DetalleInteligente: View {
@@ -30,6 +34,19 @@ struct DetalleInteligente: View {
                 ScrollView { WallboxPanel().padding() }
                     .background(Color(uiColor: .systemGroupedBackground))
                     .navigationTitle("Wallbox").navigationBarTitleDisplayMode(.inline)
+                    .toolbar { Button("Listo") { cerrar() } }
+            }
+        } else if entidad.hasPrefix("vacuum.") {
+            AspiradoraHoja(entidad: entidad)
+        } else if entidad.hasPrefix("weather.") {
+            NavigationStack {
+                ClimaExteriorView(entidad: entidad).toolbar { Button("Listo") { cerrar() } }
+            }
+        } else if entidad.hasPrefix("humidifier.") && entidad.contains("deshum") {
+            NavigationStack {
+                ScrollView { DeshumidificadorNativoView().padding() }
+                    .background(Color(uiColor: .systemGroupedBackground))
+                    .navigationTitle("Deshumidificador").navigationBarTitleDisplayMode(.inline)
                     .toolbar { Button("Listo") { cerrar() } }
             }
         } else {

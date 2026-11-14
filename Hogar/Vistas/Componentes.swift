@@ -147,6 +147,8 @@ struct Tarjeta<C: View>: View {
     /// false = apagado (gris más claro y un borde fino). 2026-10-26, pedido del dueño: más contraste encendido/apagado
     var encendido: Bool? = nil
     var tinte: Color = .hogar("amber")
+    /// siempre encendido en reposo (2026-11-14, pedido del dueño): la tarjeta lleva su color, tenue; activo = el mismo color, fuerte
+    var suave = false
     @ViewBuilder let contenido: C
     @Environment(\.agrupada) private var agrupada
     @Environment(\.colorScheme) private var colorScheme
@@ -170,7 +172,8 @@ struct Tarjeta<C: View>: View {
             // Vidrio barato (2026-11-11): relleno translúcido plano + borde de luz. Sin `.ultraThinMaterial` (re-desenfoca el
             // fondo en cada cuadro del scroll, uno por tile) ni `.shadow` con blur.
             let oscuro = colorScheme == .dark
-            let base: Color = encendido == true ? tinte.opacity(oscuro ? 0.22 : 0.16)
+            // tenue (siempre encendido en reposo) vs fuerte (trabajando): la diferencia tiene que verse a simple vista (2026-11-14)
+            let base: Color = encendido == true ? tinte.opacity(suave ? (oscuro ? 0.11 : 0.07) : (oscuro ? 0.30 : 0.20))
                 : encendido == false ? Color.fondoApagado.opacity(oscuro ? 0.6 : 0.8)
                 : (oscuro ? Color.white.opacity(0.07) : Color.white.opacity(0.72))
             contenido
@@ -184,7 +187,7 @@ struct Tarjeta<C: View>: View {
             contenido
                 .padding(padding)
                 .frame(maxWidth: .infinity, alignment: .leading)
-                .background(encendido == true ? AnyShapeStyle(tinte.opacity(0.18))
+                .background(encendido == true ? AnyShapeStyle(tinte.opacity(suave ? 0.08 : 0.24))
                             : encendido == false ? (agrupada ? neutro : AnyShapeStyle(Color.fondoApagado)) : neutro, in: forma)
                 .overlay { if encendido == false { forma.stroke(Color.primary.opacity(0.06), lineWidth: 0.5) } }
         }
@@ -238,7 +241,7 @@ struct Ficha: View {
     var reposo = false
 
     var body: some View {
-        Tarjeta(padding: 12, encendido: equipo ? (reposo ? nil : activa) : nil, tinte: color) {
+        Tarjeta(padding: 12, encendido: equipo ? (reposo ? true : activa) : nil, tinte: color, suave: reposo) {
             VStack(alignment: .leading, spacing: 8) {
                 HStack(alignment: .top) {
                     if let alIcono {
@@ -272,9 +275,9 @@ struct Ficha: View {
 
     private var circulo: some View {
         Icono(nombre: icono, tam: 20)
-            .foregroundStyle(activa ? color : (reposo ? color.opacity(0.8) : .secondary))
+            .foregroundStyle(activa ? color : (reposo ? color.opacity(0.85) : .secondary))
             .frame(width: 36, height: 36)
-            .background(activa ? color.opacity(0.16) : (reposo ? color.opacity(0.10) : Color.gray.opacity(0.08)), in: Circle())
+            .background(activa ? color.opacity(0.16) : (reposo ? color.opacity(0.14) : Color.gray.opacity(0.08)), in: Circle())
     }
 }
 

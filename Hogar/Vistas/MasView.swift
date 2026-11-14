@@ -296,13 +296,18 @@ struct ReproductorView: View {
                     }
                 }
                 if !apagado, let fuentes = e?.attrs["source_list"] as? [String], fuentes.count > 1 {
-                    Picker("Entrada", selection: Binding(get: { e?.texto("source") ?? "" },
-                                                         set: { casa.servicio("media_player", "select_source", entidad: entidad, datos: ["source": $0]) })) {
-                        if !fuentes.contains(e?.texto("source") ?? "") { Text(Self.fuente(e?.texto("source") ?? "–")).tag(e?.texto("source") ?? "") }
-                        ForEach(fuentes, id: \.self) { Text(Self.fuente($0)).tag($0) }
+                    HStack {
+                        Text("Entrada").foregroundStyle(.secondary)
+                        Spacer()
+                        Picker("Entrada", selection: Binding(get: { e?.texto("source") ?? "" },
+                                                             set: { casa.servicio("media_player", "select_source", entidad: entidad, datos: ["source": $0]) })) {
+                            if !fuentes.contains(e?.texto("source") ?? "") {
+                                Text(e?.texto("source").map { Self.fuente($0) } ?? "Elegir…").tag(e?.texto("source") ?? "")
+                            }
+                            ForEach(fuentes, id: \.self) { Text(Self.fuente($0)).tag($0) }
+                        }
+                        .pickerStyle(.menu)
                     }
-                    .pickerStyle(.menu)
-                    .frame(maxWidth: .infinity, alignment: .leading)
                 }
                 if !apagado {
                     HStack(spacing: 18) {

@@ -76,6 +76,9 @@ struct Manifiesto: Decodable {
     let potencias: [String: String]?
     /// Pestaña «Consumos» de Energía (2026-11-14): categorías y equipos de consumos.json + gas.json (ha_dashboards/consumos.py)
     let consumos: Consumos?
+    /// aspiradoras (2026-11-14): sus entidades hermanas (batería, depósito, carga, última misión) para el detalle con controles
+    let aspiradoras: [String: Aspiradora]?
+    struct Aspiradora: Decodable, Hashable { let bateria, bolsa, carga, mision: String? }
     /// Audi Q6 (2026-10-29): sección Auto (grupo del Inicio + pestaña). Solo Terralta y solo para `usuarios`.
     let auto: Auto?
     /// 2026-11-13 (app ≥ 0.36): todos los autos del sitio (Audi Q6, Ford Edge ST), cada uno con `id` y `vin`; `auto` queda para las apps viejas
@@ -182,6 +185,8 @@ struct Manifiesto: Decodable {
             let id, n, i: String
             let e, p: [String]          // energía (kWh) y potencia (W); vacío = «Sin medir»
             let fuente, costo, volumen, nota: String?
+            /// lavadora / secadora / lavavajillas: la entidad de su estado («Lavando», «En ciclo»…), para abrir su ficha desde ahí
+            let estado: String?
             let medido: Bool?
             var esGas: Bool { fuente == "gas" }
             var conSensor: Bool { !e.isEmpty }

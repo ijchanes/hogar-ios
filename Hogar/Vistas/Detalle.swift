@@ -71,18 +71,24 @@ struct DetalleEntidad: View {
 
     @ViewBuilder
     private func principal(_ e: Entidad?, numerico: Bool, energia: Bool) -> some View {
-        HStack(spacing: 14) {
-            Icono(nombre: FichaEntidad.icono(e), tam: 26)
-                .foregroundStyle(e?.encendido == true ? Color.hogar("amber") : .secondary)
-                .frame(width: 50, height: 50).background(.quaternary, in: Circle())
-            VStack(alignment: .leading, spacing: 2) {
-                Text(TileNodo.estado(e) ?? e?.estado ?? "–").font(.title2.bold())
-                if let w = casa.consumo(entidad) { Text("Consumiendo \(w)").font(.subheadline).foregroundStyle(.secondary) }
-                if let e { Text("Cambió \(Fmt.hace(e.cambio))").font(.caption).foregroundStyle(.secondary) }
+        if e?.dominio != "media_player" {   // el reproductor ya muestra nombre, estado y lo que suena
+            HStack(spacing: 14) {
+                Icono(nombre: FichaEntidad.icono(e), tam: 26)
+                    .foregroundStyle(e?.encendido == true ? Color.hogar("amber") : .secondary)
+                    .frame(width: 50, height: 50).background(.quaternary, in: Circle())
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(Self.texto(e)).font(.title2.bold())
+                    if let w = casa.consumo(entidad) { Text("Consumiendo \(w)").font(.subheadline).foregroundStyle(.secondary) }
+                    if let e { Text("Cambió \(Fmt.hace(e.cambio))").font(.caption).foregroundStyle(.secondary) }
+                }
             }
         }
         ControlesEntidad(entidad: entidad)
-        if numerico {
+        // 2026-11-14 (pedido del dueño: «no estupideces de información»): el gráfico para medidas; el registro de cambios solo donde es
+        // la información (aperturas, alarma, agua, eventos, personas). Los equipos con controles muestran sus controles y nada más
+        let dom = String(e?.dominio ?? "")
+        let conRegistro = ["binary_sensor", "alarm_control_panel", "valve", "event", "person", "device_tracker", "lock", "cover"].contains(dom)
+        if numerico && !["input_number", "number"].contains(dom) {
             Picker("", selection: $rango) { ForEach(rangos.indices, id: \.self) { Text(rangos[$0].0).tag($0) } }
                 .pickerStyle(.segmented)
             Tarjeta(padding: 12) {
@@ -119,7 +125,7 @@ struct DetalleEntidad: View {
                     ProgressView().frame(maxWidth: .infinity, minHeight: 220)
                 }
             }
-        } else {
+        } else if conRegistro {
             Tarjeta(padding: 12) {
                 VStack(alignment: .leading, spacing: 8) {
                     Text("Últimos 7 días").font(.subheadline.weight(.semibold))
@@ -127,7 +133,7 @@ struct DetalleEntidad: View {
                         if eventos.isEmpty { Text("Sin cambios.").font(.footnote).foregroundStyle(.secondary) }
                         ForEach(eventos.prefix(50)) { x in
                             HStack {
-                                Text(TileNodo.estado(Entidad.con(estado: x.estado, como: e)) ?? x.estado).font(.subheadline)
+                                Text(Self.texto(Entidad.con(estado: x.estado, como: e))).font(.subheadline)
                                 Spacer()
                                 Text(x.cuando, format: .dateTime.weekday(.abbreviated).day().hour().minute()).font(.caption).foregroundStyle(.secondary)
                             }
@@ -136,20 +142,18 @@ struct DetalleEntidad: View {
                 }
             }
         }
-        if let e, !e.attrs.isEmpty {
-            DisclosureGroup("Atributos") {
-                VStack(alignment: .leading, spacing: 4) {
-                    ForEach(e.attrs.keys.sorted().filter { !["friendly_name", "icon", "entity_picture"].contains($0) }, id: \.self) { k in
-                        HStack(alignment: .top) {
-                            Text(k).font(.caption).foregroundStyle(.secondary)
-                            Spacer()
-                            Text("\(String(describing: e.attrs[k]!))").font(.caption).multilineTextAlignment(.trailing).lineLimit(3)
-                        }
-                    }
-                }
-            }
-            .font(.subheadline)
-        }
+    }
+
+    /// El estado en palabras (2026-11-14: nunca «off», «idle» ni «not_home» crudos de HA).
+    static func texto(_ e: Entidad?) -> String {
+        guard let e else { return "Sin datos" }
+        if let t = TileNodo.estado(e) { return t }
+        let fem = e.dominio == "light"
+        let m: [String: String] = ["off": fem ? "Apagada" : "Apagado", "on": fem ? "Encendida" : "Encendido", "idle": "En espera",
+                                   "standby": "En espera", "paused": "En pausa", "playing": "Sonando", "unavailable": "Sin señal",
+                                   "unknown": "Sin datos", "docked": "En la base", "home": "En casa", "not_home": "Fuera de casa",
+                                   "open": "Abierta", "closed": "Cerrada", "locked": "Con llave", "unlocked": "Sin llave"]
+        return m[e.estado] ?? e.estado
     }
 
     /// Dominio del eje Y siempre válido (lo < hi), también con valores negativos, en cero o no finitos.
@@ -189,10 +193,17 @@ struct ControlesEntidad: View {
         switch String(e?.dominio ?? "") {
         case "light": Tarjeta(padding: 8) { FilaLuz(nombre: e?.nombre ?? "", entidad: entidad) }
         case "switch", "input_boolean", "fan", "humidifier":
-            FilaInterruptor(nombre: e?.nombre ?? "", entidad: entidad, icono: e?.texto("icon") ?? "mdi:power")
+            FilaInterruptor(nombre: e?.estado == "on" ? "Encendido" : "Apagado", entidad: entidad, icono: e?.texto("icon") ?? "mdi:power")
             if e?.dominio == "fan", let modos = e?.attrs["preset_modes"] as? [String], !modos.isEmpty {
-                Picker("Modo", selection: Binding(get: { e?.texto("preset_mode") ?? "" }, set: { casa.servicio("fan", "set_preset_mode", entidad: entidad, datos: ["preset_mode": $0]) })) {
-                    ForEach(modos, id: \.self) { Text(Rasgo.traducir($0)).tag($0) }
+                Tarjeta(padding: 12) {
+                    HStack {
+                        Text("Modo").foregroundStyle(.secondary)
+                        Spacer()
+                        Picker("Modo", selection: Binding(get: { e?.texto("preset_mode") ?? "" }, set: { casa.servicio("fan", "set_preset_mode", entidad: entidad, datos: ["preset_mode": $0]) })) {
+                            ForEach(modos, id: \.self) { Text(Rasgo.traducir($0)).tag($0) }
+                        }
+                        .pickerStyle(.menu)
+                    }
                 }
             }
         case "climate":
@@ -253,7 +264,7 @@ struct DetalleNodos: View {
                 VStack(alignment: .leading, spacing: 14) {
                     if let e {
                         HStack {
-                            Text(TileNodo.estado(e) ?? e.estado).font(.title2.bold())
+                            Text(DetalleEntidad.texto(e)).font(.title2.bold())
                             Spacer()
                             Text(Fmt.hace(e.cambio)).font(.caption).foregroundStyle(.secondary)
                         }

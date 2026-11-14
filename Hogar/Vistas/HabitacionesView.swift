@@ -497,15 +497,15 @@ struct ContenidoPieza: View {
                         ForEach(pieza.equipos, id: \.e) { q in
                             let (v0, activo0) = Self.equipo(casa.e(q.e))
                             // siempre encendidos (2026-11-14): ícono siempre iluminado, qué hace ahora y punto de salud
-                            let siempre = q.siempre == true
+                            let siempre = q.siempre == true || q.e.hasPrefix("vacuum.")
                             let salud = q.salud.flatMap { casa.e($0) }
                             let v = siempre ? (salud?.texto("resumen") ?? v0) : v0
                             // «prendido» siempre; «activo» solo cuando de verdad trabaja (compresor, CPU…): color fuerte; en reposo, suave
                             let vivo = casa.e(q.e)?.disponible == true
-                            let activo = siempre ? (vivo && (salud?.attrs["activo"] as? Bool) == true) : activo0
+                            let activo = siempre ? (vivo && (salud.map { ($0.attrs["activo"] as? Bool) == true } ?? activo0)) : activo0
                             let reposo = siempre && vivo && !activo
                             // tocar abre su detalle: consumo, potencia en vivo y la salud explicada
-                            Button { Presentador.hoja(casa) { EquipoConsumoHoja(entidad: q.e) } } label: {
+                            Button { Presentador.hoja(casa) { DetalleInteligente(entidad: q.e) } } label: {
                                 Ficha(icono: q.i, valor: v, etiqueta: q.n, color: Self.colorEquipo(q.n, q.i), activa: activo, equipo: true,
                                       insignia: siempre ? (icono: "mdi:circle", color: NivelSalud(salud?.disponible == true ? salud?.estado : nil).color) : nil, reposo: reposo)
                             }
@@ -801,7 +801,7 @@ struct Medio: View {
         let sonando = e?.estado == "playing" || e?.estado == "on"
         // siempre encendido (2026-11-14): reproduciendo / encendido = color fuerte con indicador; en espera = ícono suave; sin respuesta = gris
         let color = Color.hogar("purple")
-        Tarjeta(padding: 12, encendido: sonando ? true : nil, tinte: color) {
+        Tarjeta(padding: 12, encendido: (sonando || vivo) ? true : nil, tinte: color, suave: !sonando) {
             HStack(spacing: 12) {
                 Icono(nombre: sonando ? "mdi:music" : "mdi:speaker", tam: 20)
                     .foregroundStyle(sonando ? color : (vivo ? color.opacity(0.8) : .secondary)).frame(width: 26)

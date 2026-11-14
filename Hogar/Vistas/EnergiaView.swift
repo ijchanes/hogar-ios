@@ -198,6 +198,7 @@ struct Distribucion: View {
 struct GraficoPotencia: View {
     @Environment(Casa.self) private var casa
     let entidad: String
+    var titulo = "Potencia de la casa"
     @State private var horas = 24
     @State private var puntos: [Casa.Punto]?
 
@@ -205,7 +206,7 @@ struct GraficoPotencia: View {
         Tarjeta {
             VStack(alignment: .leading, spacing: 10) {
                 HStack {
-                    Text("Potencia de la casa").font(.subheadline.weight(.semibold))
+                    Text(titulo).font(.subheadline.weight(.semibold))
                     Spacer()
                     Picker("", selection: $horas) { Text("1 h").tag(1); Text("24 h").tag(24); Text("7 d").tag(168) }
                         .pickerStyle(.segmented).frame(width: 160)

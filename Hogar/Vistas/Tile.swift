@@ -24,7 +24,7 @@ struct TileNodo: View {
             : (e?.encendido ?? false)
         // siempre encendido (2026-11-14, `siempre` del modelo): gris = sin respuesta · reposo = prendido sin trabajar (ícono suave, tarjeta neutra) ·
         // activo = trabajando (color fuerte). El activo sale de `sensor.salud_<id>` (compresor, CPU, carga…) o del estado (reproduciendo, armada)
-        let sie = n.b("sie")
+        let sie = n.b("sie") || e?.dominio == "vacuum"   // la aspiradora en su base también es un siempre encendido
         let salud = sie ? casa.saludDe(id) : nil
         let vivo = e?.disponible == true
         // un auto (su device_tracker): símbolo + texto de dónde está y qué hace; en la casa = casita (2026-11-14, pedido del dueño)
@@ -65,13 +65,14 @@ struct TileNodo: View {
         let nombre = casa.renombradosAqui[id] ?? n.s("n") ?? e?.nombre ?? id   // el renombrado desde la app se ve al instante
         let estado = n.b("hide") ? nil
             : infoAuto != nil ? infoAuto?.texto
+            : e?.dominio == "vacuum" ? Optional(textoAspiradora(e, id: id))
             : (sie && salud != nil) ? salud?.texto("resumen")
             : (sie && e?.dominio == "media_player" && vivo && e?.estado != "playing" && e?.estado != "paused") ? "En espera"
             : Self.estado(e, atributo: n.s("sc"), dp: casa.registro[id]?.dp)
         let feats = n.ns("f")
-        let equipo = medidor || ["light", "switch", "fan", "input_boolean", "input_select", "humidifier", "media_player", "climate", "vacuum"]
+        let equipo = sie || medidor || ["light", "switch", "fan", "input_boolean", "input_select", "humidifier", "media_player", "climate", "vacuum"]
             .contains(e?.dominio ?? "")
-        Tarjeta(padding: 10, encendido: equipo ? (reposo ? nil : encendido) : nil, tinte: color) {
+        Tarjeta(padding: 10, encendido: equipo ? (reposo ? true : encendido) : nil, tinte: color, suave: reposo) {
             VStack(alignment: .leading, spacing: 10) {
                 Button { ejecutar(n.n("tap"), entidad: id, casa: casa, nav: nav) } label: {
                     if n.b("v") || compacta {
@@ -108,6 +109,14 @@ struct TileNodo: View {
         .ocultable(id)
     }
 
+    /// «En la base · 100 %» (estado + batería de la aspiradora)
+    private func textoAspiradora(_ e: Entidad?, id: String) -> String {
+        var partes: [String] = []
+        if let t = Self.estado(e) { partes.append(t) }
+        if let b = casa.manifiesto?.aspiradoras?[id]?.bateria, let v = casa.e(b)?.numero { partes.append("\(Int(v)) %") }
+        return partes.joined(separator: " · ")
+    }
+
     private func lineaEstado(_ estado: String?, _ simbolo: String?) -> some View {
         HStack(spacing: 4) {
             if let simbolo { Image(systemName: simbolo).font(.caption2) }
@@ -118,9 +127,9 @@ struct TileNodo: View {
 
     private func botonIcono(_ icono: String, on: Bool, reposo: Bool = false, color: Color, id: String) -> some View {
         Button { ejecutar(n.n("itap"), entidad: id, casa: casa, nav: nav) } label: {
-            Icono(nombre: icono, tam: 20).foregroundStyle(on ? color : (reposo ? color.opacity(0.8) : .secondary))
+            Icono(nombre: icono, tam: 20).foregroundStyle(on ? color : (reposo ? color.opacity(0.85) : .secondary))
                 .frame(width: 36, height: 36)
-                .background(on ? color.opacity(0.16) : (reposo ? color.opacity(0.10) : Color.gray.opacity(0.08)), in: Circle())
+                .background(on ? color.opacity(0.16) : (reposo ? color.opacity(0.14) : Color.gray.opacity(0.08)), in: Circle())
         }
         .buttonStyle(.plain)
         .sensoryFeedback(.selection, trigger: on)
