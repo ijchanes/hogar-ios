@@ -32,8 +32,11 @@ final class AutoQ6: NSObject {
         let encendido: Double?
         /// auto apagado: tras una lectura se suelta el adaptador por estos segundos
         let pausaApagado: Double?
+        /// segundos que, con el auto apagado, se sigue conectado mirando solo el voltaje (`ATRV`, no toca el bus) para leer apenas arranque
+        /// (2026-11-14: el Edge no tiene CarPlay y la pausa de 1 h lo dejaba ciego al salir)
+        let vigilarApagado: Double?
         struct Grupo: Codable { let tx: String; let at: [String]; let pedidos: [String] }
-        enum CodingKeys: String, CodingKey { case adaptador, cada, inicio = "init", grupos, encendido, pausaApagado = "pausa_apagado" }
+        enum CodingKeys: String, CodingKey { case adaptador, cada, inicio = "init", grupos, encendido, pausaApagado = "pausa_apagado", vigilarApagado = "vigilar_apagado" }
     }
 
     /// Un auto del sitio con su adaptador (2026-11-13, app ≥ 0.36): el manifiesto trae uno por auto; la app lee el VIN
@@ -335,6 +338,17 @@ final class AutoQ6: NSObject {
                 await reportar(["tipo": "obd", "crudo": crudo, "t": Date().timeIntervalSince1970])
             }
             if apagado {
+                if let ventana = o.vigilarApagado, ventana > 0 {
+                    estado = "Auto apagado: vigilo el voltaje para leer al arrancar"
+                    let limite = Date().addingTimeInterval(ventana)
+                    var arranco = false
+                    while Date() < limite, !Task.isCancelled, periferico?.state == .connected {
+                        try? await Task.sleep(for: .seconds(4))
+                        let r = await enviar("ATRV", espera: 1)
+                        if carplay || (Double(r.filter { $0.isNumber || $0 == "." }) ?? 0) >= (o.encendido ?? 13.0) { arranco = true; break }
+                    }
+                    if arranco { estado = "Auto encendido: leyendo"; continue }
+                }
                 estado = "Auto apagado: una lectura y pausa"
                 pausaHasta = Date().addingTimeInterval(o.pausaApagado ?? 3600)
                 if let p = periferico { central?.cancelPeripheralConnection(p) }
