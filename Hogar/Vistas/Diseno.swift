@@ -210,7 +210,7 @@ struct PersonalizarView: View {
                 } header: {
                     Text("Secciones")
                 } footer: {
-                    Text("Arrastra para ordenar · el ojo oculta o muestra · desliza para quitar. Toca una sección para ordenar sus tiles.")
+                    Text("Arrastra para ordenar · el ojo oculta o muestra · desliza para quitar. Toca una sección para ordenar u ocultar sus ítems.")
                 }
                 if !permiteTiles || vista != "habitaciones" {
                     Section {

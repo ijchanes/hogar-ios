@@ -28,6 +28,11 @@ de verdad, no un envoltorio web). Distribución: Apple Developer Program → ins
   y sus controles por dominio; las fichas con `hogar_detalle` abren sus pestañas del web
 - Inicio nativo: saludo, fecha, familia (foto, en casa o fuera y desde cuándo), clima con pronóstico de 5 días
 
+## v0.59.0 (2026-11-15) — Piezas y pop-ups personalizables
+- Toda pieza y todo pop-up (Luces, Clima, Energía, Alarma…) tiene el botón Personalizar (arriba a la derecha), como las vistas:
+  ordenar y ocultar secciones y, dentro de cada sección, ordenar y ocultar sus ítems. Se guarda por sitio y por persona (HA)
+- Restablecer devuelve el orden del generador; lo nuevo que aparezca en una pieza queda al final de su grupo
+
 ## v0.58.1 (2026-11-15) — «Más» en listas
 - Sin grilla: presencia arriba (→ hoja de Presencia), «En la casa» (lo que no está en la barra: Cámaras, Música, Actividad,
   Plantas…), Gestión, Este iPhone y Ayuda. Fuera de «Más» lo que ya vive en otra sección (`Pestanas.fueraDeMas`: Wallbox y

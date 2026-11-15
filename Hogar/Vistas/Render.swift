@@ -340,6 +340,7 @@ extension VistaGenerica {
 struct PopupGenerico: View {
     @Environment(Casa.self) private var casa
     @State private var periodo = PeriodoEnergia()
+    @State private var personalizar = ProcessInfo.processInfo.environment["HOGAR_PERSONALIZAR"] == "1"   // DEBUG: capturas
     let hash: String
 
     var body: some View {
@@ -352,23 +353,29 @@ struct PopupGenerico: View {
 
     private var generico: some View {
         let p = casa.popups[hash] ?? [:]
-        let secciones = Self.secciones(p.ns("c"))
+        // secciones y tiles en el orden del usuario, sin lo oculto (2026-11-15, pedido del dueño: «todas las habitaciones
+        // deben poder reordenarse y ocultar ítems, system wide»): todo pop-up —piezas, Luces, Clima, Energía…— se
+        // personaliza como las vistas (Diseno, por sitio y persona; clave «popup:<hash>»)
+        let clave = Self.clavePrefs(hash)
+        let pv = Diseno.shared.de(clave)
+        let unidades = Unidades.ordenar(Self.unidades(p.ns("c")), pv, catalogo: PersonalizarView.catalogo(casa))
         return ScrollView {
             VStack(alignment: .leading, spacing: 16) {
-                ForEach(secciones.indices, id: \.self) { i in
-                    let sec = secciones[i]
-                    if let cab = sec.cab {
+                ForEach(unidades) { u in
+                    let ns = Unidades.conTiles(u.nodos, unidad: u.id, pv)
+                    if let cab = ns.first, cab.s("t") == "cab" {
                         // cada sección en su recuadro, como los grupos del Inicio (2026-11-14, pedido del dueño: «saber dónde empieza
                         // y termina»); una sección sin nada visible (alertas sin ninguna activa) no deja un recuadro vacío
-                        if sec.nodos.contains(where: { visible($0, casa) }) {
+                        let resto = Array(ns.dropFirst())
+                        if resto.contains(where: { visible($0, casa) }) {
                             VStack(alignment: .leading, spacing: 12) {
                                 NodoView(n: cab)
-                                BloqueNodos(nodos: sec.nodos)
+                                BloqueNodos(nodos: resto)
                             }
                             .grupo()
                         }
                     } else {
-                        BloqueNodos(nodos: sec.nodos)
+                        BloqueNodos(nodos: ns)
                     }
                 }
             }
@@ -379,10 +386,44 @@ struct PopupGenerico: View {
         .environment(periodo)
         .navigationTitle(p.s("titulo") ?? "")
         .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            ToolbarItem(placement: .topBarTrailing) {
+                Button { personalizar = true } label: { Image(systemName: "slider.horizontal.3") }
+                    .accessibilityLabel("Personalizar")
+            }
+        }
+        .sheet(isPresented: $personalizar) {
+            PersonalizarView(vista: clave, titulo: p.s("titulo") ?? "", base: Self.unidades(p.ns("c")))
+        }
     }
 }
 
 extension PopupGenerico {
+    /// Clave de las preferencias de un pop-up en `Diseno` (no choca con las vistas: estas no llevan «popup:»).
+    static func clavePrefs(_ hash: String) -> String { "popup:" + hash }
+
+    /// Las secciones del pop-up como unidades de `Diseno`: la de un encabezado lleva el encabezado como primer nodo (id
+    /// «s:<título>», el mismo esquema que las vistas); lo suelto de arriba es «Resumen» y lo suelto tras un corte
+    /// («Apagar todo»), una unidad con el nombre de su primer tile.
+    static func unidades(_ ns: [Nodo]) -> [Unidad] {
+        var vistos: [String: Int] = [:]
+        return secciones(ns).enumerated().map { i, sec in
+            let u: Unidad
+            if let cab = sec.cab {
+                let t = cab.s("x") ?? "Sección"
+                u = Unidad(id: "s:" + t, titulo: t, nodos: [cab] + sec.nodos)
+            } else if i == 0 {
+                u = Unidad(id: "s:_resumen", titulo: "Resumen", nodos: sec.nodos)
+            } else {
+                let t = Unidades.primero(sec.nodos) { $0.s("n") } ?? "Acciones"
+                u = Unidad(id: "s:_" + t, titulo: t, nodos: sec.nodos)
+            }
+            let n = vistos[u.id, default: 0]
+            vistos[u.id] = n + 1
+            return n == 0 ? u : Unidad(id: "\(u.id)~\(n)", titulo: u.titulo, nodos: u.nodos)
+        }
+    }
+
     /// Corta la lista en secciones: un encabezado («cab») abre la suya hasta el siguiente; lo de antes del primero (el resumen)
     /// queda suelto. Un encabezado sin texto (`app_corte` del generador) cierra la sección: lo que sigue («Apagar todo») va suelto.
     static func secciones(_ ns: [Nodo]) -> [(cab: Nodo?, nodos: [Nodo])] {
