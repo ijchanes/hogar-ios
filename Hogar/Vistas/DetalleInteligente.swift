@@ -18,7 +18,9 @@ struct DetalleInteligente: View {
 
     private var auto: Manifiesto.Auto? {
         casa.autos.first { a in
-            [a.ubicacion, a.en_linea, a.carga, a.autonomia, a.velocidad, a.lectura, a.odometro, a.v12, a.wallbox, a.sesion].contains { $0 == entidad }
+            // solo lo general del auto abre su vista; cada medida (odómetro, consumo, velocidad, 12 V, exterior…) abre SU gráfico
+            // e historial (2026-11-15, pedido del dueño: «llevan de vuelta a una vista general del auto»)
+            [a.ubicacion, a.en_linea, a.lectura].contains { $0 == entidad }
         }
     }
 
@@ -36,6 +38,8 @@ struct DetalleInteligente: View {
                     .navigationTitle("Wallbox").navigationBarTitleDisplayMode(.inline)
                     .toolbar { Button("Listo") { cerrar() } }
             }
+        } else if PlantaHoja.planta(casa, entidad) != nil {
+            PlantaHoja(entidad: entidad)
         } else if entidad.hasPrefix("vacuum.") {
             AspiradoraHoja(entidad: entidad)
         } else if ImpresoraHoja.es(entidad) {

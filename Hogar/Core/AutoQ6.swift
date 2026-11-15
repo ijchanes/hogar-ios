@@ -70,6 +70,9 @@ final class AutoQ6: NSObject {
     @ObservationIgnored private var carplay = false
     @ObservationIgnored private var audioCarplay = false
     @ObservationIgnored private var ultimoSondeo = Date.distantPast
+    /// última vez que el motor estaba andando (voltaje de carga o RPM > 300). 2026-11-15: el start-stop del Edge apaga el motor
+    /// en cada semáforo (RPM 0, 12,1 V) y la app lo daba por apagado → soltaba el adaptador a mitad de viaje
+    @ObservationIgnored private var ultimoMotor = Date.distantPast
     @ObservationIgnored private var ultimoGps: (t: Date, l: CLLocation)?
     @ObservationIgnored private var token: (base: URL, access: String, vence: Date)?
     @ObservationIgnored private let monitorRed = NWPathMonitor()
@@ -353,6 +356,9 @@ final class AutoQ6: NSObject {
             var apagado = !carplay && (voltaje ?? .infinity) < (o.encendido ?? 13.0)
             // alternador inteligente (2026-11-14: el Edge marca 12,7 V con el motor en ralentí): con voltaje bajo manda el RPM, no el voltaje
             if apagado, let rpm = await sondearRPM(o), rpm > 300 { apagado = false }
+            if !apagado { ultimoMotor = Date() }
+            // start-stop: detenido con el motor parado hace menos de 5 min = sigue el viaje (se sigue leyendo y con GPS)
+            else if Date().timeIntervalSince(ultimoMotor) < 300 { apagado = false; estado = "Detenido (start-stop): leyendo" }
             if !apagado { iniciarGPS() }
             var crudo: [String: String] = ["ELM:ATRV": atrv]
             for g in o.grupos {
@@ -375,7 +381,7 @@ final class AutoQ6: NSObject {
                         try? await Task.sleep(for: .seconds(4))
                         let r = await enviar("ATRV", espera: 1)
                         let v = Double(r.filter { $0.isNumber || $0 == "." }) ?? 0
-                        if carplay || v >= (o.encendido ?? 13.0) { arranco = true; break }
+                        if carplay || v >= (o.encendido ?? 13.0) { arranco = true; ultimoMotor = Date(); break }
                         // voltaje de batería con el motor andando (alternador inteligente): se mira el RPM cada ~16 s
                         if v >= 12.5, Date().timeIntervalSince(ultimoSondeo) > 15 {
                             ultimoSondeo = Date()

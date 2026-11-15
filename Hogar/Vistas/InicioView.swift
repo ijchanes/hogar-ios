@@ -2,7 +2,7 @@ import SwiftUI
 
 /// Hojas que abren las fichas del inicio (como los pop-ups del Hogar web).
 enum Hoja: String, Identifiable {
-    case luces, ventanas, alarma, musica, wallbox, clima, atencion, presencia, estacion, seguridad
+    case luces, ventanas, alarma, musica, wallbox, clima, atencion, presencia, estacion, seguridad, plantas
     var id: String { rawValue }
 }
 
@@ -72,6 +72,7 @@ struct InicioView: View {
                     case .seguridad: SeguridadView()
                     case .musica: MusicaView()
                     case .estacion: EstacionView()
+                    case .plantas: PlantasView()
                     case .wallbox: ScrollView { WallboxPanel().padding() }.navigationTitle("Wallbox")
                     case .clima: ClimaView()
                     case .atencion: ListaAtencion()
@@ -371,6 +372,16 @@ struct FichasAhora: View {
             if let wb = a.wallbox, (casa.e(wb.p)?.numero ?? 0) > 200, let rd = a.red, let t = casa.e(rd)?.numero {
                 detalle(rd) { Ficha(icono: "mdi:transmission-tower", valor: Fmt.watts(t), etiqueta: "Total", color: .hogar("orange")) }.prioridad(24 + Self.consumo(t))
             }
+        }
+        // plantas que piden algo (2026-11-15): agua o muy húmedas; «Sin señal» no (vive en la vista Plantas)
+        let piden = (m.plantas ?? []).filter { EstadoPlanta(rawValue: casa.e($0.e)?.estado ?? "")?.atencion == true }
+        if let p0 = piden.first {
+            let est = EstadoPlanta(rawValue: casa.e(p0.e)?.estado ?? "") ?? .regar
+            boton(.plantas) {
+                Ficha(icono: "mdi:watering-can", valor: piden.count == 1 ? p0.nombre : "\(piden.count) plantas",
+                      etiqueta: piden.count == 1 ? est.texto : "Piden agua", color: est.color)
+            }
+            .prioridad(est == .regar ? 70 : 45)
         }
         if let c = m.clima {
             ForEach([(c.aire, "A/C", "mdi:air-conditioner", "frio", "mdi:snowflake"),

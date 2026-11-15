@@ -534,7 +534,12 @@ struct AutoDetalle: View {
     @ViewBuilder private func fichas(_ a: Manifiesto.Auto) -> some View {
         let n = { (id: String?) in casa.e(id)?.numero }
         ficha(a.exterior, "mdi:thermometer", n(a.exterior).map { "\(Fmt.num($0))°" }, "Exterior", .hogar("orange"))
-        ficha(a.consumo, "mdi:lightning-bolt-outline", n(a.consumo).map { "\(Fmt.num($0, 1)) kWh" }, "Cada 100 km", .hogar("amber"))
+        if a.tipo == "gasolina" {   // 2026-11-15: el Edge decía «kWh · cada 100 km» (unidad del Q6); el suyo es km/L del viaje
+            ficha(a.velocidad, "mdi:speedometer", n(a.velocidad).map { "\(Fmt.num($0)) km/h" }, "Velocidad", .hogar("blue"))
+            ficha(a.consumo, "mdi:gas-station-outline", n(a.consumo).map { "\(Fmt.num($0, 1)) km/L" }, "Consumo del viaje", .hogar("amber"))
+        } else {
+            ficha(a.consumo, "mdi:lightning-bolt-outline", n(a.consumo).map { "\(Fmt.num($0, 1)) kWh" }, "Cada 100 km", .hogar("amber"))
+        }
         ficha(a.odometro, "mdi:counter", n(a.odometro).map { "\(Fmt.num($0)) km" }, "Odómetro", .hogar("blue"))
     }
 

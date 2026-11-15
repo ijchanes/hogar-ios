@@ -78,6 +78,16 @@ struct Manifiesto: Decodable {
     let consumos: Consumos?
     /// aspiradoras (2026-11-14): sus entidades hermanas (batería, depósito, carga, última misión) para el detalle con controles
     let aspiradoras: [String: Aspiradora]?
+    /// plantas (2026-11-15, ha_dashboards/plantas.py): sensores de suelo del Homey con su sensor principal sensor.planta_<id>
+    let plantas: [Planta]?
+    struct Planta: Decodable, Identifiable, Hashable {
+        let id, nombre, especie, cientifico, icono, maceta, riego, e, suelo, temp, hum, bateria: String
+        let foto: String?
+        let umbrales: Umbrales
+        let cuidados: [Cuidado]
+        struct Umbrales: Decodable, Hashable { let regar, pronto, exceso: Double }
+        struct Cuidado: Decodable, Hashable { let i, t, x: String }
+    }
     struct Aspiradora: Decodable, Hashable { let bateria, bolsa, carga, mision: String? }
     /// Audi Q6 (2026-10-29): sección Auto (grupo del Inicio + pestaña). Solo Terralta y solo para `usuarios`.
     let auto: Auto?

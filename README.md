@@ -28,6 +28,18 @@ de verdad, no un envoltorio web). Distribución: Apple Developer Program → ins
   y sus controles por dominio; las fichas con `hogar_detalle` abren sus pestañas del web
 - Inicio nativo: saludo, fecha, familia (foto, en casa o fuera y desde cuándo), clima con pronóstico de 5 días
 
+## v0.56.1 (2026-11-15) — Edge
+- **Start-stop**: con el motor detenido hace < 5 min (RPM 0, 12,1 V en un semáforo) se sigue leyendo; antes lo daba por apagado y
+  soltaba el adaptador a mitad de viaje (`AutoQ6.ultimoMotor`)
+- Fichas del Edge: velocidad y consumo del viaje en km/L (decía «kWh · cada 100 km», del Q6); odómetro, consumo, velocidad, 12 V y
+  exterior abren su gráfico e historial (`DetalleInteligente`: solo ubicación, en marcha y lectura abren la vista del auto)
+
+## v0.56.0 (2026-11-15) — Plantas
+- Vista nativa **Plantas** (`Vistas/PlantasView.swift`, menú «Más» o en una fila): una tarjeta por planta con foto, medidor de humedad
+  del suelo con zonas, estado, consejo, último/próximo riego, ritmo de secado, temperatura/aire/batería, curva de 30 días con los
+  riegos marcados, «La regué» (`script.planta_regada`) y cuidados por especie. Datos: `sensor.planta_<id>` de `ha_dashboards/plantas.py`
+  (manifiesto `plantas`). Ficha en «Ahora» si una pide agua o está muy húmeda; todo `sensor.planta_*` abre su tarjeta (`DetalleInteligente`)
+
 ## v0.55.1 (2026-11-15)
 - Markdown de las vistas (`MarkdownNodo`) en `VStack`, no `Group`: un `Group` sin hijos no corre su `.task`, así que un markdown que arrancaba vacío nunca se suscribía a su plantilla (hoja «Alertas del NAS» en blanco, lista bajo los mosaicos del NAS). La app dibuja markdown **solo en línea**: nada de `<small>` ni `---` en las plantillas
 
