@@ -33,7 +33,7 @@ struct Pestanas: View {
     private var vivas: [String] { fila1.map(\.id) + fila2.map(\.id) }
 
     /// Hoja «Más»: lo que no está en las filas ni oculto, y Ajustes al final
-    private var resto: [Destino] { cajonActual.mas + [Destino(id: "ajustes", nombre: "Ajustes", icono: "mdi:cog-outline")] }
+    private var resto: [Destino] { cajonActual.mas }   // Ajustes pasó a «Este iPhone» (grupos de gestión, 2026-11-15)
 
     static func esWeb(_ id: String) -> Bool { ["energia-plus", "noc", "docker"].contains(id) || id.hasPrefix("homelab-") }
 
@@ -68,6 +68,7 @@ struct Pestanas: View {
         .sheet(isPresented: $editarMenu) { NavigationStack { EditarCajonView() } }
         .task {   // una hoja marcada al arrancar no se presenta: abrirla después
             if ProcessInfo.processInfo.environment["HOGAR_MENU"] == "1" { try? await Task.sleep(for: .seconds(3)); editarMenu = true }
+            if ProcessInfo.processInfo.environment["HOGAR_MAS"] == "1" { try? await Task.sleep(for: .seconds(3)); mas = true }
         }
     }
 
@@ -89,6 +90,17 @@ struct Pestanas: View {
         case "wallbox": ScrollView { WallboxPanel().padding() }.navigationTitle("Wallbox")
         case "auto": AutoView()
         case "plantas": PlantasView()
+        // gestión (2026-11-15): también abribles como sección (capturas del simulador con TAB=…)
+        case "dispositivos": DispositivosView()
+        case "gestion-servidor": ServidorCasaView()
+        case "gestion-integraciones": IntegracionesView()
+        case "gestion-automatizaciones": AutomatizacionesView()
+        case "gestion-variables": VariablesView()
+        case "gestion-respaldos": RespaldosView()
+        case "gestion-familia": FamiliaView()
+        case "gestion-habitaciones": HabitacionesGestion()
+        case "gestion-permisos": PermisosView()
+        case "gestion-novedades": NovedadesView()
         default:
             if id.hasPrefix("#") { PopupGenerico(hash: id) } else { VistaGenerica(clave: id) }
         }
@@ -221,7 +233,10 @@ struct Pestanas: View {
                     }
                 }
                 .padding()
+                // capa de gestión estilo «More» de Homey (2026-11-15): La casa · Este iPhone · Ayuda
+                GruposGestion(abrirAjustes: { mas = false; ajustes = true }).padding(.horizontal).padding(.bottom, 24)
             }
+            .background(Color(uiColor: .systemGroupedBackground))
             .navigationTitle(casa.sitio.nombre)
             .navigationBarTitleDisplayMode(.inline)
         }

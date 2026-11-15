@@ -28,6 +28,21 @@ de verdad, no un envoltorio web). Distribución: Apple Developer Program → ins
   y sus controles por dominio; las fichas con `hogar_detalle` abren sus pestañas del web
 - Inicio nativo: saludo, fecha, familia (foto, en casa o fuera y desde cuándo), clima con pronóstico de 5 días
 
+## v0.57.0 (2026-11-15) — Capa de gestión (app 360)
+- «Más» al estilo del «More» de Homey: debajo de la grilla, tres grupos. **La casa**: Dispositivos (todos), y solo para
+  administradores Integraciones, Automatizaciones, Seguridad y avisos, Variables, Pantallas, Familia, Respaldos y Servidor y
+  habitaciones. **Este iPhone**: Ajustes y Permisos. **Ayuda**: Diagnóstico y Novedades (del manifiesto `novedades`)
+- **Dispositivos** (`DispositivosView.swift`): clasificador por tipo sobre el registro de dispositivos de HA (entidad principal por
+  aparato; plantas y autos como virtuales; fuera clientes de UniFi y sesiones de Plex). Categorías con cuántos y con problemas
+  (sin respuesta, pila ≤ 20 %), lista por habitación con filtros y buscador, tocar = tarjeta completa, mantener = ficha técnica,
+  renombrar, mover; selección múltiple para mover a una habitación
+- **Capa de gestión** (`Core/Gestion.swift`): áreas, dispositivos, integraciones (recargar), automatizaciones (activar, ejecutar),
+  variables (input_*), actualizaciones (instalar), reparaciones, errores del log, respaldos (respaldar ahora), usuarios, recargas y
+  reinicio de HA (nunca la VM ni el NAS). Todo cambio queda en la Actividad («🛠 Ignacio: …»)
+- **Habitaciones**: crear, renombrar, ícono, mover dispositivos, «Mostrar como pieza» (etiqueta `sin_pieza`), borrar. Un área nueva
+  se vuelve pieza sola y renombrar un área renombra su pieza (`hogar_sitios.piezas_de_areas`, ≤ 5 min por el timer `hogar-areas`)
+- Capturas: `MAS=1` abre la hoja Más; `TAB=dispositivos` / `TAB=gestion-<servidor|integraciones|automatizaciones|variables|respaldos|familia|habitaciones|permisos|novedades>`
+
 ## v0.56.1 (2026-11-15) — Edge
 - **Start-stop**: con el motor detenido hace < 5 min (RPM 0, 12,1 V en un semáforo) se sigue leyendo; antes lo daba por apagado y
   soltaba el adaptador a mitad de viaje (`AutoQ6.ultimoMotor`)

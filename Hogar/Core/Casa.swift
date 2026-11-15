@@ -743,7 +743,20 @@ final class Casa {
         var nombre: String?
         var icono: String?
         var dp: Int? = nil   // display_precision del registro (CPU con 2 decimales)
+        /// gestión (2026-11-15): diagnóstico/configuración, oculta y plataforma (Dispositivos elige la entidad principal sin estas)
+        var categoria = false
+        var oculta = false
+        var plataforma: String? = nil
     }
+
+    /// Tras un cambio de gestión (área de un dispositivo, nombre): el registro se vuelve a bajar.
+    func cargaRegistroInvalida() {
+        cargaRegistro = nil
+        Task { await cargarRegistro() }
+    }
+
+    /// Área de un dispositivo (registro de dispositivos).
+    func areaDe(dispositivo d: String) -> String? { areaDispositivo[d] }
 
     func cargarRegistro() async {
         if let t = cargaRegistro { await t.value; return }
@@ -756,7 +769,8 @@ final class Casa {
             for x in ((ents as? [String: Any])?["entities"] as? [[String: Any]]) ?? [] {
                 guard let id = x["ei"] as? String else { continue }
                 reg[id] = Reg(area: x["ai"] as? String, dispositivo: x["di"] as? String, etiquetas: x["lb"] as? [String] ?? [],
-                              nombre: x["en"] as? String, icono: x["ic"] as? String, dp: x["dp"] as? Int)
+                              nombre: x["en"] as? String, icono: x["ic"] as? String, dp: x["dp"] as? Int,
+                              categoria: x["ec"] != nil, oculta: x["hb"] != nil, plataforma: x["pl"] as? String)
             }
             var ad: [String: String] = [:]
             for d in (devs as? [[String: Any]]) ?? [] {

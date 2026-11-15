@@ -80,6 +80,9 @@ struct Manifiesto: Decodable {
     let aspiradoras: [String: Aspiradora]?
     /// plantas (2026-11-15, ha_dashboards/plantas.py): sensores de suelo del Homey con su sensor principal sensor.planta_<id>
     let plantas: [Planta]?
+    /// Novedades de la app (README de hogar-ios, `hogar_app.novedades`): Más → Ayuda → Novedades
+    let novedades: [Novedad]?
+    struct Novedad: Decodable, Hashable { let v, fecha, titulo, texto: String }
     struct Planta: Decodable, Identifiable, Hashable {
         let id, nombre, especie, cientifico, icono, maceta, riego, e, suelo, temp, hum, bateria: String
         let foto: String?
