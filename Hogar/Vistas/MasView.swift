@@ -361,13 +361,31 @@ struct ActividadView: View {
                 let lista = eventos.filter { avisos ? casa.muestra("avisos")
                     : casa.muestra(reglas[$0.entidad]?.cat) && (filtro == nil || reglas[$0.entidad]?.cat == filtro) }
                 if lista.isEmpty { Text(avisos ? "Sin avisos en 3 días." : "Nada en las últimas 24 horas.").foregroundStyle(.secondary) }
-                ForEach(lista) { FilaEvento(evento: $0, regla: reglas[$0.entidad]) }
+                if avisos {
+                    let vis = BandejaAvisos.shared.visibles(casa.sitio.id, lista)
+                    if !lista.isEmpty && vis.isEmpty { Text("Sin avisos (borrados).").foregroundStyle(.secondary) }
+                    ForEach(vis) { ev in
+                        Button { Presentador.hoja(casa) { LectorAviso(evento: ev) } } label: { FilaAviso(evento: ev) }.buttonStyle(.plain)
+                            .swipeActions { Button(role: .destructive) { withAnimation { BandejaAvisos.shared.borrar(casa.sitio.id, ev) } } label: { Label("Borrar", systemImage: "trash") } }
+                    }
+                } else {
+                    ForEach(lista) { FilaEvento(evento: $0, regla: reglas[$0.entidad]) }
+                }
             } else {
                 ProgressView()
             }
         }
         .navigationTitle("Actividad")
-        .toolbar { Button { ajustes = true } label: { Image(systemName: "gearshape") }.accessibilityLabel("Qué mostrar") }
+        .toolbar {
+            if avisos {
+                Button("Borrar todo", role: .destructive) {
+                    Presentador.confirmar("¿Borrar todos los avisos?", "Se ocultan en este teléfono; los nuevos seguirán llegando.", boton: "Borrar todo") {
+                        withAnimation { BandejaAvisos.shared.borrarTodo(casa.sitio.id) }
+                    }
+                }.tint(.red)
+            }
+            Button { ajustes = true } label: { Image(systemName: "gearshape") }.accessibilityLabel("Qué mostrar")
+        }
         .sheet(isPresented: $ajustes) { ActividadAjustes() }
         .task { await casa.suscribirExtra([CatActividad.entidad]) }
         .refreshable { await cargar() }
@@ -488,6 +506,13 @@ struct ActividadReciente: View {
             await casa.suscribirPlantilla(Dinamica.movimiento)
             await casa.suscribirPlantilla(Dinamica.atencion)
             await casa.suscribirExtra([CatActividad.entidad])
+            if let k = ProcessInfo.processInfo.environment["HOGAR_RESUMEN"], k.hasPrefix("avisos") {   // simulador
+                await cargar(); verAvisos = true
+                try? await Task.sleep(nanoseconds: 1_500_000_000)
+                let l = BandejaAvisos.shared.visibles(casa.sitio.id, avisos)
+                if k == "avisos-lector", let ev = l.first { Presentador.hoja(casa) { LectorAviso(evento: ev) } }
+                if k == "avisos-lista" { Presentador.hoja(casa) { ListaAvisos(avisos: l) } }
+            }
             repeat {
                 if !cargado || Actividad.shared.activa("inicio") { await cargar() }
                 try? await Task.sleep(nanoseconds: 60_000_000_000)
@@ -511,18 +536,47 @@ struct ActividadReciente: View {
     }
 
     /// Avisos: las alertas activas ahora (sensor.hogar_atencion) y los avisos enviados en 72 h (input_boolean.hogar_avisos).
+    /// Cada aviso abre el lector (mensaje completo); mantener apretado lo borra; abajo «Ver todos» y «Borrar todo»
+    /// (BandejaAvisos: el borrado es local del teléfono).
     @ViewBuilder private func listaAvisos(_ activas: [String]) -> some View {
-        let avisos = casa.muestra("avisos") ? self.avisos : []
+        let sitio = casa.sitio.id
+        let todos = casa.muestra("avisos") ? BandejaAvisos.shared.visibles(sitio, self.avisos) : []
+        let avisos = Array(todos.prefix(12))
         if activas.isEmpty && avisos.isEmpty {
             Text("Sin avisos en 3 días.").font(.footnote).foregroundStyle(.secondary).frame(maxWidth: .infinity, alignment: .leading)
         }
         ForEach(activas, id: \.self) { a in
-            fila(icono: "mdi:alert-circle-outline", color: "amber", texto: a, cuando: nil)
+            Button {
+                Presentador.hoja(casa) { LectorAviso(evento: Casa.Evento(entidad: "", estado: "", cuando: Date(), nombre: "Atención", mensaje: a), activo: true) }
+            } label: { fila(icono: "mdi:alert-circle-outline", color: "amber", texto: a, cuando: nil) }
+            .buttonStyle(.plain)
             Divider().padding(.leading, 44)
         }
-        ForEach(avisos.prefix(12)) { ev in
-            fila(icono: "mdi:bell-outline", color: "blue", texto: ev.mensaje ?? ev.nombre, cuando: ev.cuando)
-            if ev.id != avisos.prefix(12).last?.id { Divider().padding(.leading, 44) }
+        ForEach(avisos) { ev in
+            Button { Presentador.hoja(casa) { LectorAviso(evento: ev) } } label: { FilaAviso(evento: ev) }
+                .buttonStyle(.plain)
+                .contextMenu {
+                    Button { Presentador.hoja(casa) { LectorAviso(evento: ev) } } label: { Label("Leer", systemImage: "text.alignleft") }
+                    Button(role: .destructive) { withAnimation { BandejaAvisos.shared.borrar(sitio, ev) } } label: { Label("Borrar", systemImage: "trash") }
+                }
+            if ev.id != avisos.last?.id { Divider().padding(.leading, 44) }
+        }
+        if !todos.isEmpty {
+            Divider().padding(.top, 4)
+            HStack {
+                Button {
+                    let lista = self.avisos
+                    Presentador.hoja(casa) { ListaAvisos(avisos: lista, activas: activas) }
+                } label: { Label(todos.count > avisos.count ? "Ver todos (\(todos.count))" : "Ver todos", systemImage: "list.bullet") }
+                Spacer()
+                Button(role: .destructive) {
+                    Presentador.confirmar("¿Borrar los \(todos.count) avisos?", "Se ocultan en este teléfono; los nuevos seguirán llegando.", boton: "Borrar todo") {
+                        withAnimation { BandejaAvisos.shared.borrarTodo(sitio) }
+                    }
+                } label: { Label("Borrar todo", systemImage: "trash") }
+                .tint(.red)
+            }
+            .font(.subheadline).buttonStyle(.borderless).padding(.top, 10)
         }
     }
 
