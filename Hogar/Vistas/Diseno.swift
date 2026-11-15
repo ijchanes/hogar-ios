@@ -328,26 +328,33 @@ struct OrdenPiezas: View {
     @Environment(Casa.self) private var casa
     @Environment(\.dismiss) private var cerrar
     @State private var piezas: [Manifiesto.Pieza] = []
+    @State private var secciones: [String] = []
 
     var body: some View {
         NavigationStack {
             List {
                 Section {
+                    ForEach(secciones, id: \.self) { s in Text(HabitacionesView.nombresSeccion[s] ?? s) }
+                        .onMove { secciones.move(fromOffsets: $0, toOffset: $1) }
+                } header: { Text("Secciones") } footer: { Text("Se guarda para tu usuario.") }
+                Section {
                     ForEach(piezas) { p in
                         Label { Text(p.titulo) } icon: { Icono(nombre: p.icono, tam: 18) }
                     }
                     .onMove { piezas.move(fromOffsets: $0, toOffset: $1) }
-                } footer: {
-                    Text("El orden se guarda en Home Assistant: cambia también en el Hogar web y en los demás teléfonos.")
+                } header: { Text("Piezas") } footer: {
+                    Text("El orden de las piezas se guarda en Home Assistant: cambia también en el Hogar web y en los demás teléfonos.")
                 }
             }
             .environment(\.editMode, .constant(.active))
-            .navigationTitle("Orden de las piezas")
+            .navigationTitle("Ordenar")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Cancelar") { cerrar() } }
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Listo") {
+                        var pv = Diseno.shared.de("habitaciones"); pv.orden = secciones
+                        if pv != Diseno.shared.de("habitaciones") { Diseno.shared.guardar("habitaciones", pv) }
                         for (i, p) in piezas.enumerated() {
                             guard let o = p.orden, let e = casa.e(o) else { continue }
                             let v = Double(i + 1)
@@ -358,6 +365,6 @@ struct OrdenPiezas: View {
                 }
             }
         }
-        .onAppear { piezas = casa.piezasOrdenadas }
+        .onAppear { piezas = casa.piezasOrdenadas; secciones = HabitacionesView.secciones(Diseno.shared.de("habitaciones")) }
     }
 }

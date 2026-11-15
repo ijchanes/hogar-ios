@@ -16,15 +16,21 @@ struct HabitacionesView: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 16) {
                     EstadoConexion()
-                    TemperaturasPiezas(series: series)
-                    TodaLaCasa()
-                    LazyVGrid(columns: cols, spacing: 8) {
-                        ForEach(casa.piezasOrdenadas) { p in
-                            NavigationLink(value: Ruta.pieza(p.id)) { FichaPieza(pieza: p, serie: p.temp.flatMap { series[$0] } ?? []) }
-                                .buttonStyle(.plain)
+                    // secciones en el orden de la persona (2026-11-14, pedido del dueño: «Toda la casa» abajo)
+                    ForEach(Self.secciones(Diseno.shared.de("habitaciones")), id: \.self) { s in
+                        switch s {
+                        case "temperaturas": TemperaturasPiezas(series: series)
+                        case "casa": TodaLaCasa()
+                        default:
+                            LazyVGrid(columns: cols, spacing: 8) {
+                                ForEach(casa.piezasOrdenadas) { p in
+                                    NavigationLink(value: Ruta.pieza(p.id)) { FichaPieza(pieza: p, serie: p.temp.flatMap { series[$0] } ?? []) }
+                                        .buttonStyle(.plain)
+                                }
+                            }
+                            .grupo()
                         }
                     }
-                    .grupo()
                 }
                 .padding(.horizontal)
                 .padding(.bottom, 24)
@@ -38,10 +44,25 @@ struct HabitacionesView: View {
             }
             .sheet(isPresented: $ordenar) { OrdenPiezas() }
         }
+        .task {   // DEBUG (simulador): HOGAR_RESUMEN=ordenar abre la hoja; =orden:a,b,c fija el orden de las secciones
+            let r = ProcessInfo.processInfo.environment["HOGAR_RESUMEN"] ?? ""
+            if r == "ordenar" { try? await Task.sleep(nanoseconds: 1_500_000_000); ordenar = true }
+            if r.hasPrefix("orden:") { try? await Task.sleep(nanoseconds: 4_000_000_000); var pv = Diseno.shared.de("habitaciones"); pv.orden = r.dropFirst(6).split(separator: ",").map(String.init); Diseno.shared.guardar("habitaciones", pv) }
+        }
         .task {   // DEBUG: HOGAR_PIEZA=<id> abre esa pieza (capturas del simulador)
             if let id = ProcessInfo.processInfo.environment["HOGAR_PIEZA"], !id.isEmpty, !abrioInicial,
                casa.manifiesto?.piezas.contains(where: { $0.id == id }) == true { abrioInicial = true; nav.ruta.append(.pieza(id)) }
         }
+    }
+}
+
+extension HabitacionesView {
+    /// Secciones del selector: temperaturas, «Toda la casa» y las piezas; las que no están en el orden guardado van al final.
+    static let seccionesBase = ["temperaturas", "casa", "piezas"]
+    static let nombresSeccion = ["temperaturas": "Temperaturas", "casa": "Toda la casa", "piezas": "Piezas"]
+    static func secciones(_ p: PrefsVista) -> [String] {
+        let o = p.orden.filter { seccionesBase.contains($0) }
+        return o + seccionesBase.filter { !o.contains($0) }
     }
 }
 
