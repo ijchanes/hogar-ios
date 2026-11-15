@@ -248,6 +248,9 @@ struct Manifiesto: Decodable {
         let calefaccion: [Circuito]
         let ajustes_ac: AjustesAC?
         let aire, calefaccion_activa: String?
+        let casa: CalefCasa?
+        /// Modo de la calefacción de toda la casa (Netatmo: Programa/Ausente/Antiheladas son de la casa; Turbo por pieza)
+        struct CalefCasa: Decodable { let modo: String; let programa: String?; let presets_casa: [String]; let presets_pieza: [String] }
         struct Circuito: Decodable, Hashable { let n: String; let e: String; let espacios: [String] }
         struct AjustesAC: Decodable { let auto: String; let numeros: [ConIcono] }
     }

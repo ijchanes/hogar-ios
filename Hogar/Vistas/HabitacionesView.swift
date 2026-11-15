@@ -693,6 +693,7 @@ struct Termostato: View {
         let calentando = act == "heating" || act == "preheating"
         let titulo = nombre.isEmpty || nombre == "Calefacción" ? "Calefacción" : "Calefacción · \(nombre)"
         Tarjeta(padding: 12, encendido: calentando ? true : nil, tinte: Climatizacion.calor) {
+          VStack(spacing: 0) {
             HStack(spacing: 12) {
                 Icono(nombre: "mdi:radiator", tam: 20)
                     .foregroundStyle(calentando ? Climatizacion.calor : .secondary).frame(width: 26)
@@ -710,7 +711,39 @@ struct Termostato: View {
                     Text("Apagado").foregroundStyle(.secondary)
                 }
             }
+            // Programa / Turbo por pieza (Netatmo, 2026-11-14)
+            if let pp = casa.manifiesto?.clima?.casa?.presets_pieza, e?.attrs["preset_modes"] != nil {
+                Rasgo(f: ["t": "climate-preset-modes", "preset_modes": pp], id: entidad).padding(.top, 6)
+            }
+          }
         }
+    }
+}
+
+/// Modo de la calefacción de la casa + programa semanal (Netatmo, 2026-11-14, pedido del dueño: «como la app de Netatmo»).
+struct CalefaccionCasa: View {
+    @Environment(Casa.self) private var casa
+    let cfg: Manifiesto.Clima.CalefCasa
+
+    var body: some View {
+        let e = casa.e(cfg.modo)
+        let fuera = ["away", "frost_guard"].contains(e?.texto("preset_mode") ?? "")
+        Tarjeta(padding: 12, encendido: fuera ? true : nil, tinte: Climatizacion.calor) {
+            VStack(alignment: .leading, spacing: 8) {
+                HStack(spacing: 12) {
+                    Icono(nombre: fuera ? "mdi:home-export-outline" : "mdi:home-thermometer-outline", tam: 20)
+                        .foregroundStyle(fuera ? Climatizacion.calor : .secondary).frame(width: 26)
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text("Calefacción · casa")
+                        Text(fuera ? "Toda la casa en \(Rasgo.traducir(e?.texto("preset_mode") ?? "").lowercased())" : "Los 4 termostatos siguen el programa")
+                            .font(.caption).foregroundStyle(.secondary)
+                    }
+                }
+                Rasgo(f: ["t": "climate-preset-modes", "preset_modes": cfg.presets_casa], id: cfg.modo)
+                if let p = cfg.programa { Rasgo(f: ["t": "select-options"], id: p) }
+            }
+        }
+        .task { await casa.suscribirExtra([cfg.modo] + (cfg.programa.map { [$0] } ?? [])) }
     }
 }
 

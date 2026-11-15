@@ -191,7 +191,7 @@ struct TileNodo: View {
             if let d = (v as? Double) ?? (v as? Int).map(Double.init) {
                 return a.contains("temperature") ? Fmt.grados(d) : Fmt.num(d, 1)
             }
-            return "\(v)"
+            return Rasgo.traducir("\(v)")   // preset_mode, hvac_action…: nunca el valor crudo
         }
         switch e.dominio {
         case "light":
@@ -203,7 +203,8 @@ struct TileNodo: View {
             let s = [e.texto("preset_mode").map(Rasgo.traducir), e.num("percentage").map { "\(Int($0)) %" }].compactMap { $0 }.joined(separator: " · ")
             return s.isEmpty ? "Encendido" : s
         case "climate":
-            let modo = AireAcondicionado.modos[e.estado] ?? e.estado
+            // calefacción con presets (Netatmo): «Programa», «Ausente», «Turbo»… dicen más que «Auto»
+            let modo = e.texto("preset_mode").flatMap { $0 == "none" ? nil : Rasgo.traducir($0) } ?? AireAcondicionado.modos[e.estado] ?? e.estado
             return e.estado == "off" ? Fmt.grados(e.num("current_temperature"))
                 : "\(modo) · \(Fmt.grados(e.num("temperature"))) (ahora \(Fmt.grados(e.num("current_temperature"))))"
         case "media_player":
@@ -269,6 +270,10 @@ struct Rasgo: View {
             menu("Ventilador", actual: e?.texto("fan_mode"), opciones: (f["fan_modes"] as? [String]) ?? (e?.attrs["fan_modes"] as? [String]) ?? []) {
                 casa.servicio("climate", "set_fan_mode", entidad: id, datos: ["fan_mode": $0])
             }
+        case "select-options":
+            menu("Programa", actual: e?.estado, opciones: (f["options"] as? [String]) ?? (e?.attrs["options"] as? [String]) ?? []) {
+                casa.servicio(String(id.split(separator: ".").first ?? "select"), "select_option", entidad: id, datos: ["option": $0])
+            }
         case "fan-preset-modes":
             menu("Modo", actual: e?.texto("preset_mode"), opciones: (e?.attrs["preset_modes"] as? [String]) ?? []) {
                 casa.servicio("fan", "set_preset_mode", entidad: id, datos: ["preset_mode": $0])
@@ -317,7 +322,9 @@ struct Rasgo: View {
     }
 
     static func traducir(_ s: String) -> String {
-        ["none": "Normal", "wind_free": "Wind-Free", "auto": "Auto", "low": "Bajo", "medium": "Medio", "high": "Alto",
+        ["schedule": "Programa", "away": "Ausente", "frost_guard": "Antiheladas", "boost": "Turbo", "home": "En casa", "eco": "Eco",
+         "comfort": "Confort",
+         "none": "Normal", "wind_free": "Wind-Free", "auto": "Auto", "low": "Bajo", "medium": "Medio", "high": "Alto",
          "turbo": "Turbo", "Auto": "Auto", "Sleep": "Noche", "Silent": "Silencioso", "Favorite": "Favorito", "Manual": "Manual"][s] ?? s
     }
 

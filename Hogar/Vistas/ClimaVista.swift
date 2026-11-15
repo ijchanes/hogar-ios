@@ -366,6 +366,7 @@ struct ClimaEquipos: View {
             if let c = m?.clima, !c.calefaccion.isEmpty {
                 Seccion(titulo: "Calefacción", icono: "mdi:radiator") {
                     VStack(spacing: 10) {
+                        if let cc = c.casa { CalefaccionCasa(cfg: cc) }
                         ForEach(c.calefaccion, id: \.e) { x in
                             VStack(alignment: .leading, spacing: 4) {
                                 Termostato(nombre: x.n, entidad: x.e)
