@@ -38,6 +38,8 @@ struct DetalleInteligente: View {
             }
         } else if entidad.hasPrefix("vacuum.") {
             AspiradoraHoja(entidad: entidad)
+        } else if ImpresoraHoja.es(entidad) {
+            ImpresoraHoja(entidad: entidad)
         } else if entidad.hasPrefix("weather.") {
             NavigationStack {
                 ClimaExteriorView(entidad: entidad).toolbar { Button("Listo") { cerrar() } }
