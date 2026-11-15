@@ -17,6 +17,7 @@ struct HabitacionesView: View {
                 VStack(alignment: .leading, spacing: 16) {
                     EstadoConexion()
                     TemperaturasPiezas(series: series)
+                    TodaLaCasa()
                     LazyVGrid(columns: cols, spacing: 8) {
                         ForEach(casa.piezasOrdenadas) { p in
                             NavigationLink(value: Ruta.pieza(p.id)) { FichaPieza(pieza: p, serie: p.temp.flatMap { series[$0] } ?? []) }
@@ -41,6 +42,57 @@ struct HabitacionesView: View {
             if let id = ProcessInfo.processInfo.environment["HOGAR_PIEZA"], !id.isEmpty, !abrioInicial,
                casa.manifiesto?.piezas.contains(where: { $0.id == id }) == true { abrioInicial = true; nav.ruta.append(.pieza(id)) }
         }
+    }
+}
+
+/// «Toda la casa» (2026-11-14, pedido del dueño: lo multi-pieza no se repite dentro de cada pieza): ajustes que valen para
+/// todas las piezas donde aplica — calefacción de la casa (Netatmo: modo + programa semanal) y el programa del A/C. Cada
+/// ficha muestra su estado y abre el pop-up del modelo (`#popup_calefaccion_casa`, `#popup_clima`).
+struct TodaLaCasa: View {
+    @Environment(Casa.self) private var casa
+    @Environment(Navegador.self) private var nav
+
+    var body: some View {
+        let cc = casa.manifiesto?.clima?.casa
+        let ac = casa.manifiesto?.clima?.ajustes_ac
+        if cc != nil || ac != nil {
+            VStack(alignment: .leading, spacing: 8) {
+                Text("Toda la casa").font(.headline).padding(.horizontal, 4)
+                HStack(spacing: 8) {
+                    if let cc {
+                        let pr = casa.e(cc.modo)?.texto("preset_mode") ?? ""
+                        let fuera = ["away", "frost_guard"].contains(pr)
+                        ficha("Calefacción", pr.isEmpty ? "–" : Rasgo.traducir(pr), fuera ? "mdi:home-export-outline" : "mdi:radiator",
+                              fuera ? Climatizacion.calor : .secondary, resaltar: fuera, destino: "#popup_calefaccion_casa")
+                    }
+                    if let ac {
+                        let on = casa.e(ac.auto)?.estado == "on"
+                        ficha("A/C", on ? "Automático" : "Manual", "mdi:air-conditioner", on ? Color.hogar("light-blue") : .secondary,
+                              resaltar: false, destino: "#popup_clima")
+                    }
+                }
+            }
+            .grupo()
+            .task { await casa.suscribirExtra([cc?.modo, ac?.auto].compactMap { $0 }) }
+        }
+    }
+
+    private func ficha(_ t: String, _ v: String, _ i: String, _ c: Color, resaltar: Bool, destino: String) -> some View {
+        Button { navegar(destino, casa: casa, nav: nav) } label: {
+            Tarjeta(padding: 12, encendido: resaltar ? true : nil, tinte: c) {
+                HStack(spacing: 10) {
+                    Icono(nombre: i, tam: 18).foregroundStyle(c).frame(width: 22)
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text(t).font(.subheadline.weight(.semibold)).lineLimit(1).minimumScaleFactor(0.8)
+                        Text(v).font(.caption).foregroundStyle(resaltar ? c : .secondary).lineLimit(1).minimumScaleFactor(0.8)
+                    }
+                    Spacer(minLength: 0)
+                    Image(systemName: "chevron.right").font(.caption).foregroundStyle(.tertiary)
+                }
+                .frame(maxWidth: .infinity)
+            }
+        }
+        .buttonStyle(.plain)
     }
 }
 
