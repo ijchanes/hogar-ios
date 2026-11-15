@@ -101,6 +101,7 @@ struct Pestanas: View {
         case "gestion-habitaciones": HabitacionesGestion()
         case "gestion-permisos": PermisosView()
         case "gestion-novedades": NovedadesView()
+        case "gestion-avisos": SeguridadAvisosView()
         default:
             if id.hasPrefix("#") { PopupGenerico(hash: id) } else { VistaGenerica(clave: id) }
         }

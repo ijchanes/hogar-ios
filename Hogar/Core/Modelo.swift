@@ -82,6 +82,9 @@ struct Manifiesto: Decodable {
     let plantas: [Planta]?
     /// Novedades de la app (README de hogar-ios, `hogar_app.novedades`): Más → Ayuda → Novedades
     let novedades: [Novedad]?
+    /// política de avisos editable (2026-11-15): categoría → su interruptor `input_boolean.avisos_push_<id>` (on = push)
+    let avisos: [CategoriaAviso]?
+    struct CategoriaAviso: Decodable, Hashable, Identifiable { let id, nombre, desc, icono, e: String; let def: Bool }
     struct Novedad: Decodable, Hashable { let v, fecha, titulo, texto: String }
     struct Planta: Decodable, Identifiable, Hashable {
         let id, nombre, especie, cientifico, icono, maceta, riego, e, suelo, temp, hum, bateria: String

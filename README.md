@@ -28,6 +28,12 @@ de verdad, no un envoltorio web). Distribución: Apple Developer Program → ins
   y sus controles por dominio; las fichas con `hogar_detalle` abren sus pestañas del web
 - Inicio nativo: saludo, fecha, familia (foto, en casa o fuera y desde cuándo), clima con pronóstico de 5 días
 
+## v0.58.0 (2026-11-15) — Política de avisos editable
+- Más → Seguridad y avisos: un interruptor por categoría (16: sismos y seguridad, cámaras con IA, fugas, corte de luz prolongado y
+  breve, baja tensión, refri y freezer, cocina con la casa vacía, resumen del día, lavavajillas, CO₂, Roomba, plantas, homelab,
+  clima, otros). Encendido = push a la app; apagado = solo Actividad. Se aplica al instante (`script.hogar_aviso` lee
+  `input_boolean.avisos_push_<categoría>`); marca «cambiado» y «Volver a la política original». Manifiesto `avisos`
+
 ## v0.57.0 (2026-11-15) — Capa de gestión (app 360)
 - «Más» al estilo del «More» de Homey: debajo de la grilla, tres grupos. **La casa**: Dispositivos (todos), y solo para
   administradores Integraciones, Automatizaciones, Seguridad y avisos, Variables, Pantallas, Familia, Respaldos y Servidor y

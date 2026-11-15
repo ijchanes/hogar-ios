@@ -244,32 +244,48 @@ struct AutomatizacionesView: View {
 // MARK: seguridad y avisos
 
 struct SeguridadAvisosView: View {
+    @Environment(Casa.self) private var casa
+
     var body: some View {
+        let cats = casa.manifiesto?.avisos ?? []
+        let push = cats.filter { (casa.e($0.e)?.estado ?? ($0.def ? "on" : "off")) == "on" }.count
         List {
             Section {
                 NavigationLink { SeguridadView() } label: { FilaMas(titulo: "Alarma, agua, detectores y cámaras", icono: "mdi:shield-home", color: .hogar("green")) }
             }
             Section {
-                regla("mdi:alarm-light-outline", "Seguridad", "Alarma disparada, sismo, humo o CO, timbre con la casa vacía.")
-                regla("mdi:water-alert", "Fugas de agua", "Sensores de agua de la cocina, logia, subterráneo y deshumidificador.")
-                regla("mdi:transmission-tower-off", "Corte de luz prolongado", "Si el UPS sigue con batería a los 3 min (Terralta) o 5 min (Marbella); la vuelta solo si el corte fue largo.")
-                regla("mdi:fire", "Cocina encendida con la casa vacía", "Horno o encimera prendidos y nadie en casa.")
-                regla("mdi:text-box-outline", "Resumen del día", "A las 20:00.")
-            } header: { Text("Llega al iPhone (push)") }
-            Section {
-                regla("mdi:timeline-clock-outline", "Todo lo demás", "Homelab, discos, Docker, clima y CO₂, plantas, casa vacía, tado, Watchtower, cambios hechos desde la app… Queda en Actividad → Avisos, con el mismo título y texto.")
-            } header: { Text("Solo en la Actividad") } footer: {
-                Text("La política vive en ha_automations/avisos.py y se aplica al publicar cada automatización. Nunca alertas críticas de iOS.")
+                ForEach(cats) { c in
+                    let on = (casa.e(c.e)?.estado ?? (c.def ? "on" : "off")) == "on"
+                    Toggle(isOn: Binding(get: { on }, set: { v in casa.fijarVariable(c.e, v, texto: v ? "push al iPhone" : "solo Actividad") })) {
+                        HStack(spacing: 12) {
+                            Icono(nombre: c.icono, tam: 20).foregroundStyle(on ? Color.hogar("blue") : .secondary).frame(width: 26)
+                            VStack(alignment: .leading, spacing: 2) {
+                                HStack(spacing: 6) {
+                                    Text(c.nombre)
+                                    if on != c.def { Text("cambiado").font(.caption2).padding(.horizontal, 5).padding(.vertical, 1)
+                                        .background(Color.hogar("amber").opacity(0.2), in: Capsule()).foregroundStyle(Color.hogar("amber")) }
+                                }
+                                Text(c.desc).font(.caption).foregroundStyle(.secondary)
+                            }
+                        }
+                    }
+                    .disabled(!casa.esAdmin)
+                }
+            } header: {
+                Text("Llega al iPhone (\(push) de \(cats.count))")
+            } footer: {
+                Text("Encendido = push a la app; apagado = solo en Actividad → Avisos, con el mismo título y texto. Se aplica al instante, en los dos sentidos. Nunca alertas críticas de iOS.")
+            }
+            if cats.contains(where: { (casa.e($0.e)?.estado ?? ($0.def ? "on" : "off")) == "on" ? !$0.def : $0.def }) && casa.esAdmin {
+                Section {
+                    Button("Volver a la política original") {
+                        for c in cats { casa.fijarVariable(c.e, c.def, texto: c.def ? "push al iPhone" : "solo Actividad") }
+                    }
+                }
             }
         }
         .navigationTitle("Seguridad y avisos")
-    }
-
-    private func regla(_ i: String, _ t: String, _ x: String) -> some View {
-        HStack(alignment: .top, spacing: 12) {
-            Icono(nombre: i, tam: 20).foregroundStyle(Color.hogar("blue")).frame(width: 24)
-            VStack(alignment: .leading, spacing: 2) { Text(t).font(.subheadline.weight(.semibold)); Text(x).font(.footnote).foregroundStyle(.secondary) }
-        }
+        .task { await casa.suscribirExtra(cats.map(\.e)) }
     }
 }
 
@@ -280,7 +296,7 @@ struct VariablesView: View {
     @State private var xs: [Casa.Estado] = []
     @State private var buscar = ""
     /// helpers internos del Hogar que no son ajustes de la casa
-    static let internos = ["input_number.hogar_orden_", "input_text.hogar_secciones_", "input_boolean.hogar_avisos"]
+    static let internos = ["input_number.hogar_orden_", "input_text.hogar_secciones_", "input_boolean.hogar_avisos", "input_boolean.avisos_push_"]
 
     var body: some View {
         let ys = xs.filter { buscar.isEmpty || $0.nombre.localizedCaseInsensitiveContains(buscar) }
