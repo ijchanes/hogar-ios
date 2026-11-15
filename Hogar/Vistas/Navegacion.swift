@@ -211,31 +211,21 @@ struct Pestanas: View {
     }
 
     /// Hoja «Más»: el resto de las secciones en grilla.
+    /// Lo que «Más» NO muestra suelto (2026-11-15, pedido del dueño: «dejarlo limpio»): lo que es pestaña de otra sección
+    /// (Energía: Wallbox y Energía+; Homelab: NAS, HA, MS-01, Docker) y lo que vive en Dispositivos (Baterías, Movimiento).
+    /// Siguen en el catálogo: el editor del menú los ofrece para la barra de abajo.
+    static func fueraDeMas(_ id: String) -> Bool {
+        ["wallbox", "energia-plus", "docker", "baterias", "movimiento"].contains(id) || id.hasPrefix("homelab-")
+    }
+
     private var hojaMas: some View {
         NavigationStack {
             ScrollView {
-                LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: 4), spacing: 16) {
-                    ForEach(resto) { d in
-                        Button {
-                            mas = false
-                            if d.id == "ajustes" { ajustes = true } else { ir(d.id) }
-                        } label: {
-                            VStack(spacing: 6) {
-                                Icono(nombre: d.icono, tam: 24)
-                                    .frame(width: 54, height: 54)
-                                    .background(actual == d.id ? Color.accentColor.opacity(0.18) : Color.secondary.opacity(0.10),
-                                                in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-                                Text(d.nombre).font(.caption).lineLimit(1).minimumScaleFactor(0.8)
-                            }
-                            .foregroundStyle(actual == d.id ? Color.accentColor : .primary)
-                            .frame(maxWidth: .infinity)
-                        }
-                        .buttonStyle(.plain)
-                    }
-                }
-                .padding()
-                // capa de gestión estilo «More» de Homey (2026-11-15): La casa · Este iPhone · Ayuda
-                GruposGestion(abrirAjustes: { mas = false; ajustes = true }).padding(.horizontal).padding(.bottom, 24)
+                GruposGestion(enLaCasa: resto.filter { !Self.fueraDeMas($0.id) },
+                              irA: { id in mas = false; ir(id) },
+                              abrirAjustes: { mas = false; ajustes = true })
+                    .padding()
+                    .padding(.bottom, 12)
             }
             .background(Color(uiColor: .systemGroupedBackground))
             .navigationTitle(casa.sitio.nombre)

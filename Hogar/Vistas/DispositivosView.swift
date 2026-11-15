@@ -41,6 +41,12 @@ struct DispositivosView: View {
                         }
                         .buttonStyle(.plain)
                     }
+                    // Pilas y Movimiento (2026-11-15): salieron de «Más»; viven aquí
+                    HStack(spacing: 10) {
+                        NavigationLink { BateriasView() } label: { atajo("Pilas", "battery.50percent", .hogar("green")) }
+                        NavigationLink { MovimientoView() } label: { atajo("Últimas detecciones", "figure.walk.motion", .hogar("indigo")) }
+                    }
+                    .buttonStyle(.plain)
                     NavigationLink { ListaDispositivos(titulo: "Todos", items: items, recargar: cargar) } label: {
                         Label("Todos, por habitación", systemImage: "list.bullet").frame(maxWidth: .infinity).padding(12)
                             .background(.quaternary.opacity(0.6), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
@@ -54,6 +60,13 @@ struct DispositivosView: View {
         .navigationTitle("Dispositivos")
         .refreshable { await cargar() }
         .task { if items.isEmpty { await cargar() } }
+    }
+
+    private func atajo(_ t: String, _ sf: String, _ c: Color) -> some View {
+        Label { Text(t).lineLimit(1).minimumScaleFactor(0.85) } icon: { Image(systemName: sf).foregroundStyle(c) }
+            .font(.subheadline.weight(.medium)).frame(maxWidth: .infinity).padding(12)
+            .background(Color(uiColor: .secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+            .contentShape(Rectangle())
     }
 
     private func resumen(_ v: String, _ t: String, _ c: Color) -> some View {

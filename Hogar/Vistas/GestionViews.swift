@@ -21,16 +21,34 @@ struct FilaMas: View {
             Spacer()
             if let detalle { Text(detalle).font(.subheadline).foregroundStyle(.secondary) }
         }
+        // toda la fila es tocable, no solo el texto (2026-11-15, pedido del dueño)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .contentShape(Rectangle())
     }
 }
 
 /// Los tres grupos de gestión que van bajo la grilla de «Más».
 struct GruposGestion: View {
     @Environment(Casa.self) private var casa
+    /// secciones que no están en la barra de abajo (sin las que viven dentro de otra: `Pestanas.fueraDeMas`)
+    var enLaCasa: [Destino] = []
+    var irA: (String) -> Void = { _ in }
     var abrirAjustes: () -> Void
+
+    static let colores = ["camaras": "#5E5CE6", "musica": "purple", "plantas": "green", "actividad": "blue", "auto": "blue",
+                          "noc": "indigo", "seguridad": "red", "clima": "teal", "luces": "amber", "energia": "amber",
+                          "homelab": "indigo", "habitaciones": "orange", "inicio": "blue"]
 
     var body: some View {
         VStack(spacing: 18) {
+            presencia
+            if !enLaCasa.isEmpty {
+                grupo {
+                    ForEach(enLaCasa) { d in
+                        Button { irA(d.id) } label: { FilaMas(titulo: d.nombre, icono: d.icono, color: .hogar(Self.colores[d.id] ?? "blue")) }
+                    }
+                }
+            }
             grupo {
                 NavigationLink { DispositivosView() } label: { FilaMas(titulo: "Dispositivos", icono: "mdi:view-grid-outline", color: .hogar("blue")) }
                 if casa.esAdmin {
@@ -56,6 +74,31 @@ struct GruposGestion: View {
             }
         }
         .buttonStyle(.plain)
+    }
+
+    /// Arriba, como el «Set Home/Away» de Homey: quién está en casa → la hoja de presencia
+    @ViewBuilder private var presencia: some View {
+        if let pe = casa.e(casa.manifiesto?.resumen.personas) {
+            let n = Int(pe.numero ?? 0)
+            NavigationLink { PresenciaView() } label: {
+                HStack(spacing: 12) {
+                    Image(systemName: n > 0 ? "house.fill" : "figure.walk")
+                        .font(.system(size: 18, weight: .semibold)).foregroundStyle(.white)
+                        .frame(width: 44, height: 44).background((n > 0 ? Color.hogar("green") : Color.hogar("indigo")).gradient, in: Circle())
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(n == 0 ? "Casa vacía" : n == 1 ? "1 persona en casa" : "\(n) personas en casa").font(.headline).foregroundStyle(.primary)
+                        Text("Llegadas y salidas por la ubicación de cada teléfono").font(.caption).foregroundStyle(.secondary)
+                    }
+                    Spacer()
+                    Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(.tertiary)
+                }
+                .padding(14)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .contentShape(Rectangle())
+                .background(Color(uiColor: .secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+            }
+            .buttonStyle(.plain)
+        }
     }
 
     private func grupo<C: View>(@ViewBuilder _ c: () -> C) -> some View {
