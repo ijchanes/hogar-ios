@@ -174,7 +174,7 @@ struct Sismografo: View {
                             Ficha(icono: i, valor: n(k).map { "\(Fmt.num($0, k == "pga" || k == "dur" ? 1 : 0))\(u.isEmpty ? "" : " \(u)")" } ?? "–",
                                   etiqueta: t, color: .hogar("orange"), activa: n(k) != nil)
                         }
-                        .buttonStyle(.plain)
+                        .buttonStyle(.tocable)
                     }
                 }
                 Tarjeta(padding: 12) {
@@ -218,7 +218,7 @@ struct Aperturas: View {
                                 NavigationLink { HistorialApertura(nombre: "\(p.nombreCorto) · \(v.n)", entidad: v.e) } label: {
                                     FilaApertura(pieza: p.nombreCorto, vano: v)
                                 }
-                                .buttonStyle(.plain)
+                                .buttonStyle(.tocable)
                             }
                         }
                     }

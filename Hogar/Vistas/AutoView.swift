@@ -170,7 +170,7 @@ struct AutoResumen: View {
                 if l.cargando { FranjaCarga(l: l, compacta: true) }
             }
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.tocable)
     }
 
     private func grande(_ v: Double?, _ u: String) -> some View {
@@ -436,7 +436,7 @@ struct AutoDetalle: View {
             .padding(.horizontal, 14).padding(.vertical, 10)
             .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.tocable)
     }
 
     /// Valor, color y entidad de una ficha del catálogo (lo comparten la ficha de antes y la fila)
@@ -509,8 +509,8 @@ struct AutoDetalle: View {
             }
             FotoAuto(ruta: a.foto).frame(maxWidth: 520).padding(.horizontal, -6)
             HStack(alignment: .firstTextBaseline, spacing: 28) {
-                Button { nav.entidad = a.carga } label: { grande(l.carga, "%") }.buttonStyle(.plain)
-                Button { nav.entidad = a.autonomia } label: { grande(l.km, "km") }.buttonStyle(.plain)
+                Button { nav.entidad = a.carga } label: { grande(l.carga, "%") }.buttonStyle(.tocable)
+                Button { nav.entidad = a.autonomia } label: { grande(l.km, "km") }.buttonStyle(.tocable)
             }
             BarraCarga(fraccion: (l.carga ?? 0) / 100, color: l.colorCarga, animada: l.cargando).frame(height: 6).padding(.horizontal, 20)
             Text(a.tipo == "gasolina" ? "% de combustible · autonomía según tu consumo"
@@ -567,7 +567,7 @@ struct AutoDetalle: View {
 
     private func ficha(_ id: String?, _ icono: String, _ valor: String?, _ etiqueta: String, _ color: Color) -> some View {
         Button { nav.entidad = id } label: { Ficha(icono: icono, valor: valor ?? "–", etiqueta: etiqueta, color: color) }
-            .buttonStyle(.plain)
+            .buttonStyle(.tocable)
     }
 }
 

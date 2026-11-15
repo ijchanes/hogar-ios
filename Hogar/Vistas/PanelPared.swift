@@ -98,12 +98,12 @@ struct RaizPared: View {
                     .background(activo ? Color.accentColor.opacity(0.14) : .clear, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
                     .contentShape(Rectangle())
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(.tocable)
             }
             Button { ajustes = true } label: {
                 Image(systemName: "gearshape").font(.title3).foregroundStyle(.secondary).frame(width: 56, height: 64)
             }
-            .buttonStyle(.plain)
+            .buttonStyle(.tocable)
         }
         .padding(.horizontal, 20)
         .padding(.vertical, 10)
@@ -239,7 +239,7 @@ struct TarjetaPiezaPared: View {
                         in: RoundedRectangle(cornerRadius: 24, style: .continuous))
             .contentShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.tocable)
         .overlay(alignment: .topTrailing) {
             if !p.luces.isEmpty {
                 Button { alternar(prendidas > 0) } label: {
@@ -248,7 +248,7 @@ struct TarjetaPiezaPared: View {
                         .frame(width: 56, height: 56)
                         .background(prendidas > 0 ? Color.hogar("amber") : Color.secondary.opacity(0.14), in: Circle())
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(.tocable)
                 .padding(10)
                 .sensoryFeedback(.impact, trigger: prendidas)
             }
@@ -294,7 +294,7 @@ struct AlarmaPared: View {
                 .padding(16)
                 .background(Color(uiColor: .secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 24, style: .continuous))
             }
-            .buttonStyle(.plain)
+            .buttonStyle(.tocable)
             .sheet(isPresented: $abierta) {
                 NavigationStack {
                     ScrollView { PanelAlarma(entidad: id).padding() }
@@ -332,7 +332,7 @@ struct FlujosPared: View {
                     .background(Color(uiColor: .secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 20, style: .continuous))
                     .contentShape(Rectangle())
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(.tocable)
                 .sensoryFeedback(.success, trigger: hecho == f.e)
             }
         }
@@ -359,7 +359,7 @@ struct AvisosPared: View {
                     .frame(minHeight: 58)
                     .background(Color.hogar("amber").opacity(0.14), in: Capsule())
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(.tocable)
             }
         }
         .task { await casa.suscribirPlantilla(Dinamica.atencion) }

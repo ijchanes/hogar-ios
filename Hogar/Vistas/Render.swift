@@ -740,7 +740,7 @@ struct FichaNodo: View {
                 }
             }
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.tocable)
         .menuEntidad(e)
         } else {
             Color.clear.frame(width: 0, height: 0)   // una vista real: el .task de abajo no corre sobre un EmptyView
@@ -789,7 +789,7 @@ struct TabsNodo: View {
                     }
                     .contentShape(Rectangle())
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(.tocable)
                 if abierto { contenido }
             }
         } else {

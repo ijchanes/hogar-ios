@@ -245,7 +245,7 @@ struct Ficha: View {
             VStack(alignment: .leading, spacing: 8) {
                 HStack(alignment: .top) {
                     if let alIcono {
-                        Button(action: alIcono) { circulo }.buttonStyle(.plain)
+                        Button(action: alIcono) { circulo }.buttonStyle(.tocable)
                     } else {
                         circulo
                     }
@@ -398,4 +398,31 @@ struct EstadoConexion: View {
             ProgressView().frame(maxWidth: .infinity).padding(8)
         }
     }
+}
+
+
+// MARK: botones tocables en toda su superficie
+
+/// Botón «plano» que responde en toda su superficie (2026-11-15, pedido del dueño: «el tile completo clickeable en toda la
+/// aplicación; hoy solo responde sobre el texto»). `.plain` solo recibe toques donde hay algo dibujado (texto, ícono): los
+/// huecos de un `Spacer` y los márgenes no respondían. Se usa en lugar de `.plain` en toda la app.
+struct Tocable: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        Cuerpo(configuration: configuration)
+    }
+
+    private struct Cuerpo: View {
+        let configuration: Configuration
+        @Environment(\.isEnabled) private var habilitado
+
+        var body: some View {
+            configuration.label
+                .contentShape(Rectangle())
+                .opacity(!habilitado ? 0.45 : configuration.isPressed ? 0.7 : 1)
+        }
+    }
+}
+
+extension ButtonStyle where Self == Tocable {
+    static var tocable: Tocable { Tocable() }
 }

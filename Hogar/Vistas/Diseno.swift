@@ -186,7 +186,7 @@ struct PersonalizarView: View {
                                 Image(systemName: p.ocultas.contains(u.id) ? "eye.slash" : "eye")
                                     .foregroundStyle(p.ocultas.contains(u.id) ? Color.secondary : Color.accentColor)
                             }
-                            .buttonStyle(.plain)
+                            .buttonStyle(.tocable)
                             if permiteTiles, !Unidades.grillas(u.nodos, unidad: u.id).isEmpty {
                                 NavigationLink {
                                     TilesView(unidad: u, p: $p)
@@ -279,7 +279,7 @@ struct TilesView: View {
                                 if let i = o.firstIndex(of: id) { o.remove(at: i) } else { o.append(id) }
                                 p.tilesOcultos[g.clave] = o
                             } label: { Image(systemName: oculto ? "eye.slash" : "eye").foregroundStyle(oculto ? Color.secondary : Color.accentColor) }
-                            .buttonStyle(.plain)
+                            .buttonStyle(.tocable)
                             Text(nombres[id] ?? id).foregroundStyle(oculto ? .secondary : .primary)
                         }
                     }

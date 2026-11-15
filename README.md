@@ -28,6 +28,11 @@ de verdad, no un envoltorio web). Distribución: Apple Developer Program → ins
   y sus controles por dominio; las fichas con `hogar_detalle` abren sus pestañas del web
 - Inicio nativo: saludo, fecha, familia (foto, en casa o fuera y desde cuándo), clima con pronóstico de 5 días
 
+## v0.59.1 (2026-11-15) — Tiles tocables completos
+- Todo tile, ficha y fila responde en toda su superficie (antes solo sobre el texto o el ícono): estilo `.tocable` en lugar de
+  `.plain` en toda la app (`Componentes.swift`); el borde de los tiles también abre/ejecuta
+- El closet de networking (pieza técnica) ya no entra al promedio, «más cálida» ni «más fría» de Piezas y Clima
+
 ## v0.59.0 (2026-11-15) — Piezas y pop-ups personalizables
 - Toda pieza y todo pop-up (Luces, Clima, Energía, Alarma…) tiene el botón Personalizar (arriba a la derecha), como las vistas:
   ordenar y ocultar secciones y, dentro de cada sección, ordenar y ocultar sus ítems. Se guarda por sitio y por persona (HA)

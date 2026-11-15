@@ -207,7 +207,7 @@ struct Pestanas: View {
             .frame(maxWidth: .infinity)
             .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.tocable)
     }
 
     /// Hoja «Más»: el resto de las secciones en grilla.

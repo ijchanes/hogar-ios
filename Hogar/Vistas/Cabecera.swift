@@ -82,7 +82,7 @@ struct Persona: View {
                 Text(Fmt.hace((pres?.desde ?? per?.cambio) ?? .now)).font(.caption2).foregroundStyle(.secondary)
             }
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.tocable)
     }
 }
 
@@ -127,7 +127,7 @@ struct TiempoNodo: View {
                 }
             }
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.tocable)
         .sheet(isPresented: $abierta) {
             NavigationStack { ClimaExteriorView(entidad: entidad).toolbar { Button("Listo") { abierta = false } } }
                 .environment(nav).presentationDetents([.large])
@@ -152,7 +152,7 @@ struct PiezasMini: View {
     var body: some View {
         LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: 3), spacing: 8) {
             ForEach(casa.piezasOrdenadas) { p in
-                NavigationLink(value: Ruta.pieza(p.id)) { FichaPieza(pieza: p) }.buttonStyle(.plain)
+                NavigationLink(value: Ruta.pieza(p.id)) { FichaPieza(pieza: p) }.buttonStyle(.tocable)
             }
         }
     }
@@ -188,7 +188,7 @@ struct ResumenCasa: View {
             .frame(maxWidth: .infinity).padding(.vertical, 10)
             .background(.background.secondary, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.tocable)
     }
 }
 
@@ -210,7 +210,7 @@ struct RedNodo: View {
                 Ficha(icono: "mdi:timer-outline", valor: "\(Fmt.num(casa.e(cfg.s("latencia"))?.numero)) ms", etiqueta: "Latencia", color: .hogar("teal"))
             }
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.tocable)
     }
 }
 

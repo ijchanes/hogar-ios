@@ -17,7 +17,7 @@ struct EnergiaView: View {
                             NavigationLink { ScrollView { WallboxPanel().padding() }.navigationTitle("Wallbox") } label: {
                                 FilaWallbox()
                             }
-                            .buttonStyle(.plain)
+                            .buttonStyle(.tocable)
                         }
                         ConsumoPorPieza()
                         if let k = en.red_kwh { ConsumoDiario(entidad: k) }

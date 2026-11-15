@@ -153,6 +153,10 @@ struct Manifiesto: Decodable {
         let corto, orden: String?
         let dentro_de: String?
         let exterior: Bool
+        /// pieza técnica (closet de networking, 2026-11-15): su temperatura es de equipos, no entra a promedios ni extremos
+        var tecnica: Bool?
+        /// entra a los cálculos de clima de la casa (promedio, más cálida/fría, humedades)
+        var habitacional: Bool { !exterior && tecnica != true }
         let autos: Bool?     // pieza de los autos (Estacionamientos): fichas de los autos del sitio por geocerca
         let luces: [Par]
         let temp, hum, co2: String?

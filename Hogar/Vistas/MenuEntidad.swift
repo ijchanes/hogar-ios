@@ -181,7 +181,7 @@ struct SelectorIcono: View {
                                         .background(i == actual ? AnyShapeStyle(Color.hogar("blue")) : AnyShapeStyle(.quaternary),
                                                     in: RoundedRectangle(cornerRadius: 10))
                                 }
-                                .buttonStyle(.plain)
+                                .buttonStyle(.tocable)
                             }
                         }
                     }

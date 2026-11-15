@@ -116,7 +116,7 @@ struct AspiradoraHoja: View {
             .foregroundStyle(c)
             .background(c.opacity(0.14), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.tocable)
     }
 
     private func fila(_ t: String, _ v: String, _ s: String, alerta: Bool = false) -> some View {

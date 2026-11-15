@@ -16,7 +16,7 @@ struct ClimaView: View {
 
     var body: some View {
         let m = casa.manifiesto
-        let piezas = (m?.piezas ?? []).filter { !$0.exterior && ($0.temp != nil || $0.hum != nil || $0.co2 != nil) }
+        let piezas = (m?.piezas ?? []).filter { $0.habitacional && ($0.temp != nil || $0.hum != nil || $0.co2 != nil) }
         let extra = casa.vistas["clima-extra"]
         let esMarbella = casa.manifiesto?.ahora?.deshumidificador != nil || casa.e("humidifier.deshumificador_marbella") != nil
         let tituloExtra = esMarbella ? "Deshum." : "Uso"
@@ -78,7 +78,7 @@ struct ClimaView: View {
             .padding(12)
             .background(Color(uiColor: .secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.tocable)
         .allowsHitTesting(accion != nil)
     }
 
@@ -186,7 +186,7 @@ struct TarjetaClimaPieza: View {
             .padding(12)
             .background(Color(uiColor: .secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 18, style: .continuous))
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.tocable)
     }
 
     private func linea(_ pts: [Casa.Punto]) -> some View {
@@ -323,7 +323,7 @@ struct GraficoClima: View {
                     .padding(.horizontal, 8).padding(.vertical, 6)
                     .background(Color.secondary.opacity(0.08), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(.tocable)
             }
         }
     }
@@ -549,7 +549,7 @@ struct DeshumidificadorNativoView: View {
                         boton(.consumo) { metricaMini("Mes", String(format: "%.1f kWh", kwhMes), "mdi:lightning-bolt", .orange) }
                     }
                     // costos en pesos (hoy, mes y proyecciones): tocar abre el detalle por hora/día/mes/año
-                    Button { detalle = .costo } label: { DeshumDetalle(metrica: .costo, compacto: true) }.buttonStyle(.plain)
+                    Button { detalle = .costo } label: { DeshumDetalle(metrica: .costo, compacto: true) }.buttonStyle(.tocable)
                 }
             }
 
@@ -690,7 +690,7 @@ struct DeshumidificadorNativoView: View {
     }
 
     private func boton<V: View>(_ m: MetricaDeshum, @ViewBuilder _ v: () -> V) -> some View {
-        Button { detalle = m } label: { v() }.buttonStyle(.plain)
+        Button { detalle = m } label: { v() }.buttonStyle(.tocable)
     }
 
     private func metricaMini(_ titulo: String, _ valor: String, _ icono: String, _ color: Color) -> some View {

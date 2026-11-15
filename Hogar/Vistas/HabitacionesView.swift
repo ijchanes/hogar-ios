@@ -25,7 +25,7 @@ struct HabitacionesView: View {
                             LazyVGrid(columns: cols, spacing: 8) {
                                 ForEach(casa.piezasOrdenadas) { p in
                                     NavigationLink(value: Ruta.pieza(p.id)) { FichaPieza(pieza: p, serie: p.temp.flatMap { series[$0] } ?? []) }
-                                        .buttonStyle(.plain)
+                                        .buttonStyle(.tocable)
                                 }
                             }
                             .grupo()
@@ -113,7 +113,7 @@ struct TodaLaCasa: View {
                 .frame(maxWidth: .infinity)
             }
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.tocable)
     }
 }
 
@@ -149,7 +149,7 @@ struct TemperaturasPiezas: View {
 
     var body: some View {
         let rango: ClosedRange<Double> = humedad ? 0...100 : -30...60
-        let filas: [Fila] = casa.piezasOrdenadas.filter { !$0.exterior }.compactMap { p in
+        let filas: [Fila] = casa.piezasOrdenadas.filter(\.habitacional).compactMap { p in
             guard let t = humedad ? p.hum : p.temp, let v = casa.e(t)?.numero, rango.contains(v) else { return nil }
             let vs = (series[t] ?? []).map(\.v).filter { rango.contains($0) } + [v]
             return Fila(id: p.id, nombre: p.nombreCorto, ahora: v, mn: vs.min() ?? v, mx: vs.max() ?? v)
@@ -579,7 +579,7 @@ struct ContenidoPieza: View {
                                 Ficha(icono: q.i, valor: v, etiqueta: q.n, color: Self.colorEquipo(q.n, q.i), activa: activo, equipo: true,
                                       insignia: siempre ? (icono: "mdi:circle", color: NivelSalud(salud?.disponible == true ? salud?.estado : nil).color) : nil, reposo: reposo)
                             }
-                            .buttonStyle(.plain)
+                            .buttonStyle(.tocable)
                         }
                     }
                 }
@@ -601,7 +601,7 @@ struct ContenidoPieza: View {
                                       color: l.cargando ? .hogar("green") : .hogar("blue"), activa: activo, equipo: true,
                                       reposo: !activo && enZona)
                             }
-                            .buttonStyle(.plain)
+                            .buttonStyle(.tocable)
                         }
                     }
                 }
@@ -619,7 +619,7 @@ struct ContenidoPieza: View {
                                 NavigationLink { HistorialApertura(nombre: "\(pieza.nombreCorto) · \(v.n)", entidad: v.e) } label: {
                                     FilaApertura(pieza: pieza.nombreCorto, vano: v)
                                 }
-                                .buttonStyle(.plain)
+                                .buttonStyle(.tocable)
                             }
                         }
                     }

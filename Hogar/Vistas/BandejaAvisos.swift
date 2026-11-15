@@ -150,7 +150,7 @@ struct ListaAvisos: View {
                 Section {
                     if lista.isEmpty { Text("Sin avisos.").foregroundStyle(.secondary) }
                     ForEach(lista) { ev in
-                        Button { abierto = ev } label: { FilaAviso(evento: ev) }.buttonStyle(.plain)
+                        Button { abierto = ev } label: { FilaAviso(evento: ev) }.buttonStyle(.tocable)
                             .swipeActions { Button(role: .destructive) { withAnimation { b.borrar(sitio, ev) } } label: { Label("Borrar", systemImage: "trash") } }
                     }
                 } header: { Text("Últimas 72 horas") }

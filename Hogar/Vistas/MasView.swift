@@ -142,7 +142,7 @@ struct TileLuz: View {
                     Icono(nombre: casa.icono(entidad), tam: 18).foregroundStyle(on ? ambar : .secondary)
                         .frame(width: 30, height: 30).background(on ? ambar.opacity(0.16) : Color.gray.opacity(0.08), in: Circle())
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(.tocable)
                 VStack(alignment: .leading, spacing: 1) {
                     Text(nombre).font(.footnote.weight(.semibold)).lineLimit(1).minimumScaleFactor(0.7)   // mismo alto en toda la fila
                     Text(!disponible ? "Sin señal" : on ? (e?.num("brightness").map { "\(Int(($0 / 255 * 100).rounded())) %" } ?? " ") : " ")
@@ -156,7 +156,7 @@ struct TileLuz: View {
                         in: RoundedRectangle(cornerRadius: 16, style: .continuous))
             .overlay { if !on { RoundedRectangle(cornerRadius: 16, style: .continuous).stroke(Color.primary.opacity(0.06), lineWidth: 0.5) } }
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.tocable)
         .overlay(alignment: .topTrailing) { CirculoConsumo(entidad: entidad) }
         .disabled(!disponible)
         .opacity(disponible ? 1 : 0.55)
@@ -296,7 +296,7 @@ struct ReproductorView: View {
                                 .frame(width: 42, height: 42)
                                 .background(apagado ? AnyShapeStyle(.quaternary) : AnyShapeStyle(Color.hogar("blue")), in: Circle())
                         }
-                        .buttonStyle(.plain)
+                        .buttonStyle(.tocable)
                         .sensoryFeedback(.impact, trigger: apagado)
                         .accessibilityLabel(apagado ? "Encender" : "Apagar")
                     }
@@ -328,7 +328,7 @@ struct ReproductorView: View {
                             }
                         }
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(.tocable)
                 }
             }
         }
@@ -365,7 +365,7 @@ struct ActividadView: View {
                     let vis = BandejaAvisos.shared.visibles(casa.sitio.id, lista)
                     if !lista.isEmpty && vis.isEmpty { Text("Sin avisos (borrados).").foregroundStyle(.secondary) }
                     ForEach(vis) { ev in
-                        Button { Presentador.hoja(casa) { LectorAviso(evento: ev) } } label: { FilaAviso(evento: ev) }.buttonStyle(.plain)
+                        Button { Presentador.hoja(casa) { LectorAviso(evento: ev) } } label: { FilaAviso(evento: ev) }.buttonStyle(.tocable)
                             .swipeActions { Button(role: .destructive) { withAnimation { BandejaAvisos.shared.borrar(casa.sitio.id, ev) } } label: { Label("Borrar", systemImage: "trash") } }
                     }
                 } else {
@@ -530,7 +530,7 @@ struct ActividadReciente: View {
             Button { nav.entidad = f.entidad } label: {
                 fila(icono: f.icono, color: f.color, texto: f.texto, cuando: f.cuando)
             }
-            .buttonStyle(.plain)
+            .buttonStyle(.tocable)
             if f.id != filas.prefix(12).last?.id { Divider().padding(.leading, 44) }
         }
     }
@@ -549,12 +549,12 @@ struct ActividadReciente: View {
             Button {
                 Presentador.hoja(casa) { LectorAviso(evento: Casa.Evento(entidad: "", estado: "", cuando: Date(), nombre: "Atención", mensaje: a), activo: true) }
             } label: { fila(icono: "mdi:alert-circle-outline", color: "amber", texto: a, cuando: nil) }
-            .buttonStyle(.plain)
+            .buttonStyle(.tocable)
             Divider().padding(.leading, 44)
         }
         ForEach(avisos) { ev in
             Button { Presentador.hoja(casa) { LectorAviso(evento: ev) } } label: { FilaAviso(evento: ev) }
-                .buttonStyle(.plain)
+                .buttonStyle(.tocable)
                 .contextMenu {
                     Button { Presentador.hoja(casa) { LectorAviso(evento: ev) } } label: { Label("Leer", systemImage: "text.alignleft") }
                     Button(role: .destructive) { withAnimation { BandejaAvisos.shared.borrar(sitio, ev) } } label: { Label("Borrar", systemImage: "trash") }

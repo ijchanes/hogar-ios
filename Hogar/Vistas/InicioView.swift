@@ -155,7 +155,7 @@ struct InicioView: View {
             }
             .padding(.horizontal, 4)
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.tocable)
     }
 
     @ViewBuilder
@@ -197,7 +197,7 @@ struct InicioView: View {
     }
 
     private func abrir<C: View>(_ id: String?, @ViewBuilder _ c: () -> C) -> some View {
-        Button { if let id { nav.entidad = id } } label: { c() }.buttonStyle(.plain)
+        Button { if let id { nav.entidad = id } } label: { c() }.buttonStyle(.tocable)
     }
 
     static func alarma(_ s: String) -> String {
@@ -337,7 +337,7 @@ struct FichasAhora: View {
             if let dh = a.deshumidificador, let e = casa.e(dh) {
                 // las piezas húmedas arriba (sobre la meta del equipo); si ninguna lo está, la más húmeda
                 let meta = e.num("humidity") ?? 60
-                let hums = m.piezas.filter { !$0.exterior }.compactMap { p in casa.e(p.hum)?.numero.map { (p.nombreCorto, $0) } }
+                let hums = m.piezas.filter(\.habitacional).compactMap { p in casa.e(p.hum)?.numero.map { (p.nombreCorto, $0) } }
                     .sorted { $0.1 > $1.1 }
                 let humedas = hums.filter { $0.1 > meta }
                 let estadoDh = EstadoDeshum.de(casa, dh, a.deshum_secando)
@@ -405,7 +405,7 @@ struct FichasAhora: View {
                           color: Climatizacion.ventilacion,
                           insignia: (icono: "mdi:fan", color: Climatizacion.ventilacion))
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(.tocable)
                 .prioridad(30)
             }
             if let x = p.extractor, casa.e(x)?.estado == "on" {
@@ -414,14 +414,14 @@ struct FichasAhora: View {
                           color: Climatizacion.ventilacion,
                           insignia: (icono: "mdi:fan", color: Climatizacion.ventilacion))
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(.tocable)
                 .prioridad(30)
             }
         }
     }
 
     private func boton<C: View>(_ h: Hoja, @ViewBuilder _ c: () -> C) -> some View {
-        Button { hoja = h } label: { c() }.buttonStyle(.plain)
+        Button { hoja = h } label: { c() }.buttonStyle(.tocable)
     }
 
     /// Puntos por consumo (0–30): más watts, más arriba (6 kW o más = 30).
@@ -429,7 +429,7 @@ struct FichasAhora: View {
 
     /// Ficha que abre el detalle universal de su entidad (gráfico, extremos, controles o registro).
     private func detalle<C: View>(_ id: String, @ViewBuilder _ c: () -> C) -> some View {
-        Button { nav.entidad = id } label: { c() }.buttonStyle(.plain)
+        Button { nav.entidad = id } label: { c() }.buttonStyle(.tocable)
     }
 }
 
@@ -456,7 +456,7 @@ struct Atencion: View {
                     }
                     .overlay(RoundedRectangle(cornerRadius: 18).stroke(Color.hogar("amber").opacity(0.5)))
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(.tocable)
             }
         }
         .task { await casa.suscribirPlantilla(Dinamica.atencion) }
@@ -533,7 +533,7 @@ struct FichaEntidad: View {
             Ficha(icono: icono, valor: valor, etiqueta: nombre ?? e?.nombre ?? entidad, color: clima ?? .hogar(medidor ? "orange" : "amber"),
                   activa: on || !(alternable || medidor), alIcono: alternable ? { casa.alternar(entidad) } : nil, equipo: alternable || medidor)
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.tocable)
         .overlay(alignment: .topTrailing) { CirculoConsumo(entidad: entidad) }
         .sensoryFeedback(.selection, trigger: on)
         .menuEntidad(entidad)
@@ -618,7 +618,7 @@ struct Flujos: View {
                             .background(Color(uiColor: .tertiarySystemGroupedBackground), in: Capsule())
                             .contentShape(Capsule())
                         }
-                        .buttonStyle(.plain)
+                        .buttonStyle(.tocable)
                         .sensoryFeedback(.success, trigger: listo)
                         .accessibilityLabel(f.n)
                     }

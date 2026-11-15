@@ -81,7 +81,7 @@ struct Camara: View {
                     Circle().fill(c).frame(width: 10, height: 10).overlay(Circle().stroke(.white.opacity(0.8), lineWidth: 1)).padding(10)
                 }
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.tocable)
         .fullScreenCover(isPresented: $completa) { CamaraEnVivo(nombre: nombre, entidad: entidad) }
     }
 }

@@ -28,7 +28,7 @@ struct DispositivosView: View {
                                 NavigationLink { ListaDispositivos(titulo: c.nombre, items: xs, recargar: cargar) } label: {
                                     TarjetaCategoria(c: c, total: xs.count, problemas: xs.filter(\.problema).count)
                                 }
-                                .buttonStyle(.plain)
+                                .buttonStyle(.tocable)
                             }
                         }
                     }
@@ -39,19 +39,19 @@ struct DispositivosView: View {
                                 .background(Color.hogar("red").opacity(0.12), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
                                 .foregroundStyle(Color.hogar("red"))
                         }
-                        .buttonStyle(.plain)
+                        .buttonStyle(.tocable)
                     }
                     // Pilas y Movimiento (2026-11-15): salieron de «Más»; viven aquí
                     HStack(spacing: 10) {
                         NavigationLink { BateriasView() } label: { atajo("Pilas", "battery.50percent", .hogar("green")) }
                         NavigationLink { MovimientoView() } label: { atajo("Últimas detecciones", "figure.walk.motion", .hogar("indigo")) }
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(.tocable)
                     NavigationLink { ListaDispositivos(titulo: "Todos", items: items, recargar: cargar) } label: {
                         Label("Todos, por habitación", systemImage: "list.bullet").frame(maxWidth: .infinity).padding(12)
                             .background(.quaternary.opacity(0.6), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(.tocable)
                 }
                 .padding()
             }
@@ -201,7 +201,7 @@ struct FilaDispositivo: View {
                 }
             }
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.tocable)
         .contextMenu {
             Button("Abrir", systemImage: "rectangle.portrait.and.arrow.right") { abrir() }
             if let d = i.dispositivo {

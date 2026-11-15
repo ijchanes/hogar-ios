@@ -136,7 +136,7 @@ struct ClimaExteriorView: View {
                     medida("house", "Interior", Fmt.grados(t), casa.e(r?.hum)?.numero.map { "Humedad \(Fmt.num($0)) %" },
                            fraccion: nil, color: .hogar("green"))
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(.tocable)
             }
         }
         if let st = casa.manifiesto?.ahora?.estacion {
@@ -153,7 +153,7 @@ struct ClimaExteriorView: View {
                 .padding(14)
                 .background(Color(uiColor: .secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
             }
-            .buttonStyle(.plain)
+            .buttonStyle(.tocable)
         }
         if let a = w?.texto("attribution") { Text(a).font(.caption2).foregroundStyle(.tertiary) }
     }

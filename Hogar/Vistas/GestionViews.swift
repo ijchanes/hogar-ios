@@ -73,7 +73,7 @@ struct GruposGestion: View {
                 NavigationLink { NovedadesView() } label: { FilaMas(titulo: "Novedades", icono: "mdi:new-box", color: .hogar("pink")) }
             }
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.tocable)
     }
 
     /// Arriba, como el «Set Home/Away» de Homey: quién está en casa → la hoja de presencia
@@ -97,7 +97,7 @@ struct GruposGestion: View {
                 .contentShape(Rectangle())
                 .background(Color(uiColor: .secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
             }
-            .buttonStyle(.plain)
+            .buttonStyle(.tocable)
         }
     }
 
@@ -757,7 +757,7 @@ struct SelectorIconoArea: View {
                                     Icono(nombre: i, tam: 24).frame(width: 44, height: 44)
                                         .background(i == actual ? Color.accentColor.opacity(0.2) : Color.secondary.opacity(0.08), in: RoundedRectangle(cornerRadius: 10))
                                 }
-                                .buttonStyle(.plain)
+                                .buttonStyle(.tocable)
                             }
                         }
                     }

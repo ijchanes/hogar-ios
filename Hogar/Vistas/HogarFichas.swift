@@ -388,7 +388,7 @@ struct BotonDetalle<C: View>: View {
                 nav.entidad = e
             }
         } label: { contenido() }
-        .buttonStyle(.plain)
+        .buttonStyle(.tocable)
     }
 }
 
@@ -419,7 +419,7 @@ struct FlujoEnergia: View {
                         .padding(10)
                         .background(Color.hogar(o.s("color") ?? "orange").opacity(0.10), in: RoundedRectangle(cornerRadius: 14))
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(.tocable)
                     // «resto» (Casa en Marbella, sin medidor propio) = empalme − las ramas medidas
                     let medidas = n.ns("fichas").filter { $0["resto"] as? Bool != true }
                         .reduce(0.0) { $0 + max(0, casa.e($1.s("entidad"))?.numero ?? 0) }
@@ -451,7 +451,7 @@ struct FlujoEnergia: View {
                                 }
                             }
                         }
-                        .buttonStyle(.plain)
+                        .buttonStyle(.tocable)
                     }
                 }
             }
@@ -717,7 +717,7 @@ struct TareasNodo: View {
                         .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous)
                             .strokeBorder(abierto == i ? Color.primary.opacity(0.25) : .clear, lineWidth: 1.5))
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(.tocable)
                 }
             }
             if let a = abierto, a < filas.count {

@@ -141,7 +141,7 @@ struct ServidorHA: View {
                                     .padding(.top, 14)
                             }
                         }
-                        .buttonStyle(.plain)
+                        .buttonStyle(.tocable)
                     }
                 }
                 let caidos = (d["caidos"] as? Int) ?? 0
@@ -157,7 +157,7 @@ struct ServidorHA: View {
                     Button { addons = true } label: {
                         ficha("mdi:puzzle", "\(on)/\(tot)", "Add-ons", on == tot ? "green" : "red")
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(.tocable)
                 }
                 // cuáles y de qué integración: en la sección «Dispositivos» de la misma pestaña (DispositivosCaidos)
             } else {
@@ -675,7 +675,7 @@ struct UpsEnergia: View {
             }
             .fixedSize(horizontal: false, vertical: true)
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.tocable)
         .task { await casa.suscribirExtra(["bateria", "carga", "autonomia", "estado", "consumo"].compactMap { cfg.s($0) }) }
     }
 }

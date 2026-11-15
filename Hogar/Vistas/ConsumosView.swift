@@ -168,7 +168,7 @@ struct ConsumosView: View {
                     }
                     if let g = c.gas { GasCiclo(gas: g) }
                     ForEach(ordenadas) { cat in
-                        Button { detalle = cat } label: { fila(cat, res[cat.id] ?? .init(), total.mes.clp) }.buttonStyle(.plain)
+                        Button { detalle = cat } label: { fila(cat, res[cat.id] ?? .init(), total.mes.clp) }.buttonStyle(.tocable)
                     }
                 } else {
                     ProgressView().frame(maxWidth: .infinity, minHeight: 200)

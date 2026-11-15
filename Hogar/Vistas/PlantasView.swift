@@ -181,7 +181,7 @@ struct TarjetaPlanta: View {
                         .foregroundStyle(.primary)
                 }
             }
-            .buttonStyle(.plain)
+            .buttonStyle(.tocable)
             if cuidados { listaCuidados(d, c).transition(.opacity.combined(with: .move(edge: .top))) }
         }
         .padding(14)
@@ -244,7 +244,7 @@ struct TarjetaPlanta: View {
             }
             .padding(8).background(.quaternary.opacity(0.6), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
         }
-        .buttonStyle(.plain).disabled(ent == nil)
+        .buttonStyle(.tocable).disabled(ent == nil)
     }
 
     private func grafico(_ d: DatosPlanta, _ c: Color) -> some View {

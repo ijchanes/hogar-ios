@@ -124,10 +124,14 @@ struct TileNodo: View {
                         }
                     }
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(.tocable)
                 ForEach(NodoID.lista(feats)) { f in Rasgo(f: f.nodo, id: id) }
             }
         }
+        // el margen de la tarjeta (fuera del botón) también abre/ejecuta el tile (2026-11-15, pedido del dueño: tile completo
+        // tocable); los controles de adentro (encendido, rasgos) tienen prioridad sobre este toque
+        .contentShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+        .onTapGesture { ejecutar(n.n("tap"), entidad: id, casa: casa, nav: nav) }
         .overlay(alignment: .topTrailing) {
             if poder && (n.b("v") || compacta) {
                 Button { ejecutar(itap, entidad: id, casa: casa, nav: nav) } label: {
@@ -137,7 +141,7 @@ struct TileNodo: View {
                         .frame(width: 32, height: 32)
                         .background(encendido ? color.opacity(0.22) : Color.gray.opacity(0.16), in: Circle())
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(.tocable)
                 .sensoryFeedback(.selection, trigger: encendido)
                 .padding(8)
             } else if salud != nil && !(n.b("v") || compacta) {
@@ -173,7 +177,7 @@ struct TileNodo: View {
                 .frame(width: 36, height: 36)
                 .background(on ? color.opacity(0.16) : (reposo ? color.opacity(0.14) : Color.gray.opacity(0.08)), in: Circle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.tocable)
         .sensoryFeedback(.selection, trigger: on)
     }
 

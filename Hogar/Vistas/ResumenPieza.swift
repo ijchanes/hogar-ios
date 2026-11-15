@@ -29,7 +29,7 @@ struct ResumenPieza: View {
                     }
                     .contentShape(Rectangle())
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(.tocable)
             }
         }
         .task {   // DEBUG / simulador: HOGAR_RESUMEN=clima abre ese apartado
@@ -236,7 +236,7 @@ struct SensoresHoja: View {
                 }
             }
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.tocable)
     }
 
     private func icono(_ it: Nodo, on: Bool) -> String {

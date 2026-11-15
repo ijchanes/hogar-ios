@@ -90,7 +90,7 @@ struct ConsumoPiezaView: View {
             .padding(12)
             .background(Color(uiColor: .secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.tocable)
     }
 
     // MARK: Hoy / Ahora
@@ -193,7 +193,7 @@ struct ConsumoPiezaView: View {
             .padding(.leading, sangria ? 24 : 0)
             .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.tocable)
     }
 
     // MARK: Historial
@@ -409,7 +409,7 @@ struct ConsumoCasaLista: View {
                     .padding(.vertical, 10)
                     .contentShape(Rectangle())
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(.tocable)
                 if s != piezas.last?.1 { Divider().padding(.leading, 48) }
             }
         }
