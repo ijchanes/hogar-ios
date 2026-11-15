@@ -801,7 +801,9 @@ struct MarkdownNodo: View {
     let plantilla: String
     var body: some View {
         let t = casa.plantilla(plantilla) ?? ""
-        Group {
+        // VStack y no Group (2026-11-15): un Group sin hijos no dispara su .task, así que un markdown que arranca vacío
+        // nunca se suscribía a su plantilla y quedaba en blanco (hoja «Alertas del NAS», lista bajo los mosaicos del NAS)
+        VStack(spacing: 0) {
             if !t.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                 Tarjeta(padding: 12) {
                     Text((try? AttributedString(markdown: t, options: .init(interpretedSyntax: .inlineOnlyPreservingWhitespace))) ?? AttributedString(t))

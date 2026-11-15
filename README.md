@@ -28,6 +28,9 @@ de verdad, no un envoltorio web). Distribución: Apple Developer Program → ins
   y sus controles por dominio; las fichas con `hogar_detalle` abren sus pestañas del web
 - Inicio nativo: saludo, fecha, familia (foto, en casa o fuera y desde cuándo), clima con pronóstico de 5 días
 
+## v0.55.1 (2026-11-15)
+- Markdown de las vistas (`MarkdownNodo`) en `VStack`, no `Group`: un `Group` sin hijos no corre su `.task`, así que un markdown que arrancaba vacío nunca se suscribía a su plantilla (hoja «Alertas del NAS» en blanco, lista bajo los mosaicos del NAS). La app dibuja markdown **solo en línea**: nada de `<small>` ni `---` en las plantillas
+
 ## v0.7.0 (2026-10-23) — cuenta pagada, widget y Live Activity (sin compilar aún)
 - **Apple Developer Program** activo: el Team ID es el mismo del equipo personal (`W4A848659B`); la firma dura 1 año y
   se puede repartir por TestFlight
