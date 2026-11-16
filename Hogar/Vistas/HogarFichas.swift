@@ -31,7 +31,6 @@ struct HogarFichasNodo: View {
             case "dona": dona
             case "columnas": columnas
             case "flujo": FlujoEnergia(n: n)
-            case "resumen": ResumenEnergia(n: n)
             case "estado": estado
             case "unifi": UnifiNodo(n: n)
             case "discos": DiscosNodo(n: n)
@@ -393,104 +392,6 @@ struct BotonDetalle<C: View>: View {
     }
 }
 
-/// «Ahora · hoy · mes» de Energía → Total (2026-11-16, pedido del dueño: reemplaza a las 7 fichas KPI). Una fila por consumo
-/// (Casa, Wallbox), columnas Ahora (W) · Hoy · Mes (kWh y $), fila Total con la barra partida casa | wallbox. Los valores salen
-/// del JS de la tarjeta (`js` cada 5 min, `js_vivo` cada 5 s) con la lib de Energía+: lo mismo que calcula el web.
-struct ResumenEnergia: View {
-    @Environment(Casa.self) private var casa
-    let n: Nodo
-    @State private var filas: [[Double]] = []
-    @State private var total: [Double]?
-    @State private var vivo: [Double] = []
-
-    private func nums(_ x: Any?) -> [Double] { (x as? [Any] ?? []).map { ($0 as? NSNumber)?.doubleValue ?? 0 } }
-
-    var body: some View {
-        // mismo lenguaje que la Distribución en vivo (2026-11-16, pedido del dueño: «la tabla parecía un Excel»)
-        let fs = n.ns("fichas")
-        let totW = vivo.reduce(0, +)
-        let mesTot = filas.reduce(0) { $0 + ($1.count > 3 ? $1[3] : 0) }
-        let naranja = Color.hogar("orange")
-        Tarjeta(padding: 12) {
-            VStack(spacing: 10) {
-                BotonDetalle(ficha: ["nombre": "Costo", "detalle": n["detalle_total"] as Any]) {
-                    HStack(spacing: 10) {
-                        Icono(nombre: "mdi:calendar-month", tam: 20).foregroundStyle(.white)
-                            .frame(width: 36, height: 36).background(naranja, in: RoundedRectangle(cornerRadius: 10))
-                        VStack(alignment: .leading, spacing: 1) {
-                            Text("Este mes").font(.caption.weight(.semibold)).foregroundStyle(.secondary)
-                            Text(total.map { clp($0[3]) } ?? "…").font(.title3.bold()).monospacedDigit()
-                            if let t = total {
-                                Text("\(kwh(t[2])) · hoy \(clp(t[1])) · \(kwh(t[0]))").font(.caption2).foregroundStyle(.secondary)
-                            }
-                        }
-                        Spacer()
-                        VStack(alignment: .trailing, spacing: 0) {
-                            Text(Fmt.watts(totW)).font(.headline.bold()).monospacedDigit().foregroundStyle(naranja)
-                            Text("ahora").font(.caption2).foregroundStyle(.secondary)
-                        }
-                    }
-                    .padding(10)
-                    .background(naranja.opacity(0.10), in: RoundedRectangle(cornerRadius: 14))
-                }
-                ForEach(fs.indices, id: \.self) { i in
-                    let f = fs[i], x = i < filas.count ? filas[i] : nil
-                    let col = Color.hogar(f.s("color"))
-                    let w = i < vivo.count ? vivo[i] : nil
-                    let pct = x.map { mesTot > 0 ? $0[3] / mesTot : 0 } ?? 0
-                    BotonDetalle(ficha: f) {
-                        HStack(alignment: .top, spacing: 10) {
-                            Rectangle().fill(col.opacity(0.8)).frame(width: 2).padding(.leading, 17)
-                            VStack(alignment: .leading, spacing: 6) {
-                                HStack(spacing: 8) {
-                                    Icono(nombre: f.s("icono") ?? "mdi:flash", tam: 17).foregroundStyle(col)
-                                        .frame(width: 28, height: 28).background(col.opacity(0.15), in: RoundedRectangle(cornerRadius: 8))
-                                    VStack(alignment: .leading, spacing: 0) {
-                                        Text(f.s("nombre") ?? "").font(.subheadline.weight(.semibold))
-                                        Text(x.map { "Hoy \(clp($0[1])) · Mes \(clp($0[3])) · \(kwh($0[2]))" } ?? (f.s("sub") ?? ""))
-                                            .font(.caption2).foregroundStyle(.secondary).lineLimit(1).minimumScaleFactor(0.85)
-                                    }
-                                    Spacer()
-                                    VStack(alignment: .trailing, spacing: 0) {
-                                        Text(w.map { Fmt.watts($0) } ?? "–").font(.subheadline.bold()).monospacedDigit()
-                                        Text((w ?? 0) > 10 ? "ahora" : "en espera").font(.caption2).foregroundStyle(.secondary)
-                                    }
-                                }
-                                GeometryReader { g in
-                                    ZStack(alignment: .leading) {
-                                        Capsule().fill(.quaternary)
-                                        Capsule().fill(col).frame(width: max(3, g.size.width * min(1, pct)))
-                                    }
-                                }
-                                .frame(height: 5)
-                                if x != nil {
-                                    Text("\(Int((pct * 100).rounded())) % del gasto del mes").font(.caption2).foregroundStyle(.secondary)
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-        }
-        .task {   // en vivo cada 5 s; hoy y mes cada 5 min
-            var ciclo = 0
-            while !Task.isCancelled {
-                vivo = nums(await casa.motor.evaluar(lib: n.s("lib"), js: n.s("js_vivo")))
-                if ciclo % 60 == 0, let r = await casa.motor.evaluar(lib: n.s("lib"), js: n.s("js")) as? [String: Any] {
-                    filas = (r["filas"] as? [Any] ?? []).map(nums)
-                    total = nums(r["total"])
-                }
-                ciclo += 1
-                try? await Task.sleep(for: .seconds(5))
-            }
-        }
-    }
-
-    private func kwh(_ v: Double) -> String { Fmt.num(v, v < 10 ? 1 : 0) + " kWh" }
-    private func clp(_ v: Double) -> String { pesosCL(v) }
-
-}
-
 /// Distribución eléctrica en vivo: Empalme → Depto / EV / Bodega (mismo diseño del web).
 struct FlujoEnergia: View {
     @Environment(Casa.self) private var casa
@@ -499,6 +400,8 @@ struct FlujoEnergia: View {
     /// W · A · V (2026-11-15, pedido del dueño; reemplaza a «Corriente del empalme»): corriente y voltaje medidos donde la rama
     /// es un canal del medidor; si no, W ÷ voltaje del empalme y el voltaje del empalme. Las barras siguen siendo la potencia
     @AppStorage("flujo.unidad") private var unidad = "W"
+    /// $ de hoy y del mes del empalme (`js_costo`, cada 5 min; 2026-11-16, reemplaza a la sección «Ahora»)
+    @State private var costo: [Double]?
 
     private func num(_ e: String?) -> Double? { e.flatMap { casa.e($0)?.numero } }
 
@@ -553,6 +456,20 @@ struct FlujoEnergia: View {
                         .background(Color.hogar(o.s("color") ?? "orange").opacity(0.10), in: RoundedRectangle(cornerRadius: 14))
                     }
                     .buttonStyle(.tocable)
+                    if n.s("js_costo") != nil {
+                        BotonDetalle(ficha: ["nombre": "Costo", "detalle": n["detalle_total"] as Any]) {
+                            let t = casa.e(n.s("tarifa"))
+                            HStack {
+                                if let t {
+                                    Text((t.estado == "Valle" ? "Día" : t.estado) + (t.num("precio").map { " · $\(Int($0.rounded()))/kWh" } ?? ""))
+                                }
+                                Spacer()
+                                Text("Hoy ") + Text(costo.map { pesosCL($0[0]) } ?? "…").bold().foregroundColor(.primary)
+                                Text("Mes ") + Text(costo.map { pesosCL($0[1]) } ?? "…").bold().foregroundColor(.primary)
+                            }
+                            .font(.caption).foregroundStyle(.secondary).monospacedDigit().padding(.horizontal, 4)
+                        }
+                    }
                     // «resto» (Casa en Marbella, sin medidor propio) = empalme − las ramas medidas
                     let medidas = n.ns("fichas").filter { $0["resto"] as? Bool != true }
                         .reduce(0.0) { $0 + max(0, casa.e($1.s("entidad"))?.numero ?? 0) }
@@ -587,6 +504,15 @@ struct FlujoEnergia: View {
                         .buttonStyle(.tocable)
                     }
                 }
+            }
+        }
+        .task {
+            guard n.s("js_costo") != nil else { return }
+            while !Task.isCancelled {
+                let r = await casa.motor.evaluar(lib: n.s("lib"), js: n.s("js_costo")) as? [Any]
+                if let r, r.count >= 2 { costo = r.map { ($0 as? NSNumber)?.doubleValue ?? 0 } }
+                // hasta tener el dato, reintenta pronto (el motor JS puede no tener los estados todavía)
+                try? await Task.sleep(for: .seconds(costo == nil ? 5 : 300))
             }
         }
     }
