@@ -118,6 +118,8 @@ struct Manifiesto: Decodable {
         let obd: AutoQ6.OBD?
         /// cargas del auto (2026-11-16, ≥ 0.63.0): sesiones de otto-telemetria y precios de referencia
         let cargas: Cargas?
+        /// viajes guardados (otto-telemetria, 2026-11-16): lista de recorridos y tendencia del consumo
+        let viajes: String?
         struct Cargas: Decodable, Hashable {
             let sesiones, curvas, dc_precio, dc_descuento, dc_factor, ac_precio, editar, wb_costo: String
         }

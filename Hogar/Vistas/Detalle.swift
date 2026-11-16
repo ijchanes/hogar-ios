@@ -52,16 +52,7 @@ struct DetalleEntidad: View {
             }
             .task { await casa.cargarRegistro() }
             .task(id: rango) {
-                if numerico {
-                    puntos = nil
-                    let r = rangos[rango]
-                    let desde = Date().addingTimeInterval(-r.1 * 3600)
-                    let est = await casa.estadisticas([entidad], desde: desde, periodo: energia ? (rango >= 2 ? "day" : "hour") : r.2,
-                                                      tipo: energia ? "change" : "mean")
-                    var p = est[entidad] ?? []
-                    if p.isEmpty { p = await casa.historial(entidad, horas: r.1).puntos }
-                    puntos = p
-                } else if eventos == nil {
+                if !numerico, eventos == nil {
                     eventos = await casa.registro([entidad], horas: 168, limpio: false)
                 }
             }
@@ -89,42 +80,8 @@ struct DetalleEntidad: View {
         let dom = String(e?.dominio ?? "")
         let conRegistro = ["binary_sensor", "alarm_control_panel", "valve", "event", "person", "device_tracker", "lock", "cover"].contains(dom)
         if numerico && !["input_number", "number"].contains(dom) {
-            Picker("", selection: $rango) { ForEach(rangos.indices, id: \.self) { Text(rangos[$0].0).tag($0) } }
-                .pickerStyle(.segmented)
-            Tarjeta(padding: 12) {
-                if let puntos, !puntos.isEmpty {
-                    let vs = puntos.map(\.v)
-                    Chart(puntos) { p in
-                        if energia {
-                            BarMark(x: .value("t", p.t, unit: rango >= 2 ? .day : .hour), y: .value("v", p.v)).foregroundStyle(Color.hogar("blue"))
-                        } else {
-                            AreaMark(x: .value("t", p.t), yStart: .value("v", Self.piso(vs)), yEnd: .value("v", p.v))
-                                .foregroundStyle(Color.hogar("blue").opacity(0.15).gradient).interpolationMethod(.monotone)
-                            LineMark(x: .value("t", p.t), y: .value("v", p.v)).foregroundStyle(Color.hogar("blue")).interpolationMethod(.monotone)
-                        }
-                    }
-                    .chartYScale(domain: Self.rango(vs, barras: energia))
-                    .chartXAxis {
-                        AxisMarks(values: .automatic(desiredCount: 4)) { v in
-                            AxisGridLine()
-                            AxisValueLabel {
-                                if let d = v.as(Date.self) {
-                                    Text(GrafNodo.etiqueta(d, periodo: rangos[rango].2, desde: Date().addingTimeInterval(-rangos[rango].1 * 3600)))
-                                }
-                            }
-                        }
-                    }
-                    .frame(height: 220)
-                    HStack {
-                        Text("mín \(Fmt.num(vs.min(), 1)) · máx \(Fmt.num(vs.max(), 1))\(energia ? " · total \(Fmt.num(vs.reduce(0, +), 1))" : " · prom. \(Fmt.num(vs.reduce(0, +) / Double(vs.count), 1))") \(e?.unidad ?? "")")
-                            .font(.caption).foregroundStyle(.secondary)
-                    }
-                } else if puntos != nil {
-                    Text("Sin historial en este rango.").font(.footnote).foregroundStyle(.secondary).frame(height: 80)
-                } else {
-                    ProgressView().frame(maxWidth: .infinity, minHeight: 220)
-                }
-            }
+            // el gráfico según el tipo de dato (2026-11-16, pedido del dueño: «la línea genérica no sirve de nada»)
+            GraficoInteligente(entidad: entidad, e: e)
         } else if conRegistro {
             Tarjeta(padding: 12) {
                 VStack(alignment: .leading, spacing: 8) {

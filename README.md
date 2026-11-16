@@ -28,6 +28,13 @@ de verdad, no un envoltorio web). Distribución: Apple Developer Program → ins
   y sus controles por dominio; las fichas con `hogar_detalle` abren sus pestañas del web
 - Inicio nativo: saludo, fecha, familia (foto, en casa o fuera y desde cuándo), clima con pronóstico de 5 días
 
+## v0.64.0 (2026-11-16) — Gráficos que responden algo
+- La hoja de detalle de cualquier sensor deja la línea genérica 1 h · 24 h · 7 d · 30 d y muestra el gráfico según el dato:
+  **consumo del viaje** = últimos recorridos (tarjetas horizontales) + barras por viaje contra el promedio; **consumo de larga
+  duración / salud / odómetro** = tendencia (un punto por viaje o día y la curva suavizada, variación de 30 días);
+  **energía** = barras por hora hoy (con ayer) · por día 30 d · por mes 12 m; **potencia** = lo mismo en kWh más la curva de
+  hoy; **temperatura, humedad, CO₂…** = hoy contra ayer y la banda mín–prom–máx de cada día (30 d) y mes (12 m)
+
 ## v0.63.0 (2026-11-16) — Cargas del Audi
 - Auto → **Cargas**: cada carga (DC, AC pública, Wallbox) se registra sola con el OBD; resumen por día/mes/año (cuántas,
   kWh, $, potencia máxima), lista y hoja con la curva de carga (kW vs %), corrección con la boleta (kWh y total), tipo y
