@@ -68,6 +68,14 @@ struct LectorAviso: View {
     @Environment(\.dismiss) private var cerrar
     let evento: Casa.Evento
     var activo = false   // alerta vigente (sensor.hogar_atencion): no se borra, se resuelve sola
+    @State private var anotado = false
+    @State private var verPlanta: Manifiesto.Planta?
+
+    /// «Ficus pide agua» → la planta (2026-11-15: el aviso trae «La regué»)
+    private func planta(_ titulo: String) -> Manifiesto.Planta? {
+        guard titulo.contains("pide agua") else { return nil }
+        return casa.manifiesto?.plantas?.first { titulo.hasPrefix($0.nombre) }
+    }
 
     var body: some View {
         let p = BandejaAvisos.partes(evento)
@@ -102,11 +110,30 @@ struct LectorAviso: View {
                         .font(.body).textSelection(.enabled)
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .fixedSize(horizontal: false, vertical: true)
+                    if let pl = planta(p.titulo) {
+                        VStack(spacing: 10) {
+                            Button {
+                                HojaRiego.anotar(casa, pl)
+                                withAnimation { anotado = true }
+                            } label: {
+                                Label(anotado ? "Anotado" : pl.accionRiego, systemImage: anotado ? "checkmark" : "drop.fill")
+                                    .font(.headline).frame(maxWidth: .infinity).padding(.vertical, 6)
+                            }
+                            .buttonStyle(.borderedProminent).tint(Color.hogar("blue")).disabled(anotado)
+                            Button { verPlanta = pl } label: {
+                                Label("Ver \(pl.articulo == "del" ? "el" : "la") \(pl.nombre.lowercased())", systemImage: "leaf")
+                                    .frame(maxWidth: .infinity).padding(.vertical, 4)
+                            }
+                            .buttonStyle(.bordered)
+                        }
+                        .padding(.top, 4)
+                    }
                 }
                 .padding(20)
             }
             .background(Color(.systemGroupedBackground))
             .navigationTitle("Aviso").navigationBarTitleDisplayMode(.inline)
+            .sheet(item: $verPlanta) { pl in PlantaHoja(entidad: pl.e) }
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) {
                     Button { UIPasteboard.general.string = "\(evento.nombre)\n\(evento.mensaje ?? "")" } label: { Image(systemName: "doc.on.doc") }

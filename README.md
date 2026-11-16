@@ -28,6 +28,15 @@ de verdad, no un envoltorio web). Distribución: Apple Developer Program → ins
   y sus controles por dominio; las fichas con `hogar_detalle` abren sus pestañas del web
 - Inicio nativo: saludo, fecha, familia (foto, en casa o fuera y desde cuándo), clima con pronóstico de 5 días
 
+## v0.61.0 (2026-11-15) — Plantas: riego y cuidados
+- **Riego según el estado**: el botón grande («La regué» / «Rellené el depósito») aparece solo cuando la planta pide agua o
+  está casi seca. «Último riego» y la fila **Riegos** abren el historial: cada riego dice si lo anotaste tú o lo detectó el
+  sensor, y el último anotado se puede **deshacer** durante 1 hora. Cada riego anotado queda en la Actividad con quién fue
+- **Cuidados**: ficha propia con cada cuidado y el dato de hoy al lado del rango ideal (temperatura, humedad del aire, suelo,
+  temporada de abono); lo que pide atención va en naranja y se adelanta en la fila de la tarjeta
+- El aviso «pide agua» de la Actividad trae «La regué» y «Ver la planta»; si los avisos de plantas van como push, el push
+  trae el mismo botón
+
 ## v0.60.2 (2026-11-15) — Widget del Ford Edge
 - Widget **Ford Edge ST** (cuadrado, rectangular y circular de la pantalla bloqueada): % de bencina, autonomía y si está en
   marcha; el mismo diseño del de Audi Q6. Lee `edge_*` del resumen del manifiesto

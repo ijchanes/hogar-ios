@@ -90,6 +90,7 @@ struct DatosPlanta {
     let suelo, temp, hum, bateria, ritmo, diasRegar: Double?
     let lectura: Date?
     let riegos: [Date]
+    let manuales: [Date]          // los anotados a mano (el resto los detectó el sensor), 2026-11-15
     let serie: [(Date, Double)]
     let consejo, ambiente, temporada: String?
 
@@ -100,6 +101,7 @@ struct DatosPlanta {
         lectura = e?.num("lectura").map { Date(timeIntervalSince1970: $0) }
         let n = { (x: Any) -> Double? in (x as? NSNumber)?.doubleValue ?? (x as? Double) }
         riegos = ((e?.attrs["riegos"] as? [Any]) ?? []).compactMap(n).map { Date(timeIntervalSince1970: $0) }
+        manuales = ((e?.attrs["manuales"] as? [Any]) ?? []).compactMap(n).map { Date(timeIntervalSince1970: $0) }
         serie = ((e?.attrs["serie"] as? [Any]) ?? []).compactMap { x in
             guard let par = x as? [Any], par.count == 2, let t = n(par[0]), let v = n(par[1]) else { return nil }
             return (Date(timeIntervalSince1970: t), v)
@@ -109,6 +111,8 @@ struct DatosPlanta {
     }
 
     var ultimoRiego: Date? { riegos.last }
+    /// el último anotado a mano, si fue hace menos de 1 h (se puede deshacer)
+    var deshacible: Date? { manuales.last.flatMap { Date().timeIntervalSince($0) < 3600 ? $0 : nil } }
     var proximo: String {
         guard estado != .sin_senal else { return "–" }
         guard let d = diasRegar else { return "+2 semanas" }
@@ -134,15 +138,34 @@ struct TarjetaPlanta: View {
     @Environment(Casa.self) private var casa
     @Environment(Navegador.self) private var nav: Navegador?
     let p: Manifiesto.Planta
-    @State private var cuidados = false
     @State private var confirmar = false
-    @State private var anotado = false
+    @State private var hojaRiego = false
+    @State private var hojaCuidados = false
 
     var body: some View {
         let d = DatosPlanta(casa.e(p.e))
         let c = d.estado.color
         VStack(alignment: .leading, spacing: 12) {
             cabecera(d, c)
+            // riego según el estado (2026-11-15): el botón grande solo cuando la planta pide agua o está por pedirla
+            if d.estado == .regar || d.estado == .pronto {
+                Button { confirmar = true } label: {
+                    HStack(spacing: 10) {
+                        Image(systemName: p.esDeposito ? "drop.circle.fill" : "drop.fill").font(.title3)
+                        VStack(alignment: .leading, spacing: 1) {
+                            Text(p.accionRiego).font(.subheadline.weight(.semibold))
+                            Text(d.estado == .regar ? "Pide agua ahora"
+                                 : d.diasRegar.map { $0 < 1.5 ? "Casi seca · pide agua \(d.proximo.lowercased())" : "Casi seca · pide agua en \(d.proximo)" } ?? "Casi seca")
+                                .font(.caption).opacity(0.85)
+                        }
+                        Spacer(minLength: 0)
+                        Image(systemName: "chevron.right").font(.caption.weight(.semibold)).opacity(0.7)
+                    }
+                    .padding(12).foregroundStyle(.white)
+                    .background(c, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                }
+                .buttonStyle(.tocable)
+            }
             if let a = d.ambiente {
                 Label(a, systemImage: "thermometer.medium").font(.footnote)
                     .padding(10).frame(maxWidth: .infinity, alignment: .leading)
@@ -157,7 +180,7 @@ struct TarjetaPlanta: View {
                 .background(.quaternary.opacity(0.6), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
             }
             LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: 3), spacing: 8) {
-                dato("drop.fill", "Último riego", DatosPlanta.hace(d.ultimoRiego), nil, .hogar("blue"))
+                dato("drop.fill", "Último riego", DatosPlanta.hace(d.ultimoRiego), nil, .hogar("blue")) { hojaRiego = true }
                 dato("calendar.badge.clock", "Próximo", d.proximo, nil, c)
                 dato("chart.line.downtrend.xyaxis", "Secado", d.ritmo.map { "\(Fmt.num($0, 1)) %/día" } ?? "–", nil, .secondary)
                 dato("thermometer.medium", "Temperatura", d.temp.map { Fmt.grados($0) } ?? "–", p.temp, .hogar("orange"))
@@ -165,24 +188,15 @@ struct TarjetaPlanta: View {
                 dato("battery.75percent", "Batería", d.bateria.map { "\(Int($0.rounded())) %" } ?? "–", p.bateria, .hogar("green"))
             }
             grafico(d, c)
-            HStack(spacing: 8) {
-                Button { confirmar = true } label: {
-                    Label(anotado ? "Anotado" : (p.riego == "Rellenar el depósito" ? "Rellené el depósito" : "La regué"),
-                          systemImage: anotado ? "checkmark" : "drop.fill")
-                        .font(.subheadline.weight(.semibold)).frame(maxWidth: .infinity).padding(.vertical, 11)
-                        .background(Color.hogar("blue"), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-                        .foregroundStyle(.white)
-                }
-                .disabled(anotado)
-                Button { withAnimation(.spring(duration: 0.35)) { cuidados.toggle() } } label: {
-                    Label("Cuidados", systemImage: cuidados ? "chevron.up" : "book.pages")
-                        .font(.subheadline.weight(.semibold)).frame(maxWidth: .infinity).padding(.vertical, 11)
-                        .background(.quaternary, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-                        .foregroundStyle(.primary)
-                }
+            VStack(spacing: 0) {
+                fila("drop.fill", .hogar("blue"), "Riegos", d.deshacible != nil ? "Anotado recién · se puede deshacer"
+                     : "\(p.accionRiego) · historial") { hojaRiego = true }
+                Divider().padding(.leading, 44)
+                fila("book.pages", c, "Cuidados \(p.articulo) \(p.nombre.lowercased())",
+                     CuidadosHoja.alertas(p, d).first ?? "Luz, riego, temperatura, abono…",
+                     alerta: !CuidadosHoja.alertas(p, d).isEmpty) { hojaCuidados = true }
             }
-            .buttonStyle(.tocable)
-            if cuidados { listaCuidados(d, c).transition(.opacity.combined(with: .move(edge: .top))) }
+            .background(.quaternary.opacity(0.6), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
         }
         .padding(14)
         .background {
@@ -192,13 +206,33 @@ struct TarjetaPlanta: View {
                         .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
                 }
         }
-        .confirmationDialog("¿Anotar que \(p.riego == "Rellenar el depósito" ? "rellenaste el depósito" : "la regaste") recién?",
-                            isPresented: $confirmar, titleVisibility: .visible) {
-            Button("Sí, anotar") {
-                casa.servicio("script", "planta_regada", datos: ["planta": p.id])
-                withAnimation { anotado = true }
-            }
+        .confirmationDialog(p.preguntaRiego, isPresented: $confirmar, titleVisibility: .visible) {
+            Button("Sí, anotar") { HojaRiego.anotar(casa, p) }
         }
+        .sheet(isPresented: $hojaRiego) { HojaRiego(p: p).presentationDetents([.medium, .large]) }
+        .onAppear {   // capturas del simulador: HOGAR_HOJA=riego-<id> | cuidados-<id>
+            let h = ProcessInfo.processInfo.environment["HOGAR_HOJA"] ?? ""
+            if h == "riego-\(p.id)" { hojaRiego = true }
+            if h == "cuidados-\(p.id)" { hojaCuidados = true }
+        }
+        .sheet(isPresented: $hojaCuidados) { CuidadosHoja(p: p) }
+    }
+
+    private func fila(_ sf: String, _ color: Color, _ titulo: String, _ sub: String, alerta: Bool = false,
+                      _ accion: @escaping () -> Void) -> some View {
+        Button(action: accion) {
+            HStack(spacing: 12) {
+                Image(systemName: sf).font(.system(size: 15, weight: .semibold)).foregroundStyle(color).frame(width: 22)
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(titulo).font(.subheadline.weight(.semibold)).foregroundStyle(.primary)
+                    Text(sub).font(.caption).foregroundStyle(alerta ? Color.hogar("orange") : .secondary).lineLimit(1)
+                }
+                Spacer(minLength: 0)
+                Image(systemName: "chevron.right").font(.caption.weight(.semibold)).foregroundStyle(.tertiary)
+            }
+            .padding(.horizontal, 10).padding(.vertical, 10)
+        }
+        .buttonStyle(.tocable)
     }
 
     private func cabecera(_ d: DatosPlanta, _ c: Color) -> some View {
@@ -232,8 +266,9 @@ struct TarjetaPlanta: View {
         }
     }
 
-    private func dato(_ sf: String, _ titulo: String, _ valor: String, _ ent: String?, _ color: Color) -> some View {
-        Button { if let ent { nav?.entidad = ent } } label: {
+    private func dato(_ sf: String, _ titulo: String, _ valor: String, _ ent: String?, _ color: Color,
+                      accion: (() -> Void)? = nil) -> some View {
+        Button { if let accion { accion() } else if let ent { nav?.entidad = ent } } label: {
             HStack(spacing: 6) {
                 Image(systemName: sf).font(.system(size: 14, weight: .semibold)).foregroundStyle(color).frame(width: 18)
                 VStack(alignment: .leading, spacing: 1) {
@@ -244,7 +279,7 @@ struct TarjetaPlanta: View {
             }
             .padding(8).background(.quaternary.opacity(0.6), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
         }
-        .buttonStyle(.tocable).disabled(ent == nil)
+        .buttonStyle(.tocable).disabled(ent == nil && accion == nil)
     }
 
     private func grafico(_ d: DatosPlanta, _ c: Color) -> some View {
@@ -289,31 +324,6 @@ struct TarjetaPlanta: View {
         }
     }
 
-    private func listaCuidados(_ d: DatosPlanta, _ c: Color) -> some View {
-        VStack(alignment: .leading, spacing: 10) {
-            Label("\(p.maceta)\(d.temporada.map { " · \($0)" } ?? "")", systemImage: "leaf.circle")
-                .font(.caption).foregroundStyle(.secondary)
-            ForEach(p.cuidados, id: \.t) { k in
-                HStack(alignment: .top, spacing: 10) {
-                    Icono(nombre: k.i, tam: 18).foregroundStyle(c).frame(width: 22)
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(k.t).font(.footnote.weight(.semibold))
-                        Text(k.x).font(.footnote).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-                    }
-                }
-            }
-            HStack(spacing: 14) {
-                umbral("Regar", "≤ \(Int(p.umbrales.regar)) %", EstadoPlanta.regar.color)
-                umbral("Pronto", "≤ \(Int(p.umbrales.pronto)) %", EstadoPlanta.pronto.color)
-                umbral("Muy húmeda", "≥ \(Int(p.umbrales.exceso)) %", EstadoPlanta.exceso.color)
-            }
-            .padding(.top, 2)
-        }
-    }
-
-    private func umbral(_ n: String, _ v: String, _ c: Color) -> some View {
-        HStack(spacing: 4) { Circle().fill(c).frame(width: 7, height: 7); Text("\(n) \(v)").font(.caption2).foregroundStyle(.secondary) }
-    }
 }
 
 /// Arco de 240° con las zonas regar | pronto | bien | muy húmeda y un punto en la humedad actual (el mismo del web).

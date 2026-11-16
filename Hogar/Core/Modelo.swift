@@ -91,7 +91,10 @@ struct Manifiesto: Decodable {
         let foto: String?
         let umbrales: Umbrales
         let cuidados: [Cuidado]
+        /// rangos ideales para la ficha de cuidados (2026-11-15, ≥ 0.61.0): temperatura mín./máx. y humedad del aire mínima
+        let rangos: Rangos?
         struct Umbrales: Decodable, Hashable { let regar, pronto, exceso: Double }
+        struct Rangos: Decodable, Hashable { let tmin, tmax: Double; let hmin: Double? }
         struct Cuidado: Decodable, Hashable { let i, t, x: String }
     }
     struct Aspiradora: Decodable, Hashable { let bateria, bolsa, carga, mision: String? }
