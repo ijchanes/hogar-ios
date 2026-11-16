@@ -106,10 +106,8 @@ struct LectorAviso: View {
                     } icon: { Image(systemName: "clock") }
                     .font(.subheadline).foregroundStyle(.secondary)
                     Divider()
-                    Text(evento.mensaje ?? evento.nombre)
-                        .font(.body).textSelection(.enabled)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .fixedSize(horizontal: false, vertical: true)
+                    // con formato (2026-11-16, pedido del dueño: «la vista de HAOS es lo que espero»): negritas, viñetas y párrafos
+                    TextoAvisoVista(texto: evento.mensaje ?? evento.nombre)
                     if let pl = planta(p.titulo) {
                         VStack(spacing: 10) {
                             Button {
@@ -129,7 +127,7 @@ struct LectorAviso: View {
                         .padding(.top, 4)
                     }
                 }
-                .padding(20)
+                .padding(20).padding(.bottom, 60)   // que el botón de borrar no tape el final
             }
             .background(Color(.systemGroupedBackground))
             .navigationTitle("Aviso").navigationBarTitleDisplayMode(.inline)
@@ -217,7 +215,7 @@ struct FilaAviso: View {
             .frame(width: 32, height: 32).background(Color.hogar("blue").opacity(0.15), in: Circle())
             VStack(alignment: .leading, spacing: 2) {
                 Text(p.titulo).font(.subheadline.weight(.semibold)).lineLimit(1)
-                Text(evento.mensaje ?? evento.nombre).font(.subheadline).foregroundStyle(.secondary).lineLimit(2)
+                Text(TextoAviso.plano(evento.mensaje ?? evento.nombre)).font(.subheadline).foregroundStyle(.secondary).lineLimit(2)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             VStack(alignment: .trailing, spacing: 0) {
@@ -227,5 +225,61 @@ struct FilaAviso: View {
         }
         .padding(.vertical, 4)
         .contentShape(Rectangle())
+    }
+}
+
+
+/// Texto de un aviso (suele venir en Markdown: el resumen del homelab, Watchtower…): en el lector, con formato como la
+/// notificación de HA; en las listas, plano (sin asteriscos ni viñetas) para el resumen de dos líneas.
+enum TextoAviso {
+    static func formateado(_ s: String) -> AttributedString {
+        // viñetas Markdown → «•»; títulos «#» → negrita; el resto inline (negrita, cursiva, código, enlaces) conservando saltos
+        let lineas = s.replacingOccurrences(of: "\r\n", with: "\n").split(separator: "\n", omittingEmptySubsequences: false).map { l -> String in
+            var t = String(l)
+            let sangria = t.prefix { $0 == " " }.count
+            let r = t.drop { $0 == " " }
+            if r.hasPrefix("- ") || r.hasPrefix("* ") || r.hasPrefix("+ ") {
+                t = String(repeating: "  ", count: sangria / 2) + "•  " + r.dropFirst(2)
+            } else if r.hasPrefix("#") {
+                t = "**" + r.drop { $0 == "#" }.trimmingCharacters(in: .whitespaces) + "**"
+            }
+            return t
+        }
+        let md = lineas.joined(separator: "\n")
+        return (try? AttributedString(markdown: md, options: .init(interpretedSyntax: .inlineOnlyPreservingWhitespace)))
+            ?? AttributedString(s)
+    }
+
+    static func plano(_ s: String) -> String {
+        String(formateado(s).characters).split(separator: "\n").map { $0.trimmingCharacters(in: .whitespaces) }
+            .map { $0.hasPrefix("•") ? String($0.dropFirst()).trimmingCharacters(in: .whitespaces) : $0 }
+            .filter { !$0.isEmpty }.joined(separator: " · ")
+    }
+}
+
+
+/// Lector del aviso: un bloque por línea; las viñetas con sangría colgante (como la notificación de HA).
+struct TextoAvisoVista: View {
+    let texto: String
+    var body: some View {
+        let lineas = texto.replacingOccurrences(of: "\r\n", with: "\n").components(separatedBy: "\n")
+        VStack(alignment: .leading, spacing: 8) {
+            ForEach(Array(lineas.enumerated()), id: \.offset) { _, l in
+                let r = l.drop { $0 == " " }
+                if r.isEmpty { EmptyView() }
+                else if r.hasPrefix("- ") || r.hasPrefix("* ") || r.hasPrefix("+ ") {
+                    HStack(alignment: .firstTextBaseline, spacing: 8) {
+                        Text("•").foregroundStyle(.secondary)
+                        Text(TextoAviso.formateado(String(r.dropFirst(2)))).fixedSize(horizontal: false, vertical: true)
+                    }
+                    .padding(.leading, l.count - r.count > 0 ? 18 : 4)
+                } else {
+                    Text(TextoAviso.formateado(String(r))).fixedSize(horizontal: false, vertical: true)
+                        .padding(.top, lineas.first == l ? 0 : 4)
+                }
+            }
+        }
+        .font(.body).lineSpacing(2).textSelection(.enabled)
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 }

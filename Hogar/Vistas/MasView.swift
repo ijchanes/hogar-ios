@@ -439,7 +439,7 @@ struct FilaEvento: View {
             VStack(alignment: .leading, spacing: 1) {
                 Text(texto).lineLimit(2)
                 if let detalle {
-                    Text(detalle).font(.caption).foregroundStyle(.secondary).lineLimit(2)
+                    Text(TextoAviso.plano(detalle)).font(.caption).foregroundStyle(.secondary).lineLimit(2)
                 } else if r == nil, evento.mensaje != nil {
                     Text(evento.nombre).font(.caption).foregroundStyle(.secondary)
                 }
@@ -510,7 +510,9 @@ struct ActividadReciente: View {
                 await cargar(); verAvisos = true
                 try? await Task.sleep(nanoseconds: 1_500_000_000)
                 let l = BandejaAvisos.shared.visibles(casa.sitio.id, avisos)
-                if k == "avisos-lector", let ev = l.first { Presentador.hoja(casa) { LectorAviso(evento: ev) } }
+                // DEBUG (capturas): HOGAR_FILTRO=<texto> abre el primer aviso que lo contenga
+                let f = ProcessInfo.processInfo.environment["HOGAR_FILTRO"] ?? ""
+                if k == "avisos-lector", let ev = l.first(where: { f.isEmpty || $0.nombre.contains(f) }) ?? l.first { Presentador.hoja(casa) { LectorAviso(evento: ev) } }
                 if k == "avisos-lista" { Presentador.hoja(casa) { ListaAvisos(avisos: l) } }
             }
             repeat {

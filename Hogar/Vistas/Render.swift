@@ -870,7 +870,7 @@ struct LogNodo: View {
                     if ev.isEmpty { Text("Sin cambios en \(Int(horas)) h.").font(.footnote).foregroundStyle(.secondary) }
                     ForEach(ev.prefix(40)) { x in
                         HStack {
-                            Text(x.mensaje ?? "\(x.nombre): \(x.estado)").font(.subheadline).lineLimit(2)
+                            Text(x.mensaje.map(TextoAviso.plano) ?? "\(x.nombre): \(x.estado)").font(.subheadline).lineLimit(2)
                             Spacer()
                             Text(x.cuando, format: .dateTime.weekday(.abbreviated).hour().minute()).font(.caption).foregroundStyle(.secondary)
                         }
