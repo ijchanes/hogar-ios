@@ -28,6 +28,11 @@ de verdad, no un envoltorio web). Distribución: Apple Developer Program → ins
   y sus controles por dominio; las fichas con `hogar_detalle` abren sus pestañas del web
 - Inicio nativo: saludo, fecha, familia (foto, en casa o fuera y desde cuándo), clima con pronóstico de 5 días
 
+## v0.62.0 (2026-11-16) — Energía: «Ahora · hoy · mes»
+- Energía → Total: las 7 fichas grandes se reemplazan por una tarjeta horizontal: una fila por consumo (Casa, Wallbox) con
+  Ahora (W) · Hoy · Mes (kWh y $), fila Total y la barra partida casa | wallbox como la Distribución en vivo. Tocar abre
+  sus gráficos. «Energía+» pasa a llamarse «Energía» (la vista) y «Energía · Total» (en Más)
+
 ## v0.61.2 (2026-11-16) — Widget del Edge con datos
 - El widget del Ford Edge salía «Sin datos»: usaba la copia del resumen guardada (24 h) de antes de las claves del Edge.
   La copia nueva se descarta si le falta el dato que el widget necesita

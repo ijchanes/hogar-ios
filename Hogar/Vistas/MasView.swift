@@ -25,7 +25,7 @@ struct MasView: View {
                 enlace("Baterías", "mdi:battery-50", .hogar("green")) { BateriasView() }
             }
             Section {
-                web("Energía+", "mdi:lightning-bolt-circle", .hogar("amber"), "energia-plus")
+                web("Energía · Total", "mdi:lightning-bolt-circle", .hogar("amber"), "energia-plus")
                 web("NOC · red", "mdi:server-network", .hogar("indigo"), "noc")
                 web("Docker", "mdi:docker", .hogar("blue"), "docker")
             }

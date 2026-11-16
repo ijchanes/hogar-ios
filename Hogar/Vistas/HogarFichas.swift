@@ -31,6 +31,7 @@ struct HogarFichasNodo: View {
             case "dona": dona
             case "columnas": columnas
             case "flujo": FlujoEnergia(n: n)
+            case "resumen": ResumenEnergia(n: n)
             case "estado": estado
             case "unifi": UnifiNodo(n: n)
             case "discos": DiscosNodo(n: n)
@@ -389,6 +390,113 @@ struct BotonDetalle<C: View>: View {
             }
         } label: { contenido() }
         .buttonStyle(.tocable)
+    }
+}
+
+/// «Ahora · hoy · mes» de Energía → Total (2026-11-16, pedido del dueño: reemplaza a las 7 fichas KPI). Una fila por consumo
+/// (Casa, Wallbox), columnas Ahora (W) · Hoy · Mes (kWh y $), fila Total con la barra partida casa | wallbox. Los valores salen
+/// del JS de la tarjeta (`js` cada 5 min, `js_vivo` cada 5 s) con la lib de Energía+: lo mismo que calcula el web.
+struct ResumenEnergia: View {
+    @Environment(Casa.self) private var casa
+    let n: Nodo
+    @State private var filas: [[Double]] = []
+    @State private var total: [Double]?
+    @State private var vivo: [Double] = []
+
+    private func nums(_ x: Any?) -> [Double] { (x as? [Any] ?? []).map { ($0 as? NSNumber)?.doubleValue ?? 0 } }
+
+    var body: some View {
+        let fs = n.ns("fichas")
+        let totW = vivo.reduce(0, +)
+        let t = casa.e(n.s("tarifa"))
+        let tramo = t.map { $0.estado == "Valle" ? "Día" : $0.estado }
+        Tarjeta(padding: 12) {
+            VStack(spacing: 0) {
+                fila(Text(t?.num("precio").map { "$\(Int($0.rounded()))/kWh" } ?? (tramo ?? ""))
+                        .font(.caption2.weight(.semibold)).foregroundStyle(.secondary),
+                     Text("Ahora"), Text("Hoy"), Text("Mes"), cabecera: true)
+                    .padding(.bottom, 6)
+                Divider()
+                ForEach(fs.indices, id: \.self) { i in
+                    let f = fs[i], x = i < filas.count ? filas[i] : nil
+                    BotonDetalle(ficha: f) {
+                        fila(HStack(spacing: 8) {
+                                Icono(nombre: f.s("icono") ?? "mdi:flash", tam: 18).foregroundStyle(Color.hogar(f.s("color")))
+                                Text(f.s("nombre") ?? "").font(.subheadline.weight(.semibold)).lineLimit(1).minimumScaleFactor(0.8)
+                             },
+                             Text(i < vivo.count ? Fmt.watts(vivo[i]) : "–").font(.subheadline.weight(.semibold)),
+                             celda(x.map { kwh($0[0]) }, x.map { clp($0[1]) }),
+                             celda(x.map { kwh($0[2]) }, x.map { clp($0[3]) }))
+                        .padding(.vertical, 8)
+                    }
+                    Divider()
+                }
+                BotonDetalle(ficha: ["nombre": "Costo", "detalle": n["detalle_total"] as Any]) {
+                    fila(Text("Total").font(.subheadline.weight(.bold)),
+                         Text(Fmt.watts(totW)).font(.subheadline.weight(.semibold)),
+                         celda(total.map { clp($0[1]) }, total.map { kwh($0[0]) }),
+                         celda(total.map { clp($0[3]) }, total.map { kwh($0[2]) }))
+                    .padding(.top, 8)
+                }
+                if fs.count > 1, totW > 0 {
+                    GeometryReader { g in
+                        HStack(spacing: 0) {
+                            ForEach(fs.indices, id: \.self) { i in
+                                Rectangle().fill(Color.hogar(fs[i].s("color")))
+                                    .frame(width: g.size.width * (i < vivo.count ? vivo[i] : 0) / totW)
+                            }
+                        }
+                    }
+                    .frame(height: 7).background(.quaternary).clipShape(Capsule()).padding(.top, 10)
+                    HStack(spacing: 12) {
+                        ForEach(fs.indices, id: \.self) { i in
+                            HStack(spacing: 4) {
+                                Circle().fill(Color.hogar(fs[i].s("color"))).frame(width: 7, height: 7)
+                                Text("\(fs[i].s("nombre") ?? "") \(Int(((i < vivo.count ? vivo[i] : 0) / totW * 100).rounded())) %")
+                            }
+                        }
+                        Spacer()
+                    }
+                    .font(.caption2).foregroundStyle(.secondary).padding(.top, 5)
+                }
+            }
+        }
+        .task {   // en vivo cada 5 s; hoy y mes cada 5 min
+            var ciclo = 0
+            while !Task.isCancelled {
+                vivo = nums(await casa.motor.evaluar(lib: n.s("lib"), js: n.s("js_vivo")))
+                if ciclo % 60 == 0, let r = await casa.motor.evaluar(lib: n.s("lib"), js: n.s("js")) as? [String: Any] {
+                    filas = (r["filas"] as? [Any] ?? []).map(nums)
+                    total = nums(r["total"])
+                }
+                ciclo += 1
+                try? await Task.sleep(for: .seconds(5))
+            }
+        }
+    }
+
+    private func kwh(_ v: Double) -> String { Fmt.num(v, v < 10 ? 1 : 0) + " kWh" }
+    private func clp(_ v: Double) -> String { pesosCL(v) }
+
+    private func celda(_ arriba: String?, _ abajo: String?) -> some View {
+        VStack(alignment: .trailing, spacing: 1) {
+            Text(arriba ?? "…").font(.subheadline.weight(.semibold))
+            Text(abajo ?? "").font(.caption2).foregroundStyle(.secondary)
+        }
+    }
+
+    private func fila<A: View, B: View, C: View, D: View>(_ a: A, _ b: B, _ c: C, _ d: D, cabecera: Bool = false) -> some View {
+        HStack(spacing: 6) {
+            a.frame(maxWidth: .infinity, alignment: .leading).layoutPriority(1)
+            Group {
+                b.frame(width: 56, alignment: .trailing)
+                c.frame(width: 72, alignment: .trailing)
+                d.frame(width: 80, alignment: .trailing)
+            }
+            .font(cabecera ? .caption2.weight(.semibold) : nil)
+            .foregroundStyle(cabecera ? .secondary : .primary)
+            .monospacedDigit().lineLimit(1).minimumScaleFactor(0.75)
+        }
     }
 }
 

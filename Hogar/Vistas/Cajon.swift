@@ -49,7 +49,7 @@ final class Cajon {
         if casa.manifiesto?.ahora?.wallbox != nil { out.append(Destino(id: "wallbox", nombre: "Wallbox", icono: "mdi:ev-station")) }
         out += [Destino(id: "camaras", nombre: "Cámaras", icono: "mdi:cctv"),
                 Destino(id: "noc", nombre: "NOC", icono: "mdi:server-network"),
-                Destino(id: "energia-plus", nombre: "Energía+", icono: "mdi:lightning-bolt-circle"),
+                Destino(id: "energia-plus", nombre: "Energía · Total", icono: "mdi:lightning-bolt-circle"),
                 Destino(id: "musica", nombre: "Música", icono: "mdi:speaker"),
                 Destino(id: "actividad", nombre: "Actividad", icono: "mdi:timeline-clock-outline"),
                 Destino(id: "movimiento", nombre: "Movimiento", icono: "mdi:motion-sensor"),
