@@ -28,6 +28,11 @@ de verdad, no un envoltorio web). Distribución: Apple Developer Program → ins
   y sus controles por dominio; las fichas con `hogar_detalle` abren sus pestañas del web
 - Inicio nativo: saludo, fecha, familia (foto, en casa o fuera y desde cuándo), clima con pronóstico de 5 días
 
+## v0.60.1 (2026-11-15) — Consumos reordenados
+- Consumos: **Ropa** (lavadora, secadora y plancha; reemplaza a Lavado, Secado y Planchado), el **lavavajillas en Cocina** y
+  «Otros» pasa a llamarse **Dispositivos**. Los ciclos («N ciclos en 30 días · ≈ $ por ciclo») se marcan por equipo
+  (`ciclos` del manifiesto), así el lavavajillas los sigue mostrando en Cocina
+
 ## v0.60.0 (2026-11-15) — Cargar el auto desde la app
 - Tarjeta del auto en el Inicio y panel del Wallbox: con el auto enchufado dice «Enchufado · Programado / En pausa…» y trae
   **«Cargar ahora»** (confirma con el tramo y precio de la tarifa del momento; no espera el horario del Wallbox, que sigue

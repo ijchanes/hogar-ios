@@ -208,6 +208,8 @@ struct Manifiesto: Decodable {
             /// lavadora / secadora / lavavajillas: la entidad de su estado («Lavando», «En ciclo»…), para abrir su ficha desde ahí
             let estado: String?
             let medido: Bool?
+            /// cuenta ciclos (lavadora, secadora, plancha, lavavajillas): «N ciclos en 30 días · ≈ $ por ciclo» (2026-11-15)
+            let ciclos: Bool?
             var esGas: Bool { fuente == "gas" }
             var conSensor: Bool { !e.isEmpty }
         }

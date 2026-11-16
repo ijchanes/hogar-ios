@@ -25,7 +25,9 @@ import Charts
         async let b = casa.estadisticas(costos + [c.precio], desde: desde, periodo: "hour", tipo: "change", crudo: true)
         async let p = casa.estadisticas([c.precio], desde: desde, periodo: "hour", tipo: "mean", crudo: true)
         async let d = casa.estadisticas(c.depto?.e ?? [], desde: desde, periodo: "hour", tipo: "change", crudo: true)
-        let ciclosEq = c.categorias.filter { Self.conCiclos.contains($0.id) }.flatMap(\.equipos).filter { !$0.p.isEmpty && $0.conSensor }
+        // por equipo (`ciclos` del manifiesto, 2026-11-15: el lavavajillas pasó a Cocina) o por categoría (manifiestos anteriores)
+        let ciclosEq = c.categorias.flatMap { cat in cat.equipos.filter { $0.ciclos == true || Self.conCiclos.contains(cat.id) } }
+            .filter { !$0.p.isEmpty && $0.conSensor }
         async let w = casa.estadisticas(ciclosEq.flatMap(\.p), desde: ahora.addingTimeInterval(-86400 * 60), periodo: "hour", tipo: "mean", crudo: true)
         let (en, co, pr, dp, pw) = await (a, b, p, d, w)
         deptoKwh = [:]
