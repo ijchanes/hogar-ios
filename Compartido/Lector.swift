@@ -130,8 +130,8 @@ enum Lector {
     /// `cual`: «q6» (el Audi, con el wallbox) o «edge» (Ford Edge ST: `carga` = % de bencina, sin wallbox; 2026-11-15)
     static func leerAuto(_ cual: String = "q6") async -> AutoEstado? {
         let s = Sitio.terralta
-        guard let c = await conectar(s), let r = await resumen(s, c) else { return nil }
         let edge = cual == "edge"
+        guard let c = await conectar(s), let r = await resumen(s, c, exigir: edge ? \.edge_carga : \.auto_carga) else { return nil }
         let (carga, autonomia, marcha, lect, consumo) = edge
             ? (r.edge_carga, r.edge_autonomia, r.edge_marcha, r.edge_lectura, r.edge_consumo)
             : (r.auto_carga, r.auto_autonomia, r.auto_marcha, r.auto_lectura, r.auto_consumo)
@@ -227,10 +227,13 @@ enum Lector {
     }
     private struct SoloResumen: Decodable { let resumen: Resumen }
 
-    private static func resumen(_ s: Sitio, _ c: Cliente) async -> Resumen? {
-        let clave = "resumen5.\(s.id)"   // 5: + deshum_kwh_mes (4: lo de los widgets; el 3 quedó del manifiesto viejo)
+    /// `exigir`: la copia guardada no sirve si le falta este dato (2026-11-16: el widget del Edge quedaba «Sin datos» hasta
+    /// 24 h porque la copia era anterior a las claves `edge_*`)
+    private static func resumen(_ s: Sitio, _ c: Cliente, exigir: KeyPath<Resumen, String?>? = nil) async -> Resumen? {
+        let clave = "resumen6.\(s.id)"   // 6: + edge_* (5: + deshum_kwh_mes; 4: lo de los widgets)
         if let d = compartidos.data(forKey: clave), let r = try? JSONDecoder().decode(Resumen.self, from: d),
-           Date().timeIntervalSince1970 - compartidos.double(forKey: clave + ".t") < 86_400 { return r }
+           Date().timeIntervalSince1970 - compartidos.double(forKey: clave + ".t") < 86_400,
+           exigir.map({ r[keyPath: $0] != nil }) ?? true { return r }
         // sin caché de URLSession: HA sirve /local con max-age de 31 días (los widgets de la 0.19.0 leían uno viejo sin
         // las claves nuevas); la app hace lo mismo en Casa.swift
         var pedido = URLRequest(url: c.base.appendingPathComponent("local/hogar-app/manifest.json"))

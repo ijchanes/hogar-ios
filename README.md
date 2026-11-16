@@ -28,6 +28,10 @@ de verdad, no un envoltorio web). Distribución: Apple Developer Program → ins
   y sus controles por dominio; las fichas con `hogar_detalle` abren sus pestañas del web
 - Inicio nativo: saludo, fecha, familia (foto, en casa o fuera y desde cuándo), clima con pronóstico de 5 días
 
+## v0.61.2 (2026-11-16) — Widget del Edge con datos
+- El widget del Ford Edge salía «Sin datos»: usaba la copia del resumen guardada (24 h) de antes de las claves del Edge.
+  La copia nueva se descarta si le falta el dato que el widget necesita
+
 ## v0.61.1 (2026-11-15) — Distribución en vivo en W · A · V
 - Energía → Total → **Distribución en vivo** tiene un selector **W · A · V**: corriente y voltaje medidos donde la rama es
   un canal del medidor (Depto) y, en el resto, W ÷ voltaje del empalme. Tocar el empalme o una rama abre el gráfico de la
