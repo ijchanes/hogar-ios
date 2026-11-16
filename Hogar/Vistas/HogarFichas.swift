@@ -397,24 +397,58 @@ struct FlujoEnergia: View {
     @Environment(Casa.self) private var casa
     @Environment(Navegador.self) private var nav
     let n: Nodo
+    /// W · A · V (2026-11-15, pedido del dueño; reemplaza a «Corriente del empalme»): corriente y voltaje medidos donde la rama
+    /// es un canal del medidor; si no, W ÷ voltaje del empalme y el voltaje del empalme. Las barras siguen siendo la potencia
+    @AppStorage("flujo.unidad") private var unidad = "W"
+
+    private func num(_ e: String?) -> Double? { e.flatMap { casa.e($0)?.numero } }
+
+    private func valor(_ w: Double, _ x: Nodo) -> String {
+        let volt = num(n.s("voltaje")) ?? 220
+        switch unidad {
+        case "A":
+            let a = num(x.s("corriente")) ?? w / volt
+            return Fmt.num(a, a < 10 ? 1 : 0) + " A"
+        case "V":
+            return (num(x.s("voltaje")) ?? num(n.s("voltaje"))).map { "\(Int($0.rounded())) V" } ?? "–"
+        default:
+            return Fmt.watts(w)
+        }
+    }
+
+    /// al tocar: el gráfico de la magnitud elegida si la rama la mide; si no, el de su potencia
+    private func abrir(_ x: Nodo) -> String? {
+        let m = unidad == "A" ? x.s("corriente") : unidad == "V" ? x.s("voltaje") : nil
+        return m ?? x.s("abrir") ?? x.s("entidad")
+    }
 
     var body: some View {
         let o = n.n("origen") ?? [:]
         let total = max(casa.e(o.s("entidad"))?.numero ?? 0, 1)
         VStack(alignment: .leading, spacing: 8) {
-            if let t = n.s("titulo") { Text(t).font(.subheadline.weight(.semibold)).padding(.horizontal, 4) }
+            HStack {
+                if let t = n.s("titulo") { Text(t).font(.subheadline.weight(.semibold)) }
+                Spacer()
+                if n.s("voltaje") != nil {
+                    Picker("Unidad", selection: $unidad) { ForEach(["W", "A", "V"], id: \.self) { Text($0).tag($0) } }
+                        .pickerStyle(.segmented).frame(width: 130)
+                }
+            }
+            .padding(.horizontal, 4)
             Tarjeta(padding: 12) {
                 VStack(spacing: 10) {
-                    Button { nav.entidad = o.s("abrir") ?? o.s("entidad") } label: {
+                    Button { nav.entidad = abrir(o) } label: {
                         HStack(spacing: 10) {
                             Icono(nombre: o.s("icono") ?? "mdi:transmission-tower", tam: 20).foregroundStyle(.white)
                                 .frame(width: 36, height: 36).background(Color.hogar(o.s("color") ?? "orange"), in: RoundedRectangle(cornerRadius: 10))
                             VStack(alignment: .leading) {
                                 Text(o.s("nombre") ?? "Empalme").font(.headline)
-                                Text("Distribución en tiempo real").font(.caption).foregroundStyle(.secondary)
+                                Text(unidad == "A" ? "Corriente por rama" : unidad == "V" ? "Voltaje por rama" : "Distribución en tiempo real")
+                                    .font(.caption).foregroundStyle(.secondary)
                             }
                             Spacer()
-                            Text(Fmt.watts(casa.e(o.s("entidad"))?.numero)).font(.title3.bold()).foregroundStyle(Color.hogar(o.s("color") ?? "orange"))
+                            Text(valor(casa.e(o.s("entidad"))?.numero ?? 0, o)).font(.title3.bold()).monospacedDigit()
+                                .foregroundStyle(Color.hogar(o.s("color") ?? "orange"))
                         }
                         .padding(10)
                         .background(Color.hogar(o.s("color") ?? "orange").opacity(0.10), in: RoundedRectangle(cornerRadius: 14))
@@ -427,7 +461,7 @@ struct FlujoEnergia: View {
                         let f = x.nodo
                         let w = f["resto"] as? Bool == true ? max(0, (casa.e(o.s("entidad"))?.numero ?? 0) - medidas)
                                                             : max(0, casa.e(f.s("entidad"))?.numero ?? 0)
-                        Button { nav.entidad = f.s("abrir") ?? f.s("entidad") } label: {
+                        Button { nav.entidad = abrir(f) } label: {
                             HStack(alignment: .top, spacing: 10) {
                                 Rectangle().fill(Color.hogar(f.s("color")).opacity(w > 5 ? 0.8 : 0.25)).frame(width: 2).padding(.leading, 17)
                                 VStack(alignment: .leading, spacing: 6) {
@@ -439,7 +473,7 @@ struct FlujoEnergia: View {
                                                 .font(.caption2).foregroundStyle(.secondary)
                                         }
                                         Spacer()
-                                        Text(Fmt.watts(w)).font(.subheadline.bold()).monospacedDigit()
+                                        Text(valor(w, f)).font(.subheadline.bold()).monospacedDigit()
                                     }
                                     GeometryReader { g in
                                         ZStack(alignment: .leading) {

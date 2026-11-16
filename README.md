@@ -28,6 +28,11 @@ de verdad, no un envoltorio web). Distribución: Apple Developer Program → ins
   y sus controles por dominio; las fichas con `hogar_detalle` abren sus pestañas del web
 - Inicio nativo: saludo, fecha, familia (foto, en casa o fuera y desde cuándo), clima con pronóstico de 5 días
 
+## v0.61.1 (2026-11-15) — Distribución en vivo en W · A · V
+- Energía → Total → **Distribución en vivo** tiene un selector **W · A · V**: corriente y voltaje medidos donde la rama es
+  un canal del medidor (Depto) y, en el resto, W ÷ voltaje del empalme. Tocar el empalme o una rama abre el gráfico de la
+  magnitud elegida. Reemplaza a la sección «Corriente del empalme», que se quitó
+
 ## v0.61.0 (2026-11-15) — Plantas: riego y cuidados
 - **Riego según el estado**: el botón grande («La regué» / «Rellené el depósito») aparece solo cuando la planta pide agua o
   está casi seca. «Último riego» y la fila **Riegos** abren el historial: cada riego dice si lo anotaste tú o lo detectó el
