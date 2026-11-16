@@ -703,7 +703,8 @@ struct WallboxPanel: View {
     static let estados = ["Charging": "Cargando", "Ready": "Listo", "Disconnected": "Desconectado",
                           "Connected: waiting car demand": "Esperando al auto", "Paused by user": "En pausa",
                           "Scheduled": "Programado", "Locked": "Bloqueado", "Waiting for next schedule": "Programado",
-                          "Error": "Error", "Updating": "Actualizando"]
+                          "Error": "Error", "Updating": "Actualizando", "Waiting for car demand": "Esperando al auto",
+                          "Waiting": "Esperando", "Waiting in queue by Power Sharing": "En cola", "Waiting in queue by Power Boost": "En cola"]
 
     static func amperes(_ casa: Casa, _ wb: Manifiesto.Ahora.Wallbox) -> String {
         let w = casa.e(wb.p)?.numero ?? 0
@@ -718,6 +719,7 @@ struct WallboxPanel: View {
             let w = casa.e(wb.p)?.numero ?? 0
             let cols = [GridItem(.flexible(), spacing: 10), GridItem(.flexible(), spacing: 10), GridItem(.flexible(), spacing: 10)]
             VStack(alignment: .leading, spacing: 16) {
+                ControlCarga(wb: wb, siempre: true)
                 LazyVGrid(columns: cols, spacing: 10) {
                     Ficha(icono: "mdi:ev-station", valor: Fmt.watts(w), etiqueta: w > 200 ? "Cargando" : "Sin cargar",
                           color: .hogar("green"), activa: w > 200)
@@ -759,5 +761,96 @@ struct WallboxPanel: View {
                 }
             }
         }
+    }
+}
+
+
+/// Cargar el auto desde la app (2026-11-15, pedido del dueño: «quiero cargar el auto que está enchufado y no puedo desde la
+/// app»). Con el auto enchufado y sin cargar: «Cargar ahora» (confirma con la tarifa del momento; el horario del Wallbox
+/// sigue para las próximas cargas). Cargando: «Pausar» y «Volver al horario». Scripts de hogar_paquete.wallbox_control().
+/// Va en la tarjeta del auto del Inicio y en el panel del Wallbox (`siempre`: también dice cuando no hay auto).
+struct ControlCarga: View {
+    @Environment(Casa.self) private var casa
+    let wb: Manifiesto.Ahora.Wallbox
+    var siempre = false
+    @State private var confirmar = false
+    @State private var pedido: (accion: String, t: Date)?
+
+    static let sinAuto: Set<String> = ["Ready", "Disconnected", "Error", "Updating", "unknown", "unavailable"]
+
+    var body: some View {
+        if let cargar = wb.cargar {
+            let estado = wb.estado.flatMap { casa.e($0)?.estado } ?? ""
+            let enchufado = wb.enchufado.flatMap { casa.e($0)?.estado }.map { $0 == "on" } ?? !Self.sinAuto.contains(estado)
+            let cargando = estado == "Charging" || (casa.e(wb.p)?.numero ?? 0) > 200
+            // lo pedido se muestra «en curso» hasta que el Wallbox lo informe (su nube tarda 1–2 min) o pasen 3 min
+            let enCurso = pedido.flatMap { p -> String? in
+                guard Date().timeIntervalSince(p.t) < 180 else { return nil }
+                if p.accion == "cargar" && cargando { return nil }
+                if p.accion == "pausar" && !cargando { return nil }
+                return p.accion
+            }
+            if enchufado || siempre {
+                HStack(spacing: 10) {
+                    Image(systemName: enchufado ? "powerplug.fill" : "powerplug")
+                        .font(.system(size: 16, weight: .semibold))
+                        .foregroundStyle(enchufado ? Color.hogar("green") : .secondary)
+                        .frame(width: 30, height: 30)
+                        .background((enchufado ? Color.hogar("green") : Color.secondary).opacity(0.14), in: Circle())
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text(enchufado ? "Enchufado" : "Sin auto enchufado").font(.subheadline.weight(.semibold))
+                        Text(enCurso == "cargar" ? "Iniciando la carga…" : enCurso == "pausar" ? "Pausando…" : enCurso == "horario" ? "Volviendo al horario…"
+                             : WallboxPanel.estados[estado] ?? estado)
+                            .font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                    }
+                    Spacer(minLength: 6)
+                    if enchufado {
+                        if cargando {
+                            if let pausar = wb.pausar {
+                                boton("Pausar", "pause.fill", .hogar("amber"), ocupado: enCurso != nil) { pedir("pausar", pausar) }
+                            }
+                        } else {
+                            boton("Cargar ahora", "bolt.fill", .hogar("green"), ocupado: enCurso != nil) { confirmar = true }
+                        }
+                        if let horario = wb.horario, cargando || estado == "Paused by user" {
+                            boton("Horario", "calendar.badge.clock", .hogar("blue"), ocupado: enCurso != nil) { pedir("horario", horario) }
+                        }
+                    }
+                }
+                .padding(10)
+                .background(Color.hogar("green").opacity(enchufado && !cargando ? 0.08 : 0), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                .confirmationDialog("¿Cargar el auto ahora?", isPresented: $confirmar, titleVisibility: .visible) {
+                    Button("Cargar ahora") { pedir("cargar", cargar) }
+                    Button("Cancelar", role: .cancel) {}
+                } message: {
+                    Text(textoTarifa + "No espera el horario del Wallbox; la programación sigue para las próximas cargas.")
+                }
+            }
+        }
+    }
+
+    /// «Tarifa ahora: Punta · $210/kWh. » (el tramo «Valle» se muestra «Día», como en la boleta)
+    private var textoTarifa: String {
+        guard let t = wb.tarifa.flatMap({ casa.e($0) }), !["unknown", "unavailable"].contains(t.estado) else { return "" }
+        let tramo = t.estado == "Valle" ? "Día" : t.estado
+        let precio = t.num("precio").map { " · $\(Fmt.num($0))/kWh" } ?? ""
+        return "Tarifa ahora: \(tramo)\(precio). "
+    }
+
+    private func pedir(_ accion: String, _ script: String) {
+        pedido = (accion, Date())
+        casa.servicio("script", "turn_on", entidad: script)
+    }
+
+    private func boton(_ titulo: String, _ simbolo: String, _ color: Color, ocupado: Bool, _ accion: @escaping () -> Void) -> some View {
+        Button(action: accion) {
+            Label(titulo, systemImage: simbolo)
+                .font(.caption.weight(.semibold))
+                .padding(.horizontal, 11).padding(.vertical, 7)
+                .foregroundStyle(.white)
+                .background(color, in: Capsule())
+        }
+        .buttonStyle(.tocable)
+        .disabled(ocupado)
     }
 }

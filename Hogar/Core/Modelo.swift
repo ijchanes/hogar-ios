@@ -251,6 +251,9 @@ struct Manifiesto: Decodable {
         struct Wallbox: Decodable {
             let p: String
             let v, max, sesion_kwh, sesion_km, estado, kwh: String?
+            /// control de la carga (2026-11-15, ≥ 0.60.0): auto enchufado (binary_sensor), interruptor de la integración,
+            /// scripts cargar / pausar / volver al horario y la tarifa del momento (para confirmar)
+            let enchufado, carga, cargar, pausar, horario, tarifa: String?
         }
     }
 

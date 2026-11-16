@@ -28,6 +28,15 @@ de verdad, no un envoltorio web). Distribución: Apple Developer Program → ins
   y sus controles por dominio; las fichas con `hogar_detalle` abren sus pestañas del web
 - Inicio nativo: saludo, fecha, familia (foto, en casa o fuera y desde cuándo), clima con pronóstico de 5 días
 
+## v0.60.0 (2026-11-15) — Cargar el auto desde la app
+- Tarjeta del auto en el Inicio y panel del Wallbox: con el auto enchufado dice «Enchufado · Programado / En pausa…» y trae
+  **«Cargar ahora»** (confirma con el tramo y precio de la tarifa del momento; no espera el horario del Wallbox, que sigue
+  para las próximas cargas). Cargando: **«Pausar»** y **«Horario»** (vuelve a la programación)
+- Usa `script.hogar_wallbox_cargar` / `_pausar` / `_horario` y `binary_sensor.wallbox_auto_enchufado` del paquete Hogar
+  (manifiesto `ahora.wallbox`); cada acción queda en la Actividad
+- El aviso de CarPlay que no sale (sin señal en el subterráneo) ya no se pierde: se guarda el último y se reintenta con la
+  cola al volver la red (antes el Audi quedaba «Encendido» estacionado)
+
 ## v0.59.1 (2026-11-15) — Tiles tocables completos
 - Todo tile, ficha y fila responde en toda su superficie (antes solo sobre el texto o el ícono): estilo `.tocable` en lugar de
   `.plain` en toda la app (`Componentes.swift`); el borde de los tiles también abre/ejecuta

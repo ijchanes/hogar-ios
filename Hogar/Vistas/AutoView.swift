@@ -142,6 +142,14 @@ struct AutoResumen: View {
 
     var body: some View {
         let l = LecturaAuto(a, casa)
+        VStack(alignment: .leading, spacing: 10) {
+            tarjeta(l)
+            // cargar desde aquí con el auto enchufado (2026-11-15): fuera del botón de la tarjeta, que navega al Auto
+            if a.tipo != "gasolina", a.id == nil || a.id == "q6", let wb = casa.manifiesto?.ahora?.wallbox { ControlCarga(wb: wb) }
+        }
+    }
+
+    private func tarjeta(_ l: LecturaAuto) -> some View {
         Button { if let id = a.id { casa.autoSel = id }; nav?.ruta.append(.nativa("auto")) } label: {
             VStack(alignment: .leading, spacing: 10) {
                 HStack(spacing: 6) {

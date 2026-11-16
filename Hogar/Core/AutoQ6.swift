@@ -77,6 +77,9 @@ final class AutoQ6: NSObject {
     @ObservationIgnored private var token: (base: URL, access: String, vence: Date)?
     @ObservationIgnored private let monitorRed = NWPathMonitor()
     @ObservationIgnored private var pendientes: [[String: Any]] = []
+    /// último CarPlay que no se pudo avisar (2026-11-15: en el subterráneo sin señal se perdió la desconexión y la casa
+    /// siguió viendo el Audi «encendido» horas). Solo vale el último; se reintenta con la cola, al volver la red
+    @ObservationIgnored private var carplayPendiente: [String: Any]?
     /// Una sola vuelta vacía la cola: el GPS y el OBD llaman a `reportar` a la vez y dos vueltas mandaban el mismo
     /// dato y el segundo `removeFirst` caía sobre la cola vacía (cierre de la 0.14.2, 31-oct)
     @ObservationIgnored private var vaciando = false
@@ -569,6 +572,9 @@ final class AutoQ6: NSObject {
         if ["obd", "gps", "explorar"].contains(datos["tipo"] as? String ?? "") {
             pendientes.append(datos)
             if pendientes.count > Self.maxPendientes { pendientes.removeFirst(pendientes.count - Self.maxPendientes) }
+        } else if datos["tipo"] as? String == "carplay" {
+            carplayPendiente = datos   // reemplaza a cualquiera anterior: solo importa el último estado
+            if await enviar(datos) { carplayPendiente = nil }
         } else {
             guard await enviar(datos) else { return }
         }
@@ -579,7 +585,8 @@ final class AutoQ6: NSObject {
     /// Sube lo guardado (hasta 40 por vez). Además de cada lectura nueva, se llama al volver la red, al abrir la app y cada
     /// minuto con cola (13-nov: con el auto apagado nada nuevo empujaba la cola y quedaban «5 por enviar» estando en casa).
     func vaciarCola() async {
-        guard !vaciando, !pendientes.isEmpty else { porEnviar = pendientes.count; return }
+        guard !vaciando else { return }
+        guard !pendientes.isEmpty else { porEnviar = 0; await enviarCarplayPendiente(); return }
         vaciando = true
         defer { vaciando = false }
         var enviados = 0
@@ -590,6 +597,16 @@ final class AutoQ6: NSObject {
         }
         porEnviar = pendientes.count
         guardarPendientes()
+        await enviarCarplayPendiente()
+    }
+
+    /// CarPlay atrasado sigue siendo la verdad: va después del GPS de la cola. Si mientras tanto cambió, queda el nuevo
+    private func enviarCarplayPendiente() async {
+        guard let c = carplayPendiente else { return }
+        guard await enviar(c) else { return }
+        if let ahora = carplayPendiente, ahora["conectado"] as? Bool == c["conectado"] as? Bool, ahora["auto"] as? String == c["auto"] as? String {
+            carplayPendiente = nil
+        }
     }
 
     private func vigilarCola() {
