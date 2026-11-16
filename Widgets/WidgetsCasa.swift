@@ -352,14 +352,18 @@ extension HumedadSitio {
 // MARK: - Audi Q6
 
 struct ProveedorAuto: TimelineProvider {
-    func placeholder(in context: Context) -> EntradaDe<AutoEstado> { EntradaDe(date: .now, dato: .ejemplo, vieja: false) }
+    var cual = "q6"
+    private var clave: String { cual == "q6" ? "auto" : "auto.\(cual)" }
+    func placeholder(in context: Context) -> EntradaDe<AutoEstado> {
+        EntradaDe(date: .now, dato: cual == "edge" ? .ejemploEdge : .ejemplo, vieja: false)
+    }
     func getSnapshot(in context: Context, completion: @escaping (EntradaDe<AutoEstado>) -> Void) {
         if context.isPreview { completion(placeholder(in: context)); return }
-        Task { completion(await entrada("auto") { await Lector.leerAuto() }) }
+        Task { completion(await entrada(clave) { await Lector.leerAuto(cual) }) }
     }
     func getTimeline(in context: Context, completion: @escaping (Timeline<EntradaDe<AutoEstado>>) -> Void) {
         Task {
-            let e = await entrada("auto") { await Lector.leerAuto() }
+            let e = await entrada(clave) { await Lector.leerAuto(cual) }
             // cargando: más seguido (iOS igual decide)
             let prox = Date.now.addingTimeInterval(e.dato?.cargando == true ? 10 * 60 : 15 * 60)
             completion(Timeline(entries: [e], policy: .after(prox)))
@@ -380,9 +384,30 @@ struct AutoWidget: Widget {
     }
 }
 
+/// Ford Edge ST (2026-11-15, pedido del dueño): el mismo widget del Audi con la bencina (% del estanque) y su autonomía.
+struct FordEdgeWidget: Widget {
+    var body: some WidgetConfiguration {
+        StaticConfiguration(kind: "ford-edge", provider: ProveedorAuto(cual: "edge")) { e in
+            VistaAuto(e: e, edge: true).containerBackground(for: .widget) {
+                FondoWidgetLiquidGlass(tinte: .blue)
+            }
+        }
+        .configurationDisplayName("Ford Edge ST")
+        .description("Bencina, autonomía y si está en marcha.")
+        .supportedFamilies([.systemSmall, .accessoryRectangular, .accessoryCircular])
+    }
+}
+
 struct VistaAuto: View {
     let e: EntradaDe<AutoEstado>
+    var edge = false
     @Environment(\.widgetFamily) private var familia
+
+    @ViewBuilder private func logo(_ tam: CGFloat) -> some View {
+        if edge { Image(systemName: "car.side.fill").font(.system(size: tam)) } else { LogoAudi(tam: tam) }
+    }
+    private var nombreCorto: String { edge ? "Edge" : "Q6" }
+    private var nombreLargo: String { edge ? "Ford Edge ST" : "Audi Q6" }
 
     var body: some View {
         if let d = e.dato {
@@ -390,12 +415,13 @@ struct VistaAuto: View {
             switch familia {
             case .accessoryCircular:
                 Gauge(value: min(100, carga), in: 0...100) {
-                    if d.cargando { Image(systemName: "bolt.fill") } else { AnillosAudi().frame(width: 20, height: 7) }
+                    if edge { Image(systemName: "fuelpump.fill") }
+                    else if d.cargando { Image(systemName: "bolt.fill") } else { AnillosAudi().frame(width: 20, height: 7) }
                 } currentValueLabel: { Text("\(Int(carga.rounded()))") }
                 .gaugeStyle(.accessoryCircular)
             case .accessoryRectangular:
                 VStack(alignment: .leading, spacing: 1) {
-                    Label { Text("Audi Q6") } icon: { LogoAudi(tam: 11) }.font(.caption)
+                    Label { Text(nombreLargo) } icon: { logo(11) }.font(.caption)
                     Text("\(Int(carga.rounded())) % · \(km(d.autonomia))")
                         .font(.system(.body, design: .rounded).weight(.semibold)).monospacedDigit()
                     Label(estado(d), systemImage: d.cargando ? "bolt.fill" : d.enMarcha ? "road.lanes" : "parkingsign")
@@ -404,15 +430,16 @@ struct VistaAuto: View {
             default:
                 VStack(alignment: .leading, spacing: 4) {
                     HStack {
-                        Label { Text("Q6") } icon: { LogoAudi(tam: 14) }.font(.caption.weight(.semibold))
+                        Label { Text(nombreCorto) } icon: { logo(14) }.font(.caption.weight(.semibold))
                         Spacer(minLength: 0)
+                        if edge { Image(systemName: "fuelpump.fill").font(.caption2).foregroundStyle(.secondary) }
                     }
                     HStack(alignment: .firstTextBaseline, spacing: 2) {
                         Text("\(Int(carga.rounded()))").font(.system(.largeTitle, design: .rounded).weight(.semibold))
                         Text("%").font(.title3.weight(.semibold)).foregroundStyle(.secondary)
                     }
                     .monospacedDigit()
-                    ProgressView(value: min(1, carga / 100)).tint(carga < 20 ? .red : .green)
+                    ProgressView(value: min(1, carga / 100)).tint(carga < 20 ? .red : edge ? .orange : .green)
                     Text(km(d.autonomia)).font(.caption.weight(.medium)).monospacedDigit()
                     Spacer(minLength: 0)
                     Label(estado(d), systemImage: d.cargando ? "bolt.fill" : d.enMarcha ? "road.lanes" : "parkingsign")
@@ -441,6 +468,8 @@ struct VistaAuto: View {
 extension AutoEstado {
     static let ejemplo = AutoEstado(carga: 75.5, autonomia: 361, enMarcha: false, wallboxW: 0,
                                     lectura: .now.addingTimeInterval(-3 * 3600), consumo: 19.8)
+    static let ejemploEdge = AutoEstado(carga: 62, autonomia: 410, enMarcha: false, wallboxW: nil,
+                                        lectura: .now.addingTimeInterval(-5 * 3600), consumo: 8.4)
 }
 
 // MARK: - Estado de la casa

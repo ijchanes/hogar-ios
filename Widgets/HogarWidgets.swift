@@ -12,6 +12,7 @@ struct HogarWidgets: WidgetBundle {
         EnergiaCasaWidget()   // 2026-10-31: WidgetsCasa.swift
         HumedadWidget()
         AutoWidget()
+        FordEdgeWidget()   // 2026-11-15
         EstadoCasaWidget()
         ConsumoEnVivoWidget()
         WallboxEnVivoWidget()

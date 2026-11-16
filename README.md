@@ -28,6 +28,10 @@ de verdad, no un envoltorio web). Distribución: Apple Developer Program → ins
   y sus controles por dominio; las fichas con `hogar_detalle` abren sus pestañas del web
 - Inicio nativo: saludo, fecha, familia (foto, en casa o fuera y desde cuándo), clima con pronóstico de 5 días
 
+## v0.60.2 (2026-11-15) — Widget del Ford Edge
+- Widget **Ford Edge ST** (cuadrado, rectangular y circular de la pantalla bloqueada): % de bencina, autonomía y si está en
+  marcha; el mismo diseño del de Audi Q6. Lee `edge_*` del resumen del manifiesto
+
 ## v0.60.1 (2026-11-15) — Consumos reordenados
 - Consumos: **Ropa** (lavadora, secadora y plancha; reemplaza a Lavado, Secado y Planchado), el **lavavajillas en Cocina** y
   «Otros» pasa a llamarse **Dispositivos**. Los ciclos («N ciclos en 30 días · ≈ $ por ciclo») se marcan por equipo

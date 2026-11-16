@@ -127,12 +127,18 @@ enum Lector {
     }
 
     /// El Audi (solo Terralta tiene `auto_*` en el resumen); sin ubicación a propósito (es del dueño).
-    static func leerAuto() async -> AutoEstado? {
+    /// `cual`: «q6» (el Audi, con el wallbox) o «edge» (Ford Edge ST: `carga` = % de bencina, sin wallbox; 2026-11-15)
+    static func leerAuto(_ cual: String = "q6") async -> AutoEstado? {
         let s = Sitio.terralta
-        guard let c = await conectar(s), let r = await resumen(s, c), r.auto_carga != nil else { return nil }
-        let tpl = "{{ {'carga': \(num(r.auto_carga)), 'autonomia': \(num(r.auto_autonomia)), "
-            + "'marcha': \(r.auto_marcha.map { "is_state('\($0)', 'on')" } ?? "false"), 'wb': \(num(r.wallbox)), "
-            + "'lectura': \(r.auto_lectura.map { "states('\($0)')" } ?? "none"), 'consumo': \(num(r.auto_consumo))} | tojson }}"
+        guard let c = await conectar(s), let r = await resumen(s, c) else { return nil }
+        let edge = cual == "edge"
+        let (carga, autonomia, marcha, lect, consumo) = edge
+            ? (r.edge_carga, r.edge_autonomia, r.edge_marcha, r.edge_lectura, r.edge_consumo)
+            : (r.auto_carga, r.auto_autonomia, r.auto_marcha, r.auto_lectura, r.auto_consumo)
+        guard carga != nil else { return nil }
+        let tpl = "{{ {'carga': \(num(carga)), 'autonomia': \(num(autonomia)), "
+            + "'marcha': \(marcha.map { "is_state('\($0)', 'on')" } ?? "false"), 'wb': \(edge ? "none" : num(r.wallbox)), "
+            + "'lectura': \(lect.map { "states('\($0)')" } ?? "none"), 'consumo': \(num(consumo))} | tojson }}"
         guard let j = await plantilla(c, tpl) else { return nil }
         let lectura = (j["lectura"] as? String).flatMap { ISO8601DateFormatter().date(from: $0) }
         return AutoEstado(carga: j["carga"] as? Double, autonomia: j["autonomia"] as? Double,
@@ -202,6 +208,7 @@ enum Lector {
         let kwh_mes, gasto_mes, curva, deshumidificador, deshum_w, deshum_kwh_mes: String?
         let temp, hum, ventanas, luces, puerta: String?
         let auto_carga, auto_autonomia, auto_marcha, auto_lectura, auto_consumo: String?
+        let edge_carga, edge_autonomia, edge_marcha, edge_lectura, edge_consumo: String?   // Ford Edge ST (2026-11-15)
         let humedades: [[String]]?
         let consumos: [Consumo]?
     }
