@@ -28,6 +28,10 @@ de verdad, no un envoltorio web). Distribución: Apple Developer Program → ins
   y sus controles por dominio; las fichas con `hogar_detalle` abren sus pestañas del web
 - Inicio nativo: saludo, fecha, familia (foto, en casa o fuera y desde cuándo), clima con pronóstico de 5 días
 
+## v0.62.1 (2026-11-16) — «Ahora» con el diseño de la Distribución en vivo
+- La tarjeta de Energía → Total deja de ser tabla: caja del mes (como la del Empalme) y una caja por consumo con su
+  línea, ícono, W ahora, «Hoy · Mes · kWh» y la barra de su parte del gasto del mes; colores de la Distribución (azul, verde)
+
 ## v0.62.0 (2026-11-16) — Energía: «Ahora · hoy · mes»
 - Energía → Total: las 7 fichas grandes se reemplazan por una tarjeta horizontal: una fila por consumo (Casa, Wallbox) con
   Ahora (W) · Hoy · Mes (kWh y $), fila Total y la barra partida casa | wallbox como la Distribución en vivo. Tocar abre

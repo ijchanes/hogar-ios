@@ -406,58 +406,69 @@ struct ResumenEnergia: View {
     private func nums(_ x: Any?) -> [Double] { (x as? [Any] ?? []).map { ($0 as? NSNumber)?.doubleValue ?? 0 } }
 
     var body: some View {
+        // mismo lenguaje que la Distribución en vivo (2026-11-16, pedido del dueño: «la tabla parecía un Excel»)
         let fs = n.ns("fichas")
         let totW = vivo.reduce(0, +)
-        let t = casa.e(n.s("tarifa"))
-        let tramo = t.map { $0.estado == "Valle" ? "Día" : $0.estado }
+        let mesTot = filas.reduce(0) { $0 + ($1.count > 3 ? $1[3] : 0) }
+        let naranja = Color.hogar("orange")
         Tarjeta(padding: 12) {
-            VStack(spacing: 0) {
-                fila(Text(t?.num("precio").map { "$\(Int($0.rounded()))/kWh" } ?? (tramo ?? ""))
-                        .font(.caption2.weight(.semibold)).foregroundStyle(.secondary),
-                     Text("Ahora"), Text("Hoy"), Text("Mes"), cabecera: true)
-                    .padding(.bottom, 6)
-                Divider()
-                ForEach(fs.indices, id: \.self) { i in
-                    let f = fs[i], x = i < filas.count ? filas[i] : nil
-                    BotonDetalle(ficha: f) {
-                        fila(HStack(spacing: 8) {
-                                Icono(nombre: f.s("icono") ?? "mdi:flash", tam: 18).foregroundStyle(Color.hogar(f.s("color")))
-                                Text(f.s("nombre") ?? "").font(.subheadline.weight(.semibold)).lineLimit(1).minimumScaleFactor(0.8)
-                             },
-                             Text(i < vivo.count ? Fmt.watts(vivo[i]) : "–").font(.subheadline.weight(.semibold)),
-                             celda(x.map { kwh($0[0]) }, x.map { clp($0[1]) }),
-                             celda(x.map { kwh($0[2]) }, x.map { clp($0[3]) }))
-                        .padding(.vertical, 8)
-                    }
-                    Divider()
-                }
+            VStack(spacing: 10) {
                 BotonDetalle(ficha: ["nombre": "Costo", "detalle": n["detalle_total"] as Any]) {
-                    fila(Text("Total").font(.subheadline.weight(.bold)),
-                         Text(Fmt.watts(totW)).font(.subheadline.weight(.semibold)),
-                         celda(total.map { clp($0[1]) }, total.map { kwh($0[0]) }),
-                         celda(total.map { clp($0[3]) }, total.map { kwh($0[2]) }))
-                    .padding(.top, 8)
-                }
-                if fs.count > 1, totW > 0 {
-                    GeometryReader { g in
-                        HStack(spacing: 0) {
-                            ForEach(fs.indices, id: \.self) { i in
-                                Rectangle().fill(Color.hogar(fs[i].s("color")))
-                                    .frame(width: g.size.width * (i < vivo.count ? vivo[i] : 0) / totW)
-                            }
-                        }
-                    }
-                    .frame(height: 7).background(.quaternary).clipShape(Capsule()).padding(.top, 10)
-                    HStack(spacing: 12) {
-                        ForEach(fs.indices, id: \.self) { i in
-                            HStack(spacing: 4) {
-                                Circle().fill(Color.hogar(fs[i].s("color"))).frame(width: 7, height: 7)
-                                Text("\(fs[i].s("nombre") ?? "") \(Int(((i < vivo.count ? vivo[i] : 0) / totW * 100).rounded())) %")
+                    HStack(spacing: 10) {
+                        Icono(nombre: "mdi:calendar-month", tam: 20).foregroundStyle(.white)
+                            .frame(width: 36, height: 36).background(naranja, in: RoundedRectangle(cornerRadius: 10))
+                        VStack(alignment: .leading, spacing: 1) {
+                            Text("Este mes").font(.caption.weight(.semibold)).foregroundStyle(.secondary)
+                            Text(total.map { clp($0[3]) } ?? "…").font(.title3.bold()).monospacedDigit()
+                            if let t = total {
+                                Text("\(kwh(t[2])) · hoy \(clp(t[1])) · \(kwh(t[0]))").font(.caption2).foregroundStyle(.secondary)
                             }
                         }
                         Spacer()
+                        VStack(alignment: .trailing, spacing: 0) {
+                            Text(Fmt.watts(totW)).font(.headline.bold()).monospacedDigit().foregroundStyle(naranja)
+                            Text("ahora").font(.caption2).foregroundStyle(.secondary)
+                        }
                     }
-                    .font(.caption2).foregroundStyle(.secondary).padding(.top, 5)
+                    .padding(10)
+                    .background(naranja.opacity(0.10), in: RoundedRectangle(cornerRadius: 14))
+                }
+                ForEach(fs.indices, id: \.self) { i in
+                    let f = fs[i], x = i < filas.count ? filas[i] : nil
+                    let col = Color.hogar(f.s("color"))
+                    let w = i < vivo.count ? vivo[i] : nil
+                    let pct = x.map { mesTot > 0 ? $0[3] / mesTot : 0 } ?? 0
+                    BotonDetalle(ficha: f) {
+                        HStack(alignment: .top, spacing: 10) {
+                            Rectangle().fill(col.opacity(0.8)).frame(width: 2).padding(.leading, 17)
+                            VStack(alignment: .leading, spacing: 6) {
+                                HStack(spacing: 8) {
+                                    Icono(nombre: f.s("icono") ?? "mdi:flash", tam: 17).foregroundStyle(col)
+                                        .frame(width: 28, height: 28).background(col.opacity(0.15), in: RoundedRectangle(cornerRadius: 8))
+                                    VStack(alignment: .leading, spacing: 0) {
+                                        Text(f.s("nombre") ?? "").font(.subheadline.weight(.semibold))
+                                        Text(x.map { "Hoy \(clp($0[1])) · Mes \(clp($0[3])) · \(kwh($0[2]))" } ?? (f.s("sub") ?? ""))
+                                            .font(.caption2).foregroundStyle(.secondary).lineLimit(1).minimumScaleFactor(0.85)
+                                    }
+                                    Spacer()
+                                    VStack(alignment: .trailing, spacing: 0) {
+                                        Text(w.map { Fmt.watts($0) } ?? "–").font(.subheadline.bold()).monospacedDigit()
+                                        Text((w ?? 0) > 10 ? "ahora" : "en espera").font(.caption2).foregroundStyle(.secondary)
+                                    }
+                                }
+                                GeometryReader { g in
+                                    ZStack(alignment: .leading) {
+                                        Capsule().fill(.quaternary)
+                                        Capsule().fill(col).frame(width: max(3, g.size.width * min(1, pct)))
+                                    }
+                                }
+                                .frame(height: 5)
+                                if x != nil {
+                                    Text("\(Int((pct * 100).rounded())) % del gasto del mes").font(.caption2).foregroundStyle(.secondary)
+                                }
+                            }
+                        }
+                    }
                 }
             }
         }
@@ -478,26 +489,6 @@ struct ResumenEnergia: View {
     private func kwh(_ v: Double) -> String { Fmt.num(v, v < 10 ? 1 : 0) + " kWh" }
     private func clp(_ v: Double) -> String { pesosCL(v) }
 
-    private func celda(_ arriba: String?, _ abajo: String?) -> some View {
-        VStack(alignment: .trailing, spacing: 1) {
-            Text(arriba ?? "…").font(.subheadline.weight(.semibold))
-            Text(abajo ?? "").font(.caption2).foregroundStyle(.secondary)
-        }
-    }
-
-    private func fila<A: View, B: View, C: View, D: View>(_ a: A, _ b: B, _ c: C, _ d: D, cabecera: Bool = false) -> some View {
-        HStack(spacing: 6) {
-            a.frame(maxWidth: .infinity, alignment: .leading).layoutPriority(1)
-            Group {
-                b.frame(width: 56, alignment: .trailing)
-                c.frame(width: 72, alignment: .trailing)
-                d.frame(width: 80, alignment: .trailing)
-            }
-            .font(cabecera ? .caption2.weight(.semibold) : nil)
-            .foregroundStyle(cabecera ? .secondary : .primary)
-            .monospacedDigit().lineLimit(1).minimumScaleFactor(0.75)
-        }
-    }
 }
 
 /// Distribución eléctrica en vivo: Empalme → Depto / EV / Bodega (mismo diseño del web).
