@@ -191,6 +191,14 @@ final class AutoQ6: NSObject {
         conectar()
     }
 
+    /// «Seguir la carga» (2026-11-16): conecta el adaptador aunque no haya CarPlay. Cargando, el DC/DC del auto mantiene
+    /// los 12 V sobre `encendido`, así que el bucle de lectura sigue solo mientras dure la carga (curva para otto-telemetria)
+    func seguirCarga() {
+        pausaHasta = .distantPast
+        estado = "Buscando el adaptador para seguir la carga…"
+        encender()
+    }
+
     /// Olvida los adaptadores guardados (si se cambian por otros) y busca de nuevo por nombre.
     func olvidarAdaptador() {
         UserDefaults.standard.removeObject(forKey: "auto.periferico")

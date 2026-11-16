@@ -318,12 +318,16 @@ struct AutoDetalle: View {
                         // 2026-11-06 (v0.21, pedido del dueño: «que parezca una app, no un dashboard»): secciones con filas.
                         // v0.22: las secciones (y Recorridos, el gráfico y el Wallbox) se ordenan y ocultan en Editar
                         let el = elegidas(cat)
-                        ForEach(BloqueAuto.visibles(bloques(secs), bloquesRaw)) { b in
+                        // DEBUG (capturas): HOGAR_BLOQUE=<id> deja solo ese bloque
+                        ForEach(BloqueAuto.visibles(bloques(secs), bloquesRaw).filter { b in
+                            ProcessInfo.processInfo.environment["HOGAR_BLOQUE"].map { $0.isEmpty || $0 == b.id } ?? true }) { b in
                             switch b.id {
                             case BloqueAuto.recorridos:
                                 MapaRecorridos(entidad: a.ubicacion ?? "device_tracker.otto_q6", anterior: a.ubicacion_otto)
                             case BloqueAuto.grafico:
                                 GraficoAuto(series: [(a.carga, a.tipo == "gasolina" ? "Combustible" : "Carga", "%", Color.green), (a.autonomia, "Autonomía", "km", Color.blue)])
+                            case BloqueAuto.cargas:
+                                if let c = a.cargas { CargasAuto(c: c) }
                             case BloqueAuto.wallbox:
                                 VStack(alignment: .leading, spacing: 10) {
                                     Text("Wallbox").font(.title3.bold()).padding(.horizontal, 4)
@@ -397,7 +401,7 @@ struct AutoDetalle: View {
     /// v0.22: orden de los bloques de la pantalla; un «-» delante = oculto (p. ej. «viaje,-recorridos,hv,…»)
     @AppStorage("auto.bloques") private var bloquesRaw = ""
     private func bloques(_ secs: [Manifiesto.SeccionAuto]) -> [BloqueAuto] {
-        BloqueAuto.todos(secs, wallbox: a.tipo != "gasolina" && casa.manifiesto?.ahora?.wallbox != nil)
+        BloqueAuto.todos(secs, wallbox: a.tipo != "gasolina" && casa.manifiesto?.ahora?.wallbox != nil, cargas: a.cargas != nil)
     }
     private var rawEfectivo: String {
         if !fichasRaw.isEmpty { return fichasRaw }
@@ -867,9 +871,9 @@ struct EditarBateria: View {
 /// el Wallbox. El orden y lo oculto se guardan en este iPhone (`auto.bloques`); lo nuevo aparece visible al final.
 struct BloqueAuto: Identifiable, Hashable {
     let id, titulo, icono: String
-    static let recorridos = "recorridos", grafico = "grafico", wallbox = "wallbox"
+    static let recorridos = "recorridos", grafico = "grafico", wallbox = "wallbox", cargas = "cargas"
 
-    static func todos(_ secs: [Manifiesto.SeccionAuto], wallbox hayWallbox: Bool) -> [BloqueAuto] {
+    static func todos(_ secs: [Manifiesto.SeccionAuto], wallbox hayWallbox: Bool, cargas hayCargas: Bool = false) -> [BloqueAuto] {
         var r: [BloqueAuto] = []
         for s in secs {
             r.append(BloqueAuto(id: s.id, titulo: s.titulo, icono: s.icono))
@@ -878,6 +882,7 @@ struct BloqueAuto: Identifiable, Hashable {
         if !r.contains(where: { $0.id == recorridos }) { r.insert(BloqueAuto(id: recorridos, titulo: "Recorridos", icono: "mdi:map-outline"), at: 0) }
         r.append(BloqueAuto(id: grafico, titulo: "Carga y autonomía", icono: "mdi:chart-line"))
         if hayWallbox { r.append(BloqueAuto(id: wallbox, titulo: "Wallbox", icono: "mdi:ev-station")) }
+        if hayCargas { r.append(BloqueAuto(id: cargas, titulo: "Cargas", icono: "mdi:ev-plug-ccs2")) }
         return r
     }
 

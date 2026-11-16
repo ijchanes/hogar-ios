@@ -28,6 +28,12 @@ de verdad, no un envoltorio web). Distribución: Apple Developer Program → ins
   y sus controles por dominio; las fichas con `hogar_detalle` abren sus pestañas del web
 - Inicio nativo: saludo, fecha, familia (foto, en casa o fuera y desde cuándo), clima con pronóstico de 5 días
 
+## v0.63.0 (2026-11-16) — Cargas del Audi
+- Auto → **Cargas**: cada carga (DC, AC pública, Wallbox) se registra sola con el OBD; resumen por día/mes/año (cuántas,
+  kWh, $, potencia máxima), lista y hoja con la curva de carga (kW vs %), corrección con la boleta (kWh y total), tipo y
+  nota. Precios de referencia editables (Voltex: $495 − 15 %). **Seguir la carga** lee el auto en el cargador para la
+  curva. Exportar a CSV desde el botón de compartir
+
 ## v0.62.2 (2026-11-16) — Energía más simple
 - Energía → Total: fuera la sección «Ahora» (duplicaba la Distribución). Bajo el Empalme de la Distribución en vivo va una
   línea con el tramo, el precio y el gasto de hoy y del mes (toca = gráfico de costo)
