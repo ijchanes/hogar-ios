@@ -418,6 +418,9 @@ struct FlujoEnergia: View {
         }
     }
 
+    /// corriente de una rama: la medida si es un canal del medidor; si no, W ÷ voltaje del empalme
+    private func amperes(_ w: Double, _ x: Nodo) -> Double { num(x.s("corriente")) ?? w / (num(n.s("voltaje")) ?? 220) }
+
     /// al tocar: el gráfico de la magnitud elegida si la rama la mide; si no, el de su potencia
     private func abrir(_ x: Nodo) -> String? {
         let m = unidad == "A" ? x.s("corriente") : unidad == "V" ? x.s("voltaje") : nil
@@ -431,7 +434,14 @@ struct FlujoEnergia: View {
         let empalme = max(0, casa.e(o.s("entidad"))?.numero ?? 0)
         let sumaRamas = n.ns("fichas").filter { $0["resto"] as? Bool != true }
             .reduce(0.0) { $0 + max(0, casa.e($1.s("entidad"))?.numero ?? 0) }
-        let total = max(empalme, sumaRamas, 1)
+        // sin rama «resto» las ramas cubren el empalme entero (Terralta: Depto + EV + Bodega = canal 1 + canal 0) → su
+        // suma es el total (el canal del empalme se lee en otro instante y su pinza marca ~3 % menos); con «resto», el empalme
+        let cubren = !n.ns("fichas").contains { $0["resto"] as? Bool == true }
+        let total = max(cubren ? sumaRamas : max(empalme, sumaRamas), 1)
+        // «% del empalme» = uso de su capacidad (63 A en Terralta, 2026-11-16, pedido del dueño), aparte del % del consumo
+        let cap = (o["capacidad_a"] as? NSNumber)?.doubleValue ?? 0
+        let empA = max(num(o.s("corriente")) ?? 0, total / (num(n.s("voltaje")) ?? 220))
+        let capPct = { (a: Double) in Int((a / cap * 100).rounded()) }
         VStack(alignment: .leading, spacing: 8) {
             HStack {
                 if let t = n.s("titulo") { Text(t).font(.subheadline.weight(.semibold)) }
@@ -454,13 +464,33 @@ struct FlujoEnergia: View {
                                     .font(.caption).foregroundStyle(.secondary)
                             }
                             Spacer()
-                            Text(valor(max(empalme, sumaRamas), o)).font(.title3.bold()).monospacedDigit()
+                            Text(valor(total, o)).font(.title3.bold()).monospacedDigit()
                                 .foregroundStyle(Color.hogar(o.s("color") ?? "orange"))
                         }
                         .padding(10)
                         .background(Color.hogar(o.s("color") ?? "orange").opacity(0.10), in: RoundedRectangle(cornerRadius: 14))
                     }
                     .buttonStyle(.tocable)
+                    if cap > 0 {
+                        let p = capPct(empA)
+                        VStack(spacing: 4) {
+                            HStack {
+                                Text("Uso del empalme").foregroundStyle(.secondary)
+                                Spacer()
+                                Text("\(p) % de \(Int(cap)) A").bold()
+                            }
+                            .font(.caption).monospacedDigit()
+                            GeometryReader { g in
+                                ZStack(alignment: .leading) {
+                                    Capsule().fill(Color.primary.opacity(0.08))
+                                    Capsule().fill(Color.hogar(p >= 90 ? "red" : p >= 70 ? "amber" : (o.s("color") ?? "orange")))
+                                        .frame(width: max(4, g.size.width * min(1, Double(p) / 100)))
+                                }
+                            }
+                            .frame(height: 6)
+                        }
+                        .padding(.horizontal, 4)
+                    }
                     if n.s("js_costo") != nil {
                         BotonDetalle(ficha: ["nombre": "Costo", "detalle": n["detalle_total"] as Any]) {
                             let t = casa.e(n.s("tarifa"))
@@ -490,8 +520,8 @@ struct FlujoEnergia: View {
                                         Icono(nombre: f.s("icono") ?? "mdi:flash", tam: 17).foregroundStyle(Color.hogar(f.s("color")))
                                         VStack(alignment: .leading, spacing: 0) {
                                             Text(f.s("nombre") ?? "").font(.subheadline.weight(.semibold))
-                                            Text("\(Int((w / total * 100).rounded())) % del consumo · \(w > 5 ? "activo" : "en espera")")
-                                                .font(.caption2).foregroundStyle(.secondary)
+                                            Text("\(Int((w / total * 100).rounded())) % del uso · " + (cap > 0 ? "\(capPct(amperes(w, f))) % del empalme" : w > 5 ? "activo" : "en espera"))
+                                                .font(.caption2).foregroundStyle(.secondary).lineLimit(1).minimumScaleFactor(0.8)
                                         }
                                         Spacer()
                                         Text(valor(w, f)).font(.subheadline.bold()).monospacedDigit()
