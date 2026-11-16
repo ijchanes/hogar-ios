@@ -426,7 +426,12 @@ struct FlujoEnergia: View {
 
     var body: some View {
         let o = n.n("origen") ?? [:]
-        let total = max(casa.e(o.s("entidad"))?.numero ?? 0, 1)
+        // total = el mayor entre el empalme y la suma de las ramas (2026-11-16, como el web): la pinza del empalme de
+        // Terralta lee ~3 % menos que Depto + Bodega y los % no sumaban 100 («93 % del empalme» con el auto sin cargar)
+        let empalme = max(0, casa.e(o.s("entidad"))?.numero ?? 0)
+        let sumaRamas = n.ns("fichas").filter { $0["resto"] as? Bool != true }
+            .reduce(0.0) { $0 + max(0, casa.e($1.s("entidad"))?.numero ?? 0) }
+        let total = max(empalme, sumaRamas, 1)
         VStack(alignment: .leading, spacing: 8) {
             HStack {
                 if let t = n.s("titulo") { Text(t).font(.subheadline.weight(.semibold)) }
@@ -449,7 +454,7 @@ struct FlujoEnergia: View {
                                     .font(.caption).foregroundStyle(.secondary)
                             }
                             Spacer()
-                            Text(valor(casa.e(o.s("entidad"))?.numero ?? 0, o)).font(.title3.bold()).monospacedDigit()
+                            Text(valor(max(empalme, sumaRamas), o)).font(.title3.bold()).monospacedDigit()
                                 .foregroundStyle(Color.hogar(o.s("color") ?? "orange"))
                         }
                         .padding(10)
@@ -485,7 +490,7 @@ struct FlujoEnergia: View {
                                         Icono(nombre: f.s("icono") ?? "mdi:flash", tam: 17).foregroundStyle(Color.hogar(f.s("color")))
                                         VStack(alignment: .leading, spacing: 0) {
                                             Text(f.s("nombre") ?? "").font(.subheadline.weight(.semibold))
-                                            Text("\(Int((w / total * 100).rounded()))% del \((o.s("nombre") ?? "empalme").lowercased()) · \(w > 5 ? "activo" : "en espera")")
+                                            Text("\(Int((w / total * 100).rounded())) % del consumo · \(w > 5 ? "activo" : "en espera")")
                                                 .font(.caption2).foregroundStyle(.secondary)
                                         }
                                         Spacer()
