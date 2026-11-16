@@ -199,7 +199,7 @@ struct ListaAvisos: View {
             .confirmationDialog("¿Borrar los \(lista.count) avisos?", isPresented: $confirmar, titleVisibility: .visible) {
                 Button("Borrar todo", role: .destructive) { withAnimation { b.borrarTodo(sitio) } }
             } message: { Text("Se ocultan en este teléfono; los nuevos seguirán llegando.") }
-            .sheet(item: $abierto) { LectorAviso(evento: $0).presentationDetents([.medium, .large]) }
+            .sheet(item: $abierto) { LectorAviso(evento: $0).presentationDetents([.medium, .large]).hojaOpaca() }
         }
     }
 }

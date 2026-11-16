@@ -108,7 +108,9 @@ enum Presentador {
     }
 
     static func hoja<V: View>(_ casa: Casa, @ViewBuilder _ v: () -> V) {
-        let h = UIHostingController(rootView: v().environment(casa))
+        // fondo sólido (2026-11-16, pedido del dueño: a media altura el vidrio de iOS 26 dejaba los gráficos sobre gris)
+        let h = UIHostingController(rootView: v().environment(casa).hojaOpaca())
+        h.view.backgroundColor = .systemGroupedBackground
         if let s = h.sheetPresentationController { s.detents = [.medium(), .large()]; s.prefersGrabberVisible = true }
         arriba()?.present(h, animated: true)
     }

@@ -220,9 +220,11 @@ struct PestanaNav<C: View>: View {
             }
         }
         .sheet(item: Binding(get: { nav.entidad.map(IdTexto.init) }, set: { nav.entidad = $0?.id })) { x in
-            DetalleInteligente(entidad: x.id).environment(nav).environment(periodoRaiz)
+            DetalleInteligente(entidad: x.id).environment(nav).environment(periodoRaiz).hojaOpaca()   // sin vidrio (2026-11-16)
         }
-        .sheet(item: $nav.det) { d in DetalleNodos(hoja: d).environment(nav).environment(periodoRaiz) }
+        .sheet(item: $nav.det) { d in
+            DetalleNodos(hoja: d).environment(nav).environment(periodoRaiz).hojaOpaca()
+        }
         .alert(nav.confirmar?.texto ?? "", isPresented: Binding(get: { nav.confirmar != nil }, set: { if !$0 { nav.confirmar = nil } })) {
             Button("Confirmar", role: .destructive) { nav.confirmar?.accion(); nav.confirmar = nil }
             Button("Cancelar", role: .cancel) { nav.confirmar = nil }

@@ -130,7 +130,7 @@ struct TiempoNodo: View {
         .buttonStyle(.tocable)
         .sheet(isPresented: $abierta) {
             NavigationStack { ClimaExteriorView(entidad: entidad).toolbar { Button("Listo") { abierta = false } } }
-                .environment(nav).presentationDetents([.large])
+                .environment(nav).presentationDetents([.large]).hojaOpaca()
         }
         .task(id: casa.fase == .conectada) {
             guard casa.fase == .conectada else { return }

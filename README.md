@@ -28,6 +28,10 @@ de verdad, no un envoltorio web). Distribución: Apple Developer Program → ins
   y sus controles por dominio; las fichas con `hogar_detalle` abren sus pestañas del web
 - Inicio nativo: saludo, fecha, familia (foto, en casa o fuera y desde cuándo), clima con pronóstico de 5 días
 
+## v0.64.1 (2026-11-16) — Hojas con fondo sólido
+- Las hojas a media altura (detalle de un sensor, avisos, riego, homelab…) ya no usan el vidrio de iOS 26, que dejaba los
+  gráficos sobre gris: fondo sólido en todas (`hojaOpaca()`)
+
 ## v0.64.0 (2026-11-16) — Gráficos que responden algo
 - La hoja de detalle de cualquier sensor deja la línea genérica 1 h · 24 h · 7 d · 30 d y muestra el gráfico según el dato:
   **consumo del viaje** = últimos recorridos (tarjetas horizontales) + barras por viaje contra el promedio; **consumo de larga

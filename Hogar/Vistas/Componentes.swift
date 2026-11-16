@@ -426,3 +426,13 @@ struct Tocable: ButtonStyle {
 extension ButtonStyle where Self == Tocable {
     static var tocable: Tocable { Tocable() }
 }
+
+
+extension View {
+    /// Hoja con fondo sólido (2026-11-16, pedido del dueño: «con fondo gris no se ve un carajo»): en iOS 26 la hoja a media
+    /// altura es de vidrio y `presentationBackground` no lo reemplaza; un fondo opaco detrás del contenido sí lo tapa
+    func hojaOpaca() -> some View {
+        self.background(Color(uiColor: .systemGroupedBackground).ignoresSafeArea())
+            .presentationBackground(Color(uiColor: .systemGroupedBackground))
+    }
+}

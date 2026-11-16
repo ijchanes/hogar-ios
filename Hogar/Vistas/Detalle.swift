@@ -57,7 +57,7 @@ struct DetalleEntidad: View {
                 }
             }
         }
-        .presentationDetents([.medium, .large])
+        .presentationDetents([.medium, .large]).hojaOpaca()
     }
 
     @ViewBuilder
@@ -244,7 +244,7 @@ struct DetalleNodos: View {
             DetalleEntidad(entidad: x.id).environment(sub)
         }
         .sheet(item: $sub.det) { d in DetalleNodos(hoja: d) }
-        .presentationDetents([.medium, .large])
+        .presentationDetents([.medium, .large]).hojaOpaca()
         .onAppear {   // como el web: abre en «24 h» si existe
             if let k = hoja.tabs.firstIndex(where: { ($0.s("n") ?? "").hasSuffix("24 h") }), k > 0 { i = k }
         }

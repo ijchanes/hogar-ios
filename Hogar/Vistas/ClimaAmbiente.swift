@@ -57,7 +57,7 @@ struct TiempoAmbiente: View {
                         ClimaExteriorView(entidad: entidad).toolbar { Button("Listo") { abierta = false } }
                     }
                     .environment(nav)
-                    .presentationDetents([.large])
+                    .presentationDetents([.large]).hojaOpaca()
                 }
                 .task(id: casa.fase == .conectada) { await cargar() }
         }

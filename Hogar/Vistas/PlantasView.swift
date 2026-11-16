@@ -209,7 +209,7 @@ struct TarjetaPlanta: View {
         .confirmationDialog(p.preguntaRiego, isPresented: $confirmar, titleVisibility: .visible) {
             Button("Sí, anotar") { HojaRiego.anotar(casa, p) }
         }
-        .sheet(isPresented: $hojaRiego) { HojaRiego(p: p).presentationDetents([.medium, .large]) }
+        .sheet(isPresented: $hojaRiego) { HojaRiego(p: p).presentationDetents([.medium, .large]).hojaOpaca() }
         .onAppear {   // capturas del simulador: HOGAR_HOJA=riego-<id> | cuidados-<id>
             let h = ProcessInfo.processInfo.environment["HOGAR_HOJA"] ?? ""
             if h == "riego-\(p.id)" { hojaRiego = true }

@@ -60,6 +60,6 @@ struct ActividadAjustes: View {
             .toolbar { Button("Listo") { cerrar() } }
             .task { await casa.suscribirExtra([CatActividad.entidad]) }
         }
-        .presentationDetents([.medium, .large])
+        .presentationDetents([.medium, .large]).hojaOpaca()
     }
 }

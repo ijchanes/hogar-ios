@@ -63,7 +63,7 @@ struct Pestanas: View {
         .safeAreaInset(edge: .bottom, spacing: 0) { cajon }
         .onChange(of: actual, initial: true) { _, a in visitadas.insert(a); Actividad.shared.pestana = a; Desplazamiento.acotarLuego() }
         .onChange(of: casa.sitio, initial: true) { _, s in Diseno.shared.cargar(s.id); Cajon.shared.cargar(s.id) }
-        .sheet(isPresented: $mas) { hojaMas.presentationDetents([.medium, .large]).presentationDragIndicator(.visible) }
+        .sheet(isPresented: $mas) { hojaMas.presentationDetents([.medium, .large]).hojaOpaca().presentationDragIndicator(.visible) }
         .sheet(isPresented: $ajustes) { AjustesView() }
         .sheet(isPresented: $editarMenu) { NavigationStack { EditarCajonView() } }
         .task {   // una hoja marcada al arrancar no se presenta: abrirla después

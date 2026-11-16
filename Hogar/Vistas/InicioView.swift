@@ -82,7 +82,7 @@ struct InicioView: View {
                 .toolbar { Button("Listo") { hoja = nil } }
             }
             .environment(nav)   // las hojas no heredan el navegador: sin esto, Clima (menús del A/C) botaba la app
-            .presentationDetents([.medium, .large])
+            .presentationDetents([.medium, .large]).hojaOpaca()
         }
     }
 

@@ -385,7 +385,7 @@ struct AddonsHoja: View {
                 .navigationTitle("Add-ons")
                 .toolbar { Button("Listo") { abierta = false } }
         }
-        .presentationDetents([.medium, .large])
+        .presentationDetents([.medium, .large]).hojaOpaca()
     }
 }
 
@@ -406,7 +406,7 @@ struct SaludHAHoja: View {
                 Button("Listo") { abierta = false }
             }
         }
-        .presentationDetents([.medium, .large])
+        .presentationDetents([.medium, .large]).hojaOpaca()
     }
 }
 
