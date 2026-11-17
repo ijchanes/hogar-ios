@@ -207,6 +207,10 @@ struct ConsumosView: View {
             .task(id: casa.fase == .conectada) {
                 guard casa.fase == .conectada else { return }
                 await datos.cargar(casa, c)
+                // DEBUG (capturas): HOGAR_FILTRO=cat:<id> abre esa categoría
+                if let f = ProcessInfo.processInfo.environment["HOGAR_FILTRO"], f.hasPrefix("cat:"), detalle == nil { let k = String(f.dropFirst(4))
+                    detalle = cats.first { $0.id == k }
+                }
             }
         } else {
             Text("Este sitio no tiene consumos configurados.").foregroundStyle(.secondary)
@@ -413,7 +417,7 @@ struct ConsumoDetalle: View {
                                         .frame(width: 8, height: 8)
                                     Text(t.id).font(.subheadline)
                                     Spacer()
-                                    Text("\(Int((tot > 0 ? t.kwh / tot * 100 : 0).rounded())) % · \(Fmt.num(t.kwh, 1)) kWh · \(pesosCL(t.clp))")
+                                    Text("\(Int((tot > 0 ? t.kwh / tot * 100 : 0).rounded())) % · \(kwhTexto(t.kwh)) kWh · \(pesosCL(t.clp))")
                                         .font(.caption).foregroundStyle(.secondary).monospacedDigit()
                                 }
                             }
