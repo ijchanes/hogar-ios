@@ -651,7 +651,26 @@ final class Casa {
         guard let c = conexion else { return }
         var m: [String: Any] = ["type": "call_service", "domain": dominio, "service": servicio, "service_data": datos]
         if let entidad { m["target"] = ["entity_id": entidad] }
-        Task { try? await c.comando(m) }
+        // si HA rechaza la orden, decirlo (2026-11-16, pedido del dueño: el termostato «volvía al preset» sin explicación
+        // cuando la API de Netatmo no alcanzaba el equipo); antes el error se perdía
+        let nombre = entidad.flatMap { e($0)?.nombre } ?? entidad ?? dominio
+        Task {
+            do { _ = try await c.comando(m) }
+            catch Conexion.Falla.ha(let msg) {
+                await MainActor.run { Presentador.aviso("No se pudo", Casa.textoFalla(msg, nombre)) }
+            } catch {}
+        }
+    }
+
+    /// Mensajes de error de HA en palabras (los más comunes); el resto, tal cual.
+    nonisolated static func textoFalla(_ msg: String, _ nombre: String) -> String {
+        let m = msg.lowercased()
+        if m.contains("unable to reach device") || m.contains("device_unreachable") {
+            return "\(nombre): la nube del fabricante no logra comunicarse con el equipo (sin señal, o pilas bajas). Prueba de nuevo en unos minutos."
+        }
+        if m.contains("timeout") || m.contains("timed out") { return "\(nombre) no respondió a tiempo. Prueba de nuevo." }
+        if m.contains("unavailable") { return "\(nombre) no está disponible ahora." }
+        return "\(nombre): \(msg)"
     }
 
     func alternar(_ id: String, confirmado: Bool = false) {
