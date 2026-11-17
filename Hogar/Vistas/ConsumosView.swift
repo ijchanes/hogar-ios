@@ -19,7 +19,7 @@ import Charts
 
     func cargar(_ casa: Casa, _ c: Manifiesto.Consumos) async {
         let ahora = Date()
-        let desde = ahora.addingTimeInterval(-86400 * 800)
+        let desde = ahora.addingTimeInterval(-86400 * 35)
         let eq = c.categorias.flatMap(\.equipos).filter(\.conSensor)
         let ids = Array(Set(eq.flatMap(\.e)))
         let costos = eq.compactMap(\.costo)
@@ -30,7 +30,7 @@ import Charts
         // por equipo (`ciclos` del manifiesto, 2026-11-15: el lavavajillas pasó a Cocina) o por categoría (manifiestos anteriores)
         let ciclosEq = c.categorias.flatMap { cat in cat.equipos.filter { $0.ciclos == true || Self.conCiclos.contains(cat.id) } }
             .filter { !$0.p.isEmpty && $0.conSensor }
-        async let w = casa.estadisticas(ciclosEq.flatMap(\.p), desde: ahora.addingTimeInterval(-86400 * 60), periodo: "hour", tipo: "mean", crudo: true)
+        async let w = casa.estadisticas(ciclosEq.flatMap(\.p), desde: ahora.addingTimeInterval(-86400 * 35), periodo: "hour", tipo: "mean", crudo: true)
         let (en, co, pr, dp, pw) = await (a, b, p, d, w)
         deptoKwh = [:]
         for (_, pts) in dp { for pt in pts { deptoKwh[pt.t, default: 0] += max(0, pt.v) } }
@@ -163,6 +163,7 @@ struct ConsumosView: View {
     @Environment(Casa.self) private var casa
     @State private var datos = ConsumosDatos()
     @State private var detalle: Manifiesto.Consumos.Cat?
+    @State private var detalleGas = false
 
     var body: some View {
         if let c = casa.manifiesto?.consumos {
@@ -193,7 +194,12 @@ struct ConsumosView: View {
                                 .font(.caption2).foregroundStyle(.secondary)
                         }
                     }
-                    if let g = c.gas { GasCiclo(gas: g) }
+                    if let g = c.gas {
+                        Button { detalleGas = true } label: {
+                            GasCiclo(gas: g)
+                        }
+                        .buttonStyle(.tocable)
+                    }
                     ForEach(ordenadas) { cat in
                         Button { detalle = cat } label: { fila(cat, res[cat.id] ?? .init(), total.mes.clp) }.buttonStyle(.tocable)
                     }
@@ -203,6 +209,15 @@ struct ConsumosView: View {
             }
             .sheet(item: $detalle) { cat in
                 NavigationStack { ConsumoDetalle(cat: cat, datos: datos).toolbar { Button("Listo") { detalle = nil } } }.environment(casa)
+            }
+            .sheet(isPresented: $detalleGas) {
+                if let g = c.gas {
+                    NavigationStack {
+                        GasDetalle(gas: g, consumos: c, datos: datos)
+                            .toolbar { Button("Listo") { detalleGas = false } }
+                    }
+                    .environment(casa)
+                }
             }
             .task(id: casa.fase == .conectada) {
                 guard casa.fase == .conectada else { return }
@@ -314,6 +329,7 @@ struct GasCiclo: View {
                     Text("Gas · \(gas.proveedor)").font(.subheadline.weight(.semibold))
                     Spacer()
                     if let p = precio { Text("\(pesosCL(p))/\(gas.unidad)").font(.caption.bold()).monospacedDigit() }
+                    Image(systemName: "chevron.right").font(.caption2.bold()).foregroundStyle(.tertiary)
                 }
                 if let base = gas.base, gas.modelo == "metrobolsa" {
                     ProgressView(value: min(usado, base), total: base).tint(Color.hogar("orange"))
@@ -327,6 +343,163 @@ struct GasCiclo: View {
                 }
             }
         }
+    }
+}
+
+/// Detalle completo del servicio y consumo de gas: tarifa, ciclo actual, y detalle por equipo (caldera calefacción, caldera agua, calefón).
+struct GasDetalle: View {
+    @Environment(Casa.self) private var casa
+    let gas: Manifiesto.Consumos.Gas
+    let consumos: Manifiesto.Consumos
+    let datos: ConsumosDatos
+
+    var body: some View {
+        let usado = casa.e(gas.ciclo)?.numero ?? 0
+        let precio = casa.e(gas.precio)?.numero
+        let equiposGas = consumos.categorias.flatMap(\.equipos).filter(\.esGas)
+        let totalCosto = equiposGas.compactMap { $0.costo }.reduce(0.0) { $0 + (casa.e($1)?.numero ?? 0) }
+        let totalVol = equiposGas.compactMap { $0.volumen }.reduce(0.0) { $0 + (casa.e($1)?.numero ?? 0) }
+
+        ScrollView {
+            VStack(spacing: 16) {
+                // Tarjeta 1: Ciclo y Tarifa
+                Tarjeta(padding: 16) {
+                    VStack(alignment: .leading, spacing: 12) {
+                        HStack {
+                            Icono(nombre: "mdi:fire", tam: 22).foregroundStyle(Color.hogar("orange"))
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text("Gas · \(gas.proveedor)").font(.headline)
+                                Text(gas.modelo == "metrobolsa" ? "Tarifa Metrobolsa (prepagada)" : "Tarifa medidor R049").font(.caption).foregroundStyle(.secondary)
+                            }
+                            Spacer()
+                            if let p = precio {
+                                VStack(alignment: .trailing, spacing: 2) {
+                                    Text(pesosCL(p)).font(.headline.bold()).monospacedDigit()
+                                    Text("por \(gas.unidad)").font(.caption2).foregroundStyle(.secondary)
+                                }
+                            }
+                        }
+
+                        if let base = gas.base, gas.modelo == "metrobolsa" {
+                            VStack(alignment: .leading, spacing: 6) {
+                                HStack {
+                                    Text("Ciclo actual").font(.subheadline.weight(.semibold))
+                                    Spacer()
+                                    Text("\(Fmt.num(usado, usado < 1 ? 2 : 1)) / \(Fmt.num(base, 0)) \(gas.unidad)")
+                                        .font(.subheadline.bold()).monospacedDigit()
+                                }
+                                ProgressView(value: min(usado, base), total: base).tint(Color.hogar("orange"))
+                                Text(usado < base
+                                     ? "Los primeros \(Fmt.num(base, 0)) \(gas.unidad) se cobran a tarifa de boleta (\(pesosCL(precio ?? 0))). Pasado ese volumen, el exceso descuenta de la Metrobolsa prepagada a $970/\(gas.unidad)."
+                                     : "Consumo sobre el base: \(Fmt.num(usado - base, 1)) \(gas.unidad) adicionales descontados de la Metrobolsa prepagada ($970/\(gas.unidad)).")
+                                    .font(.caption2).foregroundStyle(.secondary)
+                            }
+                        } else if let base = gas.base {
+                            VStack(alignment: .leading, spacing: 6) {
+                                HStack {
+                                    Text("Ciclo actual").font(.subheadline.weight(.semibold))
+                                    Spacer()
+                                    Text("\(Fmt.num(usado, 1)) \(gas.unidad)").font(.subheadline.bold()).monospacedDigit()
+                                }
+                                Text("Tarifa con bonificación hasta \(Fmt.num(base, 0)) \(gas.unidad) y tramo rebajado en meses de invierno. Cargo fijo de medidor aparte.")
+                                    .font(.caption2).foregroundStyle(.secondary)
+                            }
+                        }
+                    }
+                }
+
+                // Tarjeta 2: Resumen Acumulado
+                Tarjeta(padding: 16) {
+                    VStack(alignment: .leading, spacing: 10) {
+                        Text("Consumo del ciclo").font(.subheadline.bold())
+                        HStack(spacing: 8) {
+                            VStack(spacing: 3) {
+                                Text("\(Fmt.num(totalVol > 0 ? totalVol : usado, 2)) \(gas.unidad)").font(.subheadline.bold()).monospacedDigit()
+                                Text("Volumen").font(.caption2).foregroundStyle(.secondary)
+                            }
+                            .frame(maxWidth: .infinity).padding(.vertical, 8)
+                            .background(Color.secondary.opacity(0.07), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+
+                            VStack(spacing: 3) {
+                                Text(pesosCL(totalCosto)).font(.subheadline.bold()).monospacedDigit()
+                                Text("Costo estimado").font(.caption2).foregroundStyle(.secondary)
+                            }
+                            .frame(maxWidth: .infinity).padding(.vertical, 8)
+                            .background(Color.secondary.opacity(0.07), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                        }
+                    }
+                }
+
+                // Tarjeta 3: Equipos de Gas
+                Tarjeta(padding: 16) {
+                    VStack(alignment: .leading, spacing: 12) {
+                        Text("Equipos de gas").font(.subheadline.bold())
+                        ForEach(equiposGas) { eq in
+                            let estadoQuema = estadoEquipoGas(eq)
+                            let volEq = eq.volumen.flatMap { casa.e($0)?.numero } ?? 0
+                            let costoEq = eq.costo.flatMap { casa.e($0)?.numero } ?? 0
+                            let potTermica = eq.p.first.flatMap { casa.e($0)?.numero } ?? 0
+
+                            VStack(alignment: .leading, spacing: 6) {
+                                HStack(spacing: 10) {
+                                    Icono(nombre: eq.i, tam: 18).foregroundStyle(Color.hogar("orange")).frame(width: 24)
+                                    VStack(alignment: .leading, spacing: 2) {
+                                        Text(eq.n.replacingOccurrences(of: " · gas", with: "")).font(.subheadline.weight(.semibold))
+                                        HStack(spacing: 6) {
+                                            Circle().fill(estadoQuema.activo ? Color.green : Color.secondary.opacity(0.4)).frame(width: 7, height: 7)
+                                            Text(estadoQuema.texto).font(.caption2).foregroundStyle(estadoQuema.activo ? .primary : .secondary)
+                                        }
+                                    }
+                                    Spacer()
+                                    VStack(alignment: .trailing, spacing: 2) {
+                                        if costoEq > 0 {
+                                            Text(pesosCL(costoEq)).font(.subheadline.bold()).monospacedDigit()
+                                        }
+                                        if volEq > 0 {
+                                            Text("\(Fmt.num(volEq, volEq < 1 ? 3 : 1)) \(gas.unidad)").font(.caption2).foregroundStyle(.secondary)
+                                        } else if potTermica > 0 {
+                                            Text("\(Fmt.num(potTermica / 1000.0, 1)) kW").font(.caption2.bold()).foregroundStyle(.orange)
+                                        }
+                                    }
+                                }
+                                if let nota = eq.nota {
+                                    Text(nota).font(.caption2).foregroundStyle(.secondary).padding(.leading, 34)
+                                }
+                            }
+                            if eq.id != equiposGas.last?.id {
+                                Divider()
+                            }
+                        }
+                    }
+                }
+            }
+            .padding(16)
+        }
+        .navigationTitle("Gas · \(gas.proveedor)")
+        .navigationBarTitleDisplayMode(.inline)
+    }
+
+    private func estadoEquipoGas(_ eq: Manifiesto.Consumos.Eq) -> (activo: Bool, texto: String) {
+        if let pTermica = eq.p.first, let w = casa.e(pTermica)?.numero, w > 100 {
+            return (true, "Quemando gas (\(Fmt.num(w / 1000.0, 1)) kW)")
+        }
+        if eq.id.contains("caldera_agua") {
+            return (false, "En espera de ducha")
+        }
+        if eq.id.contains("caldera") {
+            if let pw = casa.e("sensor.caldera_power")?.numero {
+                if pw >= 74 { return (true, "Quemando gas (\(Fmt.num(pw, 0)) W elec)") }
+                if pw >= 60 { return (false, "Bomba recirculando (\(Fmt.num(pw, 0)) W)") }
+                return (false, "En reposo (\(Fmt.num(pw, 1)) W)")
+            }
+        }
+        if eq.id.contains("calefon") {
+            if let pw = casa.e("sensor.calefon_power")?.numero {
+                if pw >= 20 { return (true, "Quemando gas (\(Fmt.num(pw, 0)) W elec)") }
+                return (false, "En reposo (\(Fmt.num(pw, 1)) W)")
+            }
+        }
+        return (false, "En reposo")
     }
 }
 
@@ -404,28 +577,6 @@ struct ConsumoDetalle: View {
                                 .pickerStyle(.segmented).frame(width: 150)
                         }
                         grafico(medidos)
-                    }
-                }
-                if let tr = datos.tramos(cat.equipos, desde: desde), tr.lista.reduce(0, { $0 + $1.kwh }) > 0.005 {
-                    let tot = tr.lista.reduce(0) { $0 + $1.kwh }
-                    Tarjeta(padding: 16) {
-                        VStack(alignment: .leading, spacing: 10) {
-                            Text("Por tramo de tarifa · \(etiquetaVentana)").font(.subheadline.bold())
-                            ForEach(tr.lista) { t in
-                                HStack {
-                                    Circle().fill(t.id == "Cara" ? Color.hogar("red") : (t.id == "Barata" ? Color.hogar("green") : Color.hogar("amber")))
-                                        .frame(width: 8, height: 8)
-                                    Text(t.id).font(.subheadline)
-                                    Spacer()
-                                    Text("\(Int((tot > 0 ? t.kwh / tot * 100 : 0).rounded())) % · \(kwhTexto(t.kwh)) kWh · \(pesosCL(t.clp))")
-                                        .font(.caption).foregroundStyle(.secondary).monospacedDigit()
-                                }
-                            }
-                            if tr.ahorro > 100, let cara = tr.lista.last, tot > 0, cara.kwh / tot > 0.15 {
-                                Text("Pasar lo que cae en horas caras a horas baratas habría ahorrado ≈ \(pesosCL(tr.ahorro)) en este periodo.")
-                                    .font(.caption).foregroundStyle(Color.hogar("green"))
-                            }
-                        }
                     }
                 }
                 Tarjeta(padding: 16) {
