@@ -24,19 +24,32 @@ extension Casa {
         }
         return nil
     }
+
+    /// El `sensor.salud_<id>` de un equipo de Consumos por su potencia o su lista de entidades asociadas.
+    func saludDeEquipo(_ eq: Manifiesto.Consumos.Eq) -> Entidad? {
+        for pot in eq.p {
+            if let s = saludDe(pot) { return s }
+        }
+        for ent in eq.e {
+            if let s = saludDe(ent) { return s }
+        }
+        return nil
+    }
 }
 
 /// Tarjeta de salud en el detalle de un equipo.
 struct SaludTarjeta: View {
     let salud: Entidad
+    var titulo: String? = nil
     var body: some View {
         let n = NivelSalud(salud.disponible ? salud.estado : nil)
+        let nombre = titulo ?? salud.attrs["equipo"] as? String
         Tarjeta(padding: 14) {
             HStack(spacing: 12) {
                 Circle().fill(n.color).frame(width: 14, height: 14).shadow(color: n.color.opacity(0.6), radius: 4)
                 VStack(alignment: .leading, spacing: 3) {
                     HStack {
-                        Text("Salud · \(n.texto)").font(.subheadline.weight(.semibold))
+                        Text(nombre.map { "Salud \($0) · \(n.texto)" } ?? "Salud · \(n.texto)").font(.subheadline.weight(.semibold))
                         Spacer()
                         if let r = salud.texto("resumen") { Text(r).font(.caption.weight(.medium)).foregroundStyle(.secondary) }
                     }

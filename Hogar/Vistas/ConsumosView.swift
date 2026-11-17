@@ -521,6 +521,7 @@ struct ConsumoDetalle: View {
     }
     @State private var rango: Rango = .dia
     @State private var pesos = true
+    @State private var equipoSeleccionado: Manifiesto.Consumos.Eq?
 
     /// La ventana que dibuja el gráfico (24 horas · 30 días · 12 meses · 3 años): los totales de abajo suman exactamente lo mismo.
     private var desde: Date {
@@ -552,7 +553,22 @@ struct ConsumoDetalle: View {
                     }
                 }
                 if let control { ControlesEntidad(entidad: control) }
-                if let s = casa.saludDe(potencia) { SaludTarjeta(salud: s) }
+                if let s = casa.saludDe(potencia) {
+                    SaludTarjeta(salud: s)
+                } else if potencia == nil && cat.equipos.count > 1 {
+                    // Si es una categoría agrupada (p. ej. Refrigeración) con equipos que tienen salud, mostrar sus tarjetas arriba
+                    let saludes = cat.equipos.compactMap { q -> (Manifiesto.Consumos.Eq, Entidad)? in
+                        guard let s = casa.saludDeEquipo(q) else { return nil }
+                        return (q, s)
+                    }
+                    if !saludes.isEmpty {
+                        VStack(spacing: 8) {
+                            ForEach(saludes, id: \.0.id) { eq, s in
+                                SaludTarjeta(salud: s, titulo: eq.n)
+                            }
+                        }
+                    }
+                }
                 if let potencia { GraficoPotencia(entidad: potencia, titulo: "Potencia") }
                 Tarjeta(padding: 16) {
                     VStack(alignment: .leading, spacing: 10) {
@@ -584,24 +600,42 @@ struct ConsumoDetalle: View {
                         Text("Equipos · \(etiquetaVentana)").font(.subheadline.bold())
                         ForEach(cat.equipos) { q in
                             let s = datos.suma([q], desde, Date().addingTimeInterval(3600))
-                            HStack(spacing: 8) {
-                                Icono(nombre: q.i, tam: 15).foregroundStyle(q.conSensor ? Color.hogar(cat.color) : .secondary).frame(width: 24)
-                                VStack(alignment: .leading, spacing: 1) {
-                                    Text(q.n).font(.subheadline)
-                                    if let n = q.nota { Text(n).font(.caption2).foregroundStyle(.secondary) }
-                                    if let cc = datos.ciclos(q) {
-                                        Text("\(cc.n) ciclos en 30 días · ≈ \(pesosCL(cc.clpPorCiclo)) por ciclo · ≈ \(pesosCL(cc.clpPorCiclo * Double(cc.n))) al mes")
-                                            .font(.caption2).foregroundStyle(Color.hogar(cat.color))
+                            let saludEq = casa.saludDeEquipo(q)
+                            let nivelSalud = saludEq.map { NivelSalud($0.disponible ? $0.estado : nil) }
+                            Button {
+                                if cat.equipos.count > 1 {
+                                    equipoSeleccionado = q
+                                }
+                            } label: {
+                                HStack(spacing: 8) {
+                                    Icono(nombre: q.i, tam: 15).foregroundStyle(q.conSensor ? Color.hogar(cat.color) : .secondary).frame(width: 24)
+                                    VStack(alignment: .leading, spacing: 1) {
+                                        HStack(spacing: 6) {
+                                            Text(q.n).font(.subheadline).foregroundStyle(.primary)
+                                            if let nivelSalud {
+                                                Circle().fill(nivelSalud.color).frame(width: 7, height: 7)
+                                            }
+                                        }
+                                        if let n = q.nota { Text(n).font(.caption2).foregroundStyle(.secondary) }
+                                        if let cc = datos.ciclos(q) {
+                                            Text("\(cc.n) ciclos en 30 días · ≈ \(pesosCL(cc.clpPorCiclo)) por ciclo · ≈ \(pesosCL(cc.clpPorCiclo * Double(cc.n))) al mes")
+                                                .font(.caption2).foregroundStyle(Color.hogar(cat.color))
+                                        }
+                                    }
+                                    Spacer()
+                                    if q.conSensor {
+                                        VStack(alignment: .trailing, spacing: 1) {
+                                            Text(pesosCL(s.clp)).font(.subheadline.bold()).monospacedDigit().foregroundStyle(.primary)
+                                            Text(datos.cantidad([q], desde, Date().addingTimeInterval(3600))).font(.caption2).foregroundStyle(.secondary)
+                                        }
+                                    } else { Text("Sin medir").font(.caption).foregroundStyle(.tertiary) }
+                                    if cat.equipos.count > 1 {
+                                        Image(systemName: "chevron.right").font(.caption2.bold()).foregroundStyle(.tertiary)
                                     }
                                 }
-                                Spacer()
-                                if q.conSensor {
-                                    VStack(alignment: .trailing, spacing: 1) {
-                                        Text(pesosCL(s.clp)).font(.subheadline.bold()).monospacedDigit()
-                                        Text(datos.cantidad([q], desde, Date().addingTimeInterval(3600))).font(.caption2).foregroundStyle(.secondary)
-                                    }
-                                } else { Text("Sin medir").font(.caption).foregroundStyle(.tertiary) }
                             }
+                            .buttonStyle(.plain)
+                            .disabled(cat.equipos.count <= 1)
                         }
                         if cat.equipos.filter(\.conSensor).count > 1 {
                             let t = datos.suma(cat.equipos, desde, Date().addingTimeInterval(3600))
@@ -622,6 +656,17 @@ struct ConsumoDetalle: View {
         }
         .navigationTitle(cat.nombre)
         .navigationBarTitleDisplayMode(.inline)
+        .sheet(item: $equipoSeleccionado) { eq in
+            NavigationStack {
+                ConsumoDetalle(cat: Manifiesto.Consumos.Cat(id: cat.id, nombre: eq.n, icono: eq.i, color: cat.color, equipos: [eq]),
+                               datos: datos,
+                               potencia: eq.p.first,
+                               control: nil,
+                               estado: eq.estado)
+                .toolbar { Button("Listo") { equipoSeleccionado = nil } }
+            }
+            .environment(casa)
+        }
     }
 
     private func valor(_ x: (kwh: Double, clp: Double)) -> String { pesos || soloGas ? pesosCL(x.clp) : "\(kwhTexto(x.kwh)) kWh" }
