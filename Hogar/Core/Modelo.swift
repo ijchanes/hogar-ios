@@ -226,6 +226,7 @@ struct Manifiesto: Decodable {
         struct Gas: Decodable, Hashable {
             let proveedor, modelo, precio, ciclo, unidad: String
             let base: Double?
+            let kwh_unidad: Double?   // kWh por m³s / m³: el gas se muestra en su unidad (≥ 0.64.5)
         }
     }
 

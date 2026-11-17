@@ -7,7 +7,9 @@ import Charts
 /// sumar un sensor = editar `consumos.json`, sin tocar la app. Equipos sin sensor: «Sin medir».
 /// Electricidad: kWh de cada hora × precio de esa hora de la tarifa. Gas: costo del sensor de gas (estimado, con Metrobolsa).
 @MainActor @Observable final class ConsumosDatos {
-    struct Horas { var kwh: [Date: Double] = [:]; var clp: [Date: Double] = [:] }
+    /// kwh = solo electricidad; m3 = gas en su unidad (m³s Metrogas, m³ Gasco). Antes el gas sumaba kWh con la luz (2026-11-16)
+    struct Horas { var kwh: [Date: Double] = [:]; var clp: [Date: Double] = [:]; var m3: [Date: Double] = [:] }
+    var unidadGas = "m³s"
     var porEquipo: [String: Horas] = [:]
     var precioHoras: [Date: Double] = [:]
     var deptoKwh: [Date: Double] = [:]
@@ -37,9 +39,16 @@ import Charts
         let precio = Dictionary((pr[c.precio] ?? []).map { ($0.t, $0.v) }, uniquingKeysWith: { x, _ in x })
         precioHoras = precio
         var out: [String: Horas] = [:]
+        unidadGas = c.gas?.unidad ?? "m³s"
+        let kwhUnidad = c.gas?.kwh_unidad ?? 0
         for q in eq {
             var h = Horas()
-            for id in q.e { for pt in en[id] ?? [] { h.kwh[pt.t, default: 0] += max(0, pt.v) } }
+            if q.esGas {
+                // gas: su volumen (kWh ÷ kWh por unidad); sin el factor (manifiesto viejo) no se muestra cantidad
+                if kwhUnidad > 0 { for id in q.e { for pt in en[id] ?? [] { h.m3[pt.t, default: 0] += max(0, pt.v) / kwhUnidad } } }
+            } else {
+                for id in q.e { for pt in en[id] ?? [] { h.kwh[pt.t, default: 0] += max(0, pt.v) } }
+            }
             if q.esGas, let cid = q.costo {
                 for pt in co[cid] ?? [] { h.clp[pt.t, default: 0] += max(0, pt.v) }
             } else {
@@ -60,6 +69,21 @@ import Charts
             for (t, v) in h.clp where t >= desde && t < hasta { c += v }
         }
         return (k, c)
+    }
+
+    /// Volumen de gas de los equipos entre dos instantes (en `unidadGas`).
+    func vol(_ eqs: [Manifiesto.Consumos.Eq], _ desde: Date, _ hasta: Date) -> Double {
+        eqs.reduce(0) { a, q in a + (porEquipo[q.id]?.m3 ?? [:]).filter { $0.key >= desde && $0.key < hasta }.values.reduce(0, +) }
+    }
+
+    /// «12 kWh», «0,049 m³s» o «12 kWh · 0,049 m³s» según lo que tengan los equipos (electricidad y/o gas).
+    func cantidad(_ eqs: [Manifiesto.Consumos.Eq], _ desde: Date, _ hasta: Date) -> String {
+        let k = suma(eqs.filter { !$0.esGas }, desde, hasta).kwh, g = vol(eqs, desde, hasta)
+        let hayE = eqs.contains { !$0.esGas }, hayG = eqs.contains(where: \.esGas)
+        var p: [String] = []
+        if hayE { p.append("\(kwhTexto(k)) kWh") }
+        if hayG { p.append("\(Fmt.num(g, g < 1 ? 3 : 1)) \(unidadGas)") }
+        return p.joined(separator: " · ")
     }
 
     /// Hoy y últimos 30 días por tramo de tarifa (barata / media / cara según el precio de cada hora). nil si la tarifa es plana.
@@ -155,7 +179,8 @@ struct ConsumosView: View {
                             Text("Este mes").font(.caption).foregroundStyle(.secondary)
                             HStack(alignment: .firstTextBaseline) {
                                 Text(pesosCL(total.mes.clp)).font(.system(size: 34, weight: .bold, design: .rounded))
-                                Text("· \(Fmt.num(total.mes.kwh, 0)) kWh").font(.subheadline).foregroundStyle(.secondary)
+                                Text("· " + datos.cantidad(todos, Calendar.current.dateInterval(of: .month, for: Date())!.start, Date().addingTimeInterval(3600)))
+                                    .font(.subheadline).foregroundStyle(.secondary).lineLimit(1).minimumScaleFactor(0.7)
                                 Spacer()
                                 Delta(ahora: total.mes.clp, antes: total.antes.clp)
                             }
@@ -164,7 +189,7 @@ struct ConsumosView: View {
                                 mini("Fin de mes", pesosCL(total.proyMes.clp))
                                 mini("Fin de año", pesosCL(total.proyAnio.clp))
                             }
-                            Text("Medido: electricidad por tarifa horaria; gas estimado por horas de encendido.")
+                            Text("Electricidad medida, por la tarifa de cada hora; gas estimado por su encendido, en \(datos.unidadGas).")
                                 .font(.caption2).foregroundStyle(.secondary)
                         }
                     }
@@ -222,7 +247,7 @@ struct ConsumosView: View {
                         .background(color.opacity(0.16), in: Circle())
                     VStack(alignment: .leading, spacing: 2) {
                         Text(cat.nombre).font(.subheadline.weight(.semibold))
-                        Text(medidos.isEmpty ? "Sin medir" : "\(kwhTexto(r.mes.kwh)) kWh este mes" + (ahoraW(cat) > 1 ? " · \(Fmt.num(ahoraW(cat), 0)) W" : ""))
+                        Text(medidos.isEmpty ? "Sin medir" : datos.cantidad(cat.equipos, Calendar.current.dateInterval(of: .month, for: Date())!.start, Date().addingTimeInterval(3600)) + " este mes" + (ahoraW(cat) > 1 ? " · \(Fmt.num(ahoraW(cat), 0)) W" : ""))
                             .font(.caption).foregroundStyle(.secondary)
                     }
                     Spacer()
@@ -288,7 +313,7 @@ struct GasCiclo: View {
                 }
                 if let base = gas.base, gas.modelo == "metrobolsa" {
                     ProgressView(value: min(usado, base), total: base).tint(Color.hogar("orange"))
-                    Text(usado < base ? "Ciclo: \(Fmt.num(usado, 1)) de \(Fmt.num(base, 0)) m³s base; luego sale de la Metrobolsa"
+                    Text(usado < base ? "Ciclo: \(Fmt.num(usado, usado < 1 ? 2 : 1)) de \(Fmt.num(base, 0)) m³s base; luego sale de la Metrobolsa"
                                       : "Ciclo: \(Fmt.num(usado, 1)) m³s · sobre el base, gas de la Metrobolsa (prepagada)")
                         .font(.caption2).foregroundStyle(.secondary)
                 } else {
@@ -331,6 +356,9 @@ struct ConsumoDetalle: View {
         switch rango { case .hora: "últimas 24 h"; case .dia: "últimos 30 días"; case .mes: "últimos 12 meses"; case .anio: "últimos 3 años" }
     }
 
+    /// equipo o categoría solo de gas: se muestra en $ (la cantidad, en su unidad, va en la lista)
+    private var soloGas: Bool { !cat.equipos.isEmpty && cat.equipos.allSatisfy(\.esGas) }
+
     var body: some View {
         let medidos = cat.equipos.filter(\.conSensor)
         let r = datos.resumen(cat.equipos)
@@ -367,7 +395,10 @@ struct ConsumoDetalle: View {
                 Tarjeta(padding: 16) {
                     VStack(alignment: .leading, spacing: 12) {
                         Picker("", selection: $rango) { ForEach(Rango.allCases) { Text($0.rawValue).tag($0) } }.pickerStyle(.segmented)
-                        Picker("", selection: $pesos) { Text("$").tag(true); Text("kWh").tag(false) }.pickerStyle(.segmented).frame(width: 120)
+                        if !soloGas {
+                            Picker("", selection: $pesos) { Text("$").tag(true); Text(cat.equipos.contains(where: \.esGas) ? "kWh luz" : "kWh").tag(false) }
+                                .pickerStyle(.segmented).frame(width: 150)
+                        }
                         grafico(medidos)
                     }
                 }
@@ -412,7 +443,7 @@ struct ConsumoDetalle: View {
                                 if q.conSensor {
                                     VStack(alignment: .trailing, spacing: 1) {
                                         Text(pesosCL(s.clp)).font(.subheadline.bold()).monospacedDigit()
-                                        Text("\(kwhTexto(s.kwh)) kWh").font(.caption2).foregroundStyle(.secondary)
+                                        Text(datos.cantidad([q], desde, Date().addingTimeInterval(3600))).font(.caption2).foregroundStyle(.secondary)
                                     }
                                 } else { Text("Sin medir").font(.caption).foregroundStyle(.tertiary) }
                             }
@@ -425,7 +456,7 @@ struct ConsumoDetalle: View {
                                 Spacer()
                                 VStack(alignment: .trailing, spacing: 1) {
                                     Text(pesosCL(t.clp)).font(.subheadline.bold()).monospacedDigit()
-                                    Text("\(kwhTexto(t.kwh)) kWh").font(.caption2).foregroundStyle(.secondary)
+                                    Text(datos.cantidad(cat.equipos, desde, Date().addingTimeInterval(3600))).font(.caption2).foregroundStyle(.secondary)
                                 }
                             }
                         }
@@ -438,7 +469,7 @@ struct ConsumoDetalle: View {
         .navigationBarTitleDisplayMode(.inline)
     }
 
-    private func valor(_ x: (kwh: Double, clp: Double)) -> String { pesos ? pesosCL(x.clp) : "\(kwhTexto(x.kwh)) kWh" }
+    private func valor(_ x: (kwh: Double, clp: Double)) -> String { pesos || soloGas ? pesosCL(x.clp) : "\(kwhTexto(x.kwh)) kWh" }
 
     private func grafico(_ eqs: [Manifiesto.Consumos.Eq]) -> some View {
         let cal = Calendar.current
@@ -449,7 +480,7 @@ struct ConsumoDetalle: View {
         for q in eqs {
             guard let h = datos.porEquipo[q.id] else { continue }
             var acc: [Date: Double] = [:]
-            for (hora, v) in (pesos ? h.clp : h.kwh) {
+            for (hora, v) in (pesos || soloGas ? h.clp : h.kwh) {
                 if let ini = cal.dateInterval(of: rango.comp, for: hora)?.start { acc[ini, default: 0] += v }
             }
             for i in inicios { barras.append((i, q.n, acc[i] ?? 0)) }
@@ -460,7 +491,7 @@ struct ConsumoDetalle: View {
         }()
         return Chart {
             ForEach(Array(barras.enumerated()), id: \.offset) { _, b in
-                BarMark(x: .value("Tramo", b.0, unit: rango.comp), y: .value(pesos ? "$" : "kWh", b.2))
+                BarMark(x: .value("Tramo", b.0, unit: rango.comp), y: .value(pesos || soloGas ? "$" : "kWh", b.2))
                     .foregroundStyle(by: .value("Equipo", b.1))
             }
         }
