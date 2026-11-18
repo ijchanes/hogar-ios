@@ -354,29 +354,79 @@ struct HogarFichasNodo: View {
                     let f = fichas[i]
                     let st = casa.e(f.s("state"))?.estado ?? ""
                     let ok = ["connected", "online", "on", "ok"].contains(st.lowercased())
-                    let air = casa.e(f.s("airtime"))?.numero
-                    let airColor = (air ?? 0) >= 70 ? Color.hogar("red") : ((air ?? 0) >= 40 ? Color.hogar("amber") : Color.hogar("green"))
                     BotonDetalle(ficha: f) {
-                        Tarjeta(padding: 10) {
-                            HStack(spacing: 8) {
-                                Circle().fill(ok ? Color.hogar("green") : Color.hogar("red")).frame(width: 10, height: 10)
-                                VStack(alignment: .leading, spacing: 1) {
-                                    Text(f.s("nombre") ?? "").font(.subheadline.weight(.semibold))
-                                    HStack(spacing: 4) {
-                                        if let m = f.s("modelo") { Text(m) }
-                                        if let c = casa.e(f.s("clients"))?.numero { Text("· \(Int(c)) cli") }
-                                        if let a = air {
-                                            Text("· \(Int(a))% 2.4G").font(.caption.bold()).foregroundStyle(airColor)
-                                        }
-                                    }
-                                    .font(.caption).foregroundStyle(.secondary).lineLimit(1)
-                                }
-                                Spacer(minLength: 0)
-                            }
-                        }
+                        FichaEstado(nombre: f.s("nombre") ?? "", modelo: f.s("modelo"), ok: ok,
+                                    clientes: casa.e(f.s("clients"))?.numero, airtime: casa.e(f.s("airtime"))?.numero)
                     }
                 }
             }
+        }
+    }
+}
+
+/// Ficha de un AP / servicio (2026-11-18, rehecha a pedido del dueño: el «· 88% 2…» cortado en una línea era ilegible).
+/// Arriba punto de estado + nombre y los clientes a la derecha; abajo el modelo; y, si el AP publica airtime de 2,4 GHz
+/// (unifi_airtime_sync.py), una barra de ocupación del canal con su % — verde < 40, ámbar < 70, rojo ≥ 70.
+struct FichaEstado: View {
+    let nombre: String
+    let modelo: String?
+    let ok: Bool
+    let clientes: Double?
+    let airtime: Double?
+
+    private var nivel: Color {
+        let a = airtime ?? 0
+        return a >= 70 ? .hogar("red") : a >= 40 ? .hogar("amber") : .hogar("green")
+    }
+
+    var body: some View {
+        Tarjeta(padding: 12) {
+            VStack(alignment: .leading, spacing: 8) {
+                HStack(alignment: .firstTextBaseline, spacing: 7) {
+                    Circle().fill(ok ? Color.hogar("green") : Color.hogar("red")).frame(width: 8, height: 8)
+                        .alignmentGuide(.firstTextBaseline) { $0[.bottom] - 1 }
+                    Text(nombre).font(.subheadline.weight(.semibold)).lineLimit(1).minimumScaleFactor(0.8)
+                    Spacer(minLength: 4)
+                    if ok, let c = clientes {
+                        HStack(spacing: 3) {
+                            Image(systemName: "person.2.fill").font(.system(size: 9, weight: .semibold))
+                            Text("\(Int(c))").font(.caption.weight(.semibold)).monospacedDigit()
+                        }
+                        .foregroundStyle(.secondary)
+                        .padding(.horizontal, 6).padding(.vertical, 2)
+                        .background(Color.primary.opacity(0.07), in: Capsule())
+                    }
+                }
+                if let m = modelo, !m.isEmpty {
+                    Text(m).font(.caption).foregroundStyle(.secondary).lineLimit(1).minimumScaleFactor(0.85)
+                        .padding(.leading, 15)
+                }
+                if !ok {
+                    Label("Sin conexión", systemImage: "exclamationmark.triangle.fill")
+                        .font(.caption.weight(.semibold)).foregroundStyle(Color.hogar("red")).padding(.leading, 15)
+                } else if let a = airtime {
+                    VStack(alignment: .leading, spacing: 4) {
+                        HStack(alignment: .firstTextBaseline) {
+                            Text("Airtime 2,4 GHz").font(.caption2.weight(.medium)).foregroundStyle(.secondary)
+                            Spacer(minLength: 4)
+                            Text("\(Int(a.rounded())) %").font(.caption.weight(.bold)).monospacedDigit().foregroundStyle(nivel)
+                        }
+                        GeometryReader { g in
+                            ZStack(alignment: .leading) {
+                                Capsule().fill(Color.primary.opacity(0.08))
+                                Capsule().fill(LinearGradient(colors: [nivel.opacity(0.75), nivel], startPoint: .leading, endPoint: .trailing))
+                                    .frame(width: max(4, g.size.width * min(max(a, 0), 100) / 100))
+                            }
+                        }
+                        .frame(height: 5)
+                        .animation(.easeOut(duration: 0.4), value: a)
+                    }
+                    .padding(.leading, 15)
+                    .accessibilityElement(children: .combine)
+                    .accessibilityLabel("Airtime 2,4 gigahertz \(Int(a.rounded())) por ciento")
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
         }
     }
 }

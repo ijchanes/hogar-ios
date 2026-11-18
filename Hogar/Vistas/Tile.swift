@@ -49,7 +49,9 @@ struct TileNodo: View {
             }
         }()
         let encendido = sie ? (vivo && activoSie) : on
-        let reposo = sie && vivo && !activoSie && !(infoAuto?.fuera ?? false)
+        // la ducha (2026-11-18) es un evento, no un equipo prendido: sin duchándose la tarjeta va neutra (con «reposo» quedaba
+        // teñida y parecía activa todo el día)
+        let reposo = sie && vivo && !activoSie && !(infoAuto?.fuera ?? false) && !DuchaHoja.es(id)
         let colorBase = medidor ? Color.hogar("orange")
             : ciclo ? ContenidoPieza.colorEquipo(n.s("n") ?? e?.nombre ?? "", n.s("i") ?? "")
             : e?.dominio == "vacuum" ? (e?.estado == "error" ? Color.hogar("red") : Color.hogar("blue"))
