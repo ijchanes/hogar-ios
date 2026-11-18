@@ -28,6 +28,13 @@ de verdad, no un envoltorio web). Distribución: Apple Developer Program → ins
   y sus controles por dominio; las fichas con `hogar_detalle` abren sus pestañas del web
 - Inicio nativo: saludo, fecha, familia (foto, en casa o fuera y desde cuándo), clima con pronóstico de 5 días
 
+## v0.73.0 (2026-11-18) — Casa viva: cuentas, presencia, sueño y modelo térmico
+- Energía → Depto: «Cuentas del ciclo» (luz, gas y agua proyectadas); cada una abre `CuentaHoja` (proyección, a la fecha,
+  ciclo anterior, avance del ciclo; de dónde sale el número en la ⓘ)
+- Presencia: en qué zona de la casa está cada uno (AP del iPhone) y, en la familia completa, el sueño de la casa (anoche y
+  promedio de 7 noches)
+- Termostatos: tarjeta «Cómo se comporta la pieza» (pérdida de noche, cuánto sube con calefacción, tiempo para la consigna)
+
 ## v0.72.0 (2026-11-18) — Duchas y gas más claros
 - La ficha «Ducha» abre su propia hoja (`DuchaHoja`): la última ducha o «Duchándose · N min», hoy · 7 · 30 días, barras de
   duración de las últimas 14 y la lista con minutos y costo; cómo se mide y el supuesto del gas, detrás de la ⓘ

@@ -75,6 +75,7 @@ struct DetalleEntidad: View {
             }
         }
         ControlesEntidad(entidad: entidad)
+        if let t = casa.manifiesto?.termico?[entidad] { TermicoTarjeta(entidad: t) }
         // 2026-11-14 (pedido del dueño: «no estupideces de información»): el gráfico para medidas; el registro de cambios solo donde es
         // la información (aperturas, alarma, agua, eventos, personas). Los equipos con controles muestran sus controles y nada más
         let dom = String(e?.dominio ?? "")

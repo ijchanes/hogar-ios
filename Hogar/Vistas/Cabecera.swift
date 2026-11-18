@@ -251,12 +251,20 @@ struct PresenciaView: View {
                         VStack(alignment: .leading) {
                             Text(p.nodo.s("nombre") ?? "").font(.headline)
                             Text("\(e?.estado ?? "–") · \(e.map { Fmt.hace($0.desde) } ?? "")").font(.subheadline).foregroundStyle(.secondary)
+                            // dónde está (AP del iPhone; 2026-11-18, presencia por pieza)
+                            if e?.estado == "En casa", let u = casa.manifiesto?.ubicacion?[k].flatMap({ casa.e($0)?.estado }),
+                               !["En casa", "Fuera", "unknown", "unavailable"].contains(u) {
+                                Label(u, systemImage: "location.fill").font(.caption).foregroundStyle(Color.hogar("green"))
+                            }
                         }
                         Spacer()
                         Image(systemName: e?.estado == "En casa" ? "house.fill" : "figure.walk")
                             .foregroundStyle(e?.estado == "En casa" ? Color.hogar("green") : .secondary)
                     }
                 }
+            }
+            if solo == nil, let sid = casa.manifiesto?.sueno, let su = casa.e(sid), let h = su.numero, h > 0 {
+                Section("Sueño de la casa") { SuenoFila(sensor: su) }
             }
             Section("Últimos 7 días") {
                 if eventos.isEmpty { Text("Sin cambios.").foregroundStyle(.secondary) }
@@ -275,6 +283,7 @@ struct PresenciaView: View {
         .navigationTitle(solo.flatMap { k in Cabecera.familia.first { $0.s("clave") == k }?.s("nombre") } ?? "Presencia")
         .task(id: casa.fase == .conectada) {   // al abrir antes de conectar (inicio en frío) vuelve a pedirlos al conectar
             guard casa.fase == .conectada else { return }
+            await casa.suscribirExtra(Array((casa.manifiesto?.ubicacion ?? [:]).values) + [casa.manifiesto?.sueno].compactMap { $0 })
             eventos = await casa.registro(personas.compactMap { $0.s("clave").map { "sensor.presencia_\($0)" } }, horas: 168)
                 .filter { ["En casa", "Fuera"].contains($0.estado) }
         }
