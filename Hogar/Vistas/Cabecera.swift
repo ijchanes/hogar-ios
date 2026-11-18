@@ -56,11 +56,13 @@ struct Persona: View {
     @Environment(Navegador.self) private var nav
     let p: Nodo
     let enCasa: Bool
+    /// 2026-11-18 (pedido del dueño): la cara abre su presencia (estado, desde cuándo, llegadas y salidas), no el sensor crudo
+    @State private var abierta = false
 
     var body: some View {
         let per = casa.e(p.s("entidad"))
         let pres = p.s("clave").flatMap { casa.e("sensor.presencia_\($0)") }
-        Button { nav.entidad = pres?.id ?? p.s("entidad") } label: {
+        Button { if p.s("clave") != nil { abierta = true } else { nav.entidad = p.s("entidad") } } label: {
             VStack(spacing: 5) {
                 ZStack(alignment: .bottomTrailing) {
                     Group {
@@ -83,6 +85,15 @@ struct Persona: View {
             }
         }
         .buttonStyle(.tocable)
+        .onAppear {   // DEBUG (capturas): HOGAR_HOJA=persona-<clave>
+            if let k = p.s("clave"), ProcessInfo.processInfo.environment["HOGAR_HOJA"] == "persona-\(k)" { abierta = true }
+        }
+        .sheet(isPresented: $abierta) {
+            NavigationStack {
+                PresenciaView(solo: p.s("clave")).toolbar { ToolbarItem(placement: .confirmationAction) { Button("Listo") { abierta = false } } }
+            }
+            .environment(nav).presentationDetents([.medium, .large]).hojaOpaca()
+        }
     }
 }
 
@@ -217,10 +228,12 @@ struct RedNodo: View {
 /// Presencia de la familia: estado actual (sin parpadeos, sensor.presencia_<clave>) y sus llegadas/salidas de 7 días.
 struct PresenciaView: View {
     @Environment(Casa.self) private var casa
+    /// una sola persona (al tocar su cara en el inicio); nil = toda la familia (Más → Presencia)
+    var solo: String? = nil
     @State private var eventos: [Casa.Evento] = []
 
     var body: some View {
-        let personas = Cabecera.familia
+        let personas = Cabecera.familia.filter { solo == nil || $0.s("clave") == solo }
         List {
             Section {
                 ForEach(NodoID.lista(personas)) { p in
@@ -259,9 +272,10 @@ struct PresenciaView: View {
                 }
             }
         }
-        .navigationTitle("Presencia")
-        .task {
-            eventos = await casa.registro(Cabecera.familia.compactMap { $0.s("clave").map { "sensor.presencia_\($0)" } }, horas: 168)
+        .navigationTitle(solo.flatMap { k in Cabecera.familia.first { $0.s("clave") == k }?.s("nombre") } ?? "Presencia")
+        .task(id: casa.fase == .conectada) {   // al abrir antes de conectar (inicio en frío) vuelve a pedirlos al conectar
+            guard casa.fase == .conectada else { return }
+            eventos = await casa.registro(personas.compactMap { $0.s("clave").map { "sensor.presencia_\($0)" } }, horas: 168)
                 .filter { ["En casa", "Fuera"].contains($0.estado) }
         }
     }
