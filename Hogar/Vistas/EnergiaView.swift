@@ -333,5 +333,8 @@ struct EnergiaTab: View {
             else { EnergiaView() }
         }
         .id(actual)
+        .onAppear {   // DEBUG (capturas): HOGAR_DET=energia:<vista> abre esa pestaña (consumos, energia-plus…)
+            if let d = ProcessInfo.processInfo.environment["HOGAR_DET"], d.hasPrefix("energia:") { vista = String(d.dropFirst(8)) }
+        }
     }
 }

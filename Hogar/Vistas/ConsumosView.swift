@@ -444,7 +444,10 @@ struct GasDetalle: View {
                                 HStack(spacing: 10) {
                                     Icono(nombre: eq.i, tam: 18).foregroundStyle(Color.hogar("orange")).frame(width: 24)
                                     VStack(alignment: .leading, spacing: 2) {
-                                        Text(eq.n.replacingOccurrences(of: " · gas", with: "")).font(.subheadline.weight(.semibold))
+                                        HStack(spacing: 2) {
+                                            Text(eq.n.replacingOccurrences(of: " · gas", with: "")).font(.subheadline.weight(.semibold))
+                                            if let nota = eq.nota { InfoBoton(texto: nota) }
+                                        }
                                         HStack(spacing: 6) {
                                             Circle().fill(estadoQuema.activo ? Color.green : Color.secondary.opacity(0.4)).frame(width: 7, height: 7)
                                             Text(estadoQuema.texto).font(.caption2).foregroundStyle(estadoQuema.activo ? .primary : .secondary)
@@ -461,9 +464,6 @@ struct GasDetalle: View {
                                             Text("\(Fmt.num(potTermica / 1000.0, 1)) kW").font(.caption2.bold()).foregroundStyle(.orange)
                                         }
                                     }
-                                }
-                                if let nota = eq.nota {
-                                    Text(nota).font(.caption2).foregroundStyle(.secondary).padding(.leading, 34)
                                 }
                             }
                             if eq.id != equiposGas.last?.id {
@@ -553,9 +553,9 @@ struct ConsumoDetalle: View {
                     }
                 }
                 if let control { ControlesEntidad(entidad: control) }
-                if let s = casa.saludDe(potencia) {
+                if cat.equipos.count <= 1, let s = casa.saludDe(potencia) {
                     SaludTarjeta(salud: s)
-                } else if potencia == nil && cat.equipos.count > 1 {
+                } else if potencia == nil && cat.equipos.count > 1 && !["agua_caliente", "calefaccion"].contains(cat.id) {
                     // Si es una categoría agrupada (p. ej. Refrigeración) con equipos que tienen salud, mostrar sus tarjetas arriba
                     let saludes = cat.equipos.compactMap { q -> (Manifiesto.Consumos.Eq, Entidad)? in
                         guard let s = casa.saludDeEquipo(q) else { return nil }
@@ -615,8 +615,8 @@ struct ConsumoDetalle: View {
                                             if let nivelSalud {
                                                 Circle().fill(nivelSalud.color).frame(width: 7, height: 7)
                                             }
+                                            if let n = q.nota { InfoBoton(texto: n) }
                                         }
-                                        if let n = q.nota { Text(n).font(.caption2).foregroundStyle(.secondary) }
                                         if let cc = datos.ciclos(q) {
                                             Text("\(cc.n) ciclos en 30 días · ≈ \(pesosCL(cc.clpPorCiclo)) por ciclo · ≈ \(pesosCL(cc.clpPorCiclo * Double(cc.n))) al mes")
                                                 .font(.caption2).foregroundStyle(Color.hogar(cat.color))

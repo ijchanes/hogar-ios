@@ -42,6 +42,8 @@ struct DetalleInteligente: View {
             PlantaHoja(entidad: entidad)
         } else if entidad.hasPrefix("vacuum.") {
             AspiradoraHoja(entidad: entidad)
+        } else if DuchaHoja.es(entidad) {
+            DuchaHoja(entidad: entidad)
         } else if ImpresoraHoja.es(entidad) {
             ImpresoraHoja(entidad: entidad)
         } else if entidad.hasPrefix("weather.") {

@@ -28,6 +28,16 @@ de verdad, no un envoltorio web). Distribución: Apple Developer Program → ins
   y sus controles por dominio; las fichas con `hogar_detalle` abren sus pestañas del web
 - Inicio nativo: saludo, fecha, familia (foto, en casa o fuera y desde cuándo), clima con pronóstico de 5 días
 
+## v0.72.0 (2026-11-18) — Duchas y gas más claros
+- La ficha «Ducha» abre su propia hoja (`DuchaHoja`): la última ducha o «Duchándose · N min», hoy · 7 · 30 días, barras de
+  duración de las últimas 14 y la lista con minutos y costo; cómo se mide y el supuesto del gas, detrás de la ⓘ
+- Consumos: las notas de cada equipo pasan a una ⓘ (`InfoBoton`); sin la tarjeta de salud del primer equipo en Agua
+  caliente y Calefacción
+- El registro de 7 días de una entidad ya no muestra los «Sin respuesta» de cada recarga de HA
+
+## v0.71.0 (2026-11-18) — Presencia desde las caras
+- Tocar una cara del Inicio abre su presencia (llegadas y salidas de 7 días)
+
 ## v0.64.1 (2026-11-16) — Hojas con fondo sólido
 - Las hojas a media altura (detalle de un sensor, avisos, riego, homelab…) ya no usan el vidrio de iOS 26, que dejaba los
   gráficos sobre gris: fondo sólido en todas (`hojaOpaca()`)

@@ -53,7 +53,7 @@ struct DetalleEntidad: View {
             .task { await casa.cargarRegistro() }
             .task(id: rango) {
                 if !numerico, eventos == nil {
-                    eventos = await casa.registro([entidad], horas: 168, limpio: false)
+                    eventos = await casa.registro([entidad], horas: 168)
                 }
             }
         }
