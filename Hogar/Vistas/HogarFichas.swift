@@ -354,14 +354,22 @@ struct HogarFichasNodo: View {
                     let f = fichas[i]
                     let st = casa.e(f.s("state"))?.estado ?? ""
                     let ok = ["connected", "online", "on", "ok"].contains(st.lowercased())
+                    let air = casa.e(f.s("airtime"))?.numero
+                    let airColor = (air ?? 0) >= 70 ? Color.hogar("red") : ((air ?? 0) >= 40 ? Color.hogar("amber") : Color.hogar("green"))
                     BotonDetalle(ficha: f) {
                         Tarjeta(padding: 10) {
                             HStack(spacing: 8) {
                                 Circle().fill(ok ? Color.hogar("green") : Color.hogar("red")).frame(width: 10, height: 10)
                                 VStack(alignment: .leading, spacing: 1) {
                                     Text(f.s("nombre") ?? "").font(.subheadline.weight(.semibold))
-                                    Text([f.s("modelo"), casa.e(f.s("clients"))?.numero.map { "\(Int($0)) clientes" }].compactMap { $0 }.joined(separator: " · "))
-                                        .font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                                    HStack(spacing: 4) {
+                                        if let m = f.s("modelo") { Text(m) }
+                                        if let c = casa.e(f.s("clients"))?.numero { Text("· \(Int(c)) cli") }
+                                        if let a = air {
+                                            Text("· \(Int(a))% 2.4G").font(.caption.bold()).foregroundStyle(airColor)
+                                        }
+                                    }
+                                    .font(.caption).foregroundStyle(.secondary).lineLimit(1)
                                 }
                                 Spacer(minLength: 0)
                             }
