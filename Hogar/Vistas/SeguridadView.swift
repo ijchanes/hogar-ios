@@ -128,7 +128,7 @@ struct Detectores: View {
 
     var body: some View {
         Seccion(titulo: "Detectores", icono: "mdi:smoke-detector-variant") {
-            LazyVGrid(columns: cols, spacing: 10) {
+            GrillaFichas {
                 ForEach(detectores, id: \.e) { d in
                     let e = casa.e(d.e)
                     let dc = e?.texto("device_class") ?? ""
@@ -169,7 +169,7 @@ struct Sismografo: View {
                         Spacer(minLength: 0)
                     }
                 }
-                LazyVGrid(columns: cols, spacing: 10) {
+                GrillaFichas {
                     ForEach([("PGA pico", "pga", "mdi:chart-bell-curve", "gal"), ("Mercalli", "mm", "mdi:stairs-up", ""),
                              ("Duración", "dur", "mdi:timer-outline", "s"), ("Eventos", "eventos", "mdi:counter", "")], id: \.1) { t, k, i, u in
                         Button { if let e = sm[k] { nav?.entidad = e } } label: {

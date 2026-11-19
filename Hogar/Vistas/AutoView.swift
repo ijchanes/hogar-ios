@@ -339,7 +339,7 @@ struct AutoDetalle: View {
                             }
                         }
                     } else {
-                        LazyVGrid(columns: cols, spacing: 10) { fichas(a) }.grupo()
+                        GrillaFichas { fichas(a) }.grupo()
                         VStack(alignment: .leading, spacing: 10) {
                             HStack {
                                 Text("Batería").font(.title3.bold())
@@ -350,9 +350,9 @@ struct AutoDetalle: View {
                             }
                             .padding(.horizontal, 4)
                             if let cat = a.bateria {
-                                LazyVGrid(columns: cols, spacing: 10) { ForEach(elegidas(cat)) { fichaBateria($0) } }.grupo()
+                                GrillaFichas { ForEach(elegidas(cat)) { fichaBateria($0) } }.grupo()
                             } else {
-                                LazyVGrid(columns: cols, spacing: 10) { bateria(a) }.grupo()
+                                GrillaFichas { bateria(a) }.grupo()
                             }
                         }
                         MapaRecorridos(entidad: a.ubicacion ?? "device_tracker.otto_q6", anterior: a.ubicacion_otto)

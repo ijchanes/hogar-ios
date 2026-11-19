@@ -215,7 +215,7 @@ struct RedNodo: View {
             return u == "mb/s" || u == "mib/s" ? v * 8 : u == "kb/s" || u == "kib/s" ? v * 8 / 1000 : u == "kbit/s" ? v / 1000 : v
         }
         Button { if let r = cfg.s("nav") { navegar(r, casa: casa, nav: nav) } } label: {
-            LazyVGrid(columns: [GridItem(.flexible(), spacing: 10), GridItem(.flexible(), spacing: 10), GridItem(.flexible(), spacing: 10)], spacing: 10) {
+            GrillaFichas {
                 Ficha(icono: "mdi:download", valor: "\(Fmt.num(mbps(cfg.s("bajada")), 1)) Mbps", etiqueta: "Bajada", color: .hogar("blue"))
                 Ficha(icono: "mdi:upload", valor: "\(Fmt.num(mbps(cfg.s("subida")), 1)) Mbps", etiqueta: "Subida", color: .hogar("purple"))
                 Ficha(icono: "mdi:timer-outline", valor: "\(Fmt.num(casa.e(cfg.s("latencia"))?.numero)) ms", etiqueta: "Latencia", color: .hogar("teal"))

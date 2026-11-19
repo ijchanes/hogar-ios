@@ -227,6 +227,7 @@ struct FichaCompacta: View {
 
 /// Ficha estilo Homey: ícono en círculo de color, valor y etiqueta.
 struct Ficha: View {
+    @Environment(\.fichaFila) private var fila
     let icono: String
     let valor: String
     let etiqueta: String
@@ -241,6 +242,33 @@ struct Ficha: View {
     var reposo = false
 
     var body: some View {
+        if fila { horizontal } else { cuadrada }
+    }
+
+    /// 0.78 (FichaFila): ícono a la izquierda, la cifra grande y el nombre chico; la insignia a la derecha
+    private var horizontal: some View {
+        Tarjeta(padding: 12, encendido: equipo ? (reposo ? true : activa) : nil, tinte: color, suave: reposo) {
+            HStack(spacing: 10) {
+                if let alIcono { Button(action: alIcono) { circulo }.buttonStyle(.tocable) } else { circulo }
+                VStack(alignment: .leading, spacing: 1) {
+                    if valor.trimmingCharacters(in: .whitespaces).isEmpty {
+                        Text(etiqueta).font(.subheadline.weight(.semibold)).lineLimit(2).minimumScaleFactor(0.8)
+                    } else {
+                        Text(valor).font(.headline).monospacedDigit().lineLimit(1).minimumScaleFactor(0.7)
+                        Text(etiqueta).font(.caption).foregroundStyle(.secondary).lineLimit(1).minimumScaleFactor(0.78)
+                    }
+                }
+                Spacer(minLength: 0)
+                if let ins = insignia {
+                    Icono(nombre: ins.icono, tam: 13).foregroundStyle(ins.color)
+                        .padding(2).background(ins.color.opacity(0.16), in: Circle())
+                }
+            }
+            .frame(maxWidth: .infinity, minHeight: 38, alignment: .leading)
+        }
+    }
+
+    private var cuadrada: some View {
         Tarjeta(padding: 12, encendido: equipo ? (reposo ? true : activa) : nil, tinte: color, suave: reposo) {
             VStack(alignment: .leading, spacing: 8) {
                 HStack(alignment: .top) {

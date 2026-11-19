@@ -28,6 +28,16 @@ de verdad, no un envoltorio web). Distribución: Apple Developer Program → ins
   y sus controles por dominio; las fichas con `hogar_detalle` abren sus pestañas del web
 - Inicio nativo: saludo, fecha, familia (foto, en casa o fuera y desde cuándo), clima con pronóstico de 5 días
 
+## v0.78.0 (2026-11-19) — fichas horizontales en toda la app
+- Pedido del dueño («los tiles cuadrados pierden mucho espacio visual; horizontal y con menos texto»): `Ficha` y
+  `FichaNodo` en **fila horizontal** —ícono en círculo a la izquierda, la cifra grande, el nombre chico— **2 por fila** en
+  el iPhone (las que quepan en la pared) y, si sobra una, **a todo el ancho** (`GrillaFichas`, `FichaFila`,
+  `\.fichaFila`). Aplica a toda grilla web de 3+ fichas (Energía, Cuentas, Homelab, NOC…), al «Ahora», Energía y
+  Clima del Inicio, resumen y equipos de cada pieza, Auto, Seguridad, Wallbox y la velocidad de internet. Los tiles con
+  botón (luces, interruptores) y las fichas de pieza siguen cuadrados. `HOGAR_FICHA=cuadrada` = formato anterior
+- Bug: `FichaNodo.ordenar` pasaba el punto de miles a coma («$190,502»): ahora solo los decimales
+- HA (`hogar_tarjetas.cuentas`, `hogar_vistas`): «Luz · −13 %», «Gas · $3.352 al día»; fuera la ficha «por kWh»
+
 ## v0.77.0 (2026-11-19) — iPad de la pared: home simple + toda la app en horizontal
 - Q&A con el dueño (`PLAN-IPAD-2026-11-19.md`): la pared la usa solo él; el home sigue simple y todo lo demás va detrás
   del **menú lateral plegable** (botón a la izquierda del dock): todas las secciones del menú del iPhone (orden de

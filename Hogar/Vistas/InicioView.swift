@@ -97,7 +97,7 @@ struct InicioView: View {
             case "ahora":
                     VStack(alignment: .leading, spacing: 10) {
                         Text("Ahora").font(.title3.bold()).padding(.horizontal, 4)
-                        GrillaPrioridad(columnas: 3, espacio: 10) { FichasAhora(m: m, hoja: $hoja) }   // de lo más relevante a lo menos (31-oct)
+                        GrillaPrioridad(columnas: FichaFila.activa ? (Pared.activo ? 3 : 2) : 3, espacio: 10) { FichasAhora(m: m, hoja: $hoja) }.environment(\.fichaFila, FichaFila.activa)   // de lo más relevante a lo menos (31-oct)
                     }
                     .grupo()
             case "auto":   // el Q6 (o el único auto de un manifiesto viejo); el Edge tiene su propio bloque para poder ocultarlo (2026-11-13)
@@ -108,13 +108,13 @@ struct InicioView: View {
             case "energia":
                     VStack(alignment: .leading, spacing: 10) {
                         encabezado("Energía", "mdi:lightning-bolt", destino: "energia")
-                        LazyVGrid(columns: cols, spacing: 10) { energia(m) }
+                        GrillaFichas { energia(m) }
                     }
                     .grupo()
             case "clima":
                     VStack(alignment: .leading, spacing: 10) {
                         encabezado("Clima", "mdi:home-thermometer-outline", destino: "aire")
-                        LazyVGrid(columns: cols, spacing: 10) { clima(m) }
+                        GrillaFichas { clima(m) }
                     }
                     .grupo()
             case "favoritos": Favoritos().environment(\.seccionEnGrupo, true)
@@ -302,7 +302,7 @@ struct FichasAhora: View {
                 .prioridad(35)
             }
             if let px = casa.e(a.plex)?.numero, px > 0 {
-                boton(.musica) { Ficha(icono: "mdi:plex", valor: "\(Int(px)) reproduciendo", etiqueta: "Plex", color: .hogar("amber")) }.prioridad(34)
+                boton(.musica) { Ficha(icono: "mdi:plex", valor: "\(Int(px)) en curso", etiqueta: "Plex", color: .hogar("amber")) }.prioridad(34)
             }
             ForEach(a.lavanderia, id: \.e) { l in
                 if let e = casa.e(l.e), !["Apagada", "unavailable", "unknown"].contains(e.estado) {
@@ -711,9 +711,11 @@ struct GrillaPrioridad: Layout {
         let (cw, grupos, altos) = filas(subviews, ancho: b.width)
         var y = b.minY
         for (g, alto) in zip(grupos, altos) {
+            // 0.78: en 2 columnas, la que queda sola en la última fila va a todo el ancho
+            let w = g.count == 1 && grupos.count > 1 && columnas == 2 ? b.width : cw
             for (k, i) in g.enumerated() {
                 subviews[i].place(at: CGPoint(x: b.minX + CGFloat(k) * (cw + espacio), y: y),
-                                  proposal: ProposedViewSize(width: cw, height: alto))
+                                  proposal: ProposedViewSize(width: w, height: alto))
             }
             y += alto + espacio
         }

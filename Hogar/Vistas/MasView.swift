@@ -720,10 +720,9 @@ struct WallboxPanel: View {
     var body: some View {
         if let wb = casa.manifiesto?.ahora?.wallbox {
             let w = casa.e(wb.p)?.numero ?? 0
-            let cols = [GridItem(.flexible(), spacing: 10), GridItem(.flexible(), spacing: 10), GridItem(.flexible(), spacing: 10)]
             VStack(alignment: .leading, spacing: 16) {
                 ControlCarga(wb: wb, siempre: true)
-                LazyVGrid(columns: cols, spacing: 10) {
+                GrillaFichas {
                     Ficha(icono: "mdi:ev-station", valor: Fmt.watts(w), etiqueta: w > 200 ? "Cargando" : "Sin cargar",
                           color: .hogar("green"), activa: w > 200)
                     Ficha(icono: "mdi:current-ac", valor: Self.amperes(casa, wb), etiqueta: "Corriente", color: .hogar("blue"))

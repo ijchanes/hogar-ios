@@ -499,7 +499,7 @@ struct ContenidoPieza: View {
                 ForEach(casa.autos, id: \.nombre) { AutoResumen(a: $0).grupo() }
             }
             if pieza.temp != nil || pieza.hum != nil || pieza.co2 != nil {
-                LazyVGrid(columns: cols, spacing: 10) {
+                GrillaFichas {
                     if let t = pieza.temp {
                         Ficha(icono: "mdi:thermometer", valor: Fmt.grados(casa.e(t)?.numero), etiqueta: "Temperatura", color: .hogar("green"))
                     }
@@ -563,7 +563,7 @@ struct ContenidoPieza: View {
             }
             if !pieza.equipos.isEmpty {
                 Seccion(titulo: "Equipos", icono: "mdi:power-plug-outline") {
-                    LazyVGrid(columns: cols, spacing: 10) {
+                    GrillaFichas {
                         ForEach(pieza.equipos, id: \.e) { q in
                             let (v0, activo0) = Self.equipo(casa.e(q.e))
                             // siempre encendidos (2026-11-14): ícono siempre iluminado, qué hace ahora y punto de salud
@@ -587,7 +587,7 @@ struct ContenidoPieza: View {
             if pieza.autos == true, !casa.autos.isEmpty {
                 // los autos del sitio por geocerca (2026-11-14): la zona de la casa dice si están estacionados o fuera; fuerte si andan o cargan
                 Seccion(titulo: "Autos", icono: "mdi:car-multiple") {
-                    LazyVGrid(columns: cols, spacing: 10) {
+                    GrillaFichas {
                         ForEach(casa.autos, id: \.nombre) { a in
                             let l = LecturaAuto(a, casa)
                             let enZona = casa.e(a.ubicacion)?.estado == "home"

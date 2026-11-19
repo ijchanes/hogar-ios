@@ -518,9 +518,68 @@ private struct PestanaIdKey: EnvironmentKey { static let defaultValue: String? =
 private struct AltoMenuKey: EnvironmentKey { static let defaultValue: CGFloat = 0 }
 private struct VolverArribaKey: EnvironmentKey { static let defaultValue = 0 }
 private struct PerezosoKey: EnvironmentKey { static let defaultValue = false }
+private struct FichaFilaKey: EnvironmentKey { static let defaultValue = false }
+enum FichaFila {
+    /// 0.78 (2026-11-19, pedido del dueño: «los tiles cuadrados pierden mucho espacio visual»): fichas horizontales —ícono a
+    /// la izquierda, la cifra grande y el nombre chico— 2 por fila en el iPhone; si sobra una, va a todo el ancho.
+    /// HOGAR_FICHA=cuadrada vuelve al formato anterior (capturas de comparación).
+    static let activa = ProcessInfo.processInfo.environment["HOGAR_FICHA"] != "cuadrada"
+    /// Columnas de una grilla de fichas en fila: 2 en el iPhone; en la pared, las que quepan
+    static func cols(_ espacio: CGFloat = 10) -> [GridItem] {
+        Pared.activo ? [GridItem(.adaptive(minimum: 200), spacing: espacio)]
+                     : Array(repeating: GridItem(.flexible(), spacing: espacio), count: 2)
+    }
+}
+
+/// Grilla de fichas (Ficha/FichaNodo): en fila horizontal con FichaFila; si no, las 3 columnas cuadradas de antes.
+struct GrillaFichas<C: View>: View {
+    var espacio: CGFloat = 10
+    @ViewBuilder let contenido: () -> C
+    var body: some View {
+        if FichaFila.activa {
+            GrillaFichasLayout(espacio: espacio) { contenido() }.environment(\.fichaFila, true)
+        } else {
+            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: espacio), count: 3), spacing: espacio) { contenido() }
+        }
+    }
+}
+
+/// Grilla de fichas en fila: 2 columnas y, si queda una sola en la última fila, a todo el ancho (iPhone).
+struct GrillaFichasLayout: Layout {
+    var espacio: CGFloat = 10
+    private func columnas(_ ancho: CGFloat) -> Int { Pared.activo ? max(1, Int((ancho + espacio) / (200 + espacio))) : 2 }
+    private func ubicar(_ ancho: CGFloat, _ s: Subviews) -> ([CGRect], CGFloat) {
+        let vis = s.indices.filter { s[$0].sizeThatFits(ProposedViewSize(width: ancho, height: nil)).height > 0 }
+        let n = columnas(ancho)
+        let cw = (ancho - espacio * CGFloat(n - 1)) / CGFloat(n)
+        var marcos = Array(repeating: CGRect.zero, count: s.count)
+        var y: CGFloat = 0
+        for f in stride(from: 0, to: vis.count, by: n) {
+            let fila = Array(vis[f..<min(f + n, vis.count)])
+            let w = fila.count == 1 && vis.count > 1 && n == 2 ? ancho : cw
+            let h = fila.map { s[$0].sizeThatFits(ProposedViewSize(width: w, height: nil)).height }.max() ?? 0
+            for (k, i) in fila.enumerated() { marcos[i] = CGRect(x: CGFloat(k) * (cw + espacio), y: y, width: w, height: h) }
+            y += h + espacio
+        }
+        return (marcos, max(0, y - espacio))
+    }
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let w = proposal.width ?? 360
+        return CGSize(width: w, height: ubicar(w, subviews).1)
+    }
+    func placeSubviews(in b: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        for (s, m) in zip(subviews, ubicar(b.width, subviews).0) {
+            s.place(at: CGPoint(x: b.minX + m.minX, y: b.minY + m.minY), proposal: ProposedViewSize(width: m.width, height: m.height))
+        }
+    }
+}
 extension EnvironmentValues {
     /// Solo las vistas muy grandes (Docker, > 100 nodos) se arman perezosas: en LazyVStack anidados, los gráficos que cambian
     /// de alto al cargar dejaban la pantalla en negro hasta desplazarse (Energía, 2026-10-25)
+    var fichaFila: Bool {
+        get { self[FichaFilaKey.self] }
+        set { self[FichaFilaKey.self] = newValue }
+    }
     var perezoso: Bool {
         get { self[PerezosoKey.self] }
         set { self[PerezosoKey.self] = newValue }
@@ -690,10 +749,15 @@ struct GrillaNodo: View {
 
     @ViewBuilder private var grilla: some View {
         let cols = max(1, Int(n.d("cols") ?? 3))
-        let c = LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 10), count: cols), spacing: 10) {
-            ForEach(NodoID.lista(n.ns("c"))) { NodoView(n: $0.nodo, entidadVar: entidadVar) }
+        // 0.78: una grilla de puras fichas de 3+ columnas pasa a filas horizontales (ver FichaFila)
+        let fila = FichaFila.activa && cols >= 3 && n.ns("c").allSatisfy { $0.s("t") == "ficha" && !$0.b("chip") }
+        let hijos = ForEach(NodoID.lista(n.ns("c"))) { NodoView(n: $0.nodo, entidadVar: entidadVar) }
+        let c = Group {
+            if fila { GrillaFichasLayout { hijos } }
+            else { LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 10), count: cols), spacing: 10) { hijos } }
         }
         .environment(\.fichaCompacta, cols >= 3)
+        .environment(\.fichaFila, fila)
         if n.b("unida") { Tarjeta(padding: 10) { c } } else { c }
     }
 }
@@ -703,6 +767,7 @@ struct FichaNodo: View {
     @Environment(Casa.self) private var casa
     @Environment(Navegador.self) private var nav
     @Environment(\.fichaCompacta) private var compacta
+    @Environment(\.fichaFila) private var fila
     let n: Nodo
     var entidadVar: String?
     var chip = false
@@ -732,7 +797,23 @@ struct FichaNodo: View {
                 // color, el NOMBRE arriba en negrita y el VALOR abajo. Las plantillas del web traen «57.0 °C / UDM-SE temp» (valor
                 // primero): si el primario empieza con una cifra y hay secundario, se invierten. Decimales con coma.
                 let (titulo, valor) = Self.ordenar(p, s)
-                if compacta {
+                if fila {
+                    // fila horizontal: el VALOR grande (la cifra es lo que importa) y el nombre chico debajo
+                    Tarjeta(padding: 12) {
+                        HStack(spacing: 10) {
+                            if !icono.isEmpty {
+                                Icono(nombre: icono, tam: 18).foregroundStyle(color)
+                                    .frame(width: 34, height: 34).background(color.opacity(0.15), in: Circle())
+                            }
+                            VStack(alignment: .leading, spacing: 1) {
+                                Text(valor.isEmpty ? titulo : valor).font(.headline).monospacedDigit().lineLimit(1).minimumScaleFactor(0.7)
+                                if !valor.isEmpty { Text(titulo).font(.caption).foregroundStyle(.secondary).lineLimit(1).minimumScaleFactor(0.8) }
+                            }
+                            Spacer(minLength: 0)
+                        }
+                        .frame(maxWidth: .infinity, minHeight: 38, alignment: .leading)
+                    }
+                } else if compacta {
                     Tarjeta(padding: 12) {
                         VStack(alignment: .leading, spacing: 0) {
                             if !icono.isEmpty { Icono(nombre: icono, tam: 24).foregroundStyle(color).frame(width: 30, height: 30, alignment: .leading) }
@@ -769,7 +850,8 @@ struct FichaNodo: View {
 
     /// (título, valor): «57.0 °C» + «UDM-SE temp» → («UDM-SE temp», «57,0 °C»); «Equipos de red · 2/2» + «Activos: …» queda igual.
     static func ordenar(_ p: String, _ s: String) -> (String, String) {
-        let coma = { (x: String) in x.replacingOccurrences(of: #"(\d)\.(\d)"#, with: "$1,$2", options: .regularExpression) }
+        // decimales con coma, pero el punto de miles de HA («$190.502») se queda: antes salía «$190,502» (2026-11-19)
+        let coma = { (x: String) in x.replacingOccurrences(of: #"(\d)\.(\d{1,2}|\d{4,})(?!\d)"#, with: "$1,$2", options: .regularExpression) }
         let esValor = p.first.map { $0.isNumber || "-−+$<>~".contains($0) } ?? false
         return esValor && !s.isEmpty ? (s, coma(p)) : (p, coma(s))
     }
