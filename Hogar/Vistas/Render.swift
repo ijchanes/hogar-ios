@@ -201,6 +201,8 @@ struct PestanaNav<C: View>: View {
             func buscar(_ x: Any) -> Nodo? {
                 if let d = x as? Nodo {
                     if (d.s("p") ?? "").hasPrefix(t), let det = d.n("tap")?.n("det") { return det }
+                    // fichas de hogar-fichas (APs del NOC…): el detalle va en la propia ficha
+                    if (d.s("nombre") ?? "").hasPrefix(t), let det = d.n("detalle"), det["tabs"] != nil { return det }
                     for v in d.values { if let r = buscar(v) { return r } }
                 } else if let a = x as? [Any] { for v in a { if let r = buscar(v) { return r } } }
                 return nil
@@ -818,7 +820,11 @@ struct TabsNodo: View {
 /// hogar-periodo: un gráfico con selector de rango (1 h · 24 h · 7 d · 30 d).
 struct PeriodoNodo: View {
     let n: Nodo
-    @State private var i = 0
+    @State private var i: Int
+    init(n: Nodo) {   // parte en el rango que manda el manifiesto (`ini`, p. ej. 24 h en la hoja del AP), no siempre en 1 h
+        self.n = n
+        _i = State(initialValue: Int(n.d("ini") ?? 0))
+    }
     var body: some View {
         let rangos = n.ns("rangos")
         VStack(alignment: .leading, spacing: 8) {
