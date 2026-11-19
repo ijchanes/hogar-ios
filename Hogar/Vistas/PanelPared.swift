@@ -6,15 +6,20 @@ import SwiftUI
 ///   franja fija arriba   hora · fecha | la familia | afuera y adentro
 ///   Casa (inicio)        piezas como botones grandes (la ampolleta prende/apaga sus luces, la tarjeta abre la pieza)
 ///                        + alarma y flujos a la derecha + avisos solo cuando hay algo
-///   dock abajo           Casa · Luces · Clima · Cámaras · Música (y Ajustes chico)
+///   dock abajo           Menú · Casa · Luces · Clima · Cámaras · Seguridad (y Ajustes chico)
 /// El timbre abre la cámara de la entrada a pantalla completa; de noche, modo oscuro.
+/// 0.77 (2026-11-19, el panel lo usa solo el dueño, «ver todo como en la app»): menú lateral plegable con todas las
+/// secciones y el sitio, panel lateral derecho para todo detalle (PanelLateral.swift), secciones en columnas (Mosaico) y
+/// una franja de datos en Casa (consumo, auto/wallbox, homelab). Música salió del dock (no es prioridad) → Seguridad.
 struct PanelPared: View {
     @Environment(Casa.self) private var casa
     @Environment(\.scenePhase) private var fase
     @State private var control = ControlPared.shared
-    @State private var seccion = "casa"
+    // DEBUG (capturas): HOGAR_TAB=<sección> abre esa sección («inicio» = Casa)
+    @State private var seccion = ProcessInfo.processInfo.environment["HOGAR_TAB"].flatMap { $0.isEmpty || $0 == "inicio" ? nil : $0 } ?? "casa"
     @State private var ajustes = false
     @State private var timbre = false
+    @State private var panel = PanelLateral.shared
 
     private var timbreId: String? { casa.manifiesto?.seguridad?.timbre }
     private var camaraTimbre: Manifiesto.Par? {
@@ -27,6 +32,19 @@ struct PanelPared: View {
             .environment(\.pestanaId, seccion)
             .environment(\.altoMenu, 0)
             .id(control.reinicio)   // 5 min sin tocar: de vuelta a Casa, sin hojas ni pantallas abiertas
+            .coordinateSpace(.named("pared"))
+            // el ancla del panel lateral: fuera del .id (no se recrea al volver a Casa) y en el rectángulo del panel
+            .overlay(alignment: .topLeading) {
+                if panel.abierto, panel.marco.width > 0 {
+                    AnclaPanel()
+                        .background(RoundedRectangle(cornerRadius: 24, style: .continuous)
+                            .fill(Color(uiColor: .systemGroupedBackground))
+                            .shadow(color: .black.opacity(0.18), radius: 16, x: -2, y: 4))
+                        .frame(width: panel.marco.width, height: panel.marco.height)
+                        .offset(x: panel.marco.minX, y: panel.marco.minY)
+                        .transition(.opacity.combined(with: .move(edge: .trailing)))
+                }
+            }
             .background(InstaladorToques())
             .overlay {
                 if control.estado == .reposo {
@@ -39,16 +57,20 @@ struct PanelPared: View {
             .statusBarHidden(true)
             .persistentSystemOverlays(.hidden)
             .sheet(isPresented: $ajustes) { AjustesView() }
+            .onDisappear { PanelLateral.shared.cerrar(animado: false) }   // cambio de sitio o de modo: sin ancla, sin panel
             .fullScreenCover(isPresented: $timbre) {
                 if let c = camaraTimbre { CamaraEnVivo(nombre: "Timbre · \(c.n)", entidad: c.e) }
             }
             .onChange(of: casa.e(timbreId)?.estado) { _, s in
                 guard s == "on" else { return }
                 control.presencia("timbre")
+                PanelLateral.shared.cerrar(animado: false)
                 timbre = true
                 Task { try? await Task.sleep(for: .seconds(90)); timbre = false }   // se cierra sola
             }
-            .onChange(of: control.reinicio) { _, _ in seccion = "casa" }
+            .onChange(of: control.reinicio) { _, _ in seccion = "casa"; PanelLateral.shared.cerrar(animado: false) }
+            .onChange(of: control.estado) { _, e in if e == .reposo { PanelLateral.shared.cerrar(animado: false) } }
+            .onChange(of: seccion) { _, _ in PanelLateral.shared.cerrar() }
             .onChange(of: seccion, initial: true) { _, s in Actividad.shared.pestana = s }
             .onChange(of: casa.sitio, initial: true) { _, s in Diseno.shared.cargar(s.id); Cajon.shared.cargar(s.id) }
             .onChange(of: fase) { _, f in control.primerPlano(f == .active) }
@@ -62,30 +84,65 @@ struct RaizPared: View {
     @Environment(Navegador.self) private var nav
     @Binding var seccion: String
     @Binding var ajustes: Bool
+    @State private var panel = PanelLateral.shared
+    @State private var menu = ProcessInfo.processInfo.environment["HOGAR_CAJON"] == "1"   // DEBUG: capturas
 
     static let secciones: [Destino] = [
         Destino(id: "casa", nombre: "Casa", icono: "mdi:home-outline"),
         Destino(id: "luces", nombre: "Luces", icono: "mdi:lightbulb-group-outline"),
         Destino(id: "clima", nombre: "Clima", icono: "mdi:thermostat"),
         Destino(id: "camaras", nombre: "Cámaras", icono: "mdi:cctv"),
-        Destino(id: "musica", nombre: "Música", icono: "mdi:music"),
+        Destino(id: "seguridad", nombre: "Seguridad", icono: "mdi:shield-home-outline"),
     ]
 
     var body: some View {
         VStack(spacing: 0) {
             CabezalPared().padding(.horizontal, 28).padding(.top, 20).padding(.bottom, 12)
             Group {
-                if seccion == "casa" { CasaPared() } else { Pestanas.pantalla(seccion) }
+                if seccion == "casa" { CasaPared { ir($0) } } else { Pestanas.pantalla(seccion) }
             }
+            // con el panel lateral abierto, la sección se angosta a la izquierda (lista + detalle)
+            .padding(.trailing, panel.abierto ? panel.marco.width + 16 : 0)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .onGeometryChange(for: CGRect.self, of: { $0.frame(in: .named("pared")) }) { r in
+                let w = min(620, r.width * 0.46)
+                panel.marco = CGRect(x: r.maxX - w - 16, y: r.minY + 4, width: w, height: max(0, r.height - 8))
+            }
+            .onGeometryChange(for: CGRect.self, of: { $0.frame(in: .global) }) { r in
+                let w = min(620, r.width * 0.46)
+                panel.marcoVentana = CGRect(x: r.maxX - w - 16, y: r.minY + 4, width: w, height: max(0, r.height - 8))
+            }
             dock
         }
         .background(Color(uiColor: .systemGroupedBackground))
         .toolbar(.hidden, for: .navigationBar)
+        .overlay {
+            if menu {
+                MenuLateralPared(seccion: seccion, abierto: $menu, ir: { ir($0) }, ajustes: { ajustes = true })
+                    .transition(.opacity)
+            }
+        }
+        .animation(.easeOut(duration: 0.22), value: menu)
+        .onChange(of: ControlPared.shared.reinicio) { _, _ in menu = false }
+    }
+
+    private func ir(_ id: String) {
+        seccion = id
+        nav.ruta.removeAll()
     }
 
     private var dock: some View {
         HStack(spacing: 8) {
+            Button { PanelLateral.shared.cerrar(animado: false); menu = true } label: {
+                Image(systemName: "sidebar.left").font(.title2)
+                    .foregroundStyle(Self.secciones.contains { $0.id == seccion } ? Color.primary : Color.accentColor)
+                    .frame(width: 64, height: 64)
+                    .background(Self.secciones.contains { $0.id == seccion } ? Color.clear : Color.accentColor.opacity(0.14),
+                                in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.tocable)
+            .accessibilityLabel("Menú")
             ForEach(Self.secciones) { d in
                 let activo = seccion == d.id
                 Button { seccion = d.id; nav.ruta.removeAll() } label: {
@@ -100,7 +157,7 @@ struct RaizPared: View {
                 }
                 .buttonStyle(.tocable)
             }
-            Button { ajustes = true } label: {
+            Button { PanelLateral.shared.cerrar(animado: false) { ajustes = true } } label: {
                 Image(systemName: "gearshape").font(.title3).foregroundStyle(.secondary).frame(width: 56, height: 64)
             }
             .buttonStyle(.tocable)
@@ -163,6 +220,8 @@ struct CasaPared: View {
     @Environment(Navegador.self) private var nav
     @State private var pieza: Manifiesto.Pieza?
     @State private var avisos = false
+    /// ir a una sección (la franja de datos lleva a Energía y Homelab)
+    var ir: (String) -> Void = { _ in }
 
     /// Las piezas principales con algo que controlar (luces, clima, parlante o TV), en el orden del dueño
     private var piezas: [Manifiesto.Pieza] {
@@ -175,7 +234,8 @@ struct CasaPared: View {
         HStack(alignment: .top, spacing: 20) {
             ScrollView {
                 VStack(alignment: .leading, spacing: 16) {
-                    AvisosPared { avisos = true }
+                    DatosPared(ir: ir)
+                    AvisosPared { abrirAvisos() }
                     LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 14), count: 5), spacing: 14) {
                         ForEach(piezas) { p in TarjetaPiezaPared(p: p) { abrir(p) } }
                     }
@@ -207,9 +267,18 @@ struct CasaPared: View {
         }
     }
 
-    /// La pieza a pantalla completa (su pop-up del Hogar, con «atrás»); sin pop-up, la vista nativa en una hoja.
+    /// La pieza en el panel lateral (su pop-up del Hogar; 0.77, antes a pantalla completa); sin pop-up, la vista nativa.
     private func abrir(_ p: Manifiesto.Pieza) {
-        if let h = p.orden.map({ "#" + $0 }), casa.popups[h] != nil { nav.ruta.append(.popup(h)) } else { pieza = p }
+        if let h = p.orden.map({ "#" + $0 }), casa.popups[h] != nil { nav.ruta.append(.popup(h)); return }
+        if PanelLateral.posible {
+            PanelLateral.shared.mostrar(ruta: .pieza(p.id))
+        } else { pieza = p }
+    }
+
+    private func abrirAvisos() {
+        if PanelLateral.posible {
+            Presentador.hoja(casa) { NavigationStack { ListaAtencion().environment(Navegador()).navigationTitle("Avisos") } }
+        } else { avisos = true }
     }
 }
 
@@ -275,7 +344,17 @@ struct AlarmaPared: View {
         if let id = casa.manifiesto?.resumen.alarma, let a = casa.e(id) {
             let color = InicioView.colorAlarma(a.estado)
             let puerta = casa.e(casa.manifiesto?.resumen.puerta)
-            Button { abierta = true } label: {
+            Button {
+                if PanelLateral.posible {   // en la pared, al panel lateral (0.77)
+                    Presentador.hoja(casa) {
+                        NavigationStack {
+                            ScrollView { PanelAlarma(entidad: id).padding() }
+                                .background(Color(uiColor: .systemGroupedBackground))
+                                .navigationTitle("Alarma")
+                        }
+                    }
+                } else { abierta = true }
+            } label: {
                 HStack(spacing: 14) {
                     Icono(nombre: a.estado.hasPrefix("armed") ? "mdi:shield-lock" : "mdi:shield-home-outline", tam: 34)
                         .foregroundStyle(color)
@@ -450,5 +529,159 @@ struct AjustesPared: View {
             Slider(value: v, in: r)
             Text("\(Int(v.wrappedValue * 100)) %").monospacedDigit().frame(width: 52, alignment: .trailing)
         }
+    }
+}
+
+/// Franja de datos de Casa (0.77, pedido del dueño): consumo ahora, el auto (o el wallbox cargando) y la salud del homelab.
+/// Cada una lleva a lo completo: Energía, el detalle del auto o del wallbox, Homelab.
+struct DatosPared: View {
+    @Environment(Casa.self) private var casa
+    let ir: (String) -> Void
+
+    /// Lo que en sensor.hogar_atencion es del homelab (= hogar_paquete.DESCARTABLES + equipos del closet)
+    static func problemasHomelab(_ items: [String]) -> [String] {
+        items.filter { $0.range(of: "UPS|NAS|servicios web|contenedores|[Cc]loset|Equipos", options: .regularExpression) != nil }
+    }
+
+    var body: some View {
+        let m = casa.manifiesto
+        HStack(spacing: 14) {
+            if let pid = m?.resumen.potencia, let w = casa.e(pid)?.numero {
+                let hoy = casa.e(m?.resumen.kwh_hoy)?.numero
+                dato("mdi:flash", Fmt.watts(w), hoy.map { "Ahora · \(Fmt.kwh($0)) hoy" } ?? "Consumo ahora",
+                     color: .hogar("amber")) { ir("energia") }
+            }
+            auto
+            homelab
+        }
+        .task { await casa.suscribirPlantilla(Dinamica.atencion) }
+    }
+
+    @ViewBuilder private var auto: some View {
+        let wb = casa.manifiesto?.ahora?.wallbox
+        let wbW = wb.flatMap { casa.e($0.p)?.numero } ?? 0
+        let a = casa.autos.first { $0.tipo == "ev" || $0.id == "q6" } ?? casa.autos.first
+        let pct = casa.e(a?.carga)?.numero
+        let nombre = a?.corto ?? a?.nombre ?? "Auto"
+        if let wb, wbW > 200 {
+            dato("mdi:ev-station", Fmt.watts(wbW),
+                 "Cargando · \(WallboxPanel.amperes(casa, wb))" + (pct.map { " · \(nombre) \(Int($0.rounded())) %" } ?? ""),
+                 color: .hogar("green")) {
+                Presentador.hoja(casa) { DetalleInteligente(entidad: wb.p) }
+            }
+        } else if let a, let pct {
+            dato("mdi:car-electric", "\(Int(pct.rounded())) %", nombre + (wb != nil ? " · Wallbox libre" : ""),
+                 color: pct < 20 ? .hogar("red") : .hogar("teal")) {
+                if let e = a.ubicacion ?? a.en_linea ?? a.lectura { Presentador.hoja(casa) { DetalleInteligente(entidad: e) } }
+                else { ir("auto") }
+            }
+        }
+    }
+
+    @ViewBuilder private var homelab: some View {
+        if casa.manifiesto?.homelab.isEmpty == false {
+            let p = Self.problemasHomelab((casa.lista(Dinamica.atencion) as? [String]) ?? [])
+            let grave = p.contains { $0.contains("UPS en batería") || $0.contains("caídos") } || p.count > 1
+            let color: Color = p.isEmpty ? .hogar("green") : grave ? .hogar("red") : .hogar("amber")
+            dato("mdi:server", p.isEmpty ? "Todo bien" : p.count == 1 ? "1 problema" : "\(p.count) problemas",
+                 p.first.map { "Homelab · \($0)" } ?? "Homelab", color: color) { ir("homelab") }
+        }
+    }
+
+    private func dato(_ icono: String, _ valor: String, _ sub: String, color: Color, _ accion: @escaping () -> Void) -> some View {
+        Button(action: accion) {
+            HStack(spacing: 12) {
+                Icono(nombre: icono, tam: 26).foregroundStyle(color)
+                    .frame(width: 48, height: 48)
+                    .background(color.opacity(0.15), in: Circle())
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(valor).font(.title3.weight(.semibold)).monospacedDigit().lineLimit(1)
+                    Text(sub).font(.subheadline).foregroundStyle(.secondary).lineLimit(1).minimumScaleFactor(0.8)
+                }
+                Spacer(minLength: 0)
+            }
+            .padding(.horizontal, 14)
+            .frame(maxWidth: .infinity, minHeight: 76)
+            .background(Color(uiColor: .secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.tocable)
+    }
+}
+
+/// Menú lateral plegable (0.77): todas las secciones del menú del iPhone (en el orden de Ajustes → Menú, sin las que son
+/// pestaña de otra sección ni la gestión), el sitio y Ajustes. Tocar fuera lo cierra.
+struct MenuLateralPared: View {
+    @Environment(Casa.self) private var casa
+    let seccion: String
+    @Binding var abierto: Bool
+    let ir: (String) -> Void
+    let ajustes: () -> Void
+
+    private var destinos: [Destino] {
+        let c = Cajon.shared.efectivo(casa)
+        var vistos = Set<String>()
+        return (c.fila1 + c.fila2 + c.mas).filter { d in
+            !Pestanas.fueraDeMas(d.id) && !d.id.hasPrefix("gestion-") && vistos.insert(d.id).inserted
+        }
+    }
+
+    var body: some View {
+        ZStack(alignment: .leading) {
+            Color.black.opacity(0.25).ignoresSafeArea().onTapGesture { abierto = false }
+            VStack(alignment: .leading, spacing: 14) {
+                HStack {
+                    Text(casa.sitio.nombre).font(.largeTitle.bold())
+                    Spacer()
+                    Button { abierto = false } label: {
+                        Image(systemName: "xmark").font(.title3.weight(.semibold)).foregroundStyle(.secondary)
+                            .frame(width: 44, height: 44).background(Color.secondary.opacity(0.14), in: Circle())
+                    }
+                    .buttonStyle(.tocable)
+                }
+                Picker("Sitio", selection: Binding(get: { casa.sitio }, set: { s in
+                    abierto = false
+                    PanelLateral.shared.cerrar(animado: false) { Task { await casa.cambiarSitio(s) } }
+                })) {
+                    ForEach(Sitio.todos) { Text($0.nombre).tag($0) }
+                }
+                .pickerStyle(.segmented)
+                ScrollView {
+                    VStack(spacing: 4) {
+                        fila(Destino(id: "casa", nombre: "Casa", icono: "mdi:home-outline"))
+                        ForEach(destinos) { fila($0) }
+                    }
+                }
+                .scrollIndicators(.hidden)
+                Button { abierto = false; ajustes() } label: {
+                    Label("Ajustes", systemImage: "gearshape").font(.title3).foregroundStyle(.secondary)
+                        .frame(maxWidth: .infinity, minHeight: 52, alignment: .leading).padding(.horizontal, 14)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.tocable)
+            }
+            .padding(22)
+            .frame(width: 360)
+            .frame(maxHeight: .infinity, alignment: .top)
+            .background(Color(uiColor: .secondarySystemGroupedBackground))
+            .transition(.move(edge: .leading))
+        }
+    }
+
+    private func fila(_ d: Destino) -> some View {
+        let activo = d.id == seccion
+        return Button { abierto = false; ir(d.id) } label: {
+            HStack(spacing: 14) {
+                Icono(nombre: d.icono, tam: 26).frame(width: 34)
+                Text(d.nombre).font(.title3.weight(activo ? .semibold : .regular))
+                Spacer(minLength: 0)
+            }
+            .foregroundStyle(activo ? Color.accentColor : .primary)
+            .padding(.horizontal, 14)
+            .frame(minHeight: 54)
+            .background(activo ? Color.accentColor.opacity(0.14) : .clear, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.tocable)
     }
 }

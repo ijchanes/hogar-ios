@@ -12,8 +12,8 @@ struct HomelabContenido: View {
     var body: some View {
         Group {
             ScrollView {
-                VStack(alignment: .leading, spacing: 22) {
-                    EstadoConexion()
+                Columnas(espacio: 22) {   // en la pared, un servidor por columna (0.77)
+                    EstadoConexion().anchoCompleto()
                     ForEach(casa.manifiesto?.homelab ?? [], id: \.self) { s in
                         if s.titulo.isEmpty {
                             ForEach(s.fichas, id: \.self) { FichaPlantilla(ficha: $0, ancha: true) }

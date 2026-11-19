@@ -133,7 +133,8 @@ final class ControlPared {
 
     /// Batería, carga y pantalla → HA cada 5 min (o al cambiar algo): script hogar_pared_estado → sensor.pared_bateria.
     func reportar(forzar: Bool) {
-        guard let casa, casa.fase == .conectada else { return }
+        // el estado del iPad vive en Terralta (script y sensores solo allá): mirando Marbella no se reporta
+        guard let casa, casa.fase == .conectada, casa.sitio == .terralta else { return }
         guard forzar || Date.now.timeIntervalSince(ultimoReporte) > 300 else { return }
         ultimoReporte = .now
         let d = UIDevice.current
@@ -259,6 +260,8 @@ final class ToqueGlobal: UIGestureRecognizer, UIGestureRecognizerDelegate {
         delegate = self
     }
     override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent) {
+        // dónde se tocó (en la ventana): lo que se abre desde adentro del panel lateral se apila ahí (0.77)
+        if let p = touches.first?.location(in: nil) { MainActor.assumeIsolated { PanelLateral.shared.ultimoToque = p } }
         alTocar?()
         state = .failed
     }

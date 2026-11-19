@@ -38,7 +38,7 @@ struct ClimaView: View {
                         ForEach(NodoID.lista(extra.ns("secciones"))) { s in BloqueNodos(nodos: s.nodo.ns("c")) }
                     }
                 default:
-                    LazyVGrid(columns: [GridItem(.flexible(), spacing: 10), GridItem(.flexible(), spacing: 10)], spacing: 10) {
+                    LazyVGrid(columns: Grilla.cols(2, minimo: 260), spacing: 10) {   // pared: tantas como quepan (0.77)
                         ForEach(piezas) { p in TarjetaClimaPieza(pieza: p, curva: p.temp.flatMap { curvas[$0] }) }
                     }
                 }

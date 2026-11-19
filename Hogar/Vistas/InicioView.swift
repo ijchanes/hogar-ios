@@ -24,9 +24,9 @@ struct InicioView: View {
     var body: some View {
         let p = Diseno.shared.de("inicio")
         ScrollView {
-            VStack(alignment: .leading, spacing: 16) {
-                EstadoConexion()
-                AlertasAuto()   // bencina / batería baja (2026-11-13): persistente hasta descartar o hasta que el nivel suba
+            Columnas(espacio: 16) {   // en la pared, los bloques en 2–3 columnas (0.77)
+                EstadoConexion().anchoCompleto()
+                AlertasAuto().anchoCompleto()   // bencina / batería baja (2026-11-13): persistente hasta descartar o hasta que el nivel suba
                     .task {   // DEBUG: HOGAR_HOJA=clima|luces|… abre esa hoja del inicio (capturas del simulador)
                         if let h = ProcessInfo.processInfo.environment["HOGAR_HOJA"].flatMap(Hoja.init(rawValue:)), hoja == nil {
                             try? await Task.sleep(nanoseconds: 1_500_000_000)
@@ -36,7 +36,7 @@ struct InicioView: View {
                 // DEBUG (capturas): HOGAR_BLOQUE=ahora dibuja solo ese bloque
                 ForEach(Unidades.ordenar(Self.bloques, p, catalogo: PersonalizarView.catalogo(casa))
                     .filter { b in ProcessInfo.processInfo.environment["HOGAR_BLOQUE"].map { $0.isEmpty || $0 == b.id } ?? true }) { u in
-                    bloque(u, p)
+                    bloque(u, p).layoutValue(key: AnchoCompletoPublico.self, value: u.id == "cabecera")
                 }
             }
             .padding(.horizontal)

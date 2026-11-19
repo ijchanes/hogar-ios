@@ -239,7 +239,7 @@ struct CamarasView: View {
     @Environment(Casa.self) private var casa
     var body: some View {
         ScrollView {
-            LazyVGrid(columns: [GridItem(.flexible(), spacing: 10), GridItem(.flexible(), spacing: 10)], spacing: 10) {
+            LazyVGrid(columns: Grilla.cols(2, minimo: 380), spacing: 10) {   // pared: 3 por fila (0.77)
                 ForEach(casa.manifiesto?.camarasTodas ?? [], id: \.e) { Camara(nombre: $0.n, entidad: $0.e) }
             }
             .padding()

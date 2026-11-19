@@ -108,6 +108,8 @@ enum Presentador {
     }
 
     static func hoja<V: View>(_ casa: Casa, @ViewBuilder _ v: () -> V) {
+        // modo pared (0.77): en el panel lateral derecho, con lo de la izquierda a la vista
+        if PanelLateral.posible { PanelLateral.shared.mostrar(AnyView(v().environment(casa).hojaOpaca())); return }
         // fondo sólido (2026-11-16, pedido del dueño: a media altura el vidrio de iOS 26 dejaba los gráficos sobre gris)
         let h = UIHostingController(rootView: v().environment(casa).hojaOpaca())
         h.view.backgroundColor = .systemGroupedBackground

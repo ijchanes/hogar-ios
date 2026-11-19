@@ -28,6 +28,25 @@ de verdad, no un envoltorio web). Distribución: Apple Developer Program → ins
   y sus controles por dominio; las fichas con `hogar_detalle` abren sus pestañas del web
 - Inicio nativo: saludo, fecha, familia (foto, en casa o fuera y desde cuándo), clima con pronóstico de 5 días
 
+## v0.77.0 (2026-11-19) — iPad de la pared: home simple + toda la app en horizontal
+- Q&A con el dueño (`PLAN-IPAD-2026-11-19.md`): la pared la usa solo él; el home sigue simple y todo lo demás va detrás
+  del **menú lateral plegable** (botón a la izquierda del dock): todas las secciones del menú del iPhone (orden de
+  Ajustes → Menú, sin la gestión ni las pestañas de otra sección), selector Terralta/Marbella y Ajustes
+- **Panel lateral derecho** (`Vistas/PanelLateral.swift`): todo detalle (pop-up de pieza, `nav.ruta`, `nav.det`,
+  `Presentador.hoja`/`nav.entidad`) se abre a la derecha y la sección se angosta a la izquierda → lista + detalle.
+  Mecánica: un ancla UIKit en el rectángulo del panel presenta un `HostPanel` «over current context» (los «Listo» con
+  `dismiss` lo cierran; la raíz no queda presentando, así sus hojas siguen funcionando). Tocado desde adentro del panel
+  se apila con «‹ Atrás» (y «Listo» vuelve atrás); desde afuera lo reemplaza. Se cierra al cambiar de sección, al reposo,
+  a los 5 min (vuelta a Casa), con el timbre, al abrir el menú o Ajustes
+- **Mosaico** (`Columnas`, `Pila(mosaico:)`): en la pared las secciones de Inicio, Piezas, Luces, Homelab y toda vista
+  web (Energía, NOC…) van en 2–3 columnas (ancho mín. 360 pt; `.anchoCompleto()` para selectores y encabezados);
+  piezas de Clima y Cámaras en más columnas (`Grilla.cols`). En el iPhone es el mismo VStack de siempre
+- **Casa:** franja de datos (consumo ahora + kWh hoy → Energía · Q6 % o wallbox cargando → su detalle · salud del
+  homelab desde `sensor.hogar_atencion` → Homelab). Dock: Música sale (no es prioridad), entra **Seguridad**
+- Mirando Marbella el iPad no reporta `hogar_pared_estado` (solo existe en Terralta). Para entrar a Marbella hace
+  falta el usuario `pared` allá (pendiente: Marbella offline el 19-nov)
+- Capturas: `DISPOSITIVO=ipad TAB=<sección> PIEZA=<id> CAJON=1 ./mac.sh simulador haos-bunker <png>` (compilar antes)
+
 ## v0.73.0 (2026-11-18) — Casa viva: cuentas, presencia, sueño y modelo térmico
 - Energía → Depto: «Cuentas del ciclo» (luz, gas y agua proyectadas); cada una abre `CuentaHoja` (proyección, a la fecha,
   ciclo anterior, avance del ciclo; de dónde sale el número en la ⓘ)

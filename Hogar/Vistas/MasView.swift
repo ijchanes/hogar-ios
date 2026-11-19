@@ -74,7 +74,7 @@ struct LucesView: View {
         let piezas = casa.piezasOrdenadas.flatMap { [$0] + (casa.manifiesto?.hijas(de: $0) ?? []) }.filter { !$0.luces.isEmpty }
         let prendidas = piezas.flatMap(\.luces).filter { casa.e($0.e)?.estado == "on" }.map(\.e)
         ScrollView {
-            VStack(alignment: .leading, spacing: 16) {
+            Columnas(espacio: 16) {   // en la pared, las piezas en 2–3 columnas (0.77)
                 if !prendidas.isEmpty {
                     Button {
                         casa.servicio("light", "turn_off", entidad: nil, datos: ["entity_id": prendidas])
@@ -83,6 +83,7 @@ struct LucesView: View {
                             .font(.subheadline.weight(.semibold)).frame(maxWidth: .infinity).padding(.vertical, 10)
                     }
                     .buttonStyle(.bordered).tint(.red)
+                    .anchoCompleto()
                 }
                 ForEach(piezas) { p in
                     let ids = p.luces.map(\.e)

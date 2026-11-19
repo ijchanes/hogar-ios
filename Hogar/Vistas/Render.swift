@@ -46,7 +46,16 @@ final class HojaDet: Identifiable {
 
 @MainActor @Observable
 final class Navegador {
-    var ruta: [Ruta] = []
+    /// Modo pared (0.77): lo que se empuja en la sección (pop-up de pieza, vista, pieza) se abre en el panel lateral derecho
+    /// y la sección queda a la izquierda. La pila del propio panel no redirige (su `PestanaNav` lleva `enPanel`).
+    @ObservationIgnored var redirigir = false
+    var ruta: [Ruta] = [] {
+        didSet {
+            guard redirigir, ruta.count > oldValue.count, let r = ruta.last, PanelLateral.posible else { return }
+            ruta = oldValue
+            PanelLateral.shared.mostrar(ruta: r)
+        }
+    }
     /// Detalle universal. REGLA (2026-11-14, pedido del dueño): todo drill-down termina en una tarjeta COMPLETA —el auto en su detalle,
     /// el Wallbox con sus controles, el parlante con sus controles, el resto con su consumo/estado/historial—. Poner un id aquí lo
     /// presenta desde cualquier pantalla (también dentro de una pieza, donde una hoja del Navegador no existe y antes no pasaba nada).
@@ -57,7 +66,13 @@ final class Navegador {
             if let c = Casa.actual { Presentador.hoja(c) { DetalleInteligente(entidad: e) } }
         }
     }
-    var det: HojaDet?             // detalle con pestañas del web (sheet)
+    var det: HojaDet? {           // detalle con pestañas del web (sheet; en la pared, el panel lateral)
+        didSet {
+            guard let d = det, PanelLateral.posible else { return }
+            det = nil
+            PanelLateral.shared.mostrar(AnyView(DetalleNodos(hoja: d).environment(Navegador()).environment(PeriodoEnergia())))
+        }
+    }
     var confirmar: (texto: String, accion: () -> Void)?
 }
 
@@ -161,6 +176,7 @@ struct PestanaNav<C: View>: View {
     @Environment(Casa.self) private var casa
     @Environment(\.altoMenu) private var altoMenu
     @Environment(\.volverArriba) private var volverArriba
+    @Environment(\.enPanel) private var enPanel
     @State private var nav = Navegador()
     @State private var detalleAbierto = false
     @State private var periodoRaiz = PeriodoEnergia()
@@ -169,7 +185,7 @@ struct PestanaNav<C: View>: View {
     /// Lo último de cada pantalla no queda bajo el menú inferior (todo ScrollView y List de la raíz y de las pantallas
     /// empujadas; antes solo la raíz: los destinos de la pila quedaban tapados). El menú no reserva espacio solo (el
     /// inset no llega a las pilas de cada sección): margen = su alto medido + aire (2026-10-23). Las hojas no lo llevan.
-    private var margenMenu: CGFloat { max(112, altoMenu + 36) }
+    private var margenMenu: CGFloat { enPanel ? 24 : max(112, altoMenu + 36) }
 
     var body: some View {
         NavigationStack(path: $nav.ruta) {
@@ -178,19 +194,12 @@ struct PestanaNav<C: View>: View {
                 // DEBUG (capturas): HOGAR_FONDO=1 abre todo desplazado hasta el final
                 .defaultScrollAnchor(ProcessInfo.processInfo.environment["HOGAR_FONDO"] == "1" ? .bottom : ProcessInfo.processInfo.environment["HOGAR_FONDO"] == "medio" ? .center : nil)
                 .navigationDestination(for: Ruta.self) { r in
-                    Group {
-                        switch r {
-                        case .vista(let k): VistaGenerica(clave: k)
-                        case .popup(let h): PopupGenerico(hash: h)
-                        case .nativa(let k): if k == "auto" { AutoView() } else { ClimaView() }
-                        case .pieza(let id): if let p = casa.manifiesto?.piezas.first(where: { $0.id == id }) { PiezaView(pieza: p) }
-                        }
-                    }
-                    .contentMargins(.bottom, margenMenu, for: .scrollContent)
+                    DestinoRuta(r: r).contentMargins(.bottom, margenMenu, for: .scrollContent)
                 }
         }
         .environment(nav)
         .environment(periodoRaiz)
+        .onAppear { nav.redirigir = Pared.activo && !enPanel }
         // pestaña activa tocada otra vez (2026-10-24, pedido del dueño): primero vuelve a la raíz; en la raíz, arriba
         .onChange(of: volverArriba) {
             if nav.ruta.isEmpty { Desplazamiento.alComienzo() } else { nav.ruta.removeAll() }
@@ -281,17 +290,18 @@ struct VistaGenerica: View {
         let v = casa.vistas[clave] ?? [:]
         ScrollView {
             // perezoso: una vista como Docker o Energía+ tiene 75–110 gráficos; solo se cargan los que aparecen
-            Pila(espacio: 20) {
-                EstadoConexion()
+            Pila(espacio: 20, mosaico: true) {
+                EstadoConexion().anchoCompleto()
                 if conPestanas, let ps = Self.pestanas(self.clave, sitio: casa.sitio, vistas: casa.vistas) {
                     Picker("", selection: Binding(get: { clave }, set: { pestana = $0 })) {
                         ForEach(ps, id: \.0) { Text($0.1).tag($0.0) }
                     }
                     .pickerStyle(.segmented)
+                    .anchoCompleto()
                 }
-                if let cabeza, clave == self.clave { cabeza }   // la tarjeta nativa va solo en su pestaña
+                if let cabeza, clave == self.clave { cabeza.anchoCompleto() }   // la tarjeta nativa va solo en su pestaña
                 // «Add-ons» del resumen lleva aquí: la lista del Supervisor (2026-10-28, antes la vista no los mostraba)
-                if clave == "homelab-haos" { AddonsLista() }
+                if clave == "homelab-haos" { AddonsLista().anchoCompleto() }
                 // secciones en el orden del usuario (Personalizar), sin las ocultas y con las traídas de otras vistas
                 let p = Diseno.shared.de(clave)
                 let unidades = Unidades.ordenar(Unidades.de(v), p, catalogo: PersonalizarView.catalogo(casa))
@@ -491,9 +501,12 @@ struct Fraccion: LayoutValueKey { static let defaultValue: Double = 1 }
 struct Pila<C: View>: View {
     @Environment(\.perezoso) private var perezoso
     var espacio: CGFloat
+    /// en la pared (0.77): las secciones en 2–3 columnas (no en las perezosas: Docker y sus > 100 gráficos)
+    var mosaico = false
     @ViewBuilder let contenido: () -> C
     var body: some View {
         if perezoso { LazyVStack(alignment: .leading, spacing: espacio, content: contenido) }
+        else if mosaico && Pared.activo { Mosaico(espacio: espacio) { contenido() } }
         else { VStack(alignment: .leading, spacing: espacio, content: contenido) }
     }
 }

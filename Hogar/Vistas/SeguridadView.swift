@@ -10,6 +10,8 @@ struct SeguridadView: View {
                     EstadoConexion()
                     ContenidoSeguridad()
                 }
+                .frame(maxWidth: Pared.activo ? 1100 : .infinity, alignment: .leading)
+                .frame(maxWidth: .infinity)
                 .padding()
             }
             .refreshable { await casa.recargar() }

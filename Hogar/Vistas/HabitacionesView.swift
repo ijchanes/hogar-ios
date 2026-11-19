@@ -14,8 +14,8 @@ struct HabitacionesView: View {
         Group {
             // grupos sobre el fondo agrupado y gráficos (2026-10-31, pedido del dueño: «muy plana»)
             ScrollView {
-                VStack(alignment: .leading, spacing: 16) {
-                    EstadoConexion()
+                Columnas(espacio: 16) {   // en la pared, las secciones en columnas y la pieza en el panel lateral (0.77)
+                    EstadoConexion().anchoCompleto()
                     // secciones en el orden de la persona (2026-11-14, pedido del dueño: «Toda la casa» abajo)
                     ForEach(Self.secciones(Diseno.shared.de("habitaciones")), id: \.self) { s in
                         switch s {
