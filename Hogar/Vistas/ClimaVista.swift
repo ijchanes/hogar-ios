@@ -542,7 +542,7 @@ struct DeshumidificadorNativoView: View {
                     Divider()
 
                     // Grilla de métricas de hoy y del mes
-                    LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible()), GridItem(.flexible()), GridItem(.flexible())], spacing: 10) {
+                    GrillaFichas {   // 0.78: fichas horizontales, 2 por fila
                         boton(.horas) { metricaMini("Compresor", String(format: "%.1f h", horas), "mdi:clock-outline", .blue) }
                         boton(.ciclos) { metricaMini("Ciclos", "\(ciclos)", "mdi:sync", .purple) }
                         boton(.extraccion) { metricaMini("Extracción", extr.map { String(format: "%.1f L", $0) } ?? "–", "mdi:water", .teal) }
@@ -694,14 +694,7 @@ struct DeshumidificadorNativoView: View {
     }
 
     private func metricaMini(_ titulo: String, _ valor: String, _ icono: String, _ color: Color) -> some View {
-        VStack(spacing: 4) {
-            Icono(nombre: icono, tam: 16).foregroundStyle(color)
-            Text(valor).font(.subheadline.bold()).monospacedDigit().lineLimit(1)
-            Text(titulo).font(.caption2).foregroundStyle(.secondary)
-        }
-        .frame(maxWidth: .infinity)
-        .padding(.vertical, 8)
-        .background(Color.secondary.opacity(0.06), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+        Ficha(icono: icono, valor: valor, etiqueta: titulo, color: color)   // 0.78: el formato de fichas de toda la app
     }
 
     private func cargarDatos() async {

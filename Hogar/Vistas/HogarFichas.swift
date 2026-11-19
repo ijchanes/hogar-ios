@@ -188,10 +188,11 @@ struct HogarFichasNodo: View {
         let compacta = n.b("compacta")
         return VStack(alignment: .leading, spacing: 8) {
             titulo
-            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: compacta ? 8 : 10), count: cols), spacing: compacta ? 8 : 10) {
-                ForEach(fichas.indices, id: \.self) { i in
+            // 0.78 (system wide): 3+ columnas → fichas horizontales 2 por fila (GrillaFichas), también las compactas
+            let fila = FichaFila.activa && cols >= 3
+            let celdas = ForEach(fichas.indices, id: \.self) { i in
                     BotonDetalle(ficha: fichas[i]) {
-                        if compacta {
+                        if compacta && !fila {
                             FichaCompacta(icono: fichas[i].s("icono") ?? "mdi:flash", valor: texto(valor(i), fichas[i]),
                                           etiqueta: fichas[i].s("nombre") ?? "", color: .hogar(fichas[i].s("color")))
                         } else {
@@ -200,6 +201,10 @@ struct HogarFichasNodo: View {
                         }
                     }
                 }
+            if fila {
+                GrillaFichas { celdas }
+            } else {
+                LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: compacta ? 8 : 10), count: cols), spacing: compacta ? 8 : 10) { celdas }
             }
         }
     }

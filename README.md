@@ -28,6 +28,10 @@ de verdad, no un envoltorio web). Distribución: Apple Developer Program → ins
   y sus controles por dominio; las fichas con `hogar_detalle` abren sus pestañas del web
 - Inicio nativo: saludo, fecha, familia (foto, en casa o fuera y desde cuándo), clima con pronóstico de 5 días
 
+## v0.78.1 (2026-11-19) — fichas horizontales también en hogar-fichas
+- Faltaban las fichas KPI de `hogar-fichas` (Infra, Wallbox y Total de Energía, NOC…: `HogarFichas.fichasKPI`, con
+  3+ columnas, también las compactas) y las métricas del deshumidificador (4 en vertical → `Ficha` 2 por fila)
+
 ## v0.78.0 (2026-11-19) — fichas horizontales en toda la app
 - Pedido del dueño («los tiles cuadrados pierden mucho espacio visual; horizontal y con menos texto»): `Ficha` y
   `FichaNodo` en **fila horizontal** —ícono en círculo a la izquierda, la cifra grande, el nombre chico— **2 por fila** en
