@@ -28,6 +28,18 @@ de verdad, no un envoltorio web). Distribución: Apple Developer Program → ins
   y sus controles por dominio; las fichas con `hogar_detalle` abren sus pestañas del web
 - Inicio nativo: saludo, fecha, familia (foto, en casa o fuera y desde cuándo), clima con pronóstico de 5 días
 
+## v0.82.0 (2026-11-19) — Homelab, NOC y Energía con la misma línea de diseño
+
+- **Título fijo**: Energía no cambia a «Wallbox» ni pierde el título grande en Consumos; el selector va siempre en el mismo lugar
+  (`VistaGenerica(titulo:)`).
+- **Cifra de apertura** (`Heroe`) en cada pestaña: Homelab «Todo bien / N problemas», Depto «Ahora 1.550 W», Consumos «Este mes»,
+  Total el Empalme (cifra redondeada, ícono en círculo), Wallbox «Potencia», Infra «Ahora» (`marcarHeroe`: la primera ficha de la vista).
+- **Fichas del NOC/Docker con la cifra arriba** («55,2 °C / UDM-SE temp»; texto = nombre / detalle) y en la fila de `FilaMedidas`;
+  acciones con ↗ (`url`). Docker: «5 por actualizar» con la lista debajo.
+- **Encabezados**: ícono gris 17 + título en toda sección; subtítulos en `headline`; «UPS del ORICO» y «Home Office» sin mayúsculas chicas.
+- **Selectores**: si cada pestaña es un solo gráfico, el selector va chico junto a su título; rangos con un solo vocabulario
+  (Hora · Hoy · Semana · Mes · Año, `NombreRango`).
+
 ## v0.81.0 (2026-11-19) — Luces en el lenguaje de la app
 
 - Arriba, fichas de dato en fila: «14 prendidas» (⏻ = apagar todas, con confirmación), consumo de las luces y piezas con luz.

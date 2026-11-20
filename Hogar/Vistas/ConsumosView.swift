@@ -173,18 +173,12 @@ struct ConsumosView: View {
             let total = datos.resumen(todos)
             let ordenadas = cats.sorted { (res[$0.id]?.mes.clp ?? 0) > (res[$1.id]?.mes.clp ?? 0) }
             VStack(alignment: .leading, spacing: 12) {
-                Text("Consumos").font(.title3.weight(.semibold)).padding(.horizontal, 4)
                 if datos.cargado {
-                    Tarjeta(padding: 14) {
+                    // 0.82: la cifra de apertura con el mismo componente de todas las pestañas
+                    Heroe(etiqueta: "Este mes", icono: "mdi:cash-multiple", color: .hogar("amber"), cifra: pesosCL(total.mes.clp),
+                          detalle: datos.cantidad(todos, Calendar.current.dateInterval(of: .month, for: Date())!.start, Date().addingTimeInterval(3600)),
+                          delta: AnyView(Delta(ahora: total.mes.clp, antes: total.antes.clp))) {
                         VStack(alignment: .leading, spacing: 10) {
-                            Text("Este mes").font(.caption).foregroundStyle(.secondary)
-                            HStack(alignment: .firstTextBaseline) {
-                                Text(pesosCL(total.mes.clp)).font(.system(size: 34, weight: .bold, design: .rounded))
-                                Text("· " + datos.cantidad(todos, Calendar.current.dateInterval(of: .month, for: Date())!.start, Date().addingTimeInterval(3600)))
-                                    .font(.subheadline).foregroundStyle(.secondary).lineLimit(1).minimumScaleFactor(0.7)
-                                Spacer()
-                                Delta(ahora: total.mes.clp, antes: total.antes.clp)
-                            }
                             HStack(spacing: 8) {
                                 mini("Hoy", pesosCL(total.hoy.clp))
                                 mini("Fin de mes", pesosCL(total.proyMes.clp))

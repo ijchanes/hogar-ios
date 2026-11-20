@@ -498,3 +498,66 @@ extension View {
             .presentationBackground(Color(uiColor: .systemGroupedBackground))
     }
 }
+
+// MARK: línea de diseño de las secciones principales (0.82, 2026-11-19, QA con el dueño)
+
+/// La cifra de apertura de cada pestaña («héroe», como «Este mes $79.556» de Consumos): etiqueta con su ícono, la cifra
+/// grande redondeada, un detalle corto al lado y, opcional, un delta a la derecha y contenido debajo.
+struct Heroe<Extra: View>: View {
+    var etiqueta: String?
+    var icono: String?
+    var color: Color = .accentColor
+    let cifra: String
+    var detalle: String?
+    var delta: AnyView? = nil
+    @ViewBuilder var extra: Extra
+
+    var body: some View {
+        Tarjeta(padding: 14) {
+            VStack(alignment: .leading, spacing: 8) {
+                if etiqueta != nil || icono != nil {
+                    HStack(spacing: 6) {
+                        if let icono { Icono(nombre: icono, tam: 15).foregroundStyle(color) }
+                        if let etiqueta { Text(etiqueta).font(.subheadline.weight(.semibold)) }
+                        Spacer(minLength: 0)
+                        if let delta { delta }
+                    }
+                }
+                HStack(alignment: .firstTextBaseline, spacing: 6) {
+                    Text(cifra).font(.system(size: 34, weight: .bold, design: .rounded)).monospacedDigit()
+                        .lineLimit(1).minimumScaleFactor(0.6)
+                    if let detalle, !detalle.isEmpty {
+                        Text("· " + detalle).font(.subheadline).foregroundStyle(.secondary).lineLimit(1).minimumScaleFactor(0.7)
+                    }
+                    Spacer(minLength: 0)
+                    if etiqueta == nil && icono == nil, let delta { delta }
+                }
+                extra
+            }
+        }
+    }
+}
+
+extension Heroe where Extra == EmptyView {
+    init(etiqueta: String? = nil, icono: String? = nil, color: Color = .accentColor, cifra: String, detalle: String? = nil, delta: AnyView? = nil) {
+        self.init(etiqueta: etiqueta, icono: icono, color: color, cifra: cifra, detalle: detalle, delta: delta) { EmptyView() }
+    }
+}
+
+/// Un solo vocabulario de rangos en toda la app (0.82, pedido del dueño): Hoy · Semana · Mes · Año. Las ventanas móviles del
+/// web («24 h», «7 d», «30 días», «12 meses») se nombran igual; las de horas cortas quedan en horas.
+enum NombreRango {
+    static func nombre(_ s: String) -> String {
+        let k = s.trimmingCharacters(in: .whitespaces).lowercased()
+        switch k {
+        case "24 h", "24h", "1 d", "1 día", "día", "hoy": return "Hoy"
+        case "7 d", "7d", "7 días", "semana": return "Semana"
+        case "30 d", "30d", "30 días", "mes": return "Mes"
+        case "12 m", "12 meses", "año", "1 año", "365 d": return "Año"
+        case "1 h", "60 min": return "Hora"
+        case "6 h": return "6 horas"
+        case "90 d", "90 días": return "Trimestre"
+        default: return s
+        }
+    }
+}

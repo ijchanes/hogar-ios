@@ -150,7 +150,9 @@ struct Distribucion: View {
         let pct: (Double) -> String = { "\(Int(($0 / tope * 100).rounded())) %" }
 
         VStack(alignment: .leading, spacing: 10) {
-            HStack {
+            HStack(spacing: 6) {
+                // 0.82: el encabezado de sección de toda la app (ícono gris + título)
+                Icono(nombre: "mdi:chart-donut", tam: 17).foregroundStyle(.secondary)
                 Text("Distribución").font(.title3.weight(.semibold))
                 Spacer()
                 Picker("", selection: $hoy) { Text("En vivo").tag(false); Text("Hoy").tag(true) }
@@ -208,7 +210,7 @@ struct GraficoPotencia: View {
                 HStack {
                     Text(titulo).font(.subheadline.weight(.semibold))
                     Spacer()
-                    Picker("", selection: $horas) { Text("1 h").tag(1); Text("24 h").tag(24); Text("7 d").tag(168) }
+                    Picker("", selection: $horas) { Text("Hora").tag(1); Text("Hoy").tag(24); Text("Semana").tag(168) }
                         .pickerStyle(.segmented).frame(width: 160)
                 }
                 if let puntos, !puntos.isEmpty {
@@ -328,8 +330,10 @@ struct EnergiaTab: View {
         Group {
             if actual == "consumos" {
                 ScrollView { VStack(alignment: .leading, spacing: 12) { if let selector { selector }; ConsumosView() }.padding(16) }
+                    .background(Color(uiColor: .systemGroupedBackground))
+                    .navigationTitle("Energía")   // 0.82: el mismo título en todas las pestañas
             }
-            else if casa.vistas[actual] != nil { VistaGenerica(clave: actual, cabeza: selector, conPestanas: false) }
+            else if casa.vistas[actual] != nil { VistaGenerica(clave: actual, cabeza: selector, conPestanas: false, titulo: "Energía", heroe: true) }
             else { EnergiaView() }
         }
         .id(actual)

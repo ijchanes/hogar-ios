@@ -178,7 +178,7 @@ struct HogarFichasNodo: View {
     }
 
     @ViewBuilder private var titulo: some View {
-        if let t = n.s("titulo"), !t.isEmpty { Text(t).font(.subheadline.weight(.semibold)).padding(.horizontal, 4) }
+        if let t = n.s("titulo"), !t.isEmpty { Text(t).font(.headline).padding(.horizontal, 4) }   // 0.82: subtítulo de sección = headline
     }
 
     // MARK: fichas KPI
@@ -190,7 +190,15 @@ struct HogarFichasNodo: View {
             titulo
             // 0.78 (system wide): 3+ columnas → fichas horizontales 2 por fila (GrillaFichas), también las compactas
             let fila = FichaFila.activa && cols >= 2   // 0.80: también las de 2 (las de 1 van en fila a todo el ancho)
-            let celdas = ForEach(fichas.indices, id: \.self) { i in
+            // 0.82: la primera ficha como cifra de apertura de la pestaña (Wallbox, Infra)
+            let heroe = n.b("heroe") && !fichas.isEmpty
+            if heroe {
+                BotonDetalle(ficha: fichas[0]) {
+                    Heroe(etiqueta: fichas[0].s("nombre"), icono: fichas[0].s("icono"), color: .hogar(fichas[0].s("color")),
+                          cifra: texto(valor(0), fichas[0]))
+                }
+            }
+            let celdas = ForEach(Array(fichas.indices.dropFirst(heroe ? 1 : 0)), id: \.self) { i in
                     BotonDetalle(ficha: fichas[i]) {
                         if compacta && !fila {
                             FichaCompacta(icono: fichas[i].s("icono") ?? "mdi:flash", valor: texto(valor(i), fichas[i]),
@@ -508,7 +516,7 @@ struct FlujoEnergia: View {
         let capPct = { (a: Double) in Int((a / cap * 100).rounded()) }
         VStack(alignment: .leading, spacing: 8) {
             HStack {
-                if let t = n.s("titulo") { Text(t).font(.subheadline.weight(.semibold)) }
+                if let t = n.s("titulo") { Text(t).font(.headline) }
                 Spacer()
                 if n.s("voltaje") != nil {
                     Picker("Unidad", selection: $unidad) { ForEach(["W", "A", "V"], id: \.self) { Text($0).tag($0) } }
@@ -520,19 +528,19 @@ struct FlujoEnergia: View {
                 VStack(spacing: 10) {
                     Button { nav.entidad = abrir(o) } label: {
                         HStack(spacing: 10) {
-                            Icono(nombre: o.s("icono") ?? "mdi:transmission-tower", tam: 20).foregroundStyle(.white)
-                                .frame(width: 36, height: 36).background(Color.hogar(o.s("color") ?? "orange"), in: RoundedRectangle(cornerRadius: 10))
+                            CirculoFila(icono: o.s("icono") ?? "mdi:transmission-tower", color: Color.hogar(o.s("color") ?? "orange"))   // 0.82
                             VStack(alignment: .leading) {
                                 Text(o.s("nombre") ?? "Empalme").font(.headline)
-                                Text(unidad == "A" ? "Corriente por rama" : unidad == "V" ? "Voltaje por rama" : "Distribución en tiempo real")
+                                Text(unidad == "A" ? "Corriente por rama" : unidad == "V" ? "Voltaje por rama" : "En tiempo real")
                                     .font(.caption).foregroundStyle(.secondary)
                             }
                             Spacer()
-                            Text(valor(total, o)).font(.title3.bold()).monospacedDigit()
+                            // la cifra de apertura de Total, con la tipografía del héroe
+                            Text(valor(total, o)).font(.system(size: 28, weight: .bold, design: .rounded)).monospacedDigit()
                                 .foregroundStyle(Color.hogar(o.s("color") ?? "orange"))
                         }
                         .padding(10)
-                        .background(Color.hogar(o.s("color") ?? "orange").opacity(0.10), in: RoundedRectangle(cornerRadius: 14))
+                        .background(Color.hogar(o.s("color") ?? "orange").opacity(0.10), in: RoundedRectangle(cornerRadius: FilaMedidas.radio - 4, style: .continuous))
                     }
                     .buttonStyle(.tocable)
                     if cap > 0 {

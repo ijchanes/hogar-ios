@@ -212,7 +212,7 @@ struct BarrasEnergia: View {
     @State private var rango = 0
     @State private var puntos: [Casa.Punto]?
     @State private var ayer: Double?
-    private let rangos: [(String, Double, String, Calendar.Component)] = [("Hoy", 0, "hour", .hour), ("30 d", 30, "day", .day), ("12 m", 365, "month", .month)]
+    private let rangos: [(String, Double, String, Calendar.Component)] = [("Hoy", 0, "hour", .hour), ("Mes", 30, "day", .day), ("Año", 365, "month", .month)]
 
     private var unidad: String { potencia ? "kWh" : (e?.unidad ?? "kWh") }
 
@@ -290,7 +290,7 @@ struct ContinuaSensor: View {
     var body: some View {
         let u = e?.unidad ?? ""
         VStack(alignment: .leading, spacing: 10) {
-            Picker("", selection: $rango) { Text("Hoy").tag(0); Text("30 d").tag(1); Text("12 m").tag(2) }.pickerStyle(.segmented)
+            Picker("", selection: $rango) { Text("Hoy").tag(0); Text("Mes").tag(1); Text("Año").tag(2) }.pickerStyle(.segmented)
             Tarjeta(padding: 12) {
                 if rango == 0 {
                     if let hoy, !hoy.isEmpty {

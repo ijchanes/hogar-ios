@@ -13,7 +13,7 @@ struct DetalleEntidad: View {
     @State private var eventos: [Casa.Evento]?
     /// alarma: pestaña 1 = Seguridad (agua, detectores, cámaras, aperturas)
     @State private var pestana = ProcessInfo.processInfo.environment["HOGAR_DET"] == "seguridad" ? 1 : 0   // DEBUG: capturas
-    private let rangos: [(String, Double, String)] = [("1 h", 1, "5minute"), ("24 h", 24, "5minute"), ("7 d", 168, "hour"), ("30 d", 720, "day")]
+    private let rangos: [(String, Double, String)] = [("Hora", 1, "5minute"), ("Hoy", 24, "5minute"), ("Semana", 168, "hour"), ("Mes", 720, "day")]   // 0.82: Rango
 
     var body: some View {
         let e = casa.e(entidad)
@@ -228,7 +228,7 @@ struct DetalleNodos: View {
                         }
                     }
                     if hoja.tabs.count > 1 {
-                        Picker("", selection: $i) { ForEach(hoja.tabs.indices, id: \.self) { Text(hoja.tabs[$0].s("n") ?? "").tag($0) } }
+                        Picker("", selection: $i) { ForEach(hoja.tabs.indices, id: \.self) { Text(NombreRango.nombre(hoja.tabs[$0].s("n") ?? "")).tag($0) } }
                             .pickerStyle(.segmented)
                     }
                     if hoja.tabs.indices.contains(i) { BloqueNodos(nodos: hoja.tabs[i].ns("c")).id(i) }

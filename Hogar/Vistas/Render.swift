@@ -254,6 +254,10 @@ struct VistaGenerica: View {
     let clave: String
     var cabeza: AnyView? = nil   // contenido nativo al comienzo (p. ej. la tarjeta del HA de Marbella en su Homelab)
     var conPestanas = true       // false: quien la muestra ya pone su selector (la pestaña Energía)
+    /// 0.82: título fijo de la sección (Energía no cambia a «Wallbox» al cambiar de pestaña)
+    var titulo: String? = nil
+    /// 0.82: la primera ficha de la vista se dibuja como la cifra de apertura (Heroe)
+    var heroe = false
     @State private var pestana: String?
 
     /// Vistas web que en la app van como pestañas de una misma pantalla (2026-10-23: el NAS en una sola hoja era muy
@@ -287,7 +291,8 @@ struct VistaGenerica: View {
 
     var body: some View {
         let clave = pestana ?? self.clave
-        let v = casa.vistas[clave] ?? [:]
+        let v0 = casa.vistas[clave] ?? [:]
+        let v = heroe ? Self.marcarHeroe(v0) : v0
         ScrollView {
             // perezoso: una vista como Docker o Energía+ tiene 75–110 gráficos; solo se cargan los que aparecen
             Pila(espacio: 20, mosaico: true) {
@@ -321,7 +326,7 @@ struct VistaGenerica: View {
         .onAppear { Desplazamiento.acotarLuego() }   // al volver de una pantalla empujada
         .onChange(of: pestana) { Desplazamiento.acotarLuego() }
         .environment(periodo)
-        .navigationTitle(Self.pestanas(self.clave, sitio: casa.sitio, vistas: casa.vistas) != nil ? (casa.vistas[self.clave]?.s("titulo") ?? clave) : (v.s("titulo") ?? clave))
+        .navigationTitle(titulo ?? (Self.pestanas(self.clave, sitio: casa.sitio, vistas: casa.vistas) != nil ? (casa.vistas[self.clave]?.s("titulo") ?? clave) : (v.s("titulo") ?? clave)))
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
                 Button { personalizar = true } label: { Image(systemName: "slider.horizontal.3") }
@@ -335,6 +340,37 @@ struct VistaGenerica: View {
 }
 
 extension VistaGenerica {
+    /// Marca como `heroe` la primera ficha con que abre la vista (saltando encabezados y entrando en grillas y secciones);
+    /// si la vista abre con otra cosa (un gráfico, la distribución en vivo), no marca nada.
+    static func marcarHeroe(_ v: Nodo) -> Nodo {
+        var hecho = false
+        func marcar(_ x: Any) -> Any {
+            if hecho { return x }
+            if var d = x as? [String: Any] {
+                switch d["t"] as? String {
+                case "ficha"?:
+                    hecho = true
+                    if d["chip"] as? Bool != true { d["heroe"] = true }
+                    return d
+                case "hf"?:
+                    hecho = true
+                    if d["modo"] as? String == "fichas" { d["heroe"] = true }
+                    return d
+                case "cab"?: return d
+                case nil, "grid"?, "secciones"?, "pila"?:
+                    for k in ["secciones", "c", "s"] { if let a = d[k] as? [Any] { d[k] = a.map(marcar) } }
+                    return d
+                default:
+                    hecho = true   // abre con otra cosa: sin héroe
+                    return d
+                }
+            }
+            if let a = x as? [Any] { return a.map(marcar) }
+            return x
+        }
+        return (marcar(v) as? Nodo) ?? v
+    }
+
     /// DEBUG (capturas): HOGAR_FILTRO=<texto> deja solo las secciones que lo mencionan.
     static func filtrar(_ ss: [Nodo]) -> [Nodo] {
         guard let f = ProcessInfo.processInfo.environment["HOGAR_FILTRO"], !f.isEmpty else { return ss }
@@ -742,7 +778,7 @@ struct Encabezado: View {
     var body: some View {
         let titulo = n.s("st") != "subtitle"
         HStack(spacing: 8) {
-            if let i = n.s("i") { Icono(nombre: i, tam: titulo ? 19 : 16).foregroundStyle(.secondary) }
+            if let i = n.s("i") { Icono(nombre: i, tam: titulo ? 17 : 15).foregroundStyle(.secondary) }   // 0.82: = Seccion
             Text(n.s("x") ?? "").font(titulo ? .title3.weight(.semibold) : .headline)
             // «Luces · 2 de 6» (2026-11-14): cuántas están encendidas, como Homey
             if let ids = n["cnt"] as? [String], !ids.isEmpty {
@@ -779,7 +815,9 @@ struct GrillaNodo: View {
         let fila = FichaFila.activa && cols >= 2 && n.ns("c").allSatisfy { $0.s("t") == "ficha" && !$0.b("chip") }   // 0.80: también las de 2
         // tiles de equipos sin controles debajo (sin `f`): en fila, como las fichas
         let tiles = cols >= 2 && TileFila.aplica(n.ns("c"))
-        let hijos = ForEach(NodoID.lista(n.ns("c"))) { NodoView(n: $0.nodo, entidadVar: entidadVar) }
+        let heroe = n.ns("c").first { $0.b("heroe") }
+        let resto = n.ns("c").filter { !$0.b("heroe") }
+        let hijos = ForEach(NodoID.lista(resto)) { NodoView(n: $0.nodo, entidadVar: entidadVar) }
         let c = Group {
             if fila || tiles { GrillaFichasLayout { hijos } }
             else { LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 10), count: cols), spacing: 10) { hijos } }
@@ -787,7 +825,11 @@ struct GrillaNodo: View {
         .environment(\.fichaCompacta, cols >= 3 && !tiles)
         .environment(\.fichaFila, fila)
         .environment(\.tileFila, tiles)
-        if n.b("unida") { Tarjeta(padding: 10) { c } } else { c }
+        let todo = VStack(spacing: FilaMedidas.espacio) {
+            if let heroe { NodoView(n: heroe, entidadVar: entidadVar) }
+            c
+        }
+        if n.b("unida") { Tarjeta(padding: 10) { todo } } else { todo }
     }
 }
 
@@ -826,40 +868,34 @@ struct FichaNodo: View {
                 // color, el NOMBRE arriba en negrita y el VALOR abajo. Las plantillas del web traen «57.0 °C / UDM-SE temp» (valor
                 // primero): si el primario empieza con una cifra y hay secundario, se invierten. Decimales con coma.
                 let (titulo, valor) = Self.ordenar(p, s)
-                if fila {
-                    // fila horizontal: el VALOR grande (la cifra es lo que importa) y el nombre chico debajo
+                // 0.82 (línea de diseño, QA con el dueño): una sola forma —la fila (FilaMedidas)— en grilla, en fila proporcional
+                // (NOC, Docker) o sola. Lectura según el contenido: si el valor es una cifra, DATO (cifra grande / nombre chico:
+                // «55,2 °C / UDM-SE temp»); si es texto, ESTADO (nombre / detalle: «Equipos de red · 2/2 / Activos: …»).
+                // Con `url` es una ACCIÓN: «Abrir Arcane ↗». `heroe`: la cifra de apertura de la pestaña.
+                let dato = Self.esCifra(valor)
+                let url = n.n("tap")?.s("url") != nil
+                if n.b("heroe") && dato {
+                    Heroe(etiqueta: casa.e(e)?.texto("device_class") == "power" ? "Ahora" : nil, icono: icono.isEmpty ? nil : icono,
+                          color: color, cifra: valor, detalle: titulo)
+                } else {
                     Tarjeta(padding: FilaMedidas.margenH, vertical: FilaMedidas.margenV) {
                         HStack(spacing: FilaMedidas.espacio) {
                             if !icono.isEmpty { CirculoFila(icono: icono, color: color) }
                             VStack(alignment: .leading, spacing: 1) {
-                                Text(valor.isEmpty ? titulo : valor).font(.headline).monospacedDigit().lineLimit(1).minimumScaleFactor(0.7)
-                                if !valor.isEmpty { Text(titulo).font(.caption).foregroundStyle(.secondary).lineLimit(1).minimumScaleFactor(0.8) }
+                                if dato {
+                                    Text(valor).font(.headline).monospacedDigit().lineLimit(1).minimumScaleFactor(0.7)
+                                    if !titulo.isEmpty { Text(titulo).font(.caption).foregroundStyle(.secondary).lineLimit(1).minimumScaleFactor(0.8) }
+                                } else {
+                                    Text(titulo.isEmpty ? valor : titulo).font(.subheadline.weight(.semibold)).lineLimit(2).minimumScaleFactor(0.8)
+                                    if !titulo.isEmpty && !valor.isEmpty {
+                                        Text(valor).font(.caption).foregroundStyle(.secondary).lineLimit(url ? 1 : 2).minimumScaleFactor(0.8)
+                                    }
+                                }
                             }
                             Spacer(minLength: 0)
+                            if url { Image(systemName: "arrow.up.right").font(.caption.weight(.semibold)).foregroundStyle(.tertiary) }
                         }
                         .frame(maxWidth: .infinity, minHeight: FilaMedidas.contenido, alignment: .leading)
-                    }
-                } else if compacta {
-                    Tarjeta(padding: 12) {
-                        VStack(alignment: .leading, spacing: 0) {
-                            if !icono.isEmpty { Icono(nombre: icono, tam: 24).foregroundStyle(color).frame(width: 30, height: 30, alignment: .leading) }
-                            Spacer(minLength: 8)
-                            Text(titulo.isEmpty ? " " : titulo).font(.subheadline.weight(.semibold)).lineLimit(2).minimumScaleFactor(0.8)
-                            Text(valor.isEmpty ? " " : valor).font(.subheadline).foregroundStyle(.secondary).lineLimit(1).minimumScaleFactor(0.7)
-                        }
-                        .frame(maxWidth: .infinity, minHeight: 96, alignment: .topLeading)
-                    }
-                } else {
-                    Tarjeta(padding: 12) {
-                        HStack(spacing: 10) {
-                            if !icono.isEmpty { Icono(nombre: icono, tam: 24).foregroundStyle(color).frame(width: 30) }
-                            VStack(alignment: .leading, spacing: 2) {
-                                if !titulo.isEmpty { Text(titulo).font(.subheadline.weight(.semibold)).lineLimit(1).minimumScaleFactor(0.7) }
-                                if !valor.isEmpty { Text(valor).font(.subheadline).foregroundStyle(.secondary).lineLimit(2).minimumScaleFactor(0.8) }
-                            }
-                            Spacer(minLength: 0)
-                        }
-                        .frame(maxWidth: .infinity, minHeight: 40, alignment: .leading)
                     }
                 }
             }
@@ -872,6 +908,12 @@ struct FichaNodo: View {
         .task(id: e) {   // fuera del if: un chip oculto debe seguir suscrito para reaparecer
             for k in ["p", "s", "i", "c"] { if let t = n.s(k) { await casa.suscribirPlantilla(t, entidad: e) } }
         }
+    }
+
+    /// ¿El valor es una cifra? («55,2 °C», «$28.874», «−3 %», «2/2»): empieza con número o signo y es corto
+    static func esCifra(_ v: String) -> Bool {
+        guard let c = v.trimmingCharacters(in: .whitespaces).first else { return false }
+        return (c.isNumber || "-−+$<>~".contains(c)) && v.count <= 24
     }
 
     /// (título, valor): «57.0 °C» + «UDM-SE temp» → («UDM-SE temp», «57,0 °C»); «Equipos de red · 2/2» + «Activos: …» queda igual.
@@ -924,10 +966,29 @@ struct TabsNodo: View {
 
     @ViewBuilder private var contenido: some View {
         let tabs = n.ns("tabs")
+        // 0.82 (regla de selectores): si cada pestaña es un solo gráfico, el selector cambia el gráfico, no la sección → va
+        // chico a la derecha del título del gráfico; si no, a todo el ancho
+        let soloGraf = tabs.count > 1 && tabs.allSatisfy { $0.ns("c").count == 1 && $0.ns("c").first?.s("t") == "graf" }
+        if soloGraf {
+            let k = tabs.indices.contains(i) ? i : 0
+            VStack(alignment: .leading, spacing: 8) {
+                HStack(spacing: 8) {
+                    Text(tabs[k].ns("c").first?.s("x") ?? "").font(.subheadline.weight(.semibold)).lineLimit(1).minimumScaleFactor(0.8)
+                    Spacer(minLength: 4)
+                    Picker("", selection: $i) {
+                        ForEach(tabs.indices, id: \.self) { Text(NombreRango.nombre(tabs[$0].s("n") ?? "")).tag($0) }
+                    }
+                    .pickerStyle(.segmented).fixedSize()
+                }
+                .padding(.horizontal, 4)
+                BloqueNodos(nodos: tabs[k].ns("c")).id(k).environment(\.tituloGrafAfuera, true)
+            }
+            .onChange(of: i) { Desplazamiento.acotarLuego() }
+        } else {
         VStack(alignment: .leading, spacing: 10) {
             if tabs.count > 1 {
                 Picker("", selection: $i) {
-                    ForEach(tabs.indices, id: \.self) { Text(tabs[$0].s("n") ?? "").tag($0) }
+                    ForEach(tabs.indices, id: \.self) { Text(NombreRango.nombre(tabs[$0].s("n") ?? "")).tag($0) }
                 }
                 .pickerStyle(.segmented)
             }
@@ -935,6 +996,7 @@ struct TabsNodo: View {
             else if let t = tabs.first { BloqueNodos(nodos: t.ns("c")).id(0) }
         }
         .onChange(of: i) { Desplazamiento.acotarLuego() }   // una pestaña más corta no deja la pantalla en negro
+        }
     }
 }
 
@@ -949,7 +1011,7 @@ struct PeriodoNodo: View {
     var body: some View {
         let rangos = n.ns("rangos")
         VStack(alignment: .leading, spacing: 8) {
-            Picker("", selection: $i) { ForEach(rangos.indices, id: \.self) { Text(rangos[$0].s("n") ?? "").tag($0) } }
+            Picker("", selection: $i) { ForEach(rangos.indices, id: \.self) { Text(NombreRango.nombre(rangos[$0].s("n") ?? "")).tag($0) } }
                 .pickerStyle(.segmented)
             if let g = n.n("g") { GrafNodo(n: Self.conRango(g, rangos, i)).id(i) }
         }

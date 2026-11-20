@@ -235,7 +235,7 @@ struct GraficoClima: View {
                              ?? ["Temperatura", "Humedad", "CO₂"][magnitud])
                             .font(.subheadline.weight(.semibold)).monospacedDigit()
                         Spacer()
-                        Picker("", selection: $dias) { Text("24 h").tag(1); Text("7 días").tag(7) }
+                        Picker("", selection: $dias) { Text("Hoy").tag(1); Text("Semana").tag(7) }
                             .pickerStyle(.segmented).frame(width: 140)
                     }
                     grafico.frame(height: 240)
@@ -566,8 +566,8 @@ struct DeshumidificadorNativoView: View {
                         }
                         Spacer()
                         Picker("", selection: $dias) {
-                            Text("24 h").tag(1)
-                            Text("7 días").tag(7)
+                            Text("Hoy").tag(1)
+                            Text("Semana").tag(7)
                         }
                         .pickerStyle(.segmented)
                         .frame(width: 140)

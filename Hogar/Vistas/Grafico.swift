@@ -75,6 +75,7 @@ struct PuntoSerie: Identifiable {
 /// Energy Custom Graph del web, nativo: series de estadísticas (mean → líneas, change → barras), apiladas si comparten
 /// «stack», colores y ejes del web, y el total del período en las series de barras.
 struct GrafNodo: View {
+    @Environment(\.tituloGrafAfuera) private var tituloAfuera
     @Environment(Casa.self) private var casa
     // opcional: en una hoja de detalle puede no venir; nunca debe botar la app (2026-10-22: «No Observable object»)
     @Environment(PeriodoEnergia.self) private var selectorEntorno: PeriodoEnergia?
@@ -94,7 +95,7 @@ struct GrafNodo: View {
         Tarjeta(padding: 12) {
             VStack(alignment: .leading, spacing: 8) {
                 HStack(alignment: .firstTextBaseline) {
-                    if let t = n.s("x"), !t.isEmpty { Text(t).font(.subheadline.weight(.semibold)) }
+                    if !tituloAfuera, let t = n.s("x"), !t.isEmpty { Text(t).font(.subheadline.weight(.semibold)) }
                     Spacer()
                     if barras, let datos, !datos.isEmpty {
                         let u = casa.e(series.first?.s("e"))?.unidad ?? ""
@@ -286,4 +287,14 @@ struct GrafNodo: View {
     }
 
     static let paleta = ["#0A84FF", "#30D158", "#FF9F0A", "#BF5AF2", "#FF375F", "#64D2FF", "#FFD60A", "#5E5CE6"]
+}
+
+
+/// 0.82: el título del gráfico ya está afuera, junto al selector de sus pestañas (TabsNodo)
+private struct TituloGrafAfueraKey: EnvironmentKey { static let defaultValue = false }
+extension EnvironmentValues {
+    var tituloGrafAfuera: Bool {
+        get { self[TituloGrafAfueraKey.self] }
+        set { self[TituloGrafAfueraKey.self] = newValue }
+    }
 }

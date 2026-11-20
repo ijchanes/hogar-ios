@@ -84,9 +84,34 @@ struct HomelabTab: View {
     @Environment(Casa.self) private var casa
     var body: some View {
         if casa.vistas["homelab"] != nil {
-            VistaGenerica(clave: "homelab", cabeza: casa.sitio == .marbella ? AnyView(ServidorHA()) : nil)
+            // 0.82: abre con su cifra de apertura (el estado del homelab), como cada pestaña de Energía
+            VistaGenerica(clave: "homelab", cabeza: AnyView(VStack(spacing: 12) {
+                HeroeHomelab()
+                if casa.sitio == .marbella { ServidorHA() }
+            }))
         } else {
             HomelabContenido()
+        }
+    }
+}
+
+/// Cifra de apertura del Homelab (0.82): «Todo bien» o «2 problemas», con el primero al lado; verde, ámbar o rojo
+/// con el mismo criterio de la franja de la pared (DatosPared). Tocar = la lista de avisos.
+struct HeroeHomelab: View {
+    @Environment(Casa.self) private var casa
+    @State private var avisos = false
+    var body: some View {
+        let p = DatosPared.problemasHomelab((casa.lista(Dinamica.atencion) as? [String]) ?? [])
+        let grave = p.contains { $0.contains("UPS en batería") || $0.contains("caídos") } || p.count > 1
+        let color: Color = p.isEmpty ? .hogar("green") : grave ? .hogar("red") : .hogar("amber")
+        Button { if !p.isEmpty { avisos = true } } label: {
+            Heroe(etiqueta: "Estado del homelab", icono: p.isEmpty ? "mdi:check-circle" : "mdi:alert-circle", color: color,
+                  cifra: p.isEmpty ? "Todo bien" : p.count == 1 ? "1 problema" : "\(p.count) problemas", detalle: p.first)
+        }
+        .buttonStyle(.tocable)
+        .task { await casa.suscribirPlantilla(Dinamica.atencion) }
+        .sheet(isPresented: $avisos) {
+            NavigationStack { ListaAtencion().toolbar { Button("Listo") { avisos = false } } }.environment(Navegador())
         }
     }
 }
@@ -631,7 +656,7 @@ struct UpsEnergia: View {
                     VStack(alignment: .leading, spacing: 12) {
                         HStack(spacing: 6) {
                             Icono(nombre: "mdi:power-plug-battery", tam: 15).foregroundStyle(color)
-                            Text("UPS · ORICO").font(.caption.weight(.semibold)).foregroundStyle(.secondary)
+                            Text("UPS del ORICO").font(.subheadline.weight(.semibold))   // 0.82: encabezado de tarjeta
                         }
                         HStack(spacing: 10) {
                             Anillo(fraccion: (carga ?? 0) / 100, color: color) {
@@ -657,7 +682,7 @@ struct UpsEnergia: View {
                     VStack(alignment: .leading, spacing: 12) {
                         HStack(spacing: 6) {
                             Icono(nombre: "mdi:desk", tam: 15).foregroundStyle(colorW)
-                            Text("Home Office").font(.caption.weight(.semibold)).foregroundStyle(.secondary)
+                            Text("Home Office").font(.subheadline.weight(.semibold))
                         }
                         VStack(alignment: .leading, spacing: 1) {
                             HStack(alignment: .firstTextBaseline, spacing: 3) {

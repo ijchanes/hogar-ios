@@ -593,7 +593,7 @@ struct MapaRecorridos: View {
     @State private var rango = 0
     @State private var tramos: [[CLLocationCoordinate2D]] = []
     @State private var posicion: MapCameraPosition = .automatic
-    private let rangos: [(String, Double)] = [("Hoy", 0), ("7 días", 168), ("30 días", 720)]
+    private let rangos: [(String, Double)] = [("Hoy", 0), ("Semana", 168), ("Mes", 720)]
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
@@ -697,7 +697,7 @@ struct GraficoAuto: View {
     let series: [(id: String?, nombre: String, unidad: String, color: Color)]
     @State private var rango = 0
     @State private var datos: [String: [Casa.Punto]] = [:]
-    private let rangos: [(String, Double)] = [("24 h", 24), ("7 d", 168), ("30 d", 720)]
+    private let rangos: [(String, Double)] = [("Hoy", 24), ("Semana", 168), ("Mes", 720)]
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
