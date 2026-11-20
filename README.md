@@ -28,6 +28,14 @@ de verdad, no un envoltorio web). Distribución: Apple Developer Program → ins
   y sus controles por dominio; las fichas con `hogar_detalle` abren sus pestañas del web
 - Inicio nativo: saludo, fecha, familia (foto, en casa o fuera y desde cuándo), clima con pronóstico de 5 días
 
+## v0.81.0 (2026-11-19) — Luces en el lenguaje de la app
+
+- Arriba, fichas de dato en fila: «14 prendidas» (⏻ = apagar todas, con confirmación), consumo de las luces y piezas con luz.
+  Se va el botón rojo.
+- Piezas con luz primero; encabezado de una línea como las secciones («Dormitorio principal · 3 de 6 ›», abre la pieza) y el
+  círculo de 34 a la derecha para prender/apagar todas (reemplaza la píldora «Apagar/Prender»).
+- Las apagadas, plegadas en «Apagadas» como filas de equipo (2 por fila): el ícono las prende todas, tocar despliega sus luces.
+
 ## v0.80.0 (2026-11-19) — un solo lenguaje visual: la fila
 
 - `FilaMedidas` (Componentes.swift) define la pieza base de toda la app: tarjeta de radio 18, margen 12 × 10, círculo de ícono

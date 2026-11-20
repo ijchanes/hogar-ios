@@ -66,49 +66,38 @@ struct MasView: View {
 
 struct LucesView: View {
     @Environment(Casa.self) private var casa
+    @State private var apagarTodas = false
+    @State private var abiertas: Set<String> = []
 
-    /// Mosaicos de 3 por fila (2026-10-23, pedido del dueño: con filas e interruptores había que desplazarse mucho).
-    /// Tocar = encender/apagar; mantener = menú (detalle con brillo, ícono, nombre…). Por pieza, un botón para todas.
-    /// Cada pieza en un grupo sobre el fondo agrupado, como el Inicio (2026-10-31).
+    /// 0.81 (2026-11-19, QA con el dueño: «la vista de luces no habla el lenguaje de la app»):
+    /// - arriba, fichas de dato en fila: prendidas (⏻ = apagar todas, con confirmación), consumo de las luces y piezas con luz;
+    /// - las piezas con luz primero, con el encabezado de una línea de las secciones («Dormitorio principal · 3 de 6 ›», abre la
+    ///   pieza) y el círculo de 34 a la derecha para prender/apagar todas;
+    /// - las apagadas plegadas en filas de equipo (2 por fila): el ícono las prende todas, tocar la fila despliega sus luces.
     var body: some View {
         let piezas = casa.piezasOrdenadas.flatMap { [$0] + (casa.manifiesto?.hijas(de: $0) ?? []) }.filter { !$0.luces.isEmpty }
+        let encendida: (Manifiesto.Pieza) -> Bool = { p in p.luces.contains { casa.e($0.e)?.estado == "on" } }
         let prendidas = piezas.flatMap(\.luces).filter { casa.e($0.e)?.estado == "on" }.map(\.e)
+        let watts = prendidas.compactMap { casa.consumoW($0) }.reduce(0, +)
+        let conLuz = piezas.filter(encendida)
+        let abiertasApagadas = piezas.filter { !encendida($0) && abiertas.contains($0.id) }
+        let plegadas = piezas.filter { !encendida($0) && !abiertas.contains($0.id) }
         ScrollView {
             Columnas(espacio: 16) {   // en la pared, las piezas en 2–3 columnas (0.77)
-                if !prendidas.isEmpty {
-                    Button {
-                        casa.servicio("light", "turn_off", entidad: nil, datos: ["entity_id": prendidas])
-                    } label: {
-                        Label("Apagar las \(prendidas.count) prendidas", systemImage: "lightbulb.slash")
-                            .font(.subheadline.weight(.semibold)).frame(maxWidth: .infinity).padding(.vertical, 10)
-                    }
-                    .buttonStyle(.bordered).tint(.red)
-                    .anchoCompleto()
+                GrillaFichas {
+                    Ficha(icono: "mdi:lightbulb-group", valor: prendidas.isEmpty ? "Ninguna" : "\(prendidas.count) \(prendidas.count == 1 ? "prendida" : "prendidas")",
+                          etiqueta: prendidas.isEmpty ? "Luces" : "Apagar todas", color: .hogar("amber"), activa: !prendidas.isEmpty,
+                          alIcono: prendidas.isEmpty ? nil : { apagarTodas = true }, equipo: true)
+                    Ficha(icono: "mdi:flash", valor: watts >= 1 ? Fmt.watts(watts) : "–", etiqueta: "Consumo de luces", color: .hogar("orange"))
+                    Ficha(icono: "mdi:floor-plan", valor: "\(conLuz.count) de \(piezas.count)", etiqueta: "Piezas con luz", color: .hogar("amber"))
                 }
-                ForEach(piezas) { p in
-                    let ids = p.luces.map(\.e)
-                    let on = ids.filter { casa.e($0)?.estado == "on" }
+                .anchoCompleto()
+                ForEach(conLuz + abiertasApagadas) { p in grupo(p) }
+                if !plegadas.isEmpty {
                     VStack(alignment: .leading, spacing: 8) {
-                        HStack {
-                            // mismo encabezado que las secciones de las piezas (2026-11-14): «Luces · N de M encendidas»
-                            VStack(alignment: .leading, spacing: 1) {
-                                Text(p.titulo).font(.headline).lineLimit(1).minimumScaleFactor(0.8)
-                                Text(on.isEmpty ? "Todas apagadas" : "\(on.count) de \(ids.count) encendidas").font(.subheadline).foregroundStyle(.secondary)
-                            }
-                            Spacer()
-                            Button(on.isEmpty ? "Prender" : "Apagar") {
-                                casa.servicio("light", on.isEmpty ? "turn_on" : "turn_off", entidad: nil,
-                                              datos: ["entity_id": on.isEmpty ? ids : on])
-                            }
-                            .font(.caption.weight(.semibold)).buttonStyle(.bordered).controlSize(.small)
-                            .tint(on.isEmpty ? Color.hogar("amber") : .secondary)
-                        }
-                        .padding(.horizontal, 4)
-                        // la ficha de toda la app (estilo Homey): tocar = detalle con brillo y tonos; ⏻ = encender/apagar
-                        GrillaTiles {
-                            ForEach(p.luces, id: \.e) { l in
-                                TileNodo(n: ["t": "tile", "e": l.e, "n": l.n, "v": true, "c": "amber", "itap": ["toggle": l.e]])
-                            }
+                        Text("Apagadas").font(.headline).padding(.horizontal, 4)
+                        GrillaFichasLayout(espacio: FilaMedidas.espacio) {
+                            ForEach(plegadas) { p in plegada(p) }
                         }
                     }
                     .grupo()
@@ -119,6 +108,72 @@ struct LucesView: View {
         }
         .background(Color(uiColor: .systemGroupedBackground))
         .navigationTitle("Luces")
+        .alert("¿Apagar las \(prendidas.count) luces prendidas?", isPresented: $apagarTodas) {
+            Button("Apagar", role: .destructive) { casa.servicio("light", "turn_off", entidad: nil, datos: ["entity_id": prendidas]) }
+            Button("Cancelar", role: .cancel) {}
+        }
+    }
+
+    /// Prender todas (ninguna prendida) o apagar las prendidas
+    private func alternar(_ p: Manifiesto.Pieza) {
+        let ids = p.luces.map(\.e)
+        let on = ids.filter { casa.e($0)?.estado == "on" }
+        casa.servicio("light", on.isEmpty ? "turn_on" : "turn_off", entidad: nil, datos: ["entity_id": on.isEmpty ? ids : on])
+    }
+
+    private func grupo(_ p: Manifiesto.Pieza) -> some View {
+        let ids = p.luces.map(\.e)
+        let on = ids.filter { casa.e($0)?.estado == "on" }.count
+        return VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 8) {
+                // el encabezado de las secciones: una línea, y abre la pieza
+                NavigationLink(value: Ruta.pieza(p.id)) {
+                    HStack(spacing: 6) {
+                        Text(p.titulo).font(.headline).foregroundStyle(.primary).lineLimit(1).minimumScaleFactor(0.8)
+                        Text(on == 0 ? "· apagadas" : "· \(on) de \(ids.count)").font(.subheadline).foregroundStyle(.secondary).lineLimit(1)
+                        Image(systemName: "chevron.right").font(.caption.weight(.semibold)).foregroundStyle(.tertiary)
+                    }
+                }
+                .buttonStyle(.tocable)
+                Spacer(minLength: 0)
+                if on == 0 && abiertas.contains(p.id) {
+                    Button { withAnimation(.snappy) { _ = abiertas.remove(p.id) } } label: {
+                        Image(systemName: "chevron.up").font(.caption.weight(.bold)).foregroundStyle(.secondary).frame(width: 34, height: 34)
+                    }
+                    .buttonStyle(.tocable)
+                }
+                Button { alternar(p) } label: { CirculoFila(icono: "mdi:lightbulb-group", color: .hogar("amber"), activo: on > 0) }
+                    .buttonStyle(.tocable).sensoryFeedback(.selection, trigger: on)
+                    .accessibilityLabel(on > 0 ? "Apagar las luces de \(p.titulo)" : "Prender las luces de \(p.titulo)")
+            }
+            .padding(.leading, 4)
+            GrillaTiles {
+                ForEach(p.luces, id: \.e) { l in
+                    TileNodo(n: ["t": "tile", "e": l.e, "n": l.n, "v": true, "c": "amber", "itap": ["toggle": l.e]])
+                }
+            }
+        }
+        .grupo()
+    }
+
+    /// Pieza apagada plegada: fila de equipo; el ícono prende todas, tocar despliega sus luces
+    private func plegada(_ p: Manifiesto.Pieza) -> some View {
+        // como TileNodo: el ícono es su propio botón (prender todas); el resto de la tarjeta despliega
+        Tarjeta(padding: FilaMedidas.margenH, vertical: FilaMedidas.margenV, encendido: false) {
+                HStack(spacing: FilaMedidas.espacio) {
+                    Button { alternar(p) } label: { CirculoFila(icono: p.icono, color: .hogar("amber"), activo: false) }
+                        .buttonStyle(.tocable)
+                        .accessibilityLabel("Prender las luces de \(p.titulo)")
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text(p.nombreCorto).font(.subheadline.weight(.semibold)).foregroundStyle(.primary).lineLimit(1).minimumScaleFactor(0.8)
+                        Text(p.luces.count == 1 ? "1 luz" : "\(p.luces.count) luces").font(.caption).foregroundStyle(.secondary)
+                    }
+                    Spacer(minLength: 0)
+                }
+                .frame(minHeight: FilaMedidas.contenido)
+        }
+        .contentShape(RoundedRectangle(cornerRadius: FilaMedidas.radio, style: .continuous))
+        .onTapGesture { withAnimation(.snappy) { _ = abiertas.insert(p.id) } }
     }
 }
 
