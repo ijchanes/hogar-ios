@@ -28,6 +28,24 @@ de verdad, no un envoltorio web). Distribución: Apple Developer Program → ins
   y sus controles por dominio; las fichas con `hogar_detalle` abren sus pestañas del web
 - Inicio nativo: saludo, fecha, familia (foto, en casa o fuera y desde cuándo), clima con pronóstico de 5 días
 
+## v1.0.0 (2026-11-19) — Hogar 1.0: la app de la casa para toda la familia
+
+- **Todo se ve y se toca igual en toda la app**: cada cosa es una fila con su ícono a la izquierda; en las luces y equipos,
+  tocar el ícono prende o apaga y tocar el resto abre su ficha.
+- **Cada sección abre con lo importante en grande**: cuántas luces hay prendidas, la temperatura de la casa, el consumo de
+  ahora, el gasto del mes.
+- **Luces**: arriba cuántas hay prendidas y «Apagar todas»; primero las piezas con luz; las apagadas quedan plegadas.
+- **Piezas**: cada pieza en una fila con sus luces y un punto que dice cómo está el aire (verde, amarillo o rojo).
+- **Favoritos y Flujos** más claros, con nombres cortos.
+- Los rangos de tiempo dicen siempre lo mismo: Hora · Hoy · Semana · Mes · Año.
+- **Los avisos muestran lo que pasa ahora**: una alerta de la UPS que ya se resolvió (por ejemplo, al mover un cable) se
+  limpia sola; los avisos del homelab se pueden limpiar a mano en «Atención» y vuelven solo si pasa algo nuevo.
+- (Corrección) Los avisos de atención no llegaban a la app desde que uno traía el emoji 🪫: HA no podía mandar la lista
+  como JSON. Ahora viajan como texto, una línea por aviso (`Dinamica.atencion` + `casa.lineas`).
+- (Técnico) Resumen de la pieza en fila; gráficos con el rango fuera del título («Potencia (W) · 6 horas»); cifra de apertura
+  en Luces («Heroe») y en Clima (Interior); modo `HOGAR_FAMILIA=1` / `FAMILIA=1 ./mac.sh simulador` para ver la app sin
+  administrador.
+
 ## v0.82.0 (2026-11-19) — Homelab, NOC y Energía con la misma línea de diseño
 
 - **Título fijo**: Energía no cambia a «Wallbox» ni pierde el título grande en Consumos; el selector va siempre en el mismo lugar

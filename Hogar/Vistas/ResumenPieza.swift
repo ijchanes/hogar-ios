@@ -11,21 +11,30 @@ struct ResumenPieza: View {
 
     var body: some View {
         let cats = cfg.ns("cats")
-        LazyVGrid(columns: [GridItem(.flexible(), spacing: 10), GridItem(.flexible(), spacing: 10)], spacing: 10) {
+        GrillaFichasLayout(espacio: FilaMedidas.espacio) {
             ForEach(NodoID.lista(cats)) { c in
                 let r = ResumenPieza.evaluar(c.nodo, casa)
                 Button { abrir(c.nodo) } label: {
-                    Tarjeta(padding: 12) {
-                        HStack(spacing: 10) {
-                            Icono(nombre: r.icono, tam: 24).foregroundStyle(r.color).frame(width: 30)
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text(c.nodo.s("t") ?? "").font(.subheadline.weight(.semibold)).lineLimit(1)
-                                Text(r.texto).font(.subheadline).foregroundStyle(r.destacar ? r.color : .secondary)
-                                    .lineLimit(1).minimumScaleFactor(0.7)
+                    // 1.0: la fila de toda la app; una medida va con la cifra arriba («22,9° · 47 % / Clima»), un estado con el
+                    // nombre arriba («Presencia / Despejado»)
+                    let dato = FichaNodo.esCifra(r.texto)
+                    Tarjeta(padding: FilaMedidas.margenH, vertical: FilaMedidas.margenV) {
+                        HStack(spacing: FilaMedidas.espacio) {
+                            CirculoFila(icono: r.icono, color: r.color)
+                            VStack(alignment: .leading, spacing: 1) {
+                                if dato {
+                                    Text(r.texto).font(.headline).monospacedDigit().foregroundStyle(r.destacar ? r.color : .primary)
+                                        .lineLimit(1).minimumScaleFactor(0.7)
+                                    Text(c.nodo.s("t") ?? "").font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                                } else {
+                                    Text(c.nodo.s("t") ?? "").font(.subheadline.weight(.semibold)).lineLimit(1)
+                                    Text(r.texto).font(.caption).foregroundStyle(r.destacar ? r.color : .secondary)
+                                        .lineLimit(1).minimumScaleFactor(0.7)
+                                }
                             }
                             Spacer(minLength: 0)
                         }
-                        .frame(maxWidth: .infinity, minHeight: 40, alignment: .leading)
+                        .frame(maxWidth: .infinity, minHeight: FilaMedidas.contenido, alignment: .leading)
                     }
                     .contentShape(Rectangle())
                 }

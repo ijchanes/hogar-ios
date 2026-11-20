@@ -504,6 +504,11 @@ struct BloqueNodos: View {
                 let fila = filas[i]
                 if fila.count == 1, fila[0].d("w") == nil {
                     NodoView(n: fila[0])
+                } else if fila.count >= 3, fila.allSatisfy({ $0.s("t") == "ficha" && !$0.b("chip") }) {
+                    // 1.0: 3+ fichas en una fila del web (NOC: salud del NAS) no caben en fila → la grilla de 2 de toda la app
+                    GrillaFichasLayout(espacio: FilaMedidas.espacio) {
+                        ForEach(NodoID.lista(fila)) { NodoView(n: $0.nodo) }
+                    }
                 } else {
                     FilaProporcional(espacio: 10) {
                         ForEach(NodoID.lista(fila)) {
@@ -973,7 +978,9 @@ struct TabsNodo: View {
             let k = tabs.indices.contains(i) ? i : 0
             VStack(alignment: .leading, spacing: 8) {
                 HStack(spacing: 8) {
-                    Text(tabs[k].ns("c").first?.s("x") ?? "").font(.subheadline.weight(.semibold)).lineLimit(1).minimumScaleFactor(0.8)
+                    // el rango del título se va: lo dice el selector
+                    Text(NombreRango.separar(tabs[k].ns("c").first?.s("x") ?? "").0).font(.subheadline.weight(.semibold))
+                        .lineLimit(1).minimumScaleFactor(0.8)
                     Spacer(minLength: 4)
                     Picker("", selection: $i) {
                         ForEach(tabs.indices, id: \.self) { Text(NombreRango.nombre(tabs[$0].s("n") ?? "")).tag($0) }

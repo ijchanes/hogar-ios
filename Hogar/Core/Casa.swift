@@ -193,7 +193,7 @@ final class Casa {
             try await suscribirEntidades()
             if usuario == nil, let u = try? await c.comando(["type": "auth/current_user"]) as? [String: Any] {
                 usuario = u["name"] as? String
-                esAdmin = u["is_admin"] as? Bool ?? false
+                esAdmin = (u["is_admin"] as? Bool ?? false) && ProcessInfo.processInfo.environment["HOGAR_FAMILIA"] != "1"   // DEBUG: ver la app como la familia
                 Task { await PrefsUsuario.bajar(self) }   // cajón y Personalizar de esta persona (2026-10-30)
                 // get_states trae todo HA (~480 estados): en segundo plano, no antes de mostrar «conectada»
                 Task { await guardarZona(c, idUsuario: u["id"] as? String) }
@@ -457,6 +457,11 @@ final class Casa {
     }
 
     /// Plantilla que devuelve una lista JSON (baterías, movimiento, favoritos…), ya decodificada.
+    /// Resultado de una plantilla de una línea por ítem (Dinamica.atencion)
+    func lineas(_ t: String) -> [String] {
+        (cajaTpl(t).v ?? "").split(separator: "\n").map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
+    }
+
     func lista(_ t: String) -> [Any]? {
         guard let r = cajaTpl(t).v, let d = r.data(using: .utf8) else { return nil }
         return (try? JSONSerialization.jsonObject(with: d)) as? [Any]

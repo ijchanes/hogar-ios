@@ -84,12 +84,18 @@ struct LucesView: View {
         let plegadas = piezas.filter { !encendida($0) && !abiertas.contains($0.id) }
         ScrollView {
             Columnas(espacio: 16) {   // en la pared, las piezas en 2–3 columnas (0.77)
-                GrillaFichas {
-                    Ficha(icono: "mdi:lightbulb-group", valor: prendidas.isEmpty ? "Ninguna" : "\(prendidas.count) \(prendidas.count == 1 ? "prendida" : "prendidas")",
-                          etiqueta: prendidas.isEmpty ? "Luces" : "Apagar todas", color: .hogar("amber"), activa: !prendidas.isEmpty,
-                          alIcono: prendidas.isEmpty ? nil : { apagarTodas = true }, equipo: true)
-                    Ficha(icono: "mdi:flash", valor: watts >= 1 ? Fmt.watts(watts) : "–", etiqueta: "Consumo de luces", color: .hogar("orange"))
-                    Ficha(icono: "mdi:floor-plan", valor: "\(conLuz.count) de \(piezas.count)", etiqueta: "Piezas con luz", color: .hogar("amber"))
+                // 1.0: abre con su cifra, como cada sección (Heroe): prendidas · W, piezas con luz y «Apagar todas»
+                Heroe(etiqueta: "Luces", icono: "mdi:lightbulb-group", color: .hogar("amber"),
+                      cifra: prendidas.isEmpty ? "Todas apagadas" : "\(prendidas.count) \(prendidas.count == 1 ? "prendida" : "prendidas")",
+                      detalle: watts >= 1 ? Fmt.watts(watts) : nil) {
+                    HStack {
+                        Text("\(conLuz.count) de \(piezas.count) piezas con luz").font(.caption).foregroundStyle(.secondary)
+                        Spacer()
+                        if !prendidas.isEmpty {
+                            Button { apagarTodas = true } label: { Label("Apagar todas", systemImage: "lightbulb.slash").font(.subheadline.weight(.semibold)) }
+                                .buttonStyle(.bordered).tint(.hogar("amber")).controlSize(.small)
+                        }
+                    }
                 }
                 .anchoCompleto()
                 ForEach(conLuz + abiertasApagadas) { p in grupo(p) }
@@ -532,7 +538,7 @@ struct ActividadReciente: View {
     }
 
     var body: some View {
-        let activas = (casa.lista(Dinamica.atencion) as? [String]) ?? []
+        let activas = casa.lineas(Dinamica.atencion)
         VStack(alignment: .leading, spacing: 10) {
             HStack {
                 Text("Actividad").font(.title3.weight(.semibold))

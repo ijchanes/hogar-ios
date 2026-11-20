@@ -95,7 +95,11 @@ struct GrafNodo: View {
         Tarjeta(padding: 12) {
             VStack(alignment: .leading, spacing: 8) {
                 HStack(alignment: .firstTextBaseline) {
-                    if !tituloAfuera, let t = n.s("x"), !t.isEmpty { Text(t).font(.subheadline.weight(.semibold)) }
+                    if !tituloAfuera, let t = n.s("x"), !t.isEmpty {
+                        let (titulo, rango) = NombreRango.separar(t)
+                        Text(titulo).font(.subheadline.weight(.semibold))
+                        if let rango { Text(rango).font(.caption).foregroundStyle(.secondary) }
+                    }
                     Spacer()
                     if barras, let datos, !datos.isEmpty {
                         let u = casa.e(series.first?.s("e"))?.unidad ?? ""

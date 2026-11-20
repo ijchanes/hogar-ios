@@ -425,7 +425,7 @@ struct AvisosPared: View {
     let abrir: () -> Void
 
     var body: some View {
-        let items = (casa.lista(Dinamica.atencion) as? [String]) ?? []
+        let items = casa.lineas(Dinamica.atencion)
         Group {
             if !items.isEmpty {
                 Button(action: abrir) {
@@ -581,7 +581,7 @@ struct DatosPared: View {
 
     @ViewBuilder private var homelab: some View {
         if casa.manifiesto?.homelab.isEmpty == false {
-            let p = Self.problemasHomelab((casa.lista(Dinamica.atencion) as? [String]) ?? [])
+            let p = Self.problemasHomelab(casa.lineas(Dinamica.atencion))
             let grave = p.contains { $0.contains("UPS en batería") || $0.contains("caídos") } || p.count > 1
             let color: Color = p.isEmpty ? .hogar("green") : grave ? .hogar("red") : .hogar("amber")
             dato("mdi:server", p.isEmpty ? "Todo bien" : p.count == 1 ? "1 problema" : "\(p.count) problemas",

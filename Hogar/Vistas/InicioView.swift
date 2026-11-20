@@ -439,7 +439,7 @@ struct Atencion: View {
     let abrir: () -> Void
 
     var body: some View {
-        let items = (casa.lista(Dinamica.atencion) as? [String]) ?? []
+        let items = casa.lineas(Dinamica.atencion)
         Group {
             if !items.isEmpty {
                 Button(action: abrir) {
@@ -466,11 +466,23 @@ struct Atencion: View {
 struct ListaAtencion: View {
     @Environment(Casa.self) private var casa
     var body: some View {
-        let items = (casa.lista(Dinamica.atencion) as? [String]) ?? []
+        let items = casa.lineas(Dinamica.atencion)
+        let limpiables = items.filter { $0.range(of: Dinamica.descartables, options: .regularExpression) != nil }
         List {
             if items.isEmpty { Text("Nada pendiente.").foregroundStyle(.secondary) }
             ForEach(items, id: \.self) { Text($0) }
+            // 1.0 (pedido del dueño): los avisos del homelab se pueden limpiar; vuelven solos si aparece uno nuevo
+            // (hogar_rearme_alertas). Los de seguridad (humo, agua, alarma) no: reflejan algo que está pasando
+            if !limpiables.isEmpty {
+                Section {
+                    Button { casa.servicio("input_boolean", "turn_on", entidad: "input_boolean.nas_ups_dismiss") } label: {
+                        Label(limpiables.count == 1 ? "Limpiar el aviso del homelab" : "Limpiar \(limpiables.count) avisos del homelab",
+                              systemImage: "checkmark.circle")
+                    }
+                } footer: { Text("Vuelven a aparecer si pasa algo nuevo.") }
+            }
         }
+        .task { await casa.suscribirPlantilla(Dinamica.atencion) }
         .navigationTitle("Atención")
     }
 }

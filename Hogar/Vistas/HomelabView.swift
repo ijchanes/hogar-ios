@@ -101,7 +101,7 @@ struct HeroeHomelab: View {
     @Environment(Casa.self) private var casa
     @State private var avisos = false
     var body: some View {
-        let p = DatosPared.problemasHomelab((casa.lista(Dinamica.atencion) as? [String]) ?? [])
+        let p = DatosPared.problemasHomelab(casa.lineas(Dinamica.atencion))
         let grave = p.contains { $0.contains("UPS en batería") || $0.contains("caídos") } || p.count > 1
         let color: Color = p.isEmpty ? .hogar("green") : grave ? .hogar("red") : .hogar("amber")
         Button { if !p.isEmpty { avisos = true } } label: {

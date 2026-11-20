@@ -62,11 +62,20 @@ struct ClimaView: View {
     private func resumen(_ piezas: [Manifiesto.Pieza]) -> some View {
         let r = casa.manifiesto?.resumen
         let activos = Self.equiposActivos(casa)
-        return GrillaFichas {   // 0.80: fichas de dato en fila
-            cifra("Casa", Fmt.grados(casa.e(r?.temp)?.numero), "mdi:home-thermometer-outline", .hogar("green"))
-            cifra("Humedad", casa.e(r?.hum)?.numero.map { "\(Fmt.num($0)) %" } ?? "–", "mdi:water-percent", .hogar("blue"))
-            cifra(activos == 0 ? "Apagados" : activos == 1 ? "Equipo" : "Equipos", activos == 0 ? "–" : "\(activos)",
-                  "mdi:air-conditioner", activos > 0 ? Climatizacion.frio : .secondary) { pestana = "equipos" }
+        // 1.0: abre con su cifra (Heroe): la temperatura interior, la humedad al lado y los equipos funcionando debajo
+        return Heroe(etiqueta: "Interior", icono: "mdi:home-thermometer-outline", color: .hogar("green"),
+                     cifra: Fmt.grados(casa.e(r?.temp)?.numero),
+                     detalle: casa.e(r?.hum)?.numero.map { "\(Fmt.num($0)) % humedad" }) {
+            Button { pestana = "equipos" } label: {
+                HStack(spacing: 6) {
+                    Icono(nombre: "mdi:air-conditioner", tam: 15).foregroundStyle(activos > 0 ? Climatizacion.frio : .secondary)
+                    Text(activos == 0 ? "Equipos apagados" : activos == 1 ? "1 equipo funcionando" : "\(activos) equipos funcionando")
+                        .font(.caption).foregroundStyle(.secondary)
+                    Image(systemName: "chevron.right").font(.caption2.weight(.semibold)).foregroundStyle(.tertiary)
+                    Spacer(minLength: 0)
+                }
+            }
+            .buttonStyle(.tocable)
         }
     }
 

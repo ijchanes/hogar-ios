@@ -547,6 +547,20 @@ extension Heroe where Extra == EmptyView {
 /// Un solo vocabulario de rangos en toda la app (0.82, pedido del dueño): Hoy · Semana · Mes · Año. Las ventanas móviles del
 /// web («24 h», «7 d», «30 días», «12 meses») se nombran igual; las de horas cortas quedan en horas.
 enum NombreRango {
+    /// «Potencia 6 h (W)» → («Potencia (W)», «6 horas»); «Costo últimos 12 meses» → («Costo», «Año»); «Por día (30 d)» →
+    /// («Por día», «Mes»). 1.0 (pedido del dueño): el rango nunca va en el título; si el gráfico no tiene selector, va al
+    /// lado, chico y con el vocabulario de la app.
+    static func separar(_ t: String) -> (String, String?) {
+        let patron = #"\s*(?:·\s*)?(?:últim[oa]s\s+)?\(?(\d+)\s*(h|d|días|meses|m)\)?(?=\s*\(|\s*$)"#
+        guard let r = t.range(of: patron, options: .regularExpression) else { return (t, nil) }
+        let frag = String(t[r]).replacingOccurrences(of: #"[()·]|últim[oa]s"#, with: "", options: .regularExpression)
+            .trimmingCharacters(in: .whitespaces)
+        var limpio = t.replacingCharacters(in: r, with: "")
+        limpio = limpio.replacingOccurrences(of: "  ", with: " ").trimmingCharacters(in: .whitespaces)
+        let nom = nombre(frag)
+        return (limpio.isEmpty ? t : limpio, nom == frag && frag.hasSuffix(" h") ? frag.replacingOccurrences(of: " h", with: " horas") : nom)
+    }
+
     static func nombre(_ s: String) -> String {
         let k = s.trimmingCharacters(in: .whitespaces).lowercased()
         switch k {

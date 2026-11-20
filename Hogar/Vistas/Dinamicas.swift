@@ -28,7 +28,12 @@ enum Dinamica {
     {{ ns.l | sort(attribute=2, reverse=true) | tojson }}
     """
 
-    static let atencion = "{{ state_attr('sensor.hogar_atencion', 'items') | default([], true) | tojson }}"
+    /// 1.0 (2026-11-19): una línea por aviso, sin `tojson` (con emojis como 🪫 HA respondía «Invalid JSON in response» y la
+    /// app se quedaba sin avisos en todas partes); los del homelab descartados (`input_boolean.nas_ups_dismiss`, «Limpiar»)
+    /// no se muestran hasta que aparezca uno nuevo o se resuelvan (lo rearma `hogar_rearme_alertas`). Leer con `casa.lineas`.
+    static let atencion = "{% set it = state_attr('sensor.hogar_atencion', 'items') or [] %}{% if is_state('input_boolean.nas_ups_dismiss', 'on') %}{% set it = it | reject('search', '\(descartables)') | list %}{% endif %}{{ it | join('\\n') }}"
+    /// = hogar_paquete.DESCARTABLES_RE: lo del homelab que se puede limpiar
+    static let descartables = "UPS|NAS|servicios web|contenedores|[Cc]loset"
 }
 
 /// Imagen de HA con autenticación (camera_proxy, media_player_proxy); se refresca cada `cada` segundos si se indica.
