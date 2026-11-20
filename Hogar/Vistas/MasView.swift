@@ -300,12 +300,18 @@ struct MusicaView: View {
     var body: some View {
         let medios = casa.piezasOrdenadas.flatMap { p in [p.parlante, p.tv].compactMap { $0 }.map { (p.nombreCorto, $0) } }
         let orden = medios.sorted { (casa.e($0.1.e)?.estado == "playing" ? 0 : 1) < (casa.e($1.1.e)?.estado == "playing" ? 0 : 1) }
+        let sonando = orden.filter { casa.e($0.1.e)?.estado == "playing" }
         ScrollView {
             VStack(spacing: 12) {
+                // 1.0.3: abre con su cifra, como cada sección
+                Heroe(etiqueta: "Música", icono: "mdi:music", color: .hogar("purple"),
+                      cifra: sonando.isEmpty ? "Nada sonando" : sonando.count == 1 ? "1 sonando" : "\(sonando.count) sonando",
+                      detalle: sonando.first.map { s in [casa.e(s.1.e)?.texto("media_title"), s.0].compactMap { $0 }.joined(separator: " · ") })
                 ForEach(orden, id: \.1.e) { pieza, m in ReproductorView(pieza: pieza, nombre: m.n, entidad: m.e) }
             }
             .padding()
         }
+        .background(Color(uiColor: .systemGroupedBackground))
         .navigationTitle("Música")
     }
 }
@@ -336,11 +342,12 @@ struct ReproductorView: View {
                         if let pic = e?.texto("entity_picture") {
                             ImagenHA(ruta: pic)
                         } else {
-                            Icono(nombre: e?.esTV == true ? "mdi:television" : "mdi:speaker", tam: 26).foregroundStyle(.secondary)
-                                .frame(maxWidth: .infinity, maxHeight: .infinity).background(.quaternary)
+                            // 1.0.3: sin carátula, el círculo de la fila (morado sonando, gris apagado)
+                            CirculoFila(icono: e?.esTV == true ? "mdi:television" : "mdi:speaker", color: .hogar("purple"), activo: !apagado,
+                                        escala: 56 / FilaMedidas.icono)
                         }
                     }
-                    .frame(width: 56, height: 56).clipShape(RoundedRectangle(cornerRadius: 10))
+                    .frame(width: 56, height: 56).clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
                     VStack(alignment: .leading, spacing: 2) {
                         Text(pieza.isEmpty ? nombre : "\(pieza) · \(nombre)").font(.subheadline.weight(.semibold))
                         Text(e?.texto("media_title") ?? (apagado ? "Apagado" : e?.esTV == true ? "Encendida" : sonando ? "Sonando" : "En pausa")).lineLimit(1)
@@ -352,10 +359,11 @@ struct ReproductorView: View {
                         Button {
                             casa.servicio("media_player", apagado ? "turn_on" : "turn_off", entidad: entidad)
                         } label: {
-                            Image(systemName: "power").font(.title3.weight(.semibold))
-                                .foregroundStyle(apagado ? Color.secondary : Color.white)
-                                .frame(width: 42, height: 42)
-                                .background(apagado ? AnyShapeStyle(.quaternary) : AnyShapeStyle(Color.hogar("blue")), in: Circle())
+                            // 1.0.3: el ⏻ de los tiles (círculo tenue con el color del equipo), no un círculo azul relleno
+                            Image(systemName: "power").font(.system(size: 15, weight: .bold))
+                                .foregroundStyle(apagado ? Color.secondary : Color.hogar("purple"))
+                                .frame(width: FilaMedidas.icono, height: FilaMedidas.icono)
+                                .background(apagado ? Color.gray.opacity(0.16) : Color.hogar("purple").opacity(0.22), in: Circle())
                         }
                         .buttonStyle(.tocable)
                         .sensoryFeedback(.impact, trigger: apagado)
@@ -450,7 +458,8 @@ struct ActividadView: View {
         .sheet(isPresented: $ajustes) { ActividadAjustes() }
         .task { await casa.suscribirExtra([CatActividad.entidad]) }
         .refreshable { await cargar() }
-        .task(id: avisos) { await cargar() }
+        // 1.0.3: también cuando termina de conectarse (abierta al arrancar la app, la primera carga salía vacía y no se repetía)
+        .task(id: "\(avisos)-\(casa.fase == .conectada)") { if casa.fase == .conectada { await cargar() } }
     }
 
     private func cargar() async {

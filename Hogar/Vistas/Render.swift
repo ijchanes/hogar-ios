@@ -978,15 +978,20 @@ struct TabsNodo: View {
         if soloGraf {
             let k = tabs.indices.contains(i) ? i : 0
             VStack(alignment: .leading, spacing: 8) {
-                HStack(spacing: 8) {
-                    // el rango del título se va: lo dice el selector
-                    Text(NombreRango.separar(tabs[k].ns("c").first?.s("x") ?? "").0).font(.subheadline.weight(.semibold))
-                        .lineLimit(1).minimumScaleFactor(0.8)
-                    Spacer(minLength: 4)
-                    Picker("", selection: $i) {
-                        ForEach(tabs.indices, id: \.self) { Text(NombreRango.nombre(tabs[$0].s("n") ?? "")).tag($0) }
+                let selector = Picker("", selection: $i) {
+                    ForEach(tabs.indices, id: \.self) { Text(NombreRango.nombre(tabs[$0].s("n") ?? "")).tag($0) }
+                }
+                .pickerStyle(.segmented).fixedSize()
+                // el rango del título se va: lo dice el selector; si el título no cabe entero, solo el selector (la pestaña
+                // ya dice qué es) en vez de «Real vs objetiv…»
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: 8) {
+                        Text(NombreRango.separar(tabs[k].ns("c").first?.s("x") ?? "").0).font(.subheadline.weight(.semibold))
+                            .lineLimit(1).fixedSize()
+                        Spacer(minLength: 4)
+                        selector
                     }
-                    .pickerStyle(.segmented).fixedSize()
+                    HStack { Spacer(minLength: 0); selector }
                 }
                 .padding(.horizontal, 4)
                 BloqueNodos(nodos: tabs[k].ns("c")).id(k).environment(\.tituloGrafAfuera, true)

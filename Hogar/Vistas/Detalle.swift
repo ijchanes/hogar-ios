@@ -106,6 +106,12 @@ struct DetalleEntidad: View {
     static func texto(_ e: Entidad?) -> String {
         guard let e else { return "Sin datos" }
         if let t = TileNodo.estado(e) { return t }
+        // 1.0.3: los sensores de potencia no tienen texto en el tile (sus W van en el círculo): aquí la cifra con su unidad
+        // («1.010 W», no «1010»)
+        if e.dominio == "sensor", let v = e.numero {
+            if e.texto("device_class") == "power" { return Fmt.watts(e.unidad == "kW" ? v * 1000 : v) }
+            return "\(Fmt.num(v, v.rounded() == v ? 0 : 1)) \(e.unidad)".trimmingCharacters(in: .whitespaces)
+        }
         let fem = e.dominio == "light"
         let m: [String: String] = ["off": fem ? "Apagada" : "Apagado", "on": fem ? "Encendida" : "Encendido", "idle": "En espera",
                                    "standby": "En espera", "paused": "En pausa", "playing": "Sonando", "unavailable": "Sin señal",

@@ -28,14 +28,22 @@ de verdad, no un envoltorio web). Distribución: Apple Developer Program → ins
   y sus controles por dominio; las fichas con `hogar_detalle` abren sus pestañas del web
 - Inicio nativo: saludo, fecha, familia (foto, en casa o fuera y desde cuándo), clima con pronóstico de 5 días
 
+## v1.0.3 (2026-11-20) — Música, Clima y Novedades al día
+
+- **Novedades** más fáciles de leer: cada cambio en su viñeta.
+- **Actividad**: ya no aparece vacía al abrirla recién encendida la app.
+- La hoja de un sensor muestra su cifra con la unidad («1.010 W»).
+- **Música** abre con lo que está sonando; cada parlante con el botón de encendido de los demás equipos.
+- **Clima**: los modos del aire acondicionado con íconos (ya no se cortan); el uso del A/C Master en pestañas Real,
+  Diferencia y Consumo, y la explicación de Smart y Manual en dos líneas.
+- (Técnico) `NovedadesView.vinetas` (sin «(Técnico)», familia solo ≥ 1.0); `ActividadView` recarga al conectar; `DetalleEntidad.texto` con la unidad.
+
 ## v1.0.2 (2026-11-20) — Auto con el lenguaje de la app
 
-- **Auto**: título grande con el selector Q6 | Edge debajo; ⚙︎ (Personalizar) en vez de «Editar»; cada bloque en su recuadro
-  con el encabezado de toda la app (`EncabezadoSeccion`: ícono + título, selector chico a la derecha); Viaje, Batería de alto
-  voltaje, Motor, Neumáticos y Ambiente en fichas de dato (cifra arriba, 2 por fila) en vez de la lista estilo Ajustes. La
-  tarjeta grande del auto (foto, % y km) se queda como está.
-- **Wallbox**: botones Pausar / Horario / Cargar ahora con el estilo normal (bordeado y teñido) y en una línea; «Potencia 6 h»
-  → «Potencia · 6 horas» (también en los gráficos nativos, `GraficoSensor`).
+- **Auto** se ve como el resto de la app: título grande, el selector Q6 | Edge debajo y cada parte en su recuadro.
+- Los datos del auto (viaje, batería, motor, neumáticos) van en fichas con la cifra grande, dos por fila.
+- **Wallbox**: los botones Pausar, Horario y Cargar ahora quedan del mismo estilo que el resto.
+- (Técnico) `EncabezadoSeccion` común; ⚙︎ = Personalizar; `GraficoSensor` saca el rango del título («Potencia · 6 horas»).
 - Capturas: `AUTO=q6|edge` elige el auto; con `BLOQUE` se oculta la tarjeta del auto.
 
 ## v1.0.1 (2026-11-19) — Avisos que llevan a su detalle
@@ -59,8 +67,8 @@ de verdad, no un envoltorio web). Distribución: Apple Developer Program → ins
 - Los rangos de tiempo dicen siempre lo mismo: Hora · Hoy · Semana · Mes · Año.
 - **Los avisos muestran lo que pasa ahora**: una alerta de la UPS que ya se resolvió (por ejemplo, al mover un cable) se
   limpia sola; los avisos del homelab se pueden limpiar a mano en «Atención» y vuelven solo si pasa algo nuevo.
-- (Corrección) Los avisos de atención no llegaban a la app desde que uno traía el emoji 🪫: HA no podía mandar la lista
-  como JSON. Ahora viajan como texto, una línea por aviso (`Dinamica.atencion` + `casa.lineas`).
+- **Corrección**: los avisos de «Atención» no llegaban a la app; ahora se ven siempre.
+- (Técnico) HA no podía mandar la lista con el emoji 🪫 como JSON: viaja como texto, una línea por aviso (`Dinamica.atencion` + `casa.lineas`).
 - (Técnico) Resumen de la pieza en fila; gráficos con el rango fuera del título («Potencia (W) · 6 horas»); cifra de apertura
   en Luces («Heroe») y en Clima (Interior); modo `HOGAR_FAMILIA=1` / `FAMILIA=1 ./mac.sh simulador` para ver la app sin
   administrador.

@@ -948,7 +948,10 @@ struct AireAcondicionado: View {
                 }
                 Picker("Modo", selection: Binding(get: { e?.estado ?? "off" },
                                                   set: { casa.servicio("climate", "set_hvac_mode", entidad: entidad, datos: ["hvac_mode": $0]) })) {
-                    ForEach(disponibles, id: \.self) { Text(Self.modos[$0] ?? $0).tag($0) }
+                    // 1.0.3: íconos (como los tiles: ⏻ ❄ 🔥 💧 ventilador); con 6 modos en texto se cortaban («Apaga…», «Ventil…»)
+                    ForEach(disponibles, id: \.self) { m in
+                        Image(systemName: Rasgo.iconoHVAC(m)).accessibilityLabel(Self.modos[m] ?? m).tag(m)
+                    }
                 }
                 .pickerStyle(.segmented)
             }

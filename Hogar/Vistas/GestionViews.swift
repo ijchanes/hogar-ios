@@ -852,13 +852,35 @@ struct DiagnosticoView: View {
 struct NovedadesView: View {
     @Environment(Casa.self) private var casa
 
+    /// 1.0.3 (lo ve la familia): el texto del README en viñetas —una por «- », las líneas siguientes se juntan con la suya—,
+    /// sin las viñetas «(Técnico)»; quien no es administrador ve solo desde la 1.0 (lo anterior era técnico)
+    static func vinetas(_ t: String) -> [String] {
+        var out: [String] = []
+        for l in t.split(separator: "\n", omittingEmptySubsequences: true).map({ $0.trimmingCharacters(in: .whitespaces) }) {
+            if l.hasPrefix("- ") { out.append(String(l.dropFirst(2))) }
+            else if !out.isEmpty { out[out.count - 1] += " " + l } else { out.append(l) }
+        }
+        return out.filter { !$0.hasPrefix("(Técnico)") && !$0.hasPrefix("Capturas:") }
+    }
+
     var body: some View {
+        let todas = casa.manifiesto?.novedades ?? []
+        let ns = casa.esAdmin ? todas : todas.filter { (Int($0.v.split(separator: ".").first ?? "0") ?? 0) >= 1 }
         List {
-            ForEach(casa.manifiesto?.novedades ?? [], id: \.v) { n in
+            ForEach(ns, id: \.v) { n in
                 Section {
-                    Text(n.texto).font(.footnote)
+                    VStack(alignment: .leading, spacing: 10) {
+                        Text(n.titulo.isEmpty ? "Versión \(n.v)" : n.titulo).font(.headline)
+                        ForEach(Array(Self.vinetas(n.texto).enumerated()), id: \.offset) { _, v in
+                            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                                Circle().fill(Color.accentColor).frame(width: 5, height: 5).offset(y: -2)
+                                Text(.init(v)).font(.subheadline).fixedSize(horizontal: false, vertical: true)
+                            }
+                        }
+                    }
+                    .padding(.vertical, 4)
                 } header: {
-                    Text("v\(n.v) · \(n.fecha)\(n.titulo.isEmpty ? "" : " — \(n.titulo)")")
+                    Text("Versión \(n.v) · \(n.fecha)")
                 }
             }
         }
