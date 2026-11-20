@@ -28,6 +28,12 @@ de verdad, no un envoltorio web). Distribución: Apple Developer Program → ins
   y sus controles por dominio; las fichas con `hogar_detalle` abren sus pestañas del web
 - Inicio nativo: saludo, fecha, familia (foto, en casa o fuera y desde cuándo), clima con pronóstico de 5 días
 
+## v0.79.1 (2026-11-19) — piezas de Habitaciones en fila
+
+- Las fichas de pieza (`FichaPieza`) en fila, 2 por fila: ícono con el punto del aire, nombre, «23,1° 55 % 💡3/7» (si no cabe, cae la
+  humedad) y hasta 2 insignias con «+n»; sin la curva de 24 h (está en el bloque Temperatura). Mismo alto que la vecina.
+  `HOGAR_TILE=cuadrada` vuelve a las 3 cuadradas.
+
 ## v0.79.0 (2026-11-19) — tiles de equipos en fila
 
 - Todo tile de equipo (luces y dispositivos de cada pieza, pestaña Luces, auto-entities de tiles) pasa a fila: círculo del ícono = ⏻

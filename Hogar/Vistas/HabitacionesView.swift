@@ -22,11 +22,14 @@ struct HabitacionesView: View {
                         case "temperaturas": TemperaturasPiezas(series: series)
                         case "casa": TodaLaCasa()
                         default:
-                            LazyVGrid(columns: cols, spacing: 8) {
-                                ForEach(casa.piezasOrdenadas) { p in
-                                    NavigationLink(value: Ruta.pieza(p.id)) { FichaPieza(pieza: p, serie: p.temp.flatMap { series[$0] } ?? []) }
-                                        .buttonStyle(.tocable)
-                                }
+                            let fichas = ForEach(casa.piezasOrdenadas) { p in
+                                NavigationLink(value: Ruta.pieza(p.id)) { FichaPieza(pieza: p, serie: p.temp.flatMap { series[$0] } ?? []) }
+                                    .buttonStyle(.tocable)
+                            }
+                            // 0.79: piezas en fila como los tiles (TileFila); HOGAR_TILE=cuadrada vuelve a 3 cuadradas
+                            Group {
+                                if TileFila.activa { GrillaFichasLayout(espacio: 8) { fichas }.environment(\.tileFila, true) }
+                                else { LazyVGrid(columns: cols, spacing: 8) { fichas } }
                             }
                             .grupo()
                         }
@@ -227,6 +230,7 @@ struct TemperaturasPiezas: View {
 struct FichaPieza: View {
     @Environment(Casa.self) private var casa
     @Environment(\.agrupada) private var agrupada
+    @Environment(\.tileFila) private var enFila
     let pieza: Manifiesto.Pieza
     var serie: [Casa.Punto]? = nil
 
@@ -377,7 +381,72 @@ struct FichaPieza: View {
         let luces = todas.flatMap(\.luces)
         let on = luces.filter { casa.e($0.e)?.estado == "on" }.count
         let ambar = Color.hogar("amber")
-        VStack(alignment: .leading, spacing: 6) {
+        if enFila { filaPieza(luces: luces, on: on) } else { cuadrada(luces: luces, on: on) }
+    }
+
+    /// 0.79.1 en fila: ícono (con el punto del aire) · nombre y datos · hasta 2 insignias y «+n»
+    private func filaPieza(luces: [Manifiesto.Par], on: Int) -> some View {
+        let ambar = Color.hogar("amber")
+        let ins = Self.insignias(pieza, en: casa)
+        return VStack(spacing: 4) { HStack(spacing: 8) {
+            Icono(nombre: pieza.icono, tam: 18)
+                .foregroundStyle(on > 0 ? ambar : .secondary)
+                .frame(width: 34, height: 34)
+                .background((on > 0 ? ambar : .gray).opacity(0.16), in: Circle())
+                .overlay(alignment: .bottomTrailing) {
+                    if let c = Self.colorAire(pieza, casa) {
+                        Circle().fill(c).frame(width: 9, height: 9)
+                            .overlay(Circle().stroke(Color(.systemBackground), lineWidth: 1.5)).offset(x: 1, y: 1)
+                    }
+                }
+            VStack(alignment: .leading, spacing: 1) {
+                Text(pieza.nombreCorto).font(.subheadline.weight(.semibold)).lineLimit(1).layoutPriority(1)
+                // si no cabe, primero cae la humedad (la temperatura y las luces son lo que se mira)
+                ViewThatFits(in: .horizontal) {
+                    datos(luces: luces, on: on, hum: true)
+                    datos(luces: luces, on: on, hum: false)
+                }
+                .font(.caption)
+            }
+            .layoutPriority(1)   // el nombre manda: las insignias se achican a 1 o a «+n»
+            Spacer(minLength: 0)
+            if !ins.isEmpty {
+                VStack(alignment: .trailing, spacing: 2) {
+                    ViewThatFits(in: .horizontal) {
+                        fila(Array(ins.prefix(2)), resto: max(0, ins.count - 2))
+                        fila(Array(ins.prefix(1)), resto: max(0, ins.count - 1))
+                        fila([], resto: ins.count)
+                    }
+                }
+            }
+        }
+        }   // sin curva en fila (QA 19-nov): las de 24 h ya están en el bloque Temperatura
+        .padding(.horizontal, 9).padding(.vertical, 10)
+        // mismo alto que la vecina de fila (con o sin curva)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+        .background(on > 0 ? AnyShapeStyle(ambar.opacity(0.10))
+                    : agrupada ? AnyShapeStyle(Color(uiColor: .tertiarySystemGroupedBackground)) : AnyShapeStyle(.background.secondary),
+                    in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+    }
+
+    /// «23,1° 55 % 💡3/7» (o «Apagadas»)
+    private func datos(luces: [Manifiesto.Par], on: Int, hum: Bool) -> some View {
+        let ambar = Color.hogar("amber")
+        return HStack(spacing: 4) {
+            if let t = casa.e(pieza.temp)?.numero { Text(Fmt.grados(t)) }
+            if hum, let h = casa.e(pieza.hum)?.numero { Text("\(Fmt.num(h)) %") }
+            if on > 0 {
+                HStack(spacing: 1) { Icono(nombre: "mdi:lightbulb", tam: 11); Text("\(on)/\(luces.count)") }.foregroundStyle(ambar)
+            }
+            if pieza.temp == nil && pieza.hum == nil && on == 0 { Text(luces.isEmpty ? " " : "Apagadas") }
+        }
+        .foregroundStyle(.secondary).lineLimit(1).fixedSize()
+    }
+
+    private func cuadrada(luces: [Manifiesto.Par], on: Int) -> some View {
+        let ambar = Color.hogar("amber")
+        return VStack(alignment: .leading, spacing: 6) {
             HStack(alignment: .top, spacing: 4) {
                 Icono(nombre: pieza.icono, tam: 18)
                     .foregroundStyle(on > 0 ? ambar : .secondary)
@@ -416,7 +485,7 @@ struct FichaPieza: View {
                     in: RoundedRectangle(cornerRadius: 16, style: .continuous))
     }
 
-    private func curva(_ pts: [Casa.Punto]) -> some View {
+    private func curva(_ pts: [Casa.Punto], alto: CGFloat = 20) -> some View {
         let vs = pts.map(\.v)
         let lo = (vs.min() ?? 0) - 0.3, hi = (vs.max() ?? 1) + 0.3
         let color = ClimaExteriorView.colorTemp(vs.last ?? 20)
@@ -429,7 +498,7 @@ struct FichaPieza: View {
         }
         .chartYScale(domain: lo...max(hi, lo + 0.5))
         .chartXAxis(.hidden).chartYAxis(.hidden)
-        .frame(height: 20)
+        .frame(height: alto)
         .allowsHitTesting(false)
     }
 
