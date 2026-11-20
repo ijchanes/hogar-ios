@@ -6,6 +6,7 @@ struct TileNodo: View {
     @Environment(Casa.self) private var casa
     @Environment(Navegador.self) private var nav
     @Environment(\.fichaCompacta) private var compacta
+    @Environment(\.tileFila) private var fila
     let n: Nodo
     var entidadVar: String?
 
@@ -86,7 +87,14 @@ struct TileNodo: View {
         let w = poder && encendido ? casa.consumoW(id).flatMap { $0 >= 1 ? $0 : nil } : nil
         let estadoFinal: String? = vivo || e == nil ? ([titulo ?? estado, w.map { Fmt.watts($0) }].compactMap { $0 }.joined(separator: " · ")
                                                        .ifEmpty(estado ?? "")) : "Sin respuesta"
-        let estadoVisible = estadoFinal?.isEmpty == true ? nil : estadoFinal
+        // en fila no hay círculo de consumo: los W van en el texto («En espera · 32 W»)
+        let wFila = fila && w == nil && !medidor && salud == nil && !n.b("val") ? casa.consumoW(id).flatMap { $0 >= 1 ? $0 : nil } : nil
+        // texto corto en fila: «Encendida · 80 W» → «80 W» (el color ya dice que está prendida)
+        let corto = fila ? estadoFinal.map { t in
+            ["Encendida · ", "Encendido · "].reduce(t) { $0.hasPrefix($1) ? String($0.dropFirst($1.count)) : $0 }
+        } : estadoFinal
+        let partesFila = [corto?.isEmpty == true ? nil : corto, wFila.map { Fmt.watts($0) }].compactMap { $0 }
+        let estadoVisible: String? = partesFila.isEmpty ? nil : partesFila.joined(separator: " · ")
         let simbolo: String? = !vivo && e != nil ? "exclamationmark.triangle.fill" : sonando ? "waveform" : infoAuto?.simbolo
         let colorEstado: Color = !vivo && e != nil ? .hogar("red")
             : (sonando || (dom == "binary_sensor" && encendido)) ? color : .secondary
@@ -95,7 +103,7 @@ struct TileNodo: View {
         Tarjeta(padding: 10, encendido: equipo ? (reposo ? true : encendido) : nil, tinte: color, suave: reposo) {
             VStack(alignment: .leading, spacing: 10) {
                 Button { ejecutar(n.n("tap"), entidad: id, casa: casa, nav: nav) } label: {
-                    if n.b("v") || compacta {
+                    if (n.b("v") || compacta) && !fila {
                         // alto fijo: el mismo para todos los tiles de la grilla (nombre de hasta dos líneas, estado abajo)
                         VStack(alignment: .leading, spacing: 0) {
                             Icono(nombre: icono, tam: 26)
@@ -118,8 +126,14 @@ struct TileNodo: View {
                     } else {
                         HStack(spacing: 10) {
                             botonIcono(icono, on: encendido, reposo: reposo, color: color, id: id)
+                                .overlay(alignment: .bottomTrailing) {
+                                    if fila, let salud {
+                                        Circle().fill(NivelSalud(salud.disponible ? salud.estado : nil).color).frame(width: 9, height: 9)
+                                            .overlay(Circle().stroke(Color(.systemBackground), lineWidth: 1.5)).offset(x: 1, y: 1)
+                                    }
+                                }
                             VStack(alignment: .leading, spacing: 1) {
-                                Text(nombre).font(.subheadline.weight(.semibold)).lineLimit(1)
+                                Text(nombre).font(.subheadline.weight(.semibold)).lineLimit(1).minimumScaleFactor(fila ? 0.8 : 1)
                                 if estadoVisible != nil { lineaEstado(estadoVisible, simbolo, colorEstado) }
                             }
                             Spacer(minLength: 0)
@@ -135,7 +149,7 @@ struct TileNodo: View {
         .contentShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
         .onTapGesture { ejecutar(n.n("tap"), entidad: id, casa: casa, nav: nav) }
         .overlay(alignment: .topTrailing) {
-            if poder && (n.b("v") || compacta) {
+            if poder && (n.b("v") || compacta) && !fila {
                 Button { ejecutar(itap, entidad: id, casa: casa, nav: nav) } label: {
                     Image(systemName: dom == "media_player" ? (sonando ? "pause.fill" : "play.fill") : "power")
                         .font(.system(size: 13, weight: .bold))
@@ -146,6 +160,8 @@ struct TileNodo: View {
                 .buttonStyle(.tocable)
                 .sensoryFeedback(.selection, trigger: encendido)
                 .padding(8)
+            } else if fila {
+                EmptyView()
             } else if salud != nil && !(n.b("v") || compacta) {
                 Circle().fill(NivelSalud(salud!.disponible ? salud!.estado : nil).color).frame(width: 9, height: 9).padding(10)
             } else if salud == nil {

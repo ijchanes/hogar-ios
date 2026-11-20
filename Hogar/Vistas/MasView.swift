@@ -105,12 +105,11 @@ struct LucesView: View {
                         }
                         .padding(.horizontal, 4)
                         // la ficha de toda la app (estilo Homey): tocar = detalle con brillo y tonos; ⏻ = encender/apagar
-                        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 10), count: 3), spacing: 10) {
+                        GrillaTiles {
                             ForEach(p.luces, id: \.e) { l in
                                 TileNodo(n: ["t": "tile", "e": l.e, "n": l.n, "v": true, "c": "amber", "itap": ["toggle": l.e]])
                             }
                         }
-                        .environment(\.fichaCompacta, true)
                     }
                     .grupo()
                 }

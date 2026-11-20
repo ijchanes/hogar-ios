@@ -519,6 +519,28 @@ private struct AltoMenuKey: EnvironmentKey { static let defaultValue: CGFloat = 
 private struct VolverArribaKey: EnvironmentKey { static let defaultValue = 0 }
 private struct PerezosoKey: EnvironmentKey { static let defaultValue = false }
 private struct FichaFilaKey: EnvironmentKey { static let defaultValue = false }
+private struct TileFilaKey: EnvironmentKey { static let defaultValue = false }
+/// 0.79 (2026-11-19, QA con el dueño): todo tile de equipo en fila —el círculo del ícono es el ⏻, el resto abre la ficha, texto
+/// corto («80 W» en vez de «Encendida · 80 W»)—, 2 por fila en el iPhone y el impar al ancho completo. Siguen cuadrados solo los
+/// que traen controles debajo (calefacción, A/C). HOGAR_TILE=cuadrada vuelve al formato anterior (capturas de comparación).
+enum TileFila {
+    static let activa = ProcessInfo.processInfo.environment["HOGAR_TILE"] != "cuadrada"
+    static func aplica(_ hijos: [Nodo]) -> Bool { activa && hijos.allSatisfy { $0.s("t") == "tile" && $0.ns("f").isEmpty } }
+}
+
+/// Grilla de tiles de equipos: en fila con TileFila; si no, la grilla cuadrada de `cols` columnas.
+struct GrillaTiles<C: View>: View {
+    var cols = 3
+    var fila = TileFila.activa
+    @ViewBuilder let contenido: C
+    var body: some View {
+        if fila { GrillaFichasLayout { contenido }.environment(\.tileFila, true).environment(\.fichaCompacta, false) }
+        else {
+            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 10), count: cols), spacing: 10) { contenido }
+                .environment(\.fichaCompacta, cols >= 3)
+        }
+    }
+}
 enum FichaFila {
     /// 0.78 (2026-11-19, pedido del dueño: «los tiles cuadrados pierden mucho espacio visual»): fichas horizontales —ícono a
     /// la izquierda, la cifra grande y el nombre chico— 2 por fila en el iPhone; si sobra una, va a todo el ancho.
@@ -556,7 +578,7 @@ struct GrillaFichasLayout: Layout {
         var y: CGFloat = 0
         for f in stride(from: 0, to: vis.count, by: n) {
             let fila = Array(vis[f..<min(f + n, vis.count)])
-            let w = fila.count == 1 && vis.count > 1 && n == 2 ? ancho : cw
+            let w = fila.count == 1 && n == 2 ? ancho : cw   // el impar (o uno solo) a todo el ancho
             let h = fila.map { s[$0].sizeThatFits(ProposedViewSize(width: w, height: nil)).height }.max() ?? 0
             for (k, i) in fila.enumerated() { marcos[i] = CGRect(x: CGFloat(k) * (cw + espacio), y: y, width: w, height: h) }
             y += h + espacio
@@ -579,6 +601,10 @@ extension EnvironmentValues {
     var fichaFila: Bool {
         get { self[FichaFilaKey.self] }
         set { self[FichaFilaKey.self] = newValue }
+    }
+    var tileFila: Bool {
+        get { self[TileFilaKey.self] }
+        set { self[TileFilaKey.self] = newValue }
     }
     var perezoso: Bool {
         get { self[PerezosoKey.self] }
@@ -751,13 +777,16 @@ struct GrillaNodo: View {
         let cols = max(1, Int(n.d("cols") ?? 3))
         // 0.78: una grilla de puras fichas de 3+ columnas pasa a filas horizontales (ver FichaFila)
         let fila = FichaFila.activa && cols >= 3 && n.ns("c").allSatisfy { $0.s("t") == "ficha" && !$0.b("chip") }
+        // tiles de equipos sin controles debajo (sin `f`): en fila, como las fichas
+        let tiles = cols >= 2 && TileFila.aplica(n.ns("c"))
         let hijos = ForEach(NodoID.lista(n.ns("c"))) { NodoView(n: $0.nodo, entidadVar: entidadVar) }
         let c = Group {
-            if fila { GrillaFichasLayout { hijos } }
+            if fila || tiles { GrillaFichasLayout { hijos } }
             else { LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 10), count: cols), spacing: 10) { hijos } }
         }
-        .environment(\.fichaCompacta, cols >= 3)
+        .environment(\.fichaCompacta, cols >= 3 && !tiles)
         .environment(\.fichaFila, fila)
+        .environment(\.tileFila, tiles)
         if n.b("unida") { Tarjeta(padding: 10) { c } } else { c }
     }
 }
@@ -1057,10 +1086,9 @@ struct AutoNodo: View {
             if ids.isEmpty, let sino = n.n("sino") {
                 NodoView(n: sino)
             } else if let op = n.n("op") {
-                LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 10), count: cols), spacing: 10) {
+                GrillaTiles(cols: cols, fila: cols >= 2 && TileFila.aplica([op])) {
                     ForEach(ids, id: \.self) { NodoView(n: op, entidadVar: $0) }
                 }
-                .environment(\.fichaCompacta, cols >= 3)
             }
         }
         .task { await casa.suscribirPlantilla(tpl) }

@@ -28,6 +28,14 @@ de verdad, no un envoltorio web). Distribución: Apple Developer Program → ins
   y sus controles por dominio; las fichas con `hogar_detalle` abren sus pestañas del web
 - Inicio nativo: saludo, fecha, familia (foto, en casa o fuera y desde cuándo), clima con pronóstico de 5 días
 
+## v0.79.0 (2026-11-19) — tiles de equipos en fila
+
+- Todo tile de equipo (luces y dispositivos de cada pieza, pestaña Luces, auto-entities de tiles) pasa a fila: círculo del ícono = ⏻
+  (encender/apagar), el resto abre la ficha; texto corto («80 W» en vez de «Encendida · 80 W»); los W del círculo naranjo van en el
+  texto; el punto de salud sobre el ícono. 2 por fila en el iPhone (en la pared, los que quepan); el impar o uno solo a todo el ancho.
+- Siguen cuadrados los tiles con controles debajo (calefacción, A/C). `HOGAR_TILE=cuadrada` (`TILE=cuadrada ./mac.sh simulador`)
+  vuelve al formato anterior para comparar.
+
 ## v0.78.1 (2026-11-19) — fichas horizontales también en hogar-fichas
 - Faltaban las fichas KPI de `hogar-fichas` (Infra, Wallbox y Total de Energía, NOC…: `HogarFichas.fichasKPI`, con
   3+ columnas, también las compactas) y las métricas del deshumidificador (4 en vertical → `Ficha` 2 por fila)
