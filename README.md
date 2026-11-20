@@ -28,6 +28,15 @@ de verdad, no un envoltorio web). Distribución: Apple Developer Program → ins
   y sus controles por dominio; las fichas con `hogar_detalle` abren sus pestañas del web
 - Inicio nativo: saludo, fecha, familia (foto, en casa o fuera y desde cuándo), clima con pronóstico de 5 días
 
+## v1.0.5 (2026-11-20) — iPad de la pared: todo más grande y todas las secciones
+
+- En el iPad de la pared todo se ve más grande (letra y fichas) y aprovecha la pantalla: las piezas usan todo el ancho y
+  Clima va en tres columnas.
+- El menú lateral del iPad tiene todas las secciones de la app (Auto, Plantas, Música, Baterías, Dispositivos…), con la
+  Casa como inicio.
+- (Técnico) `FilaMedidas.k` = 1,2 en la pared + `.dynamicTypeSize(.xxLarge)` en las secciones de `RaizPared`; piezas
+  `.anchoCompleto()`; Clima adaptativo 420; `MenuLateralPared` = cajón + `Cajon.catalogo` + Dispositivos.
+
 ## v1.0.4 (2026-11-20) — iPad de la pared
 
 - La batería del iPad de la pared ya no aparece en 0 % cuando la app está en segundo plano (iOS no la informa ahí).

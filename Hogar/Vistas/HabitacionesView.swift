@@ -32,6 +32,7 @@ struct HabitacionesView: View {
                                 else { LazyVGrid(columns: cols, spacing: 8) { fichas } }
                             }
                             .grupo()
+                            .anchoCompleto()   // 1.0.5: en la pared las piezas usan todo el ancho (antes encajonadas en una columna)
                         }
                     }
                 }

@@ -147,15 +147,19 @@ enum Fmt {
 /// equipo: nombre / estado (el ícono es el ⏻) · dato: cifra / nombre—; 2 por fila en el iPhone, la impar a todo el ancho.
 /// La pared usa la misma anatomía ×1,3. Cambiar aquí cambia toda la app.
 enum FilaMedidas {
-    static let radio: CGFloat = 18
-    static let margenH: CGFloat = 12
-    static let margenV: CGFloat = 10
-    static let icono: CGFloat = 34
-    static let glifo: CGFloat = 20
+    /// 1.0.5 (QA del dueño en el iPad: «las vistas tienden a no usar toda la pantalla»): en la pared todo el lenguaje ×1,2
+    /// (junto con la letra un paso más grande, `.dynamicTypeSize` en RaizPared); en el iPhone, ×1
+    static let k: CGFloat = Pared.activo ? 1.2 : 1
+    static let radio: CGFloat = 18 * k
+    static let margenH: CGFloat = 12 * k
+    static let margenV: CGFloat = 10 * k
+    static let icono: CGFloat = 34 * k
+    static let glifo: CGFloat = 20 * k
     /// alto mínimo del contenido (con el margen: 56)
-    static let contenido: CGFloat = 36
-    static let espacio: CGFloat = 10
-    static let pared: CGFloat = 1.3
+    static let contenido: CGFloat = 36 * k
+    static let espacio: CGFloat = 10 * k
+    /// Casa de la pared: las piezas ×1,3 sobre la fila del iPhone (ya incluye `k`)
+    static let pared: CGFloat = 1.3 / k
 }
 
 /// Círculo del ícono de la fila (34, fondo con el color al 15 %)

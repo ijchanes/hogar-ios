@@ -40,7 +40,7 @@ struct ClimaView: View {
                 default:
                     // 0.80: filas (FilaMedidas) a todo el ancho —nombre, humedad, ❄/🔥 y la curva caben sin cortarse—;
                     // en la pared, columnas de 320
-                    LazyVGrid(columns: Pared.activo ? [GridItem(.adaptive(minimum: 320), spacing: FilaMedidas.espacio)] : [GridItem(.flexible())],
+                    LazyVGrid(columns: Pared.activo ? [GridItem(.adaptive(minimum: 420), spacing: FilaMedidas.espacio)] : [GridItem(.flexible())],
                               spacing: FilaMedidas.espacio) {
                         ForEach(piezas) { p in TarjetaClimaPieza(pieza: p, curva: p.temp.flatMap { curvas[$0] }) }
                     }

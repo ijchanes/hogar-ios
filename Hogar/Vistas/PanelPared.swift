@@ -99,7 +99,8 @@ struct RaizPared: View {
         VStack(spacing: 0) {
             CabezalPared().padding(.horizontal, 28).padding(.top, 20).padding(.bottom, 12)
             Group {
-                if seccion == "casa" { CasaPared { ir($0) } } else { Pestanas.pantalla(seccion) }
+                // 1.0.5: las secciones con la letra un paso más grande (la Casa de la pared ya va a su escala)
+                if seccion == "casa" { CasaPared { ir($0) } } else { Pestanas.pantalla(seccion).dynamicTypeSize(.xxLarge) }
             }
             // con el panel lateral abierto, la sección se angosta a la izquierda (lista + detalle)
             .padding(.trailing, panel.abierto ? panel.marco.width + 16 : 0)
@@ -620,10 +621,14 @@ struct MenuLateralPared: View {
     let ajustes: () -> Void
 
     private var destinos: [Destino] {
+        // 1.0.5 (pedido del dueño: «todas las secciones como iOS»): el catálogo completo (Auto, Plantas, Música, Baterías,
+        // Dispositivos…), con el orden del cajón primero; antes solo lo elegido en el cajón y el usuario `pared` no veía Auto
         let c = Cajon.shared.efectivo(casa)
         var vistos = Set<String>()
-        return (c.fila1 + c.fila2 + c.mas).filter { d in
-            !Pestanas.fueraDeMas(d.id) && !d.id.hasPrefix("gestion-") && vistos.insert(d.id).inserted
+        let todos = c.fila1 + c.fila2 + c.mas + Cajon.catalogo(casa)
+            + [Destino(id: "dispositivos", nombre: "Dispositivos", icono: "mdi:devices")]
+        return todos.filter { d in
+            d.id != "inicio" && !Pestanas.fueraDeMas(d.id) && !d.id.hasPrefix("gestion-") && vistos.insert(d.id).inserted
         }
     }
 
