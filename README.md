@@ -28,6 +28,16 @@ de verdad, no un envoltorio web). Distribución: Apple Developer Program → ins
   y sus controles por dominio; las fichas con `hogar_detalle` abren sus pestañas del web
 - Inicio nativo: saludo, fecha, familia (foto, en casa o fuera y desde cuándo), clima con pronóstico de 5 días
 
+## v0.80.0 (2026-11-19) — un solo lenguaje visual: la fila
+
+- `FilaMedidas` (Componentes.swift) define la pieza base de toda la app: tarjeta de radio 18, margen 12 × 10, círculo de ícono
+  34 / glifo 20 (`CirculoFila`), alto 56, 2 por fila (impar al ancho completo). Dos lecturas: **equipo** (nombre / estado, el ícono
+  es el ⏻) y **dato** (cifra / nombre). Pared = la misma ×1,3. Fuera de la fila solo quedan chips y tarjetas de contenido.
+- Pasan a fila: Favoritos (con nombre corto: sin pieza ni marca ni modelo), Flujos (del alto de los tiles), Inicio › Habitaciones,
+  Clima (resumen y piezas a todo el ancho con la curva de 24 h en miniatura), Clima exterior (dato + barra), Plantas, clientes
+  Wi-Fi/LAN, hogar-fichas y grillas de fichas de 2 columnas, y Pared › Casa (3 por fila, botón de luces de 56).
+- Tiles, fichas, piezas y flujos usan las mismas medidas (antes 32/34/36 de ícono, radio 16/18/22/24, margen 9–16).
+
 ## v0.79.2 (2026-11-19) — piezas sin temperatura ni humedad
 
 - Fila de pieza: el punto del aire (siempre) reemplaza a «23,1° 55 %» (están en el bloque Temperatura); la línea dice las luces

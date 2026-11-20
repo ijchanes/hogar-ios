@@ -236,7 +236,8 @@ struct CasaPared: View {
                 VStack(alignment: .leading, spacing: 16) {
                     DatosPared(ir: ir)
                     AvisosPared { abrirAvisos() }
-                    LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 14), count: 5), spacing: 14) {
+                    // 0.80: la fila de toda la app x1,3 (FilaMedidas.pared), 3 por fila
+                    LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 14), count: 3), spacing: 14) {
                         ForEach(piezas) { p in TarjetaPiezaPared(p: p) { abrir(p) } }
                     }
                 }
@@ -291,25 +292,25 @@ struct TarjetaPiezaPared: View {
     var body: some View {
         let prendidas = p.luces.filter { casa.e($0.e)?.estado == "on" }.count
         let temp = casa.e(p.temp)?.numero
+        let x = FilaMedidas.pared
+        let forma = RoundedRectangle(cornerRadius: FilaMedidas.radio * x, style: .continuous)
         Button(action: abrir) {
-            VStack(alignment: .leading, spacing: 4) {
-                HStack(alignment: .top) {
-                    Icono(nombre: p.icono, tam: 32)
-                        .foregroundStyle(prendidas > 0 ? Color.hogar("amber") : .secondary)
-                    Spacer(minLength: 0)
+            HStack(spacing: FilaMedidas.espacio * x) {
+                CirculoFila(icono: p.icono, color: Color.hogar("amber"), activo: prendidas > 0, escala: x)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(p.nombreCorto).font(.title3.weight(.semibold)).lineLimit(1).minimumScaleFactor(0.75)
+                    Text(subtitulo(prendidas, temp)).font(.subheadline).foregroundStyle(.secondary).lineLimit(1)
                 }
-                Spacer(minLength: 8)
-                Text(p.nombreCorto).font(.title3.weight(.semibold)).lineLimit(1).minimumScaleFactor(0.75)
-                Text(subtitulo(prendidas, temp)).font(.subheadline).foregroundStyle(.secondary).lineLimit(1)
+                Spacer(minLength: 56)   // el botón de luces
             }
-            .padding(16)
-            .frame(maxWidth: .infinity, minHeight: 168, alignment: .leading)
-            .background(prendidas > 0 ? Color.hogar("amber").opacity(0.18) : Color(uiColor: .secondarySystemGroupedBackground),
-                        in: RoundedRectangle(cornerRadius: 24, style: .continuous))
-            .contentShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
+            .frame(minHeight: FilaMedidas.contenido * x + 12)
+            .padding(.horizontal, FilaMedidas.margenH * x).padding(.vertical, FilaMedidas.margenV * x)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(prendidas > 0 ? Color.hogar("amber").opacity(0.18) : Color(uiColor: .secondarySystemGroupedBackground), in: forma)
+            .contentShape(forma)
         }
         .buttonStyle(.tocable)
-        .overlay(alignment: .topTrailing) {
+        .overlay(alignment: .trailing) {
             if !p.luces.isEmpty {
                 Button { alternar(prendidas > 0) } label: {
                     Icono(nombre: prendidas > 0 ? "mdi:lightbulb-on" : "mdi:lightbulb-outline", tam: 26)
@@ -318,7 +319,7 @@ struct TarjetaPiezaPared: View {
                         .background(prendidas > 0 ? Color.hogar("amber") : Color.secondary.opacity(0.14), in: Circle())
                 }
                 .buttonStyle(.tocable)
-                .padding(10)
+                .padding(.trailing, FilaMedidas.margenH * FilaMedidas.pared)
                 .sensoryFeedback(.impact, trigger: prendidas)
             }
         }

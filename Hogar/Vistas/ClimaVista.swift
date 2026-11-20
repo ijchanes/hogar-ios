@@ -38,7 +38,10 @@ struct ClimaView: View {
                         ForEach(NodoID.lista(extra.ns("secciones"))) { s in BloqueNodos(nodos: s.nodo.ns("c")) }
                     }
                 default:
-                    LazyVGrid(columns: Grilla.cols(2, minimo: 260), spacing: 10) {   // pared: tantas como quepan (0.77)
+                    // 0.80: filas (FilaMedidas) a todo el ancho —nombre, humedad, ❄/🔥 y la curva caben sin cortarse—;
+                    // en la pared, columnas de 320
+                    LazyVGrid(columns: Pared.activo ? [GridItem(.adaptive(minimum: 320), spacing: FilaMedidas.espacio)] : [GridItem(.flexible())],
+                              spacing: FilaMedidas.espacio) {
                         ForEach(piezas) { p in TarjetaClimaPieza(pieza: p, curva: p.temp.flatMap { curvas[$0] }) }
                     }
                 }
@@ -59,7 +62,7 @@ struct ClimaView: View {
     private func resumen(_ piezas: [Manifiesto.Pieza]) -> some View {
         let r = casa.manifiesto?.resumen
         let activos = Self.equiposActivos(casa)
-        return HStack(spacing: 10) {
+        return GrillaFichas {   // 0.80: fichas de dato en fila
             cifra("Casa", Fmt.grados(casa.e(r?.temp)?.numero), "mdi:home-thermometer-outline", .hogar("green"))
             cifra("Humedad", casa.e(r?.hum)?.numero.map { "\(Fmt.num($0)) %" } ?? "–", "mdi:water-percent", .hogar("blue"))
             cifra(activos == 0 ? "Apagados" : activos == 1 ? "Equipo" : "Equipos", activos == 0 ? "–" : "\(activos)",
@@ -68,18 +71,9 @@ struct ClimaView: View {
     }
 
     private func cifra(_ t: String, _ v: String, _ i: String, _ c: Color, _ accion: (() -> Void)? = nil) -> some View {
-        Button { accion?() } label: {
-            VStack(alignment: .leading, spacing: 6) {
-                Icono(nombre: i, tam: 18).foregroundStyle(c)
-                Text(v).font(.title3.weight(.semibold)).monospacedDigit().lineLimit(1).minimumScaleFactor(0.7)
-                Text(t).font(.caption).foregroundStyle(.secondary)
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(12)
-            .background(Color(uiColor: .secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-        }
-        .buttonStyle(.tocable)
-        .allowsHitTesting(accion != nil)
+        Button { accion?() } label: { Ficha(icono: i, valor: v, etiqueta: t, color: c) }
+            .buttonStyle(.tocable)
+            .allowsHitTesting(accion != nil)
     }
 
     /// A/C prendidos + termostatos calentando + purificadores y extractores andando.
@@ -152,39 +146,40 @@ struct TarjetaClimaPieza: View {
         let ac = casa.e(pieza.ac)
         let acOn = ac.map { !["off", "unavailable", "unknown"].contains($0.estado) } ?? false
         let abierta = pieza.vanos.contains { casa.e($0.e)?.estado == "on" }
+        // 0.80 (FilaMedidas): fila de dato —la temperatura grande con su color, «Pieza · 56 % · ● 577 ppm» chico— y a la derecha
+        // lo que pasa (❄/🔥, ventana) y la curva de 24 h en miniatura
+        let color = ClimaView.colorTemp(t)
         Button { nav.entidad = pieza.temp ?? pieza.hum ?? pieza.co2 } label: {
-            VStack(alignment: .leading, spacing: 8) {
-                HStack(spacing: 6) {
-                    Text(pieza.nombreCorto).font(.subheadline.weight(.semibold)).lineLimit(1).minimumScaleFactor(0.8)
-                    ClimaView.iconosModo(modos)
-                    Spacer(minLength: 0)
-                    if abierta { Icono(nombre: "mdi:window-open-variant", tam: 14).foregroundStyle(Color.hogar("orange")) }
-                }
-                Text(t.map { Fmt.grados($0) } ?? "–")
-                    .font(.system(size: 30, weight: .semibold, design: .rounded)).monospacedDigit()
-                    .foregroundStyle(ClimaView.colorTemp(t))
-                HStack(spacing: 10) {
-                    if let h {
-                        HStack(spacing: 2) { Icono(nombre: "mdi:water-percent", tam: 12); Text("\(Fmt.num(h)) %") }
-                            .foregroundStyle(ClimaView.colorHum(h))
+            HStack(spacing: FilaMedidas.espacio) {
+                CirculoFila(icono: pieza.icono, color: acOn ? (Climatizacion.color(ac) ?? .hogar("teal")) : .hogar("teal"), activo: acOn || !modos.isEmpty)
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(t.map { Fmt.grados($0) } ?? "–").font(.headline).monospacedDigit()
+                        .foregroundStyle(color == .primary ? Color.primary : color)
+                    HStack(spacing: 4) {
+                        Text(pieza.nombreCorto)
+                        if let h { Text("· \(Fmt.num(h)) %").foregroundStyle(ClimaView.colorHum(h)) }
+                        if let co2 {
+                            Text("·")
+                            Circle().fill(FichaPieza.colorCO2(co2)).frame(width: 6, height: 6)
+                            Text("\(Fmt.num(co2)) ppm")
+                        }
                     }
-                    if let co2 {
-                        HStack(spacing: 3) { Circle().fill(FichaPieza.colorCO2(co2)).frame(width: 7, height: 7); Text("\(Fmt.num(co2)) ppm") }
-                            .foregroundStyle(.secondary)
+                    .font(.caption).foregroundStyle(.secondary).lineLimit(1).minimumScaleFactor(0.8)
+                }
+                .layoutPriority(1)
+                Spacer(minLength: 0)
+                HStack(spacing: 8) {
+                    HStack(spacing: 3) {
+                        ClimaView.iconosModo(modos, tam: 14)
+                        if abierta { Icono(nombre: "mdi:window-open-variant", tam: 14).foregroundStyle(Color.hogar("orange")) }
                     }
-                    if h == nil && co2 == nil { Text(" ") }
+                    if let c = curva, c.count >= 3 { linea(c).frame(width: 90, height: 22) }
                 }
-                .font(.caption).monospacedDigit().lineLimit(1).minimumScaleFactor(0.8)
-                Group {
-                    if let c = curva, c.count >= 3 { linea(c) } else { Color.clear }
-                }
-                .frame(height: 26)
-                Text(acOn ? "A/C \(AireAcondicionado.modos[ac?.estado ?? ""] ?? "") · \(Fmt.grados(ac?.num("temperature")))" : " ")
-                    .font(.caption2.weight(.medium)).foregroundStyle(Climatizacion.color(ac) ?? .secondary).lineLimit(1)
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(12)
-            .background(Color(uiColor: .secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+            .frame(minHeight: FilaMedidas.contenido)
+            .padding(.horizontal, FilaMedidas.margenH).padding(.vertical, FilaMedidas.margenV)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+            .background(Color(uiColor: .secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: FilaMedidas.radio, style: .continuous))
         }
         .buttonStyle(.tocable)
     }

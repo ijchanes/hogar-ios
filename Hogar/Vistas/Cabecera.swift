@@ -161,11 +161,12 @@ struct TiempoNodo: View {
 struct PiezasMini: View {
     @Environment(Casa.self) private var casa
     var body: some View {
-        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: 3), spacing: 8) {
-            ForEach(casa.piezasOrdenadas) { p in
-                NavigationLink(value: Ruta.pieza(p.id)) { FichaPieza(pieza: p) }.buttonStyle(.tocable)
-            }
+        let fichas = ForEach(casa.piezasOrdenadas) { p in
+            NavigationLink(value: Ruta.pieza(p.id)) { FichaPieza(pieza: p) }.buttonStyle(.tocable)
         }
+        // 0.80: la misma fila de Habitaciones (0.79.2)
+        if TileFila.activa { GrillaFichasLayout(espacio: FilaMedidas.espacio) { fichas }.environment(\.tileFila, true) }
+        else { LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: 3), spacing: 8) { fichas } }
     }
 }
 

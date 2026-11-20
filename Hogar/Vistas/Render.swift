@@ -776,7 +776,7 @@ struct GrillaNodo: View {
     @ViewBuilder private var grilla: some View {
         let cols = max(1, Int(n.d("cols") ?? 3))
         // 0.78: una grilla de puras fichas de 3+ columnas pasa a filas horizontales (ver FichaFila)
-        let fila = FichaFila.activa && cols >= 3 && n.ns("c").allSatisfy { $0.s("t") == "ficha" && !$0.b("chip") }
+        let fila = FichaFila.activa && cols >= 2 && n.ns("c").allSatisfy { $0.s("t") == "ficha" && !$0.b("chip") }   // 0.80: también las de 2
         // tiles de equipos sin controles debajo (sin `f`): en fila, como las fichas
         let tiles = cols >= 2 && TileFila.aplica(n.ns("c"))
         let hijos = ForEach(NodoID.lista(n.ns("c"))) { NodoView(n: $0.nodo, entidadVar: entidadVar) }
@@ -828,19 +828,16 @@ struct FichaNodo: View {
                 let (titulo, valor) = Self.ordenar(p, s)
                 if fila {
                     // fila horizontal: el VALOR grande (la cifra es lo que importa) y el nombre chico debajo
-                    Tarjeta(padding: 12) {
-                        HStack(spacing: 10) {
-                            if !icono.isEmpty {
-                                Icono(nombre: icono, tam: 18).foregroundStyle(color)
-                                    .frame(width: 34, height: 34).background(color.opacity(0.15), in: Circle())
-                            }
+                    Tarjeta(padding: FilaMedidas.margenH, vertical: FilaMedidas.margenV) {
+                        HStack(spacing: FilaMedidas.espacio) {
+                            if !icono.isEmpty { CirculoFila(icono: icono, color: color) }
                             VStack(alignment: .leading, spacing: 1) {
                                 Text(valor.isEmpty ? titulo : valor).font(.headline).monospacedDigit().lineLimit(1).minimumScaleFactor(0.7)
                                 if !valor.isEmpty { Text(titulo).font(.caption).foregroundStyle(.secondary).lineLimit(1).minimumScaleFactor(0.8) }
                             }
                             Spacer(minLength: 0)
                         }
-                        .frame(maxWidth: .infinity, minHeight: 38, alignment: .leading)
+                        .frame(maxWidth: .infinity, minHeight: FilaMedidas.contenido, alignment: .leading)
                     }
                 } else if compacta {
                     Tarjeta(padding: 12) {

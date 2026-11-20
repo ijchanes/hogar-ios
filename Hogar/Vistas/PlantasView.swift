@@ -179,7 +179,7 @@ struct TarjetaPlanta: View {
                 .padding(10).frame(maxWidth: .infinity, alignment: .leading)
                 .background(.quaternary.opacity(0.6), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
             }
-            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: 3), spacing: 8) {
+            GrillaFichasLayout(espacio: FilaMedidas.espacio) {   // 0.80: filas de dato (FilaMedidas)
                 dato("drop.fill", "Último riego", DatosPlanta.hace(d.ultimoRiego), nil, .hogar("blue")) { hojaRiego = true }
                 dato("calendar.badge.clock", "Próximo", d.proximo, nil, c)
                 dato("chart.line.downtrend.xyaxis", "Secado", d.ritmo.map { "\(Fmt.num($0, 1)) %/día" } ?? "–", nil, .secondary)
@@ -269,15 +269,18 @@ struct TarjetaPlanta: View {
     private func dato(_ sf: String, _ titulo: String, _ valor: String, _ ent: String?, _ color: Color,
                       accion: (() -> Void)? = nil) -> some View {
         Button { if let accion { accion() } else if let ent { nav?.entidad = ent } } label: {
-            HStack(spacing: 6) {
-                Image(systemName: sf).font(.system(size: 14, weight: .semibold)).foregroundStyle(color).frame(width: 18)
+            HStack(spacing: FilaMedidas.espacio) {
+                Image(systemName: sf).font(.system(size: FilaMedidas.glifo * 0.8, weight: .semibold)).foregroundStyle(color)
+                    .frame(width: FilaMedidas.icono, height: FilaMedidas.icono).background(color.opacity(0.15), in: Circle())
                 VStack(alignment: .leading, spacing: 1) {
-                    Text(titulo).font(.caption2).foregroundStyle(.secondary).lineLimit(1)
-                    Text(valor).font(.footnote.weight(.semibold)).lineLimit(1).minimumScaleFactor(0.7)
+                    Text(valor).font(.headline).monospacedDigit().lineLimit(1).minimumScaleFactor(0.7).foregroundStyle(.primary)
+                    Text(titulo).font(.caption).foregroundStyle(.secondary).lineLimit(1)
                 }
                 Spacer(minLength: 0)
             }
-            .padding(8).background(.quaternary.opacity(0.6), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+            .frame(minHeight: FilaMedidas.contenido)
+            .padding(.horizontal, FilaMedidas.margenH).padding(.vertical, FilaMedidas.margenV)
+            .background(.quaternary.opacity(0.6), in: RoundedRectangle(cornerRadius: FilaMedidas.radio, style: .continuous))
         }
         .buttonStyle(.tocable).disabled(ent == nil && accion == nil)
     }

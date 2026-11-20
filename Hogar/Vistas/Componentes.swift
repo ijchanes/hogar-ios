@@ -141,8 +141,41 @@ enum Fmt {
 
 // MARK: piezas visuales
 
+/// 0.80 (2026-11-19, aprobado por el dueño: «toda la app con un look and feel consistente»): las medidas de la FILA, la
+/// pieza base de toda la app. Si algo no es un chip ni una tarjeta de contenido (gráfico, cámara, lista, controles), es una fila:
+/// tarjeta de radio 18 con margen 12 × 10, círculo de ícono de 34 (glifo de 20) a la izquierda y dos líneas al lado —
+/// equipo: nombre / estado (el ícono es el ⏻) · dato: cifra / nombre—; 2 por fila en el iPhone, la impar a todo el ancho.
+/// La pared usa la misma anatomía ×1,3. Cambiar aquí cambia toda la app.
+enum FilaMedidas {
+    static let radio: CGFloat = 18
+    static let margenH: CGFloat = 12
+    static let margenV: CGFloat = 10
+    static let icono: CGFloat = 34
+    static let glifo: CGFloat = 20
+    /// alto mínimo del contenido (con el margen: 56)
+    static let contenido: CGFloat = 36
+    static let espacio: CGFloat = 10
+    static let pared: CGFloat = 1.3
+}
+
+/// Círculo del ícono de la fila (34, fondo con el color al 15 %)
+struct CirculoFila: View {
+    let icono: String
+    var color: Color
+    var activo = true
+    var escala: CGFloat = 1
+    var body: some View {
+        Icono(nombre: icono, tam: FilaMedidas.glifo * escala)
+            .foregroundStyle(activo ? color : .secondary)
+            .frame(width: FilaMedidas.icono * escala, height: FilaMedidas.icono * escala)
+            .background((activo ? color : .gray).opacity(activo ? 0.15 : 0.10), in: Circle())
+    }
+}
+
 struct Tarjeta<C: View>: View {
     var padding: CGFloat = 14
+    /// margen vertical distinto del horizontal (la fila: 12 × 10)
+    var vertical: CGFloat? = nil
     /// equipos (luz, interruptor, medidor…): nil = tarjeta normal; true = encendido (fondo teñido con su color);
     /// false = apagado (gris más claro y un borde fino). 2026-10-26, pedido del dueño: más contraste encendido/apagado
     var encendido: Bool? = nil
@@ -155,7 +188,7 @@ struct Tarjeta<C: View>: View {
     @AppStorage("liquidGlass") private var liquidGlass = true
 
     var body: some View {
-        let forma = RoundedRectangle(cornerRadius: 18, style: .continuous)
+        let forma = RoundedRectangle(cornerRadius: FilaMedidas.radio, style: .continuous)
 
         if liquidGlass {
             let strokeGradient = LinearGradient(
@@ -177,7 +210,7 @@ struct Tarjeta<C: View>: View {
                 : encendido == false ? Color.fondoApagado.opacity(oscuro ? 0.6 : 0.8)
                 : (oscuro ? Color.white.opacity(0.07) : Color.white.opacity(0.72))
             contenido
-                .padding(padding)
+                .padding(.horizontal, padding).padding(.vertical, vertical ?? padding)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .background(base, in: forma)
                 .overlay { forma.stroke(strokeGradient, lineWidth: 0.75) }
@@ -185,7 +218,7 @@ struct Tarjeta<C: View>: View {
             // dentro de un grupo del Inicio (fondo secondarySystemGrouped) las tarjetas van un tono más arriba para distinguirse
             let neutro = agrupada ? AnyShapeStyle(Color(uiColor: .tertiarySystemGroupedBackground)) : AnyShapeStyle(.background.secondary)
             contenido
-                .padding(padding)
+                .padding(.horizontal, padding).padding(.vertical, vertical ?? padding)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .background(encendido == true ? AnyShapeStyle(tinte.opacity(suave ? 0.08 : 0.24))
                             : encendido == false ? (agrupada ? neutro : AnyShapeStyle(Color.fondoApagado)) : neutro, in: forma)
@@ -247,8 +280,9 @@ struct Ficha: View {
 
     /// 0.78 (FichaFila): ícono a la izquierda, la cifra grande y el nombre chico; la insignia a la derecha
     private var horizontal: some View {
-        Tarjeta(padding: 12, encendido: equipo ? (reposo ? true : activa) : nil, tinte: color, suave: reposo) {
-            HStack(spacing: 10) {
+        Tarjeta(padding: FilaMedidas.margenH, vertical: FilaMedidas.margenV, encendido: equipo ? (reposo ? true : activa) : nil,
+                tinte: color, suave: reposo) {
+            HStack(spacing: FilaMedidas.espacio) {
                 if let alIcono { Button(action: alIcono) { circulo }.buttonStyle(.tocable) } else { circulo }
                 VStack(alignment: .leading, spacing: 1) {
                     if valor.trimmingCharacters(in: .whitespaces).isEmpty {
@@ -264,7 +298,7 @@ struct Ficha: View {
                         .padding(2).background(ins.color.opacity(0.16), in: Circle())
                 }
             }
-            .frame(maxWidth: .infinity, minHeight: 38, alignment: .leading)
+            .frame(maxWidth: .infinity, minHeight: FilaMedidas.contenido, alignment: .leading)
         }
     }
 
@@ -302,9 +336,9 @@ struct Ficha: View {
     static let alto: CGFloat = 90
 
     private var circulo: some View {
-        Icono(nombre: icono, tam: 20)
+        Icono(nombre: icono, tam: FilaMedidas.glifo)
             .foregroundStyle(activa ? color : (reposo ? color.opacity(0.85) : .secondary))
-            .frame(width: 36, height: 36)
+            .frame(width: fila ? FilaMedidas.icono : 36, height: fila ? FilaMedidas.icono : 36)
             .background(activa ? color.opacity(0.16) : (reposo ? color.opacity(0.14) : Color.gray.opacity(0.08)), in: Circle())
     }
 }

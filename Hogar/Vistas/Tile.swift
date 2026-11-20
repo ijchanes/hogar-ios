@@ -100,7 +100,7 @@ struct TileNodo: View {
             : (sonando || (dom == "binary_sensor" && encendido)) ? color : .secondary
         let equipo = sie || medidor || ["light", "switch", "fan", "input_boolean", "input_select", "humidifier", "media_player", "climate", "vacuum"]
             .contains(e?.dominio ?? "")
-        Tarjeta(padding: 10, encendido: equipo ? (reposo ? true : encendido) : nil, tinte: color, suave: reposo) {
+        Tarjeta(padding: fila ? FilaMedidas.margenH : 10, vertical: fila ? FilaMedidas.margenV : nil, encendido: equipo ? (reposo ? true : encendido) : nil, tinte: color, suave: reposo) {
             VStack(alignment: .leading, spacing: 10) {
                 Button { ejecutar(n.n("tap"), entidad: id, casa: casa, nav: nav) } label: {
                     if (n.b("v") || compacta) && !fila {
@@ -124,7 +124,7 @@ struct TileNodo: View {
                         }
                         .frame(maxWidth: .infinity, minHeight: 96, alignment: .topLeading)
                     } else {
-                        HStack(spacing: 10) {
+                        HStack(spacing: FilaMedidas.espacio) {
                             botonIcono(icono, on: encendido, reposo: reposo, color: color, id: id)
                                 .overlay(alignment: .bottomTrailing) {
                                     if fila, let salud {
@@ -133,11 +133,17 @@ struct TileNodo: View {
                                     }
                                 }
                             VStack(alignment: .leading, spacing: 1) {
-                                Text(nombre).font(.subheadline.weight(.semibold)).lineLimit(1).minimumScaleFactor(fila ? 0.8 : 1)
+                                // en fila (media columna): una línea si cabe; si no, 2 en vez de cortarse («Mueble Dorm…»)
+                                ViewThatFits(in: .horizontal) {
+                                    Text(nombre).lineLimit(1).fixedSize()
+                                    Text(nombre).lineLimit(fila ? 2 : 1).fixedSize(horizontal: false, vertical: fila)
+                                }
+                                .font(.subheadline.weight(.semibold))
                                 if estadoVisible != nil { lineaEstado(estadoVisible, simbolo, colorEstado) }
                             }
                             Spacer(minLength: 0)
                         }
+                        .frame(minHeight: fila ? FilaMedidas.contenido : 0)
                     }
                 }
                 .buttonStyle(.tocable)
@@ -191,8 +197,8 @@ struct TileNodo: View {
 
     private func botonIcono(_ icono: String, on: Bool, reposo: Bool = false, color: Color, id: String) -> some View {
         Button { ejecutar(n.n("itap"), entidad: id, casa: casa, nav: nav) } label: {
-            Icono(nombre: icono, tam: 20).foregroundStyle(on ? color : (reposo ? color.opacity(0.85) : .secondary))
-                .frame(width: 36, height: 36)
+            Icono(nombre: icono, tam: FilaMedidas.glifo).foregroundStyle(on ? color : (reposo ? color.opacity(0.85) : .secondary))
+                .frame(width: fila ? FilaMedidas.icono : 36, height: fila ? FilaMedidas.icono : 36)
                 .background(on ? color.opacity(0.16) : (reposo ? color.opacity(0.14) : Color.gray.opacity(0.08)), in: Circle())
         }
         .buttonStyle(.tocable)

@@ -482,14 +482,44 @@ struct Favoritos: View {
     @Environment(Casa.self) private var casa
     private let cols = [GridItem(.flexible(), spacing: 10), GridItem(.flexible(), spacing: 10), GridItem(.flexible(), spacing: 10)]
 
+    /// Tile de un favorito: tocar = su ficha; el ícono enciende/apaga lo que se puede alternar
+    static func tile(_ id: String, casa: Casa? = nil) -> Nodo {
+        var n: Nodo = ["t": "tile", "e": id]
+        if let casa, casa.renombradosAqui[id] == nil, let c = corto(casa.e(id)?.nombre, casa) { n["n"] = c }
+        let dom = String(id.split(separator: ".").first ?? "")
+        if ["light", "switch", "fan", "input_boolean", "humidifier", "media_player"].contains(dom) { n["itap"] = ["toggle": id] }
+        return n
+    }
+
+    /// Nombre corto de un favorito (0.80, QA 19-nov): sin la pieza («Pasillo Master» → «Pasillo»), sin la marca ni el modelo
+    /// («Samsung The Frame 43» → «The Frame»). Si no queda nada, el nombre completo. Un nombre puesto desde la app se respeta.
+    static func corto(_ nombre: String?, _ casa: Casa) -> String? {
+        guard let nombre else { return nil }
+        var fuera = Set(["dormitorio", "pieza", "cuarto", "habitación", "samsung", "lg", "sony", "philips", "xiaomi", "tp-link"])
+        for p in casa.manifiesto?.piezas ?? [] {
+            for w in (p.nombre + " " + p.nombreCorto).lowercased().split(separator: " ") where w.count > 2 { fuera.insert(String(w)) }
+        }
+        let palabras = nombre.split(separator: " ").map(String.init)
+        var q = palabras.filter { !fuera.contains($0.lowercased()) }
+        while let u = q.last, u.allSatisfy(\.isNumber) { q.removeLast() }   // «… 43»
+        return q.isEmpty || q.count == palabras.count ? nil : q.joined(separator: " ")
+    }
+
     var body: some View {
         let ids = casa.registro.filter { $0.value.etiquetas.contains(Etiqueta.favorito) }.map(\.key)
             .sorted { (casa.e($0)?.nombre ?? $0).localizedCompare(casa.e($1)?.nombre ?? $1) == .orderedAscending }
         Group {
             if !ids.isEmpty {
                 Seccion(titulo: "Favoritos", icono: "mdi:star-outline") {
-                    LazyVGrid(columns: cols, spacing: 10) {
-                        ForEach(ids, id: \.self) { FichaEntidad(entidad: $0) }
+                    if TileFila.activa {
+                        // 0.80: el mismo tile en fila de las piezas (ícono = ⏻, resto = ficha, «30 W»)
+                        GrillaTiles {
+                            ForEach(ids, id: \.self) { TileNodo(n: Self.tile($0, casa: casa)) }
+                        }
+                    } else {
+                        LazyVGrid(columns: cols, spacing: 10) {
+                            ForEach(ids, id: \.self) { FichaEntidad(entidad: $0) }
+                        }
                     }
                 }
             }
@@ -599,7 +629,7 @@ struct Flujos: View {
         let fl = casa.manifiesto?.flujos ?? []
         if !fl.isEmpty {
             Seccion(titulo: "Flujos", icono: "mdi:play-circle-outline") {
-                LazyVGrid(columns: cols, spacing: 8) {
+                GrillaFichasLayout(espacio: TileFila.activa ? FilaMedidas.espacio : 8) {
                     ForEach(fl, id: \.e) { f in
                         let color = Color.hogar(f.prende ? "amber" : "indigo")
                         let listo = corrido == f.e
@@ -608,15 +638,26 @@ struct Flujos: View {
                             corrido = f.e
                             Task { try? await Task.sleep(nanoseconds: 1_500_000_000); if corrido == f.e { corrido = nil } }
                         } label: {
-                            HStack(spacing: 8) {
-                                Icono(nombre: listo ? "mdi:check" : f.i, tam: 16).foregroundStyle(listo ? .white : color)
-                                    .frame(width: 28, height: 28).background(listo ? Color.hogar("green") : color.opacity(0.16), in: Circle())
-                                Text(f.n).font(.subheadline.weight(.medium)).lineLimit(1).minimumScaleFactor(0.75)
+                            // 0.80: del mismo alto que los tiles en fila (en cápsula de 40 pt se veían chicos al lado)
+                            let g = TileFila.activa
+                            HStack(spacing: g ? FilaMedidas.espacio : 8) {
+                                Icono(nombre: listo ? "mdi:check" : f.i, tam: g ? FilaMedidas.glifo : 16).foregroundStyle(listo ? .white : color)
+                                    .frame(width: g ? FilaMedidas.icono : 28, height: g ? FilaMedidas.icono : 28)
+                                    .background(listo ? Color.hogar("green") : color.opacity(0.16), in: Circle())
+                                ViewThatFits(in: .horizontal) {
+                                    Text(f.n).lineLimit(1).fixedSize()
+                                    Text(f.n).lineLimit(2).multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
+                                }
+                                .font(.subheadline.weight(.semibold))
                                 Spacer(minLength: 0)
                             }
-                            .padding(.leading, 6).padding(.trailing, 10).padding(.vertical, 6)
-                            .background(Color(uiColor: .tertiarySystemGroupedBackground), in: Capsule())
-                            .contentShape(Capsule())
+                            .frame(minHeight: g ? FilaMedidas.contenido : 0)
+                            .padding(.leading, g ? FilaMedidas.margenH : 6).padding(.trailing, g ? FilaMedidas.margenH : 10)
+                            .padding(.vertical, g ? FilaMedidas.margenV : 6)
+                            .frame(maxHeight: .infinity)
+                            .background(Color(uiColor: .tertiarySystemGroupedBackground),
+                                        in: RoundedRectangle(cornerRadius: g ? FilaMedidas.radio : 22, style: .continuous))
+                            .contentShape(RoundedRectangle(cornerRadius: FilaMedidas.radio, style: .continuous))
                         }
                         .buttonStyle(.tocable)
                         .sensoryFeedback(.success, trigger: listo)

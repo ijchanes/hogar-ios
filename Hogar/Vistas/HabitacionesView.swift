@@ -28,7 +28,7 @@ struct HabitacionesView: View {
                             }
                             // 0.79: piezas en fila como los tiles (TileFila); HOGAR_TILE=cuadrada vuelve a 3 cuadradas
                             Group {
-                                if TileFila.activa { GrillaFichasLayout(espacio: 8) { fichas }.environment(\.tileFila, true) }
+                                if TileFila.activa { GrillaFichasLayout(espacio: FilaMedidas.espacio) { fichas }.environment(\.tileFila, true) }
                                 else { LazyVGrid(columns: cols, spacing: 8) { fichas } }
                             }
                             .grupo()
@@ -401,11 +401,8 @@ struct FichaPieza: View {
         // los estados como símbolos a la derecha (QA 19-nov: el dueño prefiere el símbolo al texto «Puerta abierta»)
         let ins = Self.insignias(pieza, en: casa)
         let primera: Insignia? = nil
-        return VStack(spacing: 4) { HStack(spacing: 8) {
-            Icono(nombre: pieza.icono, tam: 18)
-                .foregroundStyle(on > 0 ? ambar : .secondary)
-                .frame(width: 34, height: 34)
-                .background((on > 0 ? ambar : .gray).opacity(0.16), in: Circle())
+        return VStack(spacing: 4) { HStack(spacing: FilaMedidas.espacio) {
+            CirculoFila(icono: pieza.icono, color: ambar, activo: on > 0)
                 .overlay(alignment: .bottomTrailing) {
                     if let c = Self.colorAire(pieza, casa) {
                         Circle().fill(c).frame(width: 9, height: 9)
@@ -428,13 +425,14 @@ struct FichaPieza: View {
             }
         }
         }   // sin curva en fila (QA 19-nov): las de 24 h ya están en el bloque Temperatura
-        .padding(.horizontal, 9).padding(.vertical, 10)
-        // mismo alto que la vecina de fila (con o sin curva)
+        .frame(minHeight: FilaMedidas.contenido)
+        .padding(.horizontal, FilaMedidas.margenH).padding(.vertical, FilaMedidas.margenV)
+        // mismo alto que la vecina de fila
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
         .background(on > 0 ? AnyShapeStyle(ambar.opacity(0.10))
                     : agrupada ? AnyShapeStyle(Color(uiColor: .tertiarySystemGroupedBackground)) : AnyShapeStyle(.background.secondary),
-                    in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-        .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+                    in: RoundedRectangle(cornerRadius: FilaMedidas.radio, style: .continuous))
+        .clipShape(RoundedRectangle(cornerRadius: FilaMedidas.radio, style: .continuous))
     }
 
     /// 0.79.2 (QA 19-nov, el dueño: la temperatura y la humedad ya están arriba y el punto del aire basta): la cifra solo fuera de

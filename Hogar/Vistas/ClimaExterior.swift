@@ -121,8 +121,7 @@ struct ClimaExteriorView: View {
     @ViewBuilder
     private func ahora(_ w: Entidad?) -> some View {
         let r = casa.manifiesto?.resumen
-        let cols = [GridItem(.flexible(), spacing: 10), GridItem(.flexible(), spacing: 10)]
-        LazyVGrid(columns: cols, spacing: 10) {
+        GrillaFichasLayout(espacio: FilaMedidas.espacio) {
             medida("humidity", "Humedad", "\(Fmt.num(w?.num("humidity"))) %",
                    "Rocío \(Fmt.grados(w?.num("dew_point")))", fraccion: (w?.num("humidity") ?? 0) / 100, color: .hogar("blue"))
             viento(w)
@@ -158,10 +157,21 @@ struct ClimaExteriorView: View {
         if let a = w?.texto("attribution") { Text(a).font(.caption2).foregroundStyle(.tertiary) }
     }
 
-    private func medida(_ simbolo: String, _ titulo: String, _ valor: String, _ sub: String?, fraccion: Double?, color: Color) -> some View {
-        VStack(alignment: .leading, spacing: 6) {
-            Label(titulo.uppercased(), systemImage: simbolo).font(.caption2.weight(.semibold)).foregroundStyle(.secondary)
-            Text(valor).font(.title2.weight(.semibold)).lineLimit(1).minimumScaleFactor(0.7)
+    /// 0.80 (FilaMedidas): fila de dato —círculo con el símbolo, la cifra y el detalle, el nombre chico— y la barra fina debajo
+    private func medida(_ simbolo: String, _ titulo: String, _ valor: String, _ sub: String?, fraccion: Double?, color: Color,
+                        extra: AnyView? = nil) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: FilaMedidas.espacio) {
+                Image(systemName: simbolo).font(.system(size: FilaMedidas.glifo * 0.8, weight: .semibold)).foregroundStyle(color)
+                    .frame(width: FilaMedidas.icono, height: FilaMedidas.icono).background(color.opacity(0.15), in: Circle())
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(valor).font(.headline).monospacedDigit().lineLimit(1).minimumScaleFactor(0.7)
+                    Text(sub.map { "\(titulo) · \($0)" } ?? titulo).font(.caption).foregroundStyle(.secondary).lineLimit(1).minimumScaleFactor(0.75)
+                }
+                Spacer(minLength: 0)
+                if let extra { extra }
+            }
+            .frame(minHeight: FilaMedidas.contenido)
             if let fraccion {
                 GeometryReader { g in
                     ZStack(alignment: .leading) {
@@ -169,34 +179,20 @@ struct ClimaExteriorView: View {
                         Capsule().fill(color).frame(width: max(4, g.size.width * min(1, max(0, fraccion))))
                     }
                 }
-                .frame(height: 5)
+                .frame(height: 4)
             }
-            Text(sub ?? " ").font(.caption).foregroundStyle(.secondary).lineLimit(1)
         }
-        .frame(maxWidth: .infinity, minHeight: 104, alignment: .topLeading)
-        .padding(12)
-        .background(Color(uiColor: .secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .padding(.horizontal, FilaMedidas.margenH).padding(.vertical, FilaMedidas.margenV)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .background(Color(uiColor: .secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: FilaMedidas.radio, style: .continuous))
     }
 
     private func viento(_ w: Entidad?) -> some View {
         let b = w?.num("wind_bearing")
-        return VStack(alignment: .leading, spacing: 6) {
-            Label("VIENTO", systemImage: "wind").font(.caption2.weight(.semibold)).foregroundStyle(.secondary)
-            HStack(alignment: .firstTextBaseline, spacing: 4) {
-                Text(Fmt.num(w?.num("wind_speed"))).font(.title2.weight(.semibold))
-                Text("km/h").font(.caption).foregroundStyle(.secondary)
-                Spacer(minLength: 0)
-                if let b {
-                    // la flecha apunta hacia donde va el viento (viene desde `wind_bearing`)
-                    Image(systemName: "location.north.fill").rotationEffect(.degrees(b + 180)).foregroundStyle(Color.hogar("teal"))
-                }
-            }
-            Spacer(minLength: 0)
-            Text(b.map { "Desde el \(EstacionView.direccion($0))" } ?? " ").font(.caption).foregroundStyle(.secondary)
-        }
-        .frame(maxWidth: .infinity, minHeight: 104, alignment: .topLeading)
-        .padding(12)
-        .background(Color(uiColor: .secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+        // la flecha apunta hacia donde va el viento (viene desde `wind_bearing`)
+        let flecha = b.map { AnyView(Image(systemName: "location.north.fill").rotationEffect(.degrees($0 + 180)).foregroundStyle(Color.hogar("teal"))) }
+        return medida("wind", "Viento", "\(Fmt.num(w?.num("wind_speed"))) km/h", b.map { "desde el \(EstacionView.direccion($0))" },
+                      fraccion: nil, color: .hogar("teal"), extra: flecha)
     }
 
     static func uv(_ v: Double?) -> String {

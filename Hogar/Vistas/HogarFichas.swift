@@ -189,7 +189,7 @@ struct HogarFichasNodo: View {
         return VStack(alignment: .leading, spacing: 8) {
             titulo
             // 0.78 (system wide): 3+ columnas → fichas horizontales 2 por fila (GrillaFichas), también las compactas
-            let fila = FichaFila.activa && cols >= 3
+            let fila = FichaFila.activa && cols >= 2   // 0.80: también las de 2 (las de 1 van en fila a todo el ancho)
             let celdas = ForEach(fichas.indices, id: \.self) { i in
                     BotonDetalle(ficha: fichas[i]) {
                         if compacta && !fila {
@@ -205,6 +205,7 @@ struct HogarFichasNodo: View {
                 GrillaFichas { celdas }
             } else {
                 LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: compacta ? 8 : 10), count: cols), spacing: compacta ? 8 : 10) { celdas }
+                    .environment(\.fichaFila, FichaFila.activa)
             }
         }
     }
@@ -680,7 +681,7 @@ struct UnifiNodo: View {
                     }
                 }
             }
-            LazyVGrid(columns: [GridItem(.flexible(), spacing: 10), GridItem(.flexible(), spacing: 10)], spacing: 10) {
+            GrillaFichas {   // 0.80: fichas en fila
                 Ficha(icono: "mdi:wifi", valor: "\(Int(wifi))", etiqueta: "Clientes Wi-Fi", color: .hogar("blue"))
                 Ficha(icono: "mdi:lan", valor: "\(Int(lan))", etiqueta: "Clientes LAN", color: .hogar("indigo"))
             }
