@@ -28,6 +28,11 @@ de verdad, no un envoltorio web). Distribución: Apple Developer Program → ins
   y sus controles por dominio; las fichas con `hogar_detalle` abren sus pestañas del web
 - Inicio nativo: saludo, fecha, familia (foto, en casa o fuera y desde cuándo), clima con pronóstico de 5 días
 
+## v1.0.4 (2026-11-20) — iPad de la pared
+
+- La batería del iPad de la pared ya no aparece en 0 % cuando la app está en segundo plano (iOS no la informa ahí).
+- (Técnico) `Pared.reportar` manda `bateria: -1` sin lectura y `sensor.pared_bateria` conserva la última real.
+
 ## v1.0.3 (2026-11-20) — Música, Clima y Novedades al día
 
 - **Novedades** más fáciles de leer: cada cambio en su viñeta.

@@ -146,7 +146,10 @@ final class ControlPared {
         }
         let pantalla = (UIApplication.shared.connectedScenes.first as? UIWindowScene)?.screen.brightness ?? 0
         casa.servicio("script", "hogar_pared_estado", datos: [
-            "bateria": Int((max(d.batteryLevel, 0) * 100).rounded()), "carga": carga, "pantalla": estado.rawValue,
+            // 1.0.4: sin lectura (iOS da −1 / «unknown» con la app en segundo plano) = −1, y HA conserva la última real; antes
+            // salía 0 % y la atención avisaba «Pila baja · Pared (0 %)» sin serlo
+            "bateria": d.batteryLevel < 0 || d.batteryState == .unknown ? -1 : Int((d.batteryLevel * 100).rounded()),
+            "carga": carga, "pantalla": estado.rawValue,
             "brillo": Int((pantalla * 100).rounded()), "camara": camaraActiva,
             "presencia_hace": Int(Date.now.timeIntervalSince(ultimaPresencia)),
             "version": Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "?"])
