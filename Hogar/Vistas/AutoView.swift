@@ -278,17 +278,14 @@ struct AutoView: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            if casa.autos.count > 1 {
-                Picker("Auto", selection: Binding(get: { casa.auto?.id ?? "" }, set: { casa.autoSel = $0 })) {
-                    ForEach(casa.autos, id: \.nombre) { Text($0.corto ?? $0.nombre).tag($0.id ?? "") }
-                }
-                .pickerStyle(.segmented)
-                .padding(.horizontal).padding(.vertical, 8)
-            }
+            // 1.0.2: el selector Q6 | Edge va dentro de la vista, bajo el título grande (como las pestañas de Energía)
             if let a = casa.auto { AutoDetalle(a: a).id(a.id ?? a.nombre) }
             else { ContentUnavailableView("Sin auto en este sitio", systemImage: "car.side") }
         }
         .background(Color(uiColor: .systemGroupedBackground))
+        .task {   // DEBUG (capturas): HOGAR_AUTO=<id> elige ese auto
+            if let x = ProcessInfo.processInfo.environment["HOGAR_AUTO"], !x.isEmpty { casa.autoSel = x }
+        }
     }
 }
 
@@ -312,8 +309,17 @@ struct AutoDetalle: View {
             if let a = Optional(a) {
                 let l = LecturaAuto(a, casa)
                 VStack(alignment: .leading, spacing: 16) {
-                    cabecera(a, l)
-                    if l.cargando { FranjaCarga(l: l) }
+                    if casa.autos.count > 1 {
+                        Picker("Auto", selection: Binding(get: { casa.auto?.id ?? "" }, set: { casa.autoSel = $0 })) {
+                            ForEach(casa.autos, id: \.nombre) { Text($0.corto ?? $0.nombre).tag($0.id ?? "") }
+                        }
+                        .pickerStyle(.segmented)
+                    }
+                    // DEBUG (capturas): con HOGAR_BLOQUE la tarjeta del auto no se dibuja (para ver el bloque entero)
+                    if (ProcessInfo.processInfo.environment["HOGAR_BLOQUE"] ?? "").isEmpty {
+                        cabecera(a, l)
+                        if l.cargando { FranjaCarga(l: l) }
+                    }
                     if let cat = a.bateria, let secs = a.secciones {
                         // 2026-11-06 (v0.21, pedido del dueño: «que parezca una app, no un dashboard»): secciones con filas.
                         // v0.22: las secciones (y Recorridos, el gráfico y el Wallbox) se ordenan y ocultan en Editar
@@ -330,9 +336,10 @@ struct AutoDetalle: View {
                                 if let c = a.cargas { CargasAuto(c: c) }
                             case BloqueAuto.wallbox:
                                 VStack(alignment: .leading, spacing: 10) {
-                                    Text("Wallbox").font(.title3.bold()).padding(.horizontal, 4)
+                                    EncabezadoSeccion(titulo: "Wallbox", icono: "mdi:ev-station")
                                     WallboxPanel()
                                 }
+                                .grupo()
                             default:
                                 let fs = el.filter { ($0.seccion ?? "hv") == b.id }
                                 if !fs.isEmpty { seccionAuto(Manifiesto.SeccionAuto(id: b.id, titulo: b.titulo, icono: b.icono), fs) }
@@ -377,11 +384,13 @@ struct AutoDetalle: View {
                 try? await Task.sleep(for: .seconds(3)); editarBateria = true
             }
         }
-        .navigationTitle("Auto")   // el nombre del auto ya va en la tarjeta de arriba
-        .navigationBarTitleDisplayMode(.inline)
+        .navigationTitle("Auto")   // 1.0.2: título grande como toda sección
         .toolbar {
             if a.secciones != nil, a.bateria != nil {
-                ToolbarItem(placement: .topBarTrailing) { Button("Editar") { editarBateria = true } }
+                ToolbarItem(placement: .topBarTrailing) {
+                    // el mismo botón «Personalizar» de las demás vistas
+                    Button { editarBateria = true } label: { Image(systemName: "slider.horizontal.3") }.accessibilityLabel("Personalizar")
+                }
             }
         }
         .sheet(isPresented: $editarBateria) {
@@ -409,21 +418,21 @@ struct AutoDetalle: View {
     }
 
     private func seccionAuto(_ s: Manifiesto.SeccionAuto, _ fs: [Manifiesto.FichaBateria]) -> some View {
-        VStack(alignment: .leading, spacing: 8) {
-            HStack(spacing: 6) {
-                Icono(nombre: s.icono, tam: 17).foregroundStyle(.secondary)
-                Text(s.titulo).font(.title3.bold())
-            }
-            .padding(.horizontal, 4)
-            VStack(spacing: 0) {
-                ForEach(Array(fs.enumerated()), id: \.element.id) { i, f in
-                    if i > 0 { Divider().padding(.leading, 58) }
-                    filaAuto(f)
+        // 1.0.2 (QA del dueño): en su recuadro, con el encabezado de toda la app y fichas de dato (cifra arriba, ícono en
+        // círculo, 2 por fila) en vez de la lista estilo Ajustes
+        VStack(alignment: .leading, spacing: 10) {
+            EncabezadoSeccion(titulo: s.titulo, icono: s.icono)
+            GrillaFichas {
+                ForEach(fs) { f in
+                    let d = datos(f)
+                    Button { nav.entidad = d.id } label: {
+                        Ficha(icono: f.icono, valor: d.valor ?? "–", etiqueta: f.fila ?? f.etiqueta, color: d.color)
+                    }
+                    .buttonStyle(.tocable)
                 }
             }
-            .background(Color(uiColor: .secondarySystemGroupedBackground),
-                        in: RoundedRectangle(cornerRadius: 16, style: .continuous))
         }
+        .grupo()
     }
 
     /// Fila estilo Ajustes/Salud: ícono en cuadro de color, nombre (+ segunda línea), valor y chevron; tocar = su gráfico
@@ -597,13 +606,10 @@ struct MapaRecorridos: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            HStack {
-                Text("Recorridos").font(.title3.bold())
-                Spacer()
+            EncabezadoSeccion(titulo: "Recorridos", icono: "mdi:map-outline") {
                 Picker("", selection: $rango) { ForEach(rangos.indices, id: \.self) { Text(rangos[$0].0).tag($0) } }
-                    .pickerStyle(.segmented).frame(width: 210)
+                    .pickerStyle(.segmented).fixedSize()
             }
-            .padding(.horizontal, 4)
             Map(position: $posicion) {
                 ForEach(tramos.indices, id: \.self) { i in
                     MapPolyline(coordinates: tramos[i]).stroke(.blue.opacity(0.25), lineWidth: 9)
@@ -701,13 +707,10 @@ struct GraficoAuto: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            HStack {
-                Text("Batería").font(.title3.bold())
-                Spacer()
+            EncabezadoSeccion(titulo: series.first?.1 == "Combustible" ? "Combustible" : "Batería", icono: "mdi:chart-line") {
                 Picker("", selection: $rango) { ForEach(rangos.indices, id: \.self) { Text(rangos[$0].0).tag($0) } }
-                    .pickerStyle(.segmented).frame(width: 170)
+                    .pickerStyle(.segmented).fixedSize()
             }
-            .padding(.horizontal, 4)
             ForEach(series.indices, id: \.self) { i in
                 let s = series[i]
                 VStack(alignment: .leading, spacing: 4) {

@@ -28,6 +28,16 @@ de verdad, no un envoltorio web). Distribución: Apple Developer Program → ins
   y sus controles por dominio; las fichas con `hogar_detalle` abren sus pestañas del web
 - Inicio nativo: saludo, fecha, familia (foto, en casa o fuera y desde cuándo), clima con pronóstico de 5 días
 
+## v1.0.2 (2026-11-20) — Auto con el lenguaje de la app
+
+- **Auto**: título grande con el selector Q6 | Edge debajo; ⚙︎ (Personalizar) en vez de «Editar»; cada bloque en su recuadro
+  con el encabezado de toda la app (`EncabezadoSeccion`: ícono + título, selector chico a la derecha); Viaje, Batería de alto
+  voltaje, Motor, Neumáticos y Ambiente en fichas de dato (cifra arriba, 2 por fila) en vez de la lista estilo Ajustes. La
+  tarjeta grande del auto (foto, % y km) se queda como está.
+- **Wallbox**: botones Pausar / Horario / Cargar ahora con el estilo normal (bordeado y teñido) y en una línea; «Potencia 6 h»
+  → «Potencia · 6 horas» (también en los gráficos nativos, `GraficoSensor`).
+- Capturas: `AUTO=q6|edge` elige el auto; con `BLOQUE` se oculta la tarjeta del auto.
+
 ## v1.0.1 (2026-11-19) — Avisos que llevan a su detalle
 
 - **Atención**: cada aviso se puede tocar y abre lo suyo (pila baja → Baterías; sensor sin datos → su gráfico; servicio web

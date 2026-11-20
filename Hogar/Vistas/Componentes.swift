@@ -501,6 +501,26 @@ extension View {
 
 // MARK: línea de diseño de las secciones principales (0.82, 2026-11-19, QA con el dueño)
 
+/// Encabezado de sección de toda la app (1.0.2): ícono gris 17 + título; a la derecha, opcional, un selector chico o un
+/// resumen. Lo usan las secciones nativas (Auto…); las del modelo usan `Encabezado` con las mismas medidas.
+struct EncabezadoSeccion<Derecha: View>: View {
+    let titulo: String
+    var icono: String?
+    @ViewBuilder var derecha: Derecha
+    var body: some View {
+        HStack(spacing: 6) {
+            if let icono { Icono(nombre: icono, tam: 17).foregroundStyle(.secondary) }
+            Text(titulo).font(.title3.weight(.semibold)).lineLimit(1).minimumScaleFactor(0.8)
+            Spacer(minLength: 8)
+            derecha
+        }
+        .padding(.horizontal, 4)
+    }
+}
+extension EncabezadoSeccion where Derecha == EmptyView {
+    init(titulo: String, icono: String? = nil) { self.init(titulo: titulo, icono: icono) { EmptyView() } }
+}
+
 /// La cifra de apertura de cada pestaña («héroe», como «Este mes $79.556» de Consumos): etiqueta con su ícono, la cifra
 /// grande redondeada, un detalle corto al lado y, opcional, un delta a la derecha y contenido debajo.
 struct Heroe<Extra: View>: View {

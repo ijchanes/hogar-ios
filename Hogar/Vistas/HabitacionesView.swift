@@ -1045,7 +1045,11 @@ struct GraficoSensor: View {
     var body: some View {
         Tarjeta {
             VStack(alignment: .leading, spacing: 8) {
-                Text(titulo).font(.subheadline.weight(.semibold))
+                // 1.0.2: el rango fuera del título («Potencia 6 h» → «Potencia · 6 horas»), como los gráficos del modelo
+                HStack(alignment: .firstTextBaseline, spacing: 6) {
+                    Text(NombreRango.separar(titulo).0).font(.subheadline.weight(.semibold))
+                    if let r = NombreRango.separar(titulo).1 { Text(r).font(.caption).foregroundStyle(.secondary) }
+                }
                 if let puntos, !puntos.isEmpty {
                     // eje al rango real (con margen): una temperatura que va de 20 a 22° no debe verse plana
                     let lo = desdeCero ? min(0, puntos.map(\.v).min() ?? 0) : (puntos.map(\.v).min() ?? 0).rounded(.down) - 1

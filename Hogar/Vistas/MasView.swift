@@ -872,11 +872,12 @@ struct ControlCarga: View {
                         .frame(width: 30, height: 30)
                         .background((enchufado ? Color.hogar("green") : Color.secondary).opacity(0.14), in: Circle())
                     VStack(alignment: .leading, spacing: 1) {
-                        Text(enchufado ? "Enchufado" : "Sin auto enchufado").font(.subheadline.weight(.semibold))
+                        Text(enchufado ? "Enchufado" : "Sin auto enchufado").font(.subheadline.weight(.semibold)).lineLimit(1).minimumScaleFactor(0.8)
                         Text(enCurso == "cargar" ? "Iniciando la carga…" : enCurso == "pausar" ? "Pausando…" : enCurso == "horario" ? "Volviendo al horario…"
                              : WallboxPanel.estados[estado] ?? estado)
                             .font(.caption).foregroundStyle(.secondary).lineLimit(1)
                     }
+                    .layoutPriority(1)
                     Spacer(minLength: 6)
                     if enchufado {
                         if cargando {
@@ -917,14 +918,11 @@ struct ControlCarga: View {
     }
 
     private func boton(_ titulo: String, _ simbolo: String, _ color: Color, ocupado: Bool, _ accion: @escaping () -> Void) -> some View {
+        // 1.0.2: el botón de acción de toda la app (bordeado y teñido, como «Apagar todas»), no una píldora rellena
         Button(action: accion) {
-            Label(titulo, systemImage: simbolo)
-                .font(.caption.weight(.semibold))
-                .padding(.horizontal, 11).padding(.vertical, 7)
-                .foregroundStyle(.white)
-                .background(color, in: Capsule())
+            Label(titulo, systemImage: simbolo).font(.footnote.weight(.semibold)).lineLimit(1).fixedSize()
         }
-        .buttonStyle(.tocable)
+        .buttonStyle(.bordered).tint(color).controlSize(.small)
         .disabled(ocupado)
     }
 }
