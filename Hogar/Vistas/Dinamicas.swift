@@ -72,9 +72,11 @@ struct Camara: View {
 
     var body: some View {
         Button { completa = true } label: {
-            ImagenHA(ruta: "/api/camera_proxy/\(entidad)", cada: 10)
+            // 1.0.1: todas del mismo tamaño (16:9, recortadas); con .fit cada cámara salía de su alto
+            Color.black.opacity(0.3)
                 .aspectRatio(16 / 9, contentMode: .fit)
-                .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+                .overlay { ImagenHA(ruta: "/api/camera_proxy/\(entidad)", cada: 10).scaledToFill() }
+                .clipShape(RoundedRectangle(cornerRadius: FilaMedidas.radio, style: .continuous))
                 .overlay(alignment: .bottomLeading) {
                     Text(nombre).font(.caption.weight(.semibold)).padding(.horizontal, 8).padding(.vertical, 4)
                         .background(.ultraThinMaterial, in: Capsule()).padding(8)

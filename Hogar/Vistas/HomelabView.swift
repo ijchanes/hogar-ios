@@ -116,6 +116,27 @@ struct HeroeHomelab: View {
     }
 }
 
+/// Cifra de apertura del NOC (1.0.1): Internet (el binario «sin falsos rojos» del paquete) y lo que pasa por la WAN ahora
+struct HeroeNOC: View {
+    @Environment(Casa.self) private var casa
+    var body: some View {
+        let s = casa.sitio == .marbella ? "marbella" : "terralta"
+        let wan = casa.sitio == .marbella ? "sensor.datacenter_bahia_bonita_port_9" : "sensor.networking_terralta_port_9"
+        let net = casa.e("binary_sensor.internet_\(s)")
+        let ok = net?.estado != "off"
+        let rx = casa.e(wan + "_rx")?.numero, tx = casa.e(wan + "_tx")?.numero
+        Heroe(etiqueta: "Internet", icono: ok ? "mdi:web-check" : "mdi:web-off", color: ok ? .hogar("green") : .hogar("red"),
+              cifra: ok ? "En línea" : "Sin Internet",
+              detalle: rx.map { "↓ \(Self.vel($0)) · ↑ \(Self.vel(tx ?? 0))" })
+            .task { await casa.suscribirExtra(["binary_sensor.internet_\(s)", wan + "_rx", wan + "_tx"]) }
+    }
+
+    /// Mbit/s → «32 kbit/s» bajo 1 Mbit/s (de noche la WAN mueve centésimas y salía «0,0»)
+    static func vel(_ v: Double) -> String {
+        v < 1 ? "\(Int((v * 1000).rounded())) kbit/s" : "\(Fmt.num(v, v < 10 ? 1 : 0)) Mbit/s"
+    }
+}
+
 /// Tarjeta del Home Assistant del sitio con la misma forma que la de la VM 100 de Terralta: CPU · RAM · Disco · Salud y
 /// Estado · Respaldo · Uptime · Add-ons. Los datos los calcula el HA (una plantilla en vivo por la conexión abierta).
 struct ServidorHA: View {

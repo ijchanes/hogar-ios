@@ -307,6 +307,7 @@ struct VistaGenerica: View {
                 if let cabeza, clave == self.clave { cabeza.anchoCompleto() }   // la tarjeta nativa va solo en su pestaña
                 // «Add-ons» del resumen lleva aquí: la lista del Supervisor (2026-10-28, antes la vista no los mostraba)
                 if clave == "homelab-haos" { AddonsLista().anchoCompleto() }
+                if clave == "noc" { HeroeNOC().anchoCompleto() }   // 1.0.1: el NOC abre con su cifra
                 // secciones en el orden del usuario (Personalizar), sin las ocultas y con las traídas de otras vistas
                 let p = Diseno.shared.de(clave)
                 let unidades = Unidades.ordenar(Unidades.de(v), p, catalogo: PersonalizarView.catalogo(casa))

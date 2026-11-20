@@ -734,7 +734,19 @@ struct BateriasView: View {
     @Environment(Casa.self) private var casa
     var body: some View {
         let l = (casa.lista(Dinamica.baterias) as? [[Any]]) ?? []
+        let pct: ([Any]) -> Int = { x in (x[safe: 2] as? Int) ?? Int((x[safe: 2] as? Double) ?? 0) }
+        let bajas = l.filter { pct($0) <= 20 }
         List {
+            // 1.0.1: abre con su cifra (las bajas primero: la lista ya viene de menor a mayor)
+            if !l.isEmpty {
+                Section {
+                    Heroe(etiqueta: "Pilas", icono: bajas.isEmpty ? "mdi:battery" : "mdi:battery-alert",
+                          color: bajas.isEmpty ? .hogar("green") : .hogar("red"),
+                          cifra: bajas.isEmpty ? "Todas bien" : bajas.count == 1 ? "1 baja" : "\(bajas.count) bajas",
+                          detalle: bajas.count == 1 ? "\(bajas[0][safe: 1] as? String ?? "") · \(pct(bajas[0])) %" : "\(l.count) en total")
+                }
+                .listRowInsets(EdgeInsets()).listRowBackground(Color.clear)
+            }
             ForEach(l.indices, id: \.self) { i in
                 let x = l[i]
                 let v = (x[safe: 2] as? Int) ?? Int((x[safe: 2] as? Double) ?? 0)

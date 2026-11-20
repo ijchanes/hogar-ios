@@ -28,6 +28,15 @@ de verdad, no un envoltorio web). Distribución: Apple Developer Program → ins
   y sus controles por dominio; las fichas con `hogar_detalle` abren sus pestañas del web
 - Inicio nativo: saludo, fecha, familia (foto, en casa o fuera y desde cuándo), clima con pronóstico de 5 días
 
+## v1.0.1 (2026-11-19) — Avisos que llevan a su detalle
+
+- **Atención**: cada aviso se puede tocar y abre lo suyo (pila baja → Baterías; sensor sin datos → su gráfico; servicio web
+  caído → Servicios web; NAS → el NAS; UPS → Homelab; closet → NOC; humo, agua o alarma → Seguridad). Los textos dicen qué:
+  «🪫 Pila baja · Pared (0 %)», «🌐 Servicio web caído · HA Marbella», «🌡️ Living sin datos de temperatura».
+- **Baterías y Movimiento** vuelven a Más (siguen también en Dispositivos). Baterías abre con cuántas están bajas.
+- **NOC** abre con el estado de Internet y lo que pasa por la WAN; sin el subtítulo repetido.
+- **Cámaras** todas del mismo tamaño. **Dispositivos** abre con «N con problemas» y las categorías van en la fila de la app.
+
 ## v1.0.0 (2026-11-19) — Hogar 1.0: la app de la casa para toda la familia
 
 - **Todo se ve y se toca igual en toda la app**: cada cosa es una fila con su ícono a la izquierda; en las luces y equipos,

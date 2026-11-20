@@ -465,12 +465,40 @@ struct Atencion: View {
 
 struct ListaAtencion: View {
     @Environment(Casa.self) private var casa
+
+    /// A dónde lleva cada aviso de sensor.hogar_atencion (por su texto, que arma hogar_paquete.atencion_sensor)
+    private func destino(_ t: String) -> AnyView? {
+        let piezas = casa.manifiesto?.piezas ?? []
+        let pieza = piezas.first { t.localizedCaseInsensitiveContains($0.nombre) || t.localizedCaseInsensitiveContains($0.nombreCorto) }
+        func vista(_ clave: String) -> AnyView { AnyView(VistaGenerica(clave: clave)) }
+        switch t {
+        case _ where t.localizedCaseInsensitiveContains("pila"): return AnyView(BateriasView())
+        case _ where t.contains("sin datos de temperatura") && !t.contains("Closet"):
+            if let e = pieza?.temp { return AnyView(DetalleInteligente(entidad: e)) }
+            return nil
+        case _ where t.range(of: "[Ss]ervicios? web", options: .regularExpression) != nil, _ where t.contains("contenedores"):
+            return casa.vistas["docker"] != nil ? vista("docker") : nil
+        case _ where t.contains("NAS"): return casa.vistas["homelab-nas"] != nil ? vista("homelab-nas") : nil
+        case _ where t.contains("UPS"): return casa.vistas["homelab"] != nil ? vista("homelab") : nil
+        case _ where t.localizedCaseInsensitiveContains("closet"): return casa.vistas["noc"] != nil ? vista("noc") : nil
+        case _ where t.contains("Humo") || t.contains("CO ·") || t.contains("Agua") || t.contains("Alarma"): return AnyView(SeguridadView())
+        case _ where t.contains("A/C"):
+            if let e = pieza?.ac { return AnyView(DetalleInteligente(entidad: e)) }
+            return nil
+        default:
+            if let e = pieza?.temp { return AnyView(DetalleInteligente(entidad: e)) }   // calor, frío, humedad de una pieza
+            return nil
+        }
+    }
     var body: some View {
         let items = casa.lineas(Dinamica.atencion)
         let limpiables = items.filter { $0.range(of: Dinamica.descartables, options: .regularExpression) != nil }
         List {
             if items.isEmpty { Text("Nada pendiente.").foregroundStyle(.secondary) }
-            ForEach(items, id: \.self) { Text($0) }
+            // 1.0.1 (QA del dueño: «¿qué batería? ¿qué sensor? lo lógico es poder llegar»): cada aviso abre lo suyo
+            ForEach(items, id: \.self) { t in
+                if let d = destino(t) { NavigationLink { d } label: { Text(t) } } else { Text(t) }
+            }
             // 1.0 (pedido del dueño): los avisos del homelab se pueden limpiar; vuelven solos si aparece uno nuevo
             // (hogar_rearme_alertas). Los de seguridad (humo, agua, alarma) no: reflejan algo que está pasando
             if !limpiables.isEmpty {

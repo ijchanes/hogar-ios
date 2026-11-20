@@ -215,7 +215,8 @@ struct Pestanas: View {
     /// (Energía: Wallbox y Energía+; Homelab: NAS, HA, MS-01, Docker) y lo que vive en Dispositivos (Baterías, Movimiento).
     /// Siguen en el catálogo: el editor del menú los ofrece para la barra de abajo.
     static func fueraDeMas(_ id: String) -> Bool {
-        ["wallbox", "energia-plus", "docker", "baterias", "movimiento"].contains(id) || id.hasPrefix("homelab-")
+        // Baterías y Movimiento vuelven a «Más» (1.0.1, el dueño no las encontraba dentro de Dispositivos)
+        ["wallbox", "energia-plus", "docker"].contains(id) || id.hasPrefix("homelab-")
     }
 
     private var hojaMas: some View {

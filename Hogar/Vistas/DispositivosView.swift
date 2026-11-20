@@ -16,12 +16,15 @@ struct DispositivosView: View {
             } else {
                 let problemas = items.filter(\.problema)
                 VStack(spacing: 14) {
-                    HStack(spacing: 10) {
-                        resumen("\(items.count)", "dispositivos", .hogar("blue"))
-                        resumen("\(problemas.count)", "con problemas", problemas.isEmpty ? .hogar("green") : .hogar("red"))
-                        resumen("\(items.filter { $0.area == nil && !$0.virtual }.count)", "sin habitación", .hogar("amber"))
+                    // 1.0.1: abre con su cifra, como cada sección
+                    let sinPieza = items.filter { $0.area == nil && !$0.virtual }.count
+                    Heroe(etiqueta: "Dispositivos", icono: problemas.isEmpty ? "mdi:check-circle" : "mdi:alert-circle",
+                          color: problemas.isEmpty ? .hogar("green") : .hogar("red"),
+                          cifra: problemas.isEmpty ? "Todo en línea" : problemas.count == 1 ? "1 con problemas" : "\(problemas.count) con problemas",
+                          detalle: "\(items.count) en total") {
+                        if sinPieza > 0 { Text("\(sinPieza) sin habitación").font(.caption).foregroundStyle(.secondary) }
                     }
-                    LazyVGrid(columns: [GridItem(.flexible(), spacing: 10), GridItem(.flexible(), spacing: 10)], spacing: 10) {
+                    GrillaFichasLayout(espacio: FilaMedidas.espacio) {
                         ForEach(CategoriaDisp.allCases) { c in
                             let xs = items.filter { $0.categoria == c }
                             if !xs.isEmpty {
@@ -90,18 +93,23 @@ struct TarjetaCategoria: View {
     let total, problemas: Int
 
     var body: some View {
-        HStack(spacing: 10) {
-            Icono(nombre: c.icono, tam: 22).foregroundStyle(.white)
-                .frame(width: 40, height: 40).background(c.color.gradient, in: Circle())
+        // 1.0.1: la fila de toda la app (círculo tenue, nombre / cuántos; los problemas con ⚠ en rojo, corto)
+        HStack(spacing: FilaMedidas.espacio) {
+            CirculoFila(icono: c.icono, color: c.color)
             VStack(alignment: .leading, spacing: 1) {
                 Text(c.nombre).font(.subheadline.weight(.semibold)).lineLimit(2).minimumScaleFactor(0.85)
-                Text(problemas > 0 ? "\(total) · \(problemas) con problemas" : "\(total)")
-                    .font(.caption).foregroundStyle(problemas > 0 ? Color.hogar("red") : .secondary)
+                HStack(spacing: 4) {
+                    Text("\(total)").foregroundStyle(.secondary)
+                    if problemas > 0 { Text("· ⚠ \(problemas)").foregroundStyle(Color.hogar("red")) }
+                }
+                .font(.caption).monospacedDigit()
             }
             Spacer(minLength: 0)
         }
-        .padding(10)
-        .background(Color(uiColor: .secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .frame(minHeight: FilaMedidas.contenido)
+        .padding(.horizontal, FilaMedidas.margenH).padding(.vertical, FilaMedidas.margenV)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+        .background(Color(uiColor: .secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: FilaMedidas.radio, style: .continuous))
     }
 }
 
