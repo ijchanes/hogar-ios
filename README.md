@@ -28,6 +28,14 @@ de verdad, no un envoltorio web). Distribución: Apple Developer Program → ins
   y sus controles por dominio; las fichas con `hogar_detalle` abren sus pestañas del web
 - Inicio nativo: saludo, fecha, familia (foto, en casa o fuera y desde cuándo), clima con pronóstico de 5 días
 
+## v0.79.2 (2026-11-19) — piezas sin temperatura ni humedad
+
+- Fila de pieza: el punto del aire (siempre) reemplaza a «23,1° 55 %» (están en el bloque Temperatura); la línea dice las luces
+  («💡3/7») o «Todo apagado», y la cifra solo fuera de rango (> 26 ° / < 18 ° en piezas habitables, CO₂ > 1500, PM2,5 > 35, humedad > 80 %).
+  Los estados siguen como símbolos a la derecha (el dueño prefirió el símbolo al texto).
+- Insignias de equipos: los siempre encendidos (Ajax, Roomba, UPS…) solo cuando trabajan (`activo` de su salud); la alarma solo
+  disparada y la aspiradora solo limpiando. Antes Cocina mostraba Ajax desarmada y Estar la Roomba en la base.
+
 ## v0.79.1 (2026-11-19) — piezas de Habitaciones en fila
 
 - Las fichas de pieza (`FichaPieza`) en fila, 2 por fila: ícono con el punto del aire, nombre, «23,1° 55 % 💡3/7» (si no cabe, cae la

@@ -301,6 +301,10 @@ struct FichaPieza: View {
         let id: String
         let icono: String
         let color: Color
+        /// en palabras, para la línea de la ficha en fila (0.79.2): «Ventana abierta», «Enfriando», «Horno»
+        var texto: String? = nil
+        /// puerta o ventana: el texto va con su color (es una alerta)
+        var alerta = false
     }
 
     /// Valor de un dato exterior: el estado numérico o un atributo (`weather`).
@@ -330,13 +334,15 @@ struct FichaPieza: View {
         let naranja = Color.hogar("orange")
         // 1. puertas y ventanas abiertas (por separado: antes todo salía como «ventana»)
         let vanos = todas.flatMap(\.vanos).filter { casa.e($0.e)?.estado == "on" }
-        if vanos.contains(where: { $0.tipo != "ventana" }) { out.append(Insignia(id: "puerta", icono: "mdi:door-open", color: naranja)) }
+        if vanos.contains(where: { $0.tipo != "ventana" }) { out.append(Insignia(id: "puerta", icono: "mdi:door-open", color: naranja, texto: "Puerta", alerta: true)) }
         if vanos.contains(where: { $0.tipo == "ventana" }) {
             let mal = lluvia(casa) || vientoFuerte(casa)
-            out.append(Insignia(id: "ventana", icono: "mdi:window-open-variant", color: mal ? Color.hogar("red") : naranja))
+            out.append(Insignia(id: "ventana", icono: "mdi:window-open-variant", color: mal ? Color.hogar("red") : naranja, texto: "Ventana", alerta: true))
         }
         // 2. clima
-        out += climasActivos(pieza, en: casa).map { Insignia(id: $0.icono, icono: $0.icono, color: $0.color) }
+        let palabras = ["mdi:snowflake": "Enfriando", "mdi:fire": "Calefacción", "mdi:water-minus": "Deshumidificando",
+                        "mdi:air-purifier": "Purificando", "mdi:fan": "Ventilando"]
+        out += climasActivos(pieza, en: casa).map { Insignia(id: $0.icono, icono: $0.icono, color: $0.color, texto: palabras[$0.icono]) }
         // 3. equipos en marcha (lavadora, secadora, lavavajillas, horno, encimera, wallbox; el refri y el freezer siempre consumen)
         for p in todas {
             for eq in p.equipos {
@@ -344,22 +350,27 @@ struct FichaPieza: View {
                 if nombre.contains("refri") || nombre.contains("freezer") || nombre.contains("fridge") { continue }
                 guard let e = casa.e(eq.e), e.disponible else { continue }
                 let activo: Bool
-                if e.dominio == "sensor", let w = e.numero { activo = w > (eq.i == "mdi:ev-station" ? 200 : 10) }
+                // siempre encendidos (Ajax, Roomba, UPS…): solo cuando trabajan de verdad (`activo` de su sensor de salud, como
+                // el tile); en reposo no son novedad (0.79.2: escritos en la ficha, «Ajax» desarmada parecía un aviso)
+                if eq.siempre == true, let sid = eq.salud { activo = (casa.e(sid)?.attrs["activo"] as? Bool) ?? false }
+                else if e.dominio == "alarm_control_panel" { activo = e.estado == "triggered" }
+                else if e.dominio == "vacuum" { activo = ["cleaning", "returning", "error"].contains(e.estado) }
+                else if e.dominio == "sensor", let w = e.numero { activo = w > (eq.i == "mdi:ev-station" ? 200 : 10) }
                 else if e.dominio == "input_boolean" { activo = e.estado == "on" }
                 else { activo = !["Apagada", "Apagado", "Inactiva", "Lista", "off", "idle", "unknown"].contains(e.estado) }
-                if activo, !out.contains(where: { $0.id == "eq-" + eq.i }) { out.append(Insignia(id: "eq-" + eq.i, icono: eq.i, color: Color.hogar("purple"))) }
+                if activo, !out.contains(where: { $0.id == "eq-" + eq.i }) { out.append(Insignia(id: "eq-" + eq.i, icono: eq.i, color: Color.hogar("purple"), texto: eq.n)) }
             }
         }
         // 3b. The Frame en modo arte (consume menos que viendo contenido; ver hogar_paquete.tv_frames)
-        if let a = pieza.tv_arte, casa.e(a)?.estado == "on" { out.append(Insignia(id: "arte", icono: "mdi:image-frame", color: Color.hogar("#FF6482"))) }
+        if let a = pieza.tv_arte, casa.e(a)?.estado == "on" { out.append(Insignia(id: "arte", icono: "mdi:image-frame", color: Color.hogar("#FF6482"), texto: "Modo arte")) }
         // 4. exterior (solo la pieza que tiene `clima_ext`)
         if let x = pieza.clima_ext {
             if let uv = valor(x.uv, casa), uv >= 3 {
                 let c: Color = uv >= 11 ? .hogar("purple") : uv >= 8 ? .hogar("red") : uv >= 6 ? naranja : .hogar("amber")
-                out.append(Insignia(id: "uv", icono: "mdi:white-balance-sunny", color: c))
+                out.append(Insignia(id: "uv", icono: "mdi:white-balance-sunny", color: c, texto: "UV \(Int(uv.rounded()))"))
             }
-            if lluvia(casa) { out.append(Insignia(id: "lluvia", icono: "mdi:weather-rainy", color: Color.hogar("blue"))) }
-            if vientoFuerte(casa) { out.append(Insignia(id: "viento", icono: "mdi:weather-windy", color: Color.hogar("teal"))) }
+            if lluvia(casa) { out.append(Insignia(id: "lluvia", icono: "mdi:weather-rainy", color: Color.hogar("blue"), texto: "Lluvia")) }
+            if vientoFuerte(casa) { out.append(Insignia(id: "viento", icono: "mdi:weather-windy", color: Color.hogar("teal"), texto: "Viento fuerte")) }
         }
         return out
     }
@@ -384,10 +395,12 @@ struct FichaPieza: View {
         if enFila { filaPieza(luces: luces, on: on) } else { cuadrada(luces: luces, on: on) }
     }
 
-    /// 0.79.1 en fila: ícono (con el punto del aire) · nombre y datos · hasta 2 insignias y «+n»
+    /// en fila: ícono (con el punto del aire) · nombre y la frase de lo importante · las demás insignias (hasta 2 y «+n»)
     private func filaPieza(luces: [Manifiesto.Par], on: Int) -> some View {
         let ambar = Color.hogar("amber")
+        // los estados como símbolos a la derecha (QA 19-nov: el dueño prefiere el símbolo al texto «Puerta abierta»)
         let ins = Self.insignias(pieza, en: casa)
+        let primera: Insignia? = nil
         return VStack(spacing: 4) { HStack(spacing: 8) {
             Icono(nombre: pieza.icono, tam: 18)
                 .foregroundStyle(on > 0 ? ambar : .secondary)
@@ -401,21 +414,15 @@ struct FichaPieza: View {
                 }
             VStack(alignment: .leading, spacing: 1) {
                 Text(pieza.nombreCorto).font(.subheadline.weight(.semibold)).lineLimit(1).layoutPriority(1)
-                // si no cabe, primero cae la humedad (la temperatura y las luces son lo que se mira)
-                ViewThatFits(in: .horizontal) {
-                    datos(luces: luces, on: on, hum: true)
-                    datos(luces: luces, on: on, hum: false)
-                }
-                .font(.caption)
+                linea(primera, luces: luces, on: on).font(.caption)
             }
-            .layoutPriority(1)   // el nombre manda: las insignias se achican a 1 o a «+n»
+            .layoutPriority(1)   // el nombre manda: las insignias bajan a 1 y «+n» (nunca a solo «+n»: el símbolo es lo que se mira)
             Spacer(minLength: 0)
             if !ins.isEmpty {
                 VStack(alignment: .trailing, spacing: 2) {
                     ViewThatFits(in: .horizontal) {
                         fila(Array(ins.prefix(2)), resto: max(0, ins.count - 2))
                         fila(Array(ins.prefix(1)), resto: max(0, ins.count - 1))
-                        fila([], resto: ins.count)
                     }
                 }
             }
@@ -430,18 +437,43 @@ struct FichaPieza: View {
         .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
     }
 
-    /// «23,1° 55 % 💡3/7» (o «Apagadas»)
-    private func datos(luces: [Manifiesto.Par], on: Int, hum: Bool) -> some View {
+    /// 0.79.2 (QA 19-nov, el dueño: la temperatura y la humedad ya están arriba y el punto del aire basta): la cifra solo fuera de
+    /// rango · luces, o «Todo apagado». (`primera` = insignia escrita; hoy nil: los estados van como símbolos.)
+    private func linea(_ primera: Insignia?, luces: [Manifiesto.Par], on: Int) -> some View {
         let ambar = Color.hogar("amber")
+        let rango = Self.fueraDeRango(pieza, casa)
         return HStack(spacing: 4) {
-            if let t = casa.e(pieza.temp)?.numero { Text(Fmt.grados(t)) }
-            if hum, let h = casa.e(pieza.hum)?.numero { Text("\(Fmt.num(h)) %") }
+            if let rango { Text(rango.texto).foregroundStyle(rango.color) }
+            if let t = primera?.texto {
+                if rango != nil { Text("·") }
+                // alerta: con su ícono («▯ Ventana» en naranja; en rojo si llueve o hay viento)
+                HStack(spacing: 2) {
+                    if primera!.alerta { Icono(nombre: primera!.icono, tam: 11) }
+                    Text(t)
+                }
+                .foregroundStyle(primera!.alerta ? primera!.color : .secondary)
+            }
             if on > 0 {
+                if rango != nil || primera != nil { Text("·") }
                 HStack(spacing: 1) { Icono(nombre: "mdi:lightbulb", tam: 11); Text("\(on)/\(luces.count)") }.foregroundStyle(ambar)
             }
-            if pieza.temp == nil && pieza.hum == nil && on == 0 { Text(luces.isEmpty ? " " : "Apagadas") }
+            if rango == nil && primera == nil && on == 0 { Text(luces.isEmpty ? "Sin novedad" : "Todo apagado") }
         }
-        .foregroundStyle(.secondary).lineLimit(1).fixedSize()
+        .foregroundStyle(.secondary).lineLimit(1).minimumScaleFactor(0.8)
+    }
+
+    /// La cifra solo cuando se sale de lo normal: temperatura > 26 ° o < 18 ° (piezas habitables) o el aire en rojo
+    /// (CO₂ > 1500, PM2,5 > 35, humedad > 80 %), con su color.
+    static func fueraDeRango(_ p: Manifiesto.Pieza, _ casa: Casa) -> (texto: String, color: Color)? {
+        if p.habitacional, let t = casa.e(p.temp)?.numero, casa.e(p.temp)?.disponible == true {
+            if t > 26 { return (Fmt.grados(t), Color.hogar("orange")) }
+            if t < 18 { return (Fmt.grados(t), Color.hogar("blue")) }
+        }
+        let rojo = Color.hogar("red")
+        if let v = casa.e(p.co2)?.numero, v > 1500 { return ("CO₂ \(Fmt.num(v, 0))", rojo) }
+        if let v = casa.e(p.pm25)?.numero, v > 35 { return ("PM2,5 \(Fmt.num(v, 0))", rojo) }
+        if !p.exterior, let v = casa.e(p.hum)?.numero, v > 80 { return ("\(Fmt.num(v, 0)) % humedad", rojo) }
+        return nil
     }
 
     private func cuadrada(luces: [Manifiesto.Par], on: Int) -> some View {
