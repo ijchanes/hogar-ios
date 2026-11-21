@@ -45,7 +45,7 @@ struct AjustesView: View {
                 Section {
                     NavigationLink("Menú de abajo") { EditarCajonView() }
                 } header: { Text("Menú") } footer: {
-                    Text("Qué va en cada fila del menú, en «Más» u oculto. Se guarda en tu usuario de Home Assistant.")
+                    NotaInfo(texto: "Qué va en cada fila del menú, en «Más» u oculto. Se guarda en tu usuario de Home Assistant.")
                 }
                 Section {
                     LabeledContent("Certificado", value: hayCert ? "Instalado" : "No instalado")
@@ -70,7 +70,7 @@ struct AjustesView: View {
                 } header: {
                     Text("Fuera de casa")
                 } footer: {
-                    Text("Cloudflare exige el certificado de cliente del iPhone (appdata/cloudflare-mtls/iphone-ignacio.p12) para entrar a HA desde fuera de casa.")
+                    NotaInfo(texto: "Cloudflare exige el certificado de cliente del iPhone (appdata/cloudflare-mtls/iphone-ignacio.p12) para entrar a HA desde fuera de casa.")
                 }
                 Section {
                     Toggle("Avisar llegada y salida", isOn: Binding(get: { geo }, set: { geo = $0; Geocerca.compartida.activar($0) }))
@@ -82,7 +82,7 @@ struct AjustesView: View {
                 } header: {
                     Text("Presencia")
                 } footer: {
-                    Text("Con el permiso de ubicación «Siempre», iOS despierta la app al cruzar el límite de la casa (aunque la hayas cerrado) y la app actualiza device_tracker.hogar_app_<tu nombre> en HA.")
+                    NotaInfo(texto: "Con el permiso de ubicación «Siempre», iOS despierta la app al cruzar el límite de la casa (aunque la hayas cerrado) y la app actualiza device_tracker.hogar_app_<tu nombre> en HA.")
                 }
                 if casa.autos.contains(where: { $0.obd != nil }) { SeccionAuto() }
                 SeccionCasaApple()
@@ -114,7 +114,7 @@ struct AjustesView: View {
                 } header: {
                     Text("Pantalla bloqueada")
                 } footer: {
-                    Text("«Consumo en vivo» muestra el consumo de los dos departamentos en la pantalla bloqueada y en la Dynamic Island. «Wallbox al cargar» aparece sola cuando el auto empieza a cargar (potencia, kWh, km, costo y tiempo de la carga) y se va 30 min después de terminar. Se pueden tener las dos. El widget «Consumo» (bajo el reloj) se agrega manteniendo apretada la pantalla bloqueada → Personalizar.")
+                    NotaInfo(texto: "«Consumo en vivo» muestra el consumo de los dos departamentos en la pantalla bloqueada y en la Dynamic Island. «Wallbox al cargar» aparece sola cuando el auto empieza a cargar (potencia, kWh, km, costo y tiempo de la carga) y se va 30 min después de terminar. Se pueden tener las dos. El widget «Consumo» (bajo el reloj) se agrega manteniendo apretada la pantalla bloqueada → Personalizar.")
                 }
                 Section {
                     Toggle("Pedir Face ID al abrir", isOn: $faceID)
@@ -126,7 +126,7 @@ struct AjustesView: View {
                 } header: {
                     Text("Apariencia")
                 } footer: {
-                    Text("Efecto de vidrio líquido translúcido con refracción de luz, relieve y reflejos en los bordes de las tarjetas y la barra de navegación.")
+                    NotaInfo(texto: "Efecto de vidrio líquido translúcido con refracción de luz, relieve y reflejos en los bordes de las tarjetas y la barra de navegación.")
                 }
                 let escondidos = casa.registro.filter { $0.value.etiquetas.contains(Etiqueta.oculto) }.map(\.key).sorted()
                 if !escondidos.isEmpty {
@@ -146,7 +146,7 @@ struct AjustesView: View {
                     } header: {
                         Text("Escondidos")
                     } footer: {
-                        Text("Lo que escondiste manteniendo apretada una ficha (etiqueta «Oculto en UI» de HA; el web también lo esconde).")
+                        NotaInfo(texto: "Lo que escondiste manteniendo apretada una ficha (etiqueta «Oculto en UI» de HA; el web también lo esconde).")
                     }
                 }
                 if casa.tieneSesion {
@@ -202,7 +202,7 @@ private struct SeccionAuto: View {
         } header: {
             Text("Autos por Bluetooth")
         } footer: {
-            Text("Con el auto encendido el iPhone se conecta solo al adaptador OBD (IOS-Vlink) y manda a HA la batería, autonomía, odómetro y el GPS del viaje, aunque la app esté cerrada. Para que «en marcha» llegue al instante: Atajos → Automatización → CarPlay → Al conectar → «Audi Q6: CarPlay» (y otra al desconectar, con Conectado apagado). El adaptador acepta una sola conexión: Car Scanner del Otto queda sin él.")
+            NotaInfo(texto: "Con el auto encendido el iPhone se conecta solo al adaptador OBD (IOS-Vlink) y manda a HA la batería, autonomía, odómetro y el GPS del viaje, aunque la app esté cerrada. Para que «en marcha» llegue al instante: Atajos → Automatización → CarPlay → Al conectar → «Audi Q6: CarPlay» (y otra al desconectar, con Conectado apagado). El adaptador acepta una sola conexión: Car Scanner del Otto queda sin él.")
         }
     }
 }
@@ -230,7 +230,7 @@ private struct SeccionCasaApple: View {
         } header: {
             Text("Casa de Apple")
         } footer: {
-            Text("Mueve cada accesorio que llega desde Home Assistant (puente Matter) a su habitación y le pone un nombre limpio, según las piezas de Hogar. Lo que ya renombraste o moviste a mano no se pisa si el nombre cambió. Se puede repetir.")
+            NotaInfo(texto: "Mueve cada accesorio que llega desde Home Assistant (puente Matter) a su habitación y le pone un nombre limpio, según las piezas de Hogar. Lo que ya renombraste o moviste a mano no se pisa si el nombre cambió. Se puede repetir.")
         }
     }
 }

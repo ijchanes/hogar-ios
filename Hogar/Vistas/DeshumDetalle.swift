@@ -104,7 +104,7 @@ struct DeshumDetalle: View {
                             grafico(rango == .hora ? f : h, tasa)
                         }
                     }
-                    Text("Tiempo y ciclos de la potencia medida (ciclos exactos los últimos 10 días; antes, estimados por la duración media de un ciclo); extracción = horas × \(Fmt.num(tasa, 2)) L/h.")
+                    NotaInfo(texto: "Tiempo y ciclos de la potencia medida (ciclos exactos los últimos 10 días; antes, estimados por la duración media de un ciclo); extracción = horas × \(Fmt.num(tasa, 2)) L/h.")
                         .font(.caption2).foregroundStyle(.secondary).multilineTextAlignment(.center)
                 } else {
                     ProgressView().frame(maxWidth: .infinity, minHeight: 300)

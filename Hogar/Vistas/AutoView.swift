@@ -824,7 +824,7 @@ struct EditarBateria: View {
                             }
                         }
                     }
-                    Section { EmptyView() } footer: { Text("Arrastra para cambiar el orden dentro de cada sección. Se guarda en este iPhone.") }
+                    Section { EmptyView() } footer: { NotaInfo(texto: "Arrastra para cambiar el orden dentro de cada sección. Se guarda en este iPhone.") }
                 } else {
                     Section {
                         ForEach(orden) { f in interruptor(f, f.etiqueta) }

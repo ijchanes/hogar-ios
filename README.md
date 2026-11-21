@@ -28,6 +28,14 @@ de verdad, no un envoltorio web). Distribución: Apple Developer Program → ins
   y sus controles por dominio; las fichas con `hogar_detalle` abren sus pestañas del web
 - Inicio nativo: saludo, fecha, familia (foto, en casa o fuera y desde cuándo), clima con pronóstico de 5 días
 
+## v1.0.14 (2026-11-21) — Menos texto, más gráfico
+- **Auditoría de textos (toda la app):** ~30 explicaciones y notas al pie (Ajustes, Gestión, Cargas, Consumos, Plantas,
+  Deshumidificador, Seguridad, Pared, Diseño, Dispositivos…) pasan a `NotaInfo` («Más información ⓘ», globo); la nota de cada
+  equipo sin medir en Consumos va en su ⓘ; la tarjeta del gas solo con la cifra del ciclo
+- **Consumos · Este mes:** sin la línea de cantidades; barra apilada Agua · Electricidad · Gas y una cápsula por tipo (cantidad y $)
+- **Humedad del inicio:** gráfico de barras por pieza con la banda apaga–parte, la pieza de control destacada; leyenda parte/apaga
+- «% de la casa» (antes «del casa»)
+
 ## v1.0.13 (2026-11-21) — Textos detrás de la ⓘ (system-wide)
 - Notas explicativas fijas y largas de los pop-ups (> 100 caracteres, sin plantilla; `info: true` de hogar_app_vistas) se dibujan
   como «Cómo funciona ⓘ» con el texto en un globo, como las fórmulas de Consumos

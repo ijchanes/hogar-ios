@@ -210,7 +210,7 @@ struct PersonalizarView: View {
                 } header: {
                     Text("Secciones")
                 } footer: {
-                    Text("Arrastra para ordenar · el ojo oculta o muestra · desliza para quitar. Toca una sección para ordenar u ocultar sus ítems.")
+                    NotaInfo(texto: "Arrastra para ordenar · el ojo oculta o muestra · desliza para quitar. Toca una sección para ordenar u ocultar sus ítems.")
                 }
                 if !permiteTiles || vista != "habitaciones" {
                     Section {
@@ -343,7 +343,7 @@ struct OrdenPiezas: View {
                     }
                     .onMove { piezas.move(fromOffsets: $0, toOffset: $1) }
                 } header: { Text("Piezas") } footer: {
-                    Text("El orden de las piezas se guarda en Home Assistant: cambia también en el Hogar web y en los demás teléfonos.")
+                    NotaInfo(texto: "El orden de las piezas se guarda en Home Assistant: cambia también en el Hogar web y en los demás teléfonos.")
                 }
             }
             .environment(\.editMode, .constant(.active))

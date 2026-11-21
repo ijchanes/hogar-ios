@@ -94,7 +94,7 @@ struct ViajesAuto: View {
                         }
                         .chartXAxis(.hidden)
                         .frame(height: 150)
-                        Text("Cada barra es un viaje (verde: mejor que el promedio · rojo: más de 15 % peor). Los viajes muy cortos varían mucho: la batería informa en pasos de 25 Wh.")
+                        NotaInfo(texto: "Cada barra es un viaje (verde: mejor que el promedio · rojo: más de 15 % peor). Los viajes muy cortos varían mucho: la batería informa en pasos de 25 Wh.")
                             .font(.caption2).foregroundStyle(.secondary)
                     }
                 }

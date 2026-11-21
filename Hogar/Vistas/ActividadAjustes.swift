@@ -52,7 +52,7 @@ struct ActividadAjustes: View {
                         }
                     }
                 } footer: {
-                    Text("Es la misma configuración del Hogar web (Configuración de la app → Timeline): vale para todos los teléfonos de \(casa.sitio.nombre). Las alertas activas siempre se muestran.")
+                    NotaInfo(texto: "Es la misma configuración del Hogar web (Configuración de la app → Timeline): vale para todos los teléfonos de \(casa.sitio.nombre). Las alertas activas siempre se muestran.")
                 }
             }
             .navigationTitle("Qué mostrar en Actividad")

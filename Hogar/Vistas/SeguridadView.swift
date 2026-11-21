@@ -83,7 +83,7 @@ struct PanelAlarma: View {
                             .sensoryFeedback(.impact, trigger: e.estado)
                         }
                     }
-                    Text("Ausente: la casa queda vacía (también apaga luces y clima). En casa / Noche: perímetro.")
+                    NotaInfo(texto: "Ausente: la casa queda vacía (también apaga luces y clima). En casa / Noche: perímetro.")
                         .font(.caption).foregroundStyle(.secondary)
                 }
             }

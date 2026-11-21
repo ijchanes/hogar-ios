@@ -548,7 +548,7 @@ struct RetirarView: View {
                     }
                 }
             } footer: {
-                Text("Equipos que su integración dejó de informar hace más de una semana. Puede ser algo que sacaste o un equipo apagado desde la pared: revisa antes de retirarlo.")
+                NotaInfo(texto: "Equipos que su integración dejó de informar hace más de una semana. Puede ser algo que sacaste o un equipo apagado desde la pared: revisa antes de retirarlo.")
             }
         }
         .navigationTitle("¿Retirar?")

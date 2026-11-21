@@ -133,7 +133,7 @@ struct TermicoTarjeta: View {
                         dato("Para la consigna", e.numero.map { $0 > 0 ? Self.duracion($0) : "Lista" } ?? "–", "calentando")
                     }
                     if (e.num("muestras_calor") ?? 0) < 20 {
-                        Text("Todavía hay pocas horas de calefacción encendida para medir cuánto sube.").font(.caption).foregroundStyle(.secondary)
+                        NotaInfo(texto: "Todavía hay pocas horas de calefacción encendida para medir cuánto sube.").font(.caption).foregroundStyle(.secondary)
                     }
                 } else {
                     Text("Calculando…").font(.footnote).foregroundStyle(.secondary)

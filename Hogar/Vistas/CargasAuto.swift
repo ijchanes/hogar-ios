@@ -275,7 +275,7 @@ struct CargaHoja: View {
                     if let m = s.kwMedia { LabeledContent("Potencia media", value: "\(Fmt.num(m, 1)) kW") }
                     LabeledContent("Costo", value: costo.0.map { (costo.1 ? "≈ " : "") + pesosCL($0) } ?? "–")
                 } footer: {
-                    if s.hueco { Text("Solo se vio el salto entre dos lecturas: el inicio y la potencia son aproximados.") }
+                    if s.hueco { NotaInfo(texto: "Solo se vio el salto entre dos lecturas: el inicio y la potencia son aproximados.") }
                 }
                 let pts = curva.filter { $0.2 != nil }
                 if pts.count >= 2 {
@@ -298,7 +298,7 @@ struct CargaHoja: View {
                     Picker("Tipo", selection: $tipo) { ForEach(CargaAuto.tipos, id: \.0) { Text($0.1).tag($0.0) } }
                     TextField("Nota (lugar, cargador…)", text: $nota)
                 } header: { Text("Boleta") } footer: {
-                    Text("Con el total de la boleta el costo deja de ser estimado. Sin él se usa la referencia (Voltex: lista − descuento).")
+                    NotaInfo(texto: "Con el total de la boleta el costo deja de ser estimado. Sin él se usa la referencia (Voltex: lista − descuento).")
                 }
                 Section {
                     Button("Borrar esta carga", role: .destructive) { borrar = true }
@@ -346,7 +346,7 @@ struct PreciosCarga: View {
                     fila("Factor boleta / batería", c.dc_factor, 0.01, " x")
                 } header: { Text("DC (Voltex)") } footer: {
                     let ef = (casa.e(c.dc_precio)?.numero ?? 495) * (1 - (casa.e(c.dc_descuento)?.numero ?? 15) / 100)
-                    Text("Precio efectivo ≈ \(pesosCL(ef))/kWh. El factor estima los kWh que cobra el cargador por cada kWh que entra a la batería (pérdidas).")
+                    NotaInfo(texto: "Precio efectivo ≈ \(pesosCL(ef))/kWh. El factor estima los kWh que cobra el cargador por cada kWh que entra a la batería (pérdidas).")
                 }
                 Section("AC pública") { fila("Precio", c.ac_precio, 1, " $/kWh") }
             }

@@ -503,7 +503,7 @@ struct AjustesPared: View {
             Section {
                 Toggle("Modo pared", isOn: Binding(get: { !apagado }, set: { apagado = !$0 }))
             } footer: {
-                Text("Menú lateral, pantalla siempre encendida y vuelta al inicio. Se aplica al volver a abrir la app.")
+                NotaInfo(texto: "Menú lateral, pantalla siempre encendida y vuelta al inicio. Se aplica al volver a abrir la app.")
             }
             Section("Brillo") {
                 deslizador("De día", $dia, 0.2...1)
@@ -518,7 +518,7 @@ struct AjustesPared: View {
             } header: {
                 Text("Reposo")
             } footer: {
-                Text("La cámara detecta movimiento o una cara para encender la pantalla. Las imágenes no se guardan ni salen del iPad.")
+                NotaInfo(texto: "La cámara detecta movimiento o una cara para encender la pantalla. Las imágenes no se guardan ni salen del iPad.")
             }
         }
         .navigationTitle("Pared")

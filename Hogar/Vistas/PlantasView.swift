@@ -15,7 +15,7 @@ struct PlantasView: View {
                     ContentUnavailableView("Sin plantas", systemImage: "leaf", description: Text("Esta casa no tiene sensores de plantas."))
                 }
                 ForEach(ps) { p in TarjetaPlanta(p: p) }
-                Text("Los sensores reportan al Homey cada 30 min; Home Assistant lo lee cada 5.")
+                NotaInfo(texto: "Los sensores reportan al Homey cada 30 min; Home Assistant lo lee cada 5.")
                     .font(.caption2).foregroundStyle(.secondary).padding(.top, 4)
             }
             .padding()

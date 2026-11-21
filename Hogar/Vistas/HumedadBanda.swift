@@ -1,4 +1,5 @@
 import SwiftUI
+import Charts
 
 /// Humedad siempre visible en el inicio (2026-11-21, pedido del dueño: «la humedad en Marbella es crítica»; propuesta A
 /// elegida): la cifra que controla el deshumidificador, la banda apaga–parte del programa con un marcador, el estado en
@@ -35,7 +36,13 @@ struct HumedadBanda: View {
                                 .monospacedDigit().foregroundStyle(Self.color(v, parte: parte))
                             Text(pieza).font(.caption).foregroundStyle(.secondary).lineLimit(1)
                         }
-                        Banda(valor: v, apaga: apaga, parte: parte)
+                        Spacer(minLength: 0)
+                        // la banda apaga–parte vive en el gráfico de abajo (2026-11-21); aquí solo la leyenda
+                        VStack(alignment: .trailing, spacing: 3) {
+                            Label("parte \(Int(parte)) %", systemImage: "arrow.up.to.line").foregroundStyle(Color(red: 1, green: 0.7, blue: 0))
+                            Label("apaga \(Int(apaga)) %", systemImage: "arrow.down.to.line").foregroundStyle(Color.cyan)
+                        }
+                        .font(.caption.weight(.medium)).monospacedDigit()
                     }
                     HStack(spacing: 6) {
                         Icono(nombre: icono, tam: 14)
@@ -44,21 +51,36 @@ struct HumedadBanda: View {
                         if let kwh, let precio { Text("\(Fmt.pesos(kwh * precio)) mes").foregroundStyle(.secondary).monospacedDigit() }
                     }
                     .font(.footnote.weight(.medium)).foregroundStyle(tono)
-                    if !otras.isEmpty {
-                        ScrollView(.horizontal, showsIndicators: false) {
-                            HStack(spacing: 6) {
-                                ForEach(otras, id: \.0) { n, h in
-                                    HStack(spacing: 3) {
-                                        Text(n).foregroundStyle(.secondary)
-                                        Text("\(Int(h.rounded()))").fontWeight(.semibold).foregroundStyle(Self.color(h, parte: parte))
-                                    }
-                                    .font(.caption).monospacedDigit()
-                                    .padding(.horizontal, 8).padding(.vertical, 4)
-                                    .background(Color.primary.opacity(0.06), in: Capsule())
+                    // 2026-11-21 (pedido del dueño: «muy plana, en especial las humedades»): barras por pieza con la banda
+                    // apaga–parte del programa; la pieza que controla el equipo, destacada
+                    let todas = ([(pieza, v)] + otras)
+                    let piso = max(0, min(apaga - 12, (todas.map(\.1).min() ?? apaga) - 4))
+                    let techoG = max(parte + 6, (todas.map(\.1).max() ?? parte) + 4)
+                    Chart {
+                        RectangleMark(yStart: .value("apaga", apaga), yEnd: .value("parte", parte))
+                            .foregroundStyle(Color.cyan.opacity(0.10))
+                        ForEach(todas, id: \.0) { n, h in
+                            BarMark(x: .value("Pieza", n), yStart: .value("piso", piso), yEnd: .value("%", h), width: .ratio(0.55))
+                                .foregroundStyle((Self.color(h, parte: parte) == .primary ? Color.cyan : Self.color(h, parte: parte))
+                                    .opacity(n == pieza ? 1 : 0.55).gradient)
+                                .cornerRadius(5)
+                                .annotation(position: .top, spacing: 2) {
+                                    Text("\(Int(h.rounded()))").font(.caption2.weight(n == pieza ? .bold : .medium)).monospacedDigit()
+                                        .foregroundStyle(n == pieza ? .primary : .secondary)
                                 }
-                            }
                         }
+                        RuleMark(y: .value("parte", parte)).lineStyle(StrokeStyle(lineWidth: 1, dash: [3, 3]))
+                            .foregroundStyle(Color(red: 1, green: 0.7, blue: 0).opacity(0.8))
+                        RuleMark(y: .value("apaga", apaga)).lineStyle(StrokeStyle(lineWidth: 1, dash: [3, 3]))
+                            .foregroundStyle(Color.cyan.opacity(0.6))
                     }
+                    .chartYScale(domain: piso...techoG)
+                    .chartPlotStyle { $0.clipped() }
+                    .chartYAxis(.hidden)
+                    .chartXAxis {
+                        AxisMarks { _ in AxisValueLabel().font(.caption2) }
+                    }
+                    .frame(height: 120)
                 }
                 .contentShape(Rectangle())
             }

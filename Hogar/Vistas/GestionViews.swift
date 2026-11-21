@@ -317,7 +317,7 @@ struct SeguridadAvisosView: View {
             } header: {
                 Text("Llega al iPhone (\(push) de \(cats.count))")
             } footer: {
-                Text("Encendido = push a la app; apagado = solo en Actividad → Avisos, con el mismo título y texto. Se aplica al instante, en los dos sentidos. Nunca alertas críticas de iOS.")
+                NotaInfo(texto: "Encendido = push a la app; apagado = solo en Actividad → Avisos, con el mismo título y texto. Se aplica al instante, en los dos sentidos. Nunca alertas críticas de iOS.")
             }
             if cats.contains(where: { (casa.e($0.e)?.estado ?? ($0.def ? "on" : "off")) == "on" ? !$0.def : $0.def }) && casa.esAdmin {
                 Section {
@@ -422,7 +422,7 @@ struct PantallasView: View {
                     NavigationLink { AjustesPared() } label: { FilaMas(titulo: "Panel de pared", icono: "mdi:tablet", color: .hogar("indigo")) }
                 }
             } footer: {
-                Text("El orden de los bloques del Inicio y de las secciones de Piezas se cambia en cada pantalla con «Personalizar» / «Ordenar». Lo escondido con «Esconder» vuelve en Ajustes de este iPhone → Escondidos.")
+                NotaInfo(texto: "El orden de los bloques del Inicio y de las secciones de Piezas se cambia en cada pantalla con «Personalizar» / «Ordenar». Lo escondido con «Esconder» vuelve en Ajustes de este iPhone → Escondidos.")
             }
         }
         .navigationTitle("Pantallas")
@@ -469,7 +469,7 @@ struct FamiliaView: View {
                     }
                 }
             } header: { Text("Usuarios de Home Assistant") } footer: {
-                Text("La gestión de la casa en la app es solo para administradores. Crear usuarios o cambiar su rol sigue en Home Assistant (Ajustes → Personas).")
+                NotaInfo(texto: "La gestión de la casa en la app es solo para administradores. Crear usuarios o cambiar su rol sigue en Home Assistant (Ajustes → Personas).")
             }
         }
         .navigationTitle("Familia")
@@ -507,7 +507,7 @@ struct RespaldosView: View {
                 }
                 .disabled(enviado)
             } footer: {
-                Text("Diario y cifrado: 3 copias en HA y 14 en el NAS; el NAS sube la carpeta a Google Drive a las 05:40.")
+                NotaInfo(texto: "Diario y cifrado: 3 copias en HA y 14 en el NAS; el NAS sube la carpeta a Google Drive a las 05:40.")
             }
             Section("Respaldos (\(lista.count))") {
                 ForEach(lista) { r in
@@ -551,7 +551,7 @@ struct ServidorCasaView: View {
             }
             Section {
                 NavigationLink { HabitacionesGestion() } label: { FilaMas(titulo: "Habitaciones", icono: "mdi:floor-plan", color: .hogar("orange"), detalle: "\(casa.areasHA.count)") }
-            } footer: { Text("Un área nueva aparece como pieza en la app en unos 5 minutos; renombrar un área renombra su pieza.") }
+            } footer: { NotaInfo(texto: "Un área nueva aparece como pieza en la app en unos 5 minutos; renombrar un área renombra su pieza.") }
             Section("Actualizaciones (\(updates.count))") {
                 if updates.isEmpty { Text("Todo al día").foregroundStyle(.secondary) }
                 ForEach(updates) { u in
@@ -788,7 +788,7 @@ struct PermisosView: View {
                 fila("Bluetooth", "Lectura del auto por el adaptador OBD", CBManager.authorization == .allowedAlways ? .ok : .falta)
                 fila("Actualización en segundo plano", "Widgets y la cola de lecturas del auto",
                      UIApplication.shared.backgroundRefreshStatus == .available ? .ok : .falta)
-            } footer: { Text("Si falta uno, la geocerca, los avisos o el auto dejan de funcionar sin otro aviso.") }
+            } footer: { NotaInfo(texto: "Si falta uno, la geocerca, los avisos o el auto dejan de funcionar sin otro aviso.") }
             Section { Button("Abrir Ajustes de iOS") { if let u = URL(string: UIApplication.openSettingsURLString) { UIApplication.shared.open(u) } } }
         }
         .navigationTitle("Permisos")

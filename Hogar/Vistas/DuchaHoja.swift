@@ -33,6 +33,15 @@ struct InfoBoton: View {
     }
 }
 
+/// Texto explicativo de una pantalla (2026-11-21, pedido del dueño, system-wide: «si hay algo que informar, en una í como
+/// popup»): una línea «Más información ⓘ» a la derecha; el texto va en el globo. Reemplaza a los Text largos de notas y footers.
+struct NotaInfo: View {
+    let texto: String
+    var body: some View {
+        HStack { Spacer(minLength: 0); InfoBoton(texto: texto, etiqueta: "Más información") }
+    }
+}
+
 /// Detalle de la ducha de un baño (2026-11-18, pedido del dueño: «está horrible… termínalo»): en vez del registro de estados
 /// (Inactivo / Sin respuesta con cada recarga), lo que importa: duchándose ahora o la última, hoy · 7 · 30 días, duración de las
 /// últimas duchas y la lista con minutos, gas y costo. Lo explicativo (cómo se detecta, supuesto del gas) va detrás de la ⓘ.

@@ -156,7 +156,7 @@ struct EditarCajonView: View {
             } header: {
                 Text("Fila 1 (siempre visible, máx. \(Cajon.maxFila1))")
             } footer: {
-                Text("Arrastra para ordenar o mover entre filas. Lo que sobre de una fila pasa a la siguiente. "
+                NotaInfo(texto: "Arrastra para ordenar o mover entre filas. Lo que sobre de una fila pasa a la siguiente. "
                      + "Lo que está en «Ocultos» no aparece en ninguna parte de la app.")
             }
             Section {

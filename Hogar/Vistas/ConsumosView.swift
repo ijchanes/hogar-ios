@@ -203,16 +203,20 @@ struct ConsumosView: View {
             VStack(alignment: .leading, spacing: 12) {
                 if datos.cargado {
                     // 0.82: la cifra de apertura con el mismo componente de todas las pestañas
+                    // 2026-11-21 (pedido del dueño: «mejoremos la parte gráfica del texto»): sin la línea «89 kWh · 0,27 m³ gas ·
+                    // 0,17 m³ agua»; el reparto va en una barra apilada y una cápsula por tipo (ícono, cantidad, $)
+                    let partes = datos.partes(todos, Calendar.current.dateInterval(of: .month, for: Date())!.start, Date().addingTimeInterval(3600))
                     Heroe(etiqueta: "Este mes", icono: "mdi:cash-multiple", color: .hogar("amber"), cifra: pesosCL(total.mes.clp),
-                          detalle: datos.cantidad(todos, Calendar.current.dateInterval(of: .month, for: Date())!.start, Date().addingTimeInterval(3600)),
+                          detalle: nil,
                           delta: AnyView(Delta(ahora: total.mes.clp, antes: total.antes.clp))) {
                         VStack(alignment: .leading, spacing: 10) {
+                            RepartoTipos(partes: partes)
                             HStack(spacing: 8) {
                                 mini("Hoy", pesosCL(total.hoy.clp))
                                 mini("Fin de mes", pesosCL(total.proyMes.clp))
                                 mini("Fin de año", pesosCL(total.proyAnio.clp))
                             }
-                            Text("Electricidad medida, por la tarifa de cada hora; gas estimado por su encendido, en \(datos.unidadGas); agua de las duchas por sus minutos y la boleta.")
+                            NotaInfo(texto: "Electricidad medida, por la tarifa de cada hora; gas estimado por su encendido, en \(datos.unidadGas); agua de las duchas por sus minutos y la boleta.")
                                 .font(.caption2).foregroundStyle(.secondary)
                         }
                     }
@@ -273,7 +277,9 @@ struct ConsumosView: View {
         let mesIni = Calendar.current.dateInterval(of: .month, for: Date())!.start
         let d = datos.deptoKwh.filter { $0.key >= mesIni }.values.reduce(0, +)
         let k = datos.suma(cat.equipos.filter(\.esLuz), mesIni, Date().addingTimeInterval(3600)).kwh
-        if d > 1, let n = casa.manifiesto?.consumos?.depto?.nombre { return "\(Fmt.num(k / d * 100, 1)) % del \(n)" }
+        if d > 1, let n = casa.manifiesto?.consumos?.depto?.nombre {
+            return "\(Fmt.num(k / d * 100, 1)) % \(n.lowercased() == "casa" ? "de la" : "del") \(n.lowercased() == "casa" ? "casa" : n)"
+        }
         return ""
     }
 
@@ -313,8 +319,9 @@ struct ConsumosView: View {
                 ForEach(sin) { q in
                     HStack(spacing: 6) {
                         Icono(nombre: q.i, tam: 12)
-                        Text("\(q.n) · Sin medir").font(.caption2)
-                        if let n = q.nota { Text("(\(n))").font(.caption2) }
+                        Text("\(q.n) · Sin medir").font(.caption2).lineLimit(1)
+                        Spacer(minLength: 0)
+                        if let n = q.nota { InfoBoton(texto: n, titulo: q.n) }   // la nota en la ⓘ (2026-11-21)
                     }.foregroundStyle(.tertiary)
                 }
             }
@@ -355,13 +362,14 @@ struct GasCiclo: View {
                 }
                 if let base = gas.base, gas.modelo == "metrobolsa" {
                     ProgressView(value: min(usado, base), total: base).tint(Color.hogar("orange"))
-                    Text(usado < base ? "Ciclo: \(Fmt.num(usado, usado < 1 ? 2 : 1)) de \(Fmt.num(base, 0)) m³s base; luego sale de la Metrobolsa"
-                                      : "Ciclo: \(Fmt.num(usado, 1)) m³s · sobre el base, gas de la Metrobolsa (prepagada)")
-                        .font(.caption2).foregroundStyle(.secondary)
-                } else {
-                    Text(gas.base != nil ? "Medidor R049 · en invierno, sobre \(Fmt.num(gas.base ?? 0, 0)) m³ del ciclo el m³ sale más barato · cargo fijo del medidor aparte"
-                                         : "Precio del m³ de la última boleta")
-                        .font(.caption2).foregroundStyle(.secondary)
+                    // las explicaciones de la tarifa viven en el detalle del gas (ⓘ), aquí solo la cifra (2026-11-21, system-wide)
+                    Text(usado < base ? "Ciclo \(Fmt.num(usado, usado < 1 ? 2 : 1)) de \(Fmt.num(base, 0)) \(gas.unidad)"
+                                      : "Ciclo \(Fmt.num(usado, 1)) \(gas.unidad) · desde la Metrobolsa")
+                        .font(.caption2).foregroundStyle(.secondary).monospacedDigit()
+                } else if let base = gas.base {
+                    ProgressView(value: min(usado, base), total: base).tint(Color.hogar("orange"))
+                    Text("Ciclo \(Fmt.num(usado, usado < 1 ? 2 : 1)) de \(Fmt.num(base, 0)) \(gas.unidad) con bonificación")
+                        .font(.caption2).foregroundStyle(.secondary).monospacedDigit()
                 }
             }
         }
@@ -423,7 +431,7 @@ struct GasDetalle: View {
                                     Spacer()
                                     Text("\(Fmt.num(usado, 1)) \(gas.unidad)").font(.subheadline.bold()).monospacedDigit()
                                 }
-                                Text("Tarifa con bonificación hasta \(Fmt.num(base, 0)) \(gas.unidad) y tramo rebajado en meses de invierno. Cargo fijo de medidor aparte.")
+                                NotaInfo(texto: "Tarifa con bonificación hasta \(Fmt.num(base, 0)) \(gas.unidad) y tramo rebajado en meses de invierno. Cargo fijo de medidor aparte.")
                                     .font(.caption2).foregroundStyle(.secondary)
                             }
                         }
@@ -823,6 +831,42 @@ struct EquipoConsumoHoja: View {
             .task { await datos.cargar(casa, c) }
         } else {
             DetalleEntidad(entidad: entidad)
+        }
+    }
+}
+
+
+/// Reparto del gasto por tipo (2026-11-21): barra apilada Electricidad · Gas · Agua y una cápsula por tipo con su cantidad y $.
+struct RepartoTipos: View {
+    let partes: [ConsumosDatos.Parte]
+    var body: some View {
+        let suma = max(1, partes.reduce(0) { $0 + $1.clp })
+        if !partes.isEmpty {
+            VStack(alignment: .leading, spacing: 8) {
+                GeometryReader { g in
+                    HStack(spacing: 2) {
+                        ForEach(partes) { p in
+                            RoundedRectangle(cornerRadius: 3, style: .continuous).fill(p.color.gradient)
+                                .frame(width: max(6, (g.size.width - CGFloat(partes.count - 1) * 2) * CGFloat(p.clp / suma)))
+                        }
+                    }
+                }
+                .frame(height: 10)
+                HStack(spacing: 6) {
+                    ForEach(partes) { p in
+                        VStack(alignment: .leading, spacing: 1) {
+                            HStack(spacing: 4) {
+                                Image(systemName: p.icono).font(.caption2).foregroundStyle(p.color)
+                                Text(p.cantidad).font(.caption.weight(.semibold)).monospacedDigit().lineLimit(1).minimumScaleFactor(0.8)
+                            }
+                            Text(pesosCL(p.clp)).font(.caption2).foregroundStyle(.secondary).monospacedDigit()
+                        }
+                        .padding(.horizontal, 9).padding(.vertical, 6)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .background(p.color.opacity(0.13), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                    }
+                }
+            }
         }
     }
 }
