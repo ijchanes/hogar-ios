@@ -28,6 +28,15 @@ de verdad, no un envoltorio web). Distribución: Apple Developer Program → ins
   y sus controles por dominio; las fichas con `hogar_detalle` abren sus pestañas del web
 - Inicio nativo: saludo, fecha, familia (foto, en casa o fuera y desde cuándo), clima con pronóstico de 5 días
 
+## v1.0.11 (2026-11-21)
+- Sin la ficha del deshumidificador en «Ahora» cuando la banda de humedad está visible (vuelve si se oculta la banda)
+
+## v1.0.10 (2026-11-21) — Aire esta noche (CO₂)
+- Bloque **«Aire esta noche»** del inicio (tras la humedad): por dormitorio el CO₂ de ahora → proyectado a las 07 h (sensor.co2_noche,
+  +45 ppm/h de sueño con la ventana cerrada), ventana abierta/cerrada y la frase «Abre la ventana de Antonia antes de dormir»
+- **Chequeo antes de apagar** (21–05 h): «Apagar todas» y los flujos de `co2_chequeo` (Apagar todo / comunes) preguntan
+  «¿Ventilar antes de dormir?» si algún dormitorio va a amanecer sobre 1.000 ppm con la ventana cerrada
+
 ## v1.0.9 (2026-11-21) — Dormitorio de visitas
 - «Apagar todas» (Inicio y Luces) no toca las luces de `luces_aparte` del manifiesto mientras su modo esté on: el dormitorio de
   visitas de Marbella con `input_boolean.visitas_en_casa` (el interruptor «Visitas en casa» está en la pieza Visitas)

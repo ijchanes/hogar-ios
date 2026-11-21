@@ -16,7 +16,7 @@ struct InicioView: View {
 
     /// Bloques del inicio (en el orden por defecto); Personalizar los reordena, oculta o suma secciones de otras vistas.
     static let bloques: [Unidad] = [("cabecera", "Saludo, familia y clima"),
-                                    ("atencion", "Atención (alertas)"), ("ahora", "Ahora"), ("auto", "Auto · Audi Q6"), ("auto_edge", "Auto · Ford Edge"), ("humedad", "Humedad (deshumidificador)"), ("resumen", "Resumen de la casa"),
+                                    ("atencion", "Atención (alertas)"), ("ahora", "Ahora"), ("auto", "Auto · Audi Q6"), ("auto_edge", "Auto · Ford Edge"), ("humedad", "Humedad (deshumidificador)"), ("aire", "Aire esta noche (CO₂)"), ("resumen", "Resumen de la casa"),
                                     ("energia", "Energía"), ("clima", "Clima interior"), ("favoritos", "Favoritos"),
                                     ("flujos", "Flujos"), ("habitaciones", "Habitaciones"), ("actividad", "Actividad")]
         .map { Unidad(id: $0.0, titulo: $0.1, nodos: []) }
@@ -105,6 +105,7 @@ struct InicioView: View {
             case "auto_edge":
                 if let a = casa.autos.first(where: { $0.id == "edge" }) { AutoResumen(a: a).grupo() }
             case "humedad": if m.ahora?.deshum_control != nil { HumedadBanda().grupo() }
+            case "aire": if m.ahora?.co2_noche != nil { AireBanda().grupo() }
             case "resumen": ResumenCasa()
             case "energia":
                     VStack(alignment: .leading, spacing: 10) {
@@ -335,7 +336,9 @@ struct FichasAhora: View {
                 }
                 .prioridad(40 + Self.consumo(w))
             }
-            if let dh = a.deshumidificador, let e = casa.e(dh) {
+            // con la banda de humedad visible (1.0.8) la ficha sobra (2026-11-21, pedido del dueño); vuelve si se oculta la banda
+            if let dh = a.deshumidificador, let e = casa.e(dh),
+               a.deshum_control == nil || Diseno.shared.de("inicio").ocultas.contains("humedad") {
                 // las piezas húmedas arriba (sobre la meta del equipo); si ninguna lo está, la más húmeda
                 let meta = e.num("humidity") ?? 60
                 let hums = m.piezas.filter(\.habitacional).compactMap { p in casa.e(p.hum)?.numero.map { (p.nombreCorto, $0) } }
@@ -694,7 +697,7 @@ struct Flujos: View {
                         let color = Color.hogar(f.prende ? "amber" : "indigo")
                         let listo = corrido == f.e
                         Button {
-                            casa.servicio("script", "turn_on", entidad: f.e)
+                            casa.antesDeApagar(flujo: f.e) { casa.servicio("script", "turn_on", entidad: f.e) }
                             corrido = f.e
                             Task { try? await Task.sleep(nanoseconds: 1_500_000_000); if corrido == f.e { corrido = nil } }
                         } label: {
@@ -748,7 +751,9 @@ struct LucesEncendidas: View {
                             if l.id != prendidas.last?.id { Divider() }
                         }
                         Button(role: .destructive) {
-                            casa.servicio("light", "turn_off", entidad: nil, datos: ["entity_id": prendidas.map(\.id).filter { !casa.lucesAparte.contains($0) }])
+                            casa.antesDeApagar {
+                                casa.servicio("light", "turn_off", entidad: nil, datos: ["entity_id": prendidas.map(\.id).filter { !casa.lucesAparte.contains($0) }])
+                            }
                         } label: {
                             Label("Apagar todas", systemImage: "lightbulb.slash").frame(maxWidth: .infinity)
                         }

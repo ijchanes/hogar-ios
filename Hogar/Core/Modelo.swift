@@ -278,6 +278,9 @@ struct Manifiesto: Decodable {
         // banda de humedad del inicio (2026-11-21, ≥ 1.0.8): motivo (atributo clave), control (atributo pieza), techo
         // (atributo meta = donde apaga) y kWh del mes
         let deshum_motivo, deshum_control, deshum_techo, deshum_kwh_mes: String?
+        // CO₂ de la noche (2026-11-21, ≥ 1.0.10): sensor.co2_noche y los flujos que de noche preguntan antes si ventilar
+        let co2_noche: String?
+        let co2_chequeo: [String]?
         let estacion: [String: String]?   // WeatherFlow: temp, hum, viento, rafaga, lluvia, intensidad, uv, rayos…
         struct Wallbox: Decodable {
             let p: String

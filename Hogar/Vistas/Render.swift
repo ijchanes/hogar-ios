@@ -99,7 +99,10 @@ func ejecutar(_ a: Nodo?, entidad: String?, casa: Casa, nav: Navegador) {
         guard partes.count == 2 else { return }
         var datos = a.n("data") ?? [:]
         if let t = a.n("target") { for (k, v) in t { datos[k] = v } }
-        let correr = { casa.servicio(partes[0], partes[1], entidad: nil, datos: datos) }
+        let base = { casa.servicio(partes[0], partes[1], entidad: nil, datos: datos) }
+        // flujo de apagar de noche con un dormitorio por ventilar (2026-11-21): pregunta antes (Casa.antesDeApagar)
+        let flujo = svc == "script.turn_on" ? (datos["entity_id"] as? String) : nil
+        let correr = { if let flujo { casa.antesDeApagar(flujo: flujo, base) } else { base() } }
         if let c = a.s("conf") { nav.confirmar = (c, correr) } else { correr() }
     }
 }
