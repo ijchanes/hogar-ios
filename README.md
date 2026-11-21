@@ -28,6 +28,14 @@ de verdad, no un envoltorio web). Distribución: Apple Developer Program → ins
   y sus controles por dominio; las fichas con `hogar_detalle` abren sus pestañas del web
 - Inicio nativo: saludo, fecha, familia (foto, en casa o fuera y desde cuándo), clima con pronóstico de 5 días
 
+## v1.0.6 (2026-11-21) — Deshumidificador: rearmar tras una fuga
+
+- Si el sensor de agua junto al deshumidificador de Marbella lo bloquea, la ficha del Inicio lo dice en rojo
+  («Bloqueado por fuga») y su detalle trae el botón **Rearmar**: funciona solo con el sensor seco, igual que el botón
+  del aviso. El aviso de fuga vuelve a llegar como push con ese botón.
+- (Técnico) `BloqueoFugaDeshum` (ClimaVista) en `DeshumidificadorNativoView` y `DeshumidificadorEquipoCard` →
+  `script.hogar_app_accion` `REARMAR_DESHUMIFICADOR`; manifiesto `ahora.deshum_bloqueo`.
+
 ## v1.0.5 (2026-11-20) — iPad de la pared: todo más grande y todas las secciones
 
 - En el iPad de la pared todo se ve más grande (letra y fichas) y aprovecha la pantalla: las piezas usan todo el ancho y

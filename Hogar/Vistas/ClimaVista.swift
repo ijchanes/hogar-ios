@@ -451,6 +451,7 @@ struct DeshumidificadorNativoView: View {
         let kwhMes = casa.e(idMes)?.numero ?? 0
 
         VStack(spacing: 16) {
+            BloqueoFugaDeshum()
             // MARK: Hero Card de Estado y Confort
             Tarjeta(padding: 16) {
                 VStack(alignment: .leading, spacing: 14) {
@@ -676,7 +677,7 @@ struct DeshumidificadorNativoView: View {
                 }
             }
         }
-        .task { await casa.suscribirExtra(["sensor.deshumificador_techo", idHum]) }
+        .task { await casa.suscribirExtra(["sensor.deshumificador_techo", idHum, BloqueoFugaDeshum.idBloqueo, BloqueoFugaDeshum.idFuga]) }
         .sheet(item: $detalle) { m in
             NavigationStack { DeshumDetalle(metrica: m).toolbar { Button("Listo") { detalle = nil } } }
                 .environment(casa)
@@ -749,6 +750,7 @@ struct DeshumidificadorEquipoCard: View {
                     }
                 }
 
+                BloqueoFugaDeshum(compacto: true)
                 if let hum {
                     HStack {
                         Text("Humedad actual: \(Fmt.num(hum))%").font(.caption).foregroundStyle(.secondary)
@@ -760,6 +762,55 @@ struct DeshumidificadorEquipoCard: View {
             }
         }
         .menuEntidad(entidad)
+        .task { await casa.suscribirExtra([BloqueoFugaDeshum.idBloqueo, BloqueoFugaDeshum.idFuga]) }
+    }
+}
+
+/// Bloqueo por fuga (2026-11-21, pedido del dueño: el sensor de agua bloqueó el equipo de madrugada y no había cómo
+/// rearmarlo desde el teléfono). Solo aparece con el bloqueo activo. «Rearmar» manda la misma acción que el botón del push
+/// (`script.hogar_app_accion` → `REARMAR_DESHUMIFICADOR`): HA rearma solo si el sensor ya está seco y responde con un aviso.
+struct BloqueoFugaDeshum: View {
+    @Environment(Casa.self) private var casa
+    var compacto = false
+    @State private var enviado = false
+    static let idBloqueo = "input_boolean.deshumificador_bloqueado_por_fuga"
+    static let idFuga = "binary_sensor.hall_acceso_deshumificador_moisture"
+
+    var body: some View {
+        let bloqueado = casa.e(Self.idBloqueo)?.estado == "on"
+        let mojado = casa.e(Self.idFuga)?.estado == "on"
+        Group {
+            if bloqueado {
+                let contenido = VStack(alignment: .leading, spacing: 10) {
+                    HStack(alignment: .top, spacing: 10) {
+                        Image(systemName: "drop.triangle.fill").font(.title3).foregroundStyle(Color.hogar("red"))
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("Bloqueado por fuga").font(.subheadline.bold())
+                            Text(mojado ? "El sensor junto al equipo sigue detectando agua. Sécalo antes de rearmar."
+                                        : "El sensor detectó agua y apagó el equipo. Ya está seco: revisa el estanque y la manguera y rearma.")
+                                .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                        }
+                        Spacer(minLength: 0)
+                    }
+                    Button {
+                        enviado = true
+                        casa.servicio("script", "hogar_app_accion", datos: ["action": "REARMAR_DESHUMIFICADOR"])
+                    } label: {
+                        Label(enviado ? "Rearmando…" : "Rearmar", systemImage: "arrow.clockwise")
+                            .font(.subheadline.bold()).frame(maxWidth: .infinity).padding(.vertical, 8)
+                    }
+                    .buttonStyle(.borderedProminent).tint(Color.hogar("red"))
+                    .disabled(mojado || enviado)
+                }
+                if compacto {
+                    contenido.padding(12).background(Color.hogar("red").opacity(0.1), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                } else {
+                    Tarjeta(padding: 16) { contenido }
+                }
+            }
+        }
+        .onChange(of: bloqueado) { _, b in if !b { enviado = false } }
+        // ojo: sin bloqueo esta vista queda vacía y su .task no corre; la suscripción la hacen las vistas que la contienen
     }
 }
 
