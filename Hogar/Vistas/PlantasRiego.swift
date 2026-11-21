@@ -49,8 +49,8 @@ struct HojaRiego: View {
                         }
                     }
                 } footer: {
-                    Text(p.esDeposito ? "Anótalo cuando rellenes el depósito: así el sensor no lo confunde y el próximo se calcula desde ahí."
-                         : "Anótalo cuando la riegues: así el próximo riego se calcula desde ahí.")
+                    NotaInfo(texto: p.esDeposito ? "Anótalo cuando rellenes el depósito: así el sensor no lo confunde y el próximo se calcula desde ahí."
+                                                 : "Anótalo cuando la riegues: así el próximo riego se calcula desde ahí.")
                 }
                 Section("Historial") {
                     if d.riegos.isEmpty {

@@ -171,9 +171,8 @@ struct TendenciaSensor: View {
                     }
                     .chartYScale(domain: DetalleEntidad.rango(vs, barras: false))
                     .frame(height: 200)
-                    Text(porViaje ? "Cada punto es un viaje; la línea es el promedio de los últimos 10 (ponderado por km)."
-                         : "Cada punto es el promedio de un día; la línea, el de 7 días.")
-                        .font(.caption2).foregroundStyle(.secondary)
+                    NotaInfo(texto: porViaje ? "Cada punto es un viaje; la línea es el promedio de los últimos 10 (ponderado por km)."
+                                             : "Cada punto es el promedio de un día; la línea, el de 7 días.")
                 } else if dias == nil && !porViaje {
                     ProgressView().frame(maxWidth: .infinity, minHeight: 200)
                 } else {

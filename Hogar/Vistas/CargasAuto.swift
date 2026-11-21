@@ -117,9 +117,12 @@ struct CargasAuto: View {
                 }
             }
             if del.isEmpty {
-                Text(todas.isEmpty ? "Todavía no hay cargas registradas: se anotan solas desde hoy (16-nov). Para la curva de una carga DC, abre la app en el auto y toca «Seguir la carga»."
-                     : "Sin cargas en este período.")
-                    .font(.footnote).foregroundStyle(.secondary).padding(.horizontal, 4)
+                HStack {
+                    Text(todas.isEmpty ? "Todavía no hay cargas" : "Sin cargas en este período").font(.footnote).foregroundStyle(.secondary)
+                    Spacer()
+                    if todas.isEmpty { InfoBoton(texto: "Las cargas se anotan solas desde el 16-nov. Para la curva de una carga DC, abre la app en el auto y toca «Seguir la carga».") }
+                }
+                .padding(.horizontal, 4)
             } else {
                 VStack(spacing: 8) {
                     ForEach(del) { s in
@@ -157,7 +160,7 @@ struct CargasAuto: View {
                         Text(n("kw").map { "\(Fmt.num($0, 0)) kW ahora" } ?? "Leyendo…").font(.caption).foregroundStyle(.secondary)
                     } else {
                         Text("Seguir una carga").font(.subheadline.weight(.semibold))
-                        Text(auto.conectadoA != nil ? auto.estado : "Para la curva en un cargador DC: con el iPhone en el auto")
+                        Text(auto.conectadoA != nil ? auto.estado : "Cargador DC, con el iPhone en el auto")
                             .font(.caption).foregroundStyle(.secondary).lineLimit(2)
                     }
                 }

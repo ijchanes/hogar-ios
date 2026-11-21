@@ -830,7 +830,7 @@ struct EditarBateria: View {
                         ForEach(orden) { f in interruptor(f, f.etiqueta) }
                             .onMove { orden.move(fromOffsets: $0, toOffset: $1) }
                     } footer: {
-                        Text("Arrastra para cambiar el orden. Se guarda en este iPhone.")
+                        NotaInfo(texto: "Arrastra para cambiar el orden. Se guarda en este iPhone.")
                     }
                 }
                 Section {

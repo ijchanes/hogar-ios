@@ -603,7 +603,7 @@ struct ServidorCasaView: View {
                         casa.reiniciarHA()
                     }
                 }
-            } header: { Text("Mantenimiento") } footer: { Text("Solo Home Assistant: la VM y el NAS no se reinician desde la app.") }
+            } header: { Text("Mantenimiento") } footer: { NotaInfo(texto: "Solo Home Assistant: la VM y el NAS no se reinician desde la app.") }
         }
         .navigationTitle("Servidor")
         .task { await cargar() }

@@ -848,6 +848,9 @@ struct ProgramaDeshumCard: View {
                     Label("Programa", systemImage: "drop.halffull").font(.subheadline.bold())
                     Spacer()
                     if pendiente != nil { ProgressView().controlSize(.small) }
+                    // qué hace cada programa, en la ⓘ (2026-11-21, system-wide)
+                    InfoBoton(texto: ProgramaDeshum.allCases.map { "**\($0.corto):** \($0.descripcion)" }.joined(separator: "\n\n"),
+                              titulo: "Programas")
                 }
             }
             Picker("Programa", selection: Binding(get: { pendiente ?? actual ?? .desague }, set: elegir)) {
@@ -855,9 +858,6 @@ struct ProgramaDeshumCard: View {
             }
             .pickerStyle(.segmented)
             .disabled(actual == nil)
-            if let actual, !compacto {
-                Text(actual.descripcion).font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-            }
             // el estado del momento (depósito lleno, pausa por ventana…) lo dice MotivoDeshum, arriba del detalle
         }
         Group {
