@@ -6,18 +6,26 @@ import Charts
 struct InfoBoton: View {
     let texto: String
     var titulo: String? = nil
+    /// 2026-11-21: con etiqueta («Cómo funciona») el botón es la etiqueta + ⓘ (notas largas de los pop-ups, system-wide)
+    var etiqueta: String? = nil
     @State private var abierto = false
     var body: some View {
         Button { abierto = true } label: {
-            Image(systemName: "info.circle").font(.footnote).foregroundStyle(.secondary)
-                .frame(width: 26, height: 26).contentShape(Rectangle())
+            HStack(spacing: 4) {
+                if let etiqueta { Text(etiqueta).font(.caption) }
+                Image(systemName: "info.circle").font(.footnote)
+            }
+            .foregroundStyle(.secondary)
+            .frame(minWidth: 26, minHeight: 26).contentShape(Rectangle())
         }
         .buttonStyle(.tocable)
         .accessibilityLabel("Más información")
         .popover(isPresented: $abierto) {
             VStack(alignment: .leading, spacing: 8) {
                 if let titulo { Text(titulo).font(.subheadline.bold()) }
-                Text(texto).font(.footnote).fixedSize(horizontal: false, vertical: true)
+                Text((try? AttributedString(markdown: texto, options: .init(interpretedSyntax: .inlineOnlyPreservingWhitespace)))
+                     ?? AttributedString(texto))
+                    .font(.footnote).fixedSize(horizontal: false, vertical: true)
             }
             .padding(16).frame(idealWidth: 320, maxWidth: 340)
             .presentationCompactAdaptation(.popover)

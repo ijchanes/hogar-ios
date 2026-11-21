@@ -753,7 +753,13 @@ struct NodoView: View {
         case "graf": GrafNodo(n: n)
         case "tabs": TabsNodo(n: n)
         case "periodo": PeriodoNodo(n: n)
-        case "md": MarkdownNodo(plantilla: n.s("x") ?? "")
+        case "md":
+            // texto explicativo fijo y largo (info: true, hogar_app_vistas): detrás de una ⓘ (2026-11-21, system-wide)
+            if n.b("info") {
+                HStack { Spacer(); InfoBoton(texto: n.s("x") ?? "", etiqueta: "Cómo funciona") }
+            } else {
+                MarkdownNodo(plantilla: n.s("x") ?? "")
+            }
         case "log": LogNodo(ids: n["e"] as? [String] ?? [], horas: n.d("h") ?? 24)
         case "act": ActividadNodo(n: n)
         case "sel": SelectorNodo(n: n)
@@ -1124,7 +1130,11 @@ struct SelectorNodo: View {
         let sel = alias[actual] ?? actual
         Tarjeta(padding: 12) {
             VStack(alignment: .leading, spacing: 8) {
-                Label { Text(n.s("n") ?? "") } icon: { Icono(nombre: n.s("i") ?? "mdi:tune", tam: 18) }
+                HStack {
+                    Label { Text(n.s("n") ?? "") } icon: { Icono(nombre: n.s("i") ?? "mdi:tune", tam: 18) }
+                    Spacer(minLength: 0)
+                    if let info = n.s("info"), !info.isEmpty { InfoBoton(texto: info, titulo: n.s("n")) }   // 2026-11-21
+                }
                 Picker("", selection: Binding(get: { sel }, set: { v in
                     let real = alias.first { $0.value == v }?.key ?? v
                     casa.servicio(String(e.split(separator: ".").first ?? "select"), "select_option", entidad: e, datos: ["option": real])

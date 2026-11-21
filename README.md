@@ -28,6 +28,11 @@ de verdad, no un envoltorio web). Distribución: Apple Developer Program → ins
   y sus controles por dominio; las fichas con `hogar_detalle` abren sus pestañas del web
 - Inicio nativo: saludo, fecha, familia (foto, en casa o fuera y desde cuándo), clima con pronóstico de 5 días
 
+## v1.0.13 (2026-11-21) — Textos detrás de la ⓘ (system-wide)
+- Notas explicativas fijas y largas de los pop-ups (> 100 caracteres, sin plantilla; `info: true` de hogar_app_vistas) se dibujan
+  como «Cómo funciona ⓘ» con el texto en un globo, como las fórmulas de Consumos
+- Selectores (`hogar-deslizador`) con `info`: ⓘ junto al título (modo Familia | Visitas del dormitorio de visitas)
+
 ## v1.0.12 (2026-11-21) — Dispositivos por retirar
 - Dispositivos: «¿Retirar N sin señal hace más de una semana?» (sensor.hogar_retirar de huerfanos.py, integraciones locales)
   → lista con Retirar (confirma; borra entidades y dispositivo del registro de HA, deja «🛠» en la Actividad)
