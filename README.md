@@ -28,6 +28,10 @@ de verdad, no un envoltorio web). Distribución: Apple Developer Program → ins
   y sus controles por dominio; las fichas con `hogar_detalle` abren sus pestañas del web
 - Inicio nativo: saludo, fecha, familia (foto, en casa o fuera y desde cuándo), clima con pronóstico de 5 días
 
+## v1.0.16 (2026-11-21)
+- Humedad del inicio en dos filas: «Humedad · [estado] · $ mes ›» arriba y la cifra (pieza · programa) con la banda abajo;
+  sin cápsulas de piezas ni «parte en 68 %» (pedido del dueño: más compacto)
+
 ## v1.0.15 (2026-11-21)
 - Humedad del inicio: vuelve la banda apaga–parte y el alto de antes (el gráfico de barras de la 1.0.14 agrandaba la tarjeta);
   cada cápsula de pieza se rellena según su humedad contra la banda, con el color del semáforo (propuesta A del dueño)

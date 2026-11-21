@@ -17,59 +17,34 @@ struct HumedadBanda: View {
             let (icono, texto, tono) = Self.estado(casa.e(a.deshum_motivo)?.texto("clave"), parte: parte, programa: prog)
             let kwh = casa.e(a.deshum_kwh_mes)?.numero
             let precio = casa.e(m.resumen.precio)?.numero
-            let otras = m.piezas.filter { $0.habitacional && !$0.id.hasPrefix("bano") && $0.nombreCorto != pieza }
-                .compactMap { p in casa.e(p.hum)?.numero.map { (p.nombreCorto, $0) } }
-                .sorted { $0.1 > $1.1 }
+            // 2026-11-21 (pedido del dueño: «más compacto»): dos filas. Arriba estado y costo; abajo la cifra (con el programa) y la
+            // banda. Sin las cápsulas de las otras piezas (están en Clima) ni el «parte en 68 %» (lo dice la banda)
             Button { if let d = a.deshumidificador { nav.entidad = d } } label: {
-                VStack(alignment: .leading, spacing: 10) {
+                VStack(alignment: .leading, spacing: 8) {
                     HStack(spacing: 6) {
                         Icono(nombre: "mdi:water-percent", tam: 16).foregroundStyle(.cyan)
                         Text("Humedad").font(.subheadline.weight(.semibold))
-                        Spacer(minLength: 0)
-                        if let prog { Text(prog).font(.caption).foregroundStyle(.secondary).lineLimit(1) }
+                        HStack(spacing: 4) {
+                            Icono(nombre: icono, tam: 12)
+                            Text(texto).lineLimit(1)
+                        }
+                        .font(.caption.weight(.medium)).foregroundStyle(tono)
+                        .padding(.horizontal, 7).padding(.vertical, 3)
+                        .background(tono.opacity(0.12), in: Capsule())
+                        Spacer(minLength: 4)
+                        if let kwh, let precio {
+                            Text("\(Fmt.pesos(kwh * precio)) mes").font(.caption).foregroundStyle(.secondary).monospacedDigit().lineLimit(1)
+                        }
                         Image(systemName: "chevron.right").font(.caption.weight(.semibold)).foregroundStyle(.tertiary)
                     }
                     HStack(alignment: .center, spacing: 14) {
                         VStack(alignment: .leading, spacing: 0) {
                             Text("\(Int(v.rounded())) %").font(.system(size: 34, weight: .semibold, design: .rounded))
                                 .monospacedDigit().foregroundStyle(Self.color(v, parte: parte))
-                            Text(pieza).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                            Text([pieza, prog.map { $0.components(separatedBy: " (").first ?? $0 }].compactMap { $0 }.joined(separator: " · "))
+                                .font(.caption).foregroundStyle(.secondary).lineLimit(1)
                         }
                         Banda(valor: v, apaga: apaga, parte: parte)
-                    }
-                    HStack(spacing: 6) {
-                        Icono(nombre: icono, tam: 14)
-                        Text(texto).lineLimit(1).minimumScaleFactor(0.8)
-                        Spacer(minLength: 4)
-                        if let kwh, let precio { Text("\(Fmt.pesos(kwh * precio)) mes").foregroundStyle(.secondary).monospacedDigit() }
-                    }
-                    .font(.footnote.weight(.medium)).foregroundStyle(tono)
-                    if !otras.isEmpty {
-                        ScrollView(.horizontal, showsIndicators: false) {
-                            HStack(spacing: 6) {
-                                ForEach(otras, id: \.0) { n, h in
-                                    // 2026-11-21 (propuesta A elegida por el dueño): la cápsula se rellena según su humedad contra la
-                                    // banda (vacía en apaga − 6, llena en parte + 6), con el color del semáforo; mismo alto que antes
-                                    let tinte = Self.color(h, parte: parte) == .primary ? Color.cyan : Self.color(h, parte: parte)
-                                    let nivel = min(1, max(0.08, (h - (apaga - 6)) / ((parte + 6) - (apaga - 6))))
-                                    HStack(spacing: 3) {
-                                        Text(n).foregroundStyle(.secondary)
-                                        Text("\(Int(h.rounded()))").fontWeight(.semibold).foregroundStyle(Self.color(h, parte: parte))
-                                    }
-                                    .font(.caption).monospacedDigit()
-                                    .padding(.horizontal, 8).padding(.vertical, 4)
-                                    .background {
-                                        GeometryReader { g in
-                                            ZStack(alignment: .leading) {
-                                                Color.primary.opacity(0.06)
-                                                tinte.opacity(0.28).frame(width: g.size.width * nivel)
-                                            }
-                                        }
-                                        .clipShape(Capsule())
-                                    }
-                                }
-                            }
-                        }
                     }
                 }
                 .contentShape(Rectangle())
@@ -83,7 +58,7 @@ struct HumedadBanda: View {
         switch clave {
         case "secando": return ("mdi:air-humidifier", "Secando", .green)
         case "partiendo": return ("mdi:air-humidifier", "Partiendo", .green)
-        case "espera": return ("mdi:pause-circle-outline", "En espera · parte en \(Int(parte)) %", .secondary)
+        case "espera": return ("mdi:pause-circle-outline", "En espera", .secondary)
         case "pausa": return ("mdi:window-open-variant", "En pausa · ventana abierta", .teal)
         case "deposito":
             return ("mdi:cup-water", (programa ?? "").hasPrefix("Depósito") ? "Vaciar el depósito" : "Revisar el desagüe",
