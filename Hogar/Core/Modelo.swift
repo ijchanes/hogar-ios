@@ -265,6 +265,8 @@ struct Manifiesto: Decodable {
         let deshumidificador: String?
         let deshum_secando: String?   // binary_sensor del compresor funcionando (2026-11-14)
         let deshum_bloqueo: String?   // input_boolean del bloqueo por fuga (2026-11-21, botón Rearmar)
+        // programa (desagüe / depósito / deshabilitado), depósito lleno y pausa por ventana (2026-11-21, ≥ 1.0.7)
+        let deshum_programa, deshum_deposito, deshum_pausa: String?
         let estacion: [String: String]?   // WeatherFlow: temp, hum, viento, rafaga, lluvia, intensidad, uv, rayos…
         struct Wallbox: Decodable {
             let p: String

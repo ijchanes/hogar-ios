@@ -28,6 +28,17 @@ de verdad, no un envoltorio web). Distribución: Apple Developer Program → ins
   y sus controles por dominio; las fichas con `hogar_detalle` abren sus pestañas del web
 - Inicio nativo: saludo, fecha, familia (foto, en casa o fuera y desde cuándo), clima con pronóstico de 5 días
 
+## v1.0.7 (2026-11-21) — Deshumidificador: programa según cómo está conectado
+
+- El detalle del deshumidificador de Marbella trae el **programa**: **Desagüe** (en el hall con la manguera), **Depósito**
+  (en la pieza de Antonia con el depósito de 6 L: controla solo esa pieza y se pausa con su ventana o la del baño abiertas)
+  o **Deshabilitado** (pide confirmación). Se cambia a mano; no depende de quién está en casa.
+- La vista muestra los umbrales del programa elegido y una línea con **por qué** está secando o no: en espera hasta
+  cierto %, en pausa por una ventana, depósito lleno, apagado de noche con gente, deshabilitado. En el Inicio, la ficha
+  pasa a ámbar con «Vaciar el depósito» y a gris si está deshabilitado.
+- (Técnico) `ProgramaDeshum` / `ProgramaDeshumCard` (ClimaVista); manifiesto `ahora.deshum_programa`, `deshum_deposito`,
+  `deshum_pausa`; el motivo es `sensor.deshumificador_motivo` (frase + `clave`) del paquete de HA.
+
 ## v1.0.6 (2026-11-21) — Deshumidificador: rearmar tras una fuga
 
 - Si el sensor de agua junto al deshumidificador de Marbella lo bloquea, la ficha del Inicio lo dice en rojo

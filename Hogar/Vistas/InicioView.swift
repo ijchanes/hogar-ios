@@ -345,13 +345,26 @@ struct FichasAhora: View {
                 let tope = (humedas.first ?? hums.first).map { "\(Int($0.1.rounded())) %" } ?? "–"
                 // bloqueado por fuga (2026-11-21): la ficha lo dice en rojo y arriba; el detalle trae el botón Rearmar
                 let bloqueo = a.deshum_bloqueo.flatMap { casa.e($0)?.estado } == "on"
-                let sub = bloqueo ? "Bloqueado por fuga" : humedas.count == 1 ? "\(humedas[0].0) · \(on)" : humedas.count > 1 ? "\(humedas.count) húmedas · \(on)" : "Deshum. · \(on)"
+                // programa (1.0.7): depósito lleno arriba en ámbar; deshabilitado abajo y gris; pausa por ventana de Antonia
+                let prog = a.deshum_programa.flatMap { casa.e($0)?.estado }.flatMap(ProgramaDeshum.init(rawValue:))
+                let lleno = a.deshum_deposito.flatMap { casa.e($0)?.estado } == "on"
+                let pausa = a.deshum_pausa.flatMap { casa.e($0)?.estado } == "on"
+                let deshab = prog == .deshabilitado
+                let sub = bloqueo ? "Bloqueado por fuga"
+                    : lleno ? (prog == .deposito ? "Vaciar el depósito" : "Revisar el desagüe")
+                    : deshab ? "Deshumidificador deshabilitado"
+                    : pausa ? "En pausa · ventana abierta"
+                    : humedas.count == 1 ? "\(humedas[0].0) · \(on)" : humedas.count > 1 ? "\(humedas.count) húmedas · \(on)" : "Deshum. · \(on)"
+                let icono = bloqueo ? "mdi:water-alert" : lleno ? "mdi:cup-water" : deshab ? "mdi:air-humidifier-off"
+                    : pausa ? "mdi:window-open-variant" : "mdi:air-humidifier"
+                let color: Color = bloqueo ? .hogar("red") : lleno ? .hogar("amber") : deshab ? .secondary
+                    : humedas.isEmpty || pausa ? .hogar("teal") : .hogar("blue")
                 detalle(dh) {
-                    Ficha(icono: bloqueo ? "mdi:water-alert" : "mdi:air-humidifier", valor: tope, etiqueta: sub,
-                          color: bloqueo ? .hogar("red") : humedas.isEmpty ? .hogar("teal") : .hogar("blue"), activa: bloqueo || estadoDh == .secando || !humedas.isEmpty,
-                          insignia: estadoDh == .secando && !bloqueo ? (icono: "mdi:water-minus", color: Climatizacion.frio) : nil)
+                    Ficha(icono: icono, valor: tope, etiqueta: sub,
+                          color: color, activa: bloqueo || lleno || (!deshab && (estadoDh == .secando || !humedas.isEmpty)),
+                          insignia: estadoDh == .secando && !bloqueo && !lleno ? (icono: "mdi:water-minus", color: Climatizacion.frio) : nil)
                 }
-                .prioridad(bloqueo ? 90 : humedas.isEmpty ? 18 : 65)
+                .prioridad(bloqueo ? 90 : lleno ? 85 : deshab ? 12 : humedas.isEmpty ? 18 : 65)
             }
             if let st = a.estacion, let t = casa.e(st["temp"])?.numero {
                 boton(.estacion) {

@@ -449,9 +449,12 @@ struct DeshumidificadorNativoView: View {
         let extrSensor = casa.e(idExtraccion)?.numero
         let extr: Double? = (extrSensor ?? 0) > 0 ? extrSensor : horas * (casa.e("sensor.tasa_extraccion_deshumificador")?.numero ?? 1.5)
         let kwhMes = casa.e(idMes)?.numero ?? 0
+        let prog = ProgramaDeshum.actual(casa)
+        let deshab = prog == .deshabilitado
 
         VStack(spacing: 16) {
             BloqueoFugaDeshum()
+            ProgramaDeshumCard()
             // MARK: Hero Card de Estado y Confort
             Tarjeta(padding: 16) {
                 VStack(alignment: .leading, spacing: 14) {
@@ -466,6 +469,11 @@ struct DeshumidificadorNativoView: View {
                                 .foregroundStyle(.white)
                                 .padding(.horizontal, 10).padding(.vertical, 4)
                                 .background(Color.red, in: Capsule())
+                        } else if deshab {
+                            Label("Deshabilitado", systemImage: "power")
+                                .font(.caption.weight(.bold)).foregroundStyle(.secondary)
+                                .padding(.horizontal, 10).padding(.vertical, 4)
+                                .background(Color.secondary.opacity(0.12), in: Capsule())
                         } else {
                             HStack(spacing: 5) {
                                 if estadoDh == .secando { Icono(nombre: "mdi:water-minus", tam: 12).foregroundStyle(estadoDh.color) }
@@ -478,10 +486,14 @@ struct DeshumidificadorNativoView: View {
                         }
                     }
 
+                    // por qué está (o no) secando (1.0.7, pedido del dueño): sensor.deshumificador_motivo de HA
+                    MotivoDeshum()
+
                     // Valores principales: Humedad actual vs Meta
                     HStack(alignment: .lastTextBaseline, spacing: 16) {
                         VStack(alignment: .leading, spacing: 2) {
-                            Text(piezaHumeda.map { "Pieza más húmeda · \($0)" } ?? "Pieza más húmeda").font(.caption).foregroundStyle(.secondary)
+                            Text(prog == .deposito ? "Pieza de Antonia (el equipo está ahí)"
+                                 : piezaHumeda.map { "Pieza más húmeda · \($0)" } ?? "Pieza más húmeda").font(.caption).foregroundStyle(.secondary)
                             HStack(alignment: .firstTextBaseline, spacing: 4) {
                                 Text(Fmt.num(humActual)).font(.system(size: 42, weight: .bold, design: .rounded))
                                 Text("%").font(.title2.weight(.medium)).foregroundStyle(.secondary)
@@ -489,14 +501,14 @@ struct DeshumidificadorNativoView: View {
                         }
                         Spacer()
                         VStack(alignment: .trailing, spacing: 4) {
-                            Text("Enciende · apaga").font(.caption).foregroundStyle(.secondary)
+                            Text(deshab ? "Sin control" : "Enciende · apaga").font(.caption).foregroundStyle(.secondary)
                             HStack(spacing: 4) {
-                                Image(systemName: "target").font(.caption.bold())
-                                Text("\(Int(techo)) · \(Int(meta)) %").font(.subheadline.bold())
+                                Image(systemName: deshab ? "power" : "target").font(.caption.bold())
+                                Text(deshab ? "–" : "\(Int(techo)) · \(Int(meta)) %").font(.subheadline.bold())
                             }
                             .padding(.horizontal, 10).padding(.vertical, 6)
-                            .background(Color.green.opacity(0.15), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
-                            .foregroundStyle(.green)
+                            .background((deshab ? Color.secondary : Color.green).opacity(0.15), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                            .foregroundStyle(deshab ? Color.secondary : Color.green)
                         }
                     }
 
@@ -677,7 +689,8 @@ struct DeshumidificadorNativoView: View {
                 }
             }
         }
-        .task { await casa.suscribirExtra(["sensor.deshumificador_techo", idHum, BloqueoFugaDeshum.idBloqueo, BloqueoFugaDeshum.idFuga]) }
+        .task { await casa.suscribirExtra(["sensor.deshumificador_techo", idHum, BloqueoFugaDeshum.idBloqueo, BloqueoFugaDeshum.idFuga]
+                                          + ProgramaDeshum.ids) }
         .sheet(item: $detalle) { m in
             NavigationStack { DeshumDetalle(metrica: m).toolbar { Button("Listo") { detalle = nil } } }
                 .environment(casa)
@@ -723,6 +736,7 @@ struct DeshumidificadorEquipoCard: View {
         let estadoDh = EstadoDeshum.de(casa, entidad, "binary_sensor.deshumificador_secando")
         let hum = casa.e("sensor.humedad_promedio_humedas")?.numero ?? e?.num("current_humidity")
         let meta = e?.num("humidity") ?? 63
+        let deshab = ProgramaDeshum.actual(casa) == .deshabilitado
 
         Tarjeta(padding: 14) {
             VStack(alignment: .leading, spacing: 10) {
@@ -732,14 +746,16 @@ struct DeshumidificadorEquipoCard: View {
                         .frame(width: 28)
                     VStack(alignment: .leading, spacing: 2) {
                         Text("Deshumidificador").font(.subheadline.weight(.semibold))
-                        Text(on ? "Sistema activo" : "Sistema apagado")
+                        Text(deshab ? "Deshabilitado" : on ? "Sistema activo" : "Sistema apagado")
                             .font(.caption).foregroundStyle(on ? Color.hogar("blue") : .secondary)
                     }
                     Spacer()
+                    // con el programa «Deshabilitado» HA revierte cualquier encendido: se cambia el programa, no esto
                     Toggle("", isOn: Binding(get: { on }, set: { _ in casa.alternar(entidad) }))
                         .labelsHidden()
-                        .disabled(e?.disponible != true)
+                        .disabled(e?.disponible != true || deshab)
                 }
+                ProgramaDeshumCard(compacto: true)
 
                 if on {
                     HStack(spacing: 6) {
@@ -750,6 +766,7 @@ struct DeshumidificadorEquipoCard: View {
                     }
                 }
 
+                MotivoDeshum()
                 BloqueoFugaDeshum(compacto: true)
                 if let hum {
                     HStack {
@@ -762,7 +779,108 @@ struct DeshumidificadorEquipoCard: View {
             }
         }
         .menuEntidad(entidad)
-        .task { await casa.suscribirExtra([BloqueoFugaDeshum.idBloqueo, BloqueoFugaDeshum.idFuga]) }
+        .task { await casa.suscribirExtra([BloqueoFugaDeshum.idBloqueo, BloqueoFugaDeshum.idFuga] + ProgramaDeshum.ids) }
+    }
+}
+
+/// Programa del deshumidificador de Marbella (2026-11-21, pedido del dueño): lo define cómo está conectado el agua, no quién
+/// está en casa, y se cambia a mano. HA ajusta el control (`input_select.deshumificador_programa`, ver
+/// ha_automations/marbella-deshumidificador.md §6).
+enum ProgramaDeshum: String, CaseIterable, Identifiable {
+    case desague = "Desagüe continuo", deposito = "Depósito (Antonia)", deshabilitado = "Deshabilitado"
+    var id: String { rawValue }
+    static let idPrograma = "input_select.deshumificador_programa"
+    static let idDeposito = "binary_sensor.deshumificador_deposito_lleno"
+    static let idPausa = "binary_sensor.deshumificador_pausa_ventana"
+    static let idMotivo = "sensor.deshumificador_motivo"
+    static let ids = [idPrograma, idDeposito, idPausa, idMotivo]
+    var corto: String { switch self { case .desague: "Desagüe"; case .deposito: "Depósito"; case .deshabilitado: "Deshabilitado" } }
+    var descripcion: String {
+        switch self {
+        case .desague: "En el hall con la manguera. Controla la pieza más húmeda (Antonia o Visitas) y avisa si el compresor no parte."
+        case .deposito: "En la pieza de Antonia con el depósito de 6 L. Controla solo esa pieza, se pausa con su ventana o la del baño abierta y avisa cuando hay que vaciarlo."
+        case .deshabilitado: "Apagado: sin control de humedad ni avisos de depósito. La protección por fuga sigue activa."
+        }
+    }
+    @MainActor static func actual(_ casa: Casa) -> ProgramaDeshum? { casa.e(idPrograma).flatMap { ProgramaDeshum(rawValue: $0.estado) } }
+}
+
+/// La frase de HA que explica el estado: secando, en espera (a cuánto parte), pausa por ventana, depósito lleno, de noche…
+struct MotivoDeshum: View {
+    @Environment(Casa.self) private var casa
+    var body: some View {
+        if let e = casa.e(ProgramaDeshum.idMotivo), e.disponible, !e.estado.isEmpty {
+            let (icono, color) = Self.estilo(e.texto("clave") ?? "")
+            HStack(alignment: .top, spacing: 8) {
+                Image(systemName: icono).font(.subheadline).foregroundStyle(color).frame(width: 20)
+                Text(e.estado).font(.subheadline).foregroundStyle(.primary).fixedSize(horizontal: false, vertical: true)
+                Spacer(minLength: 0)
+            }
+            .padding(10)
+            .background(color.opacity(0.1), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+        }
+    }
+    static func estilo(_ clave: String) -> (String, Color) {
+        switch clave {
+        case "bloqueo": ("drop.triangle.fill", Color.hogar("red"))
+        case "deposito": ("cup.and.saucer.fill", Color.hogar("amber"))
+        case "pausa": ("window.vertical.open", Color.hogar("teal"))
+        case "secando", "partiendo": ("humidity.fill", Color.hogar("blue"))
+        case "noche": ("moon.fill", Color.secondary)
+        case "deshabilitado", "apagado": ("power", Color.secondary)
+        default: ("clock", Color.hogar("teal"))
+        }
+    }
+}
+
+/// Selector del programa + avisos del momento (depósito lleno, pausa por ventana). «Deshabilitado» pide confirmación.
+struct ProgramaDeshumCard: View {
+    @Environment(Casa.self) private var casa
+    var compacto = false
+    @State private var confirmar = false
+    @State private var pendiente: ProgramaDeshum?
+
+    var body: some View {
+        let actual = ProgramaDeshum.actual(casa)
+        let contenido = VStack(alignment: .leading, spacing: 10) {
+            if !compacto {
+                HStack {
+                    Label("Programa", systemImage: "drop.halffull").font(.subheadline.bold())
+                    Spacer()
+                    if pendiente != nil { ProgressView().controlSize(.small) }
+                }
+            }
+            Picker("Programa", selection: Binding(get: { pendiente ?? actual ?? .desague }, set: elegir)) {
+                ForEach(ProgramaDeshum.allCases) { Text($0.corto).tag($0) }
+            }
+            .pickerStyle(.segmented)
+            .disabled(actual == nil)
+            if let actual, !compacto {
+                Text(actual.descripcion).font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            }
+            // el estado del momento (depósito lleno, pausa por ventana…) lo dice MotivoDeshum, arriba del detalle
+        }
+        Group {
+            if compacto { contenido } else { Tarjeta(padding: 16) { contenido } }
+        }
+        .alert("¿Deshabilitar el deshumidificador?", isPresented: $confirmar) {
+            Button("Deshabilitar", role: .destructive) { aplicar(.deshabilitado) }
+            Button("Cancelar", role: .cancel) {}
+        } message: {
+            Text("Queda apagado: sin control de humedad ni avisos de depósito hasta que elijas otro programa. La protección por fuga sigue activa.")
+        }
+        .onChange(of: actual) { _, _ in pendiente = nil }
+    }
+
+    private func elegir(_ p: ProgramaDeshum) {
+        guard p != (pendiente ?? ProgramaDeshum.actual(casa)) else { return }
+        if p == .deshabilitado { confirmar = true } else { aplicar(p) }
+    }
+
+    private func aplicar(_ p: ProgramaDeshum) {
+        pendiente = p
+        casa.servicio("input_select", "select_option", entidad: ProgramaDeshum.idPrograma, datos: ["option": p.rawValue])
+        Task { try? await Task.sleep(for: .seconds(8)); pendiente = nil }   // sin respuesta de HA, vuelve a lo real
     }
 }
 
