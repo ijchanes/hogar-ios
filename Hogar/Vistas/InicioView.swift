@@ -26,6 +26,7 @@ struct InicioView: View {
         ScrollView {
             Columnas(espacio: 16) {   // en la pared, los bloques en 2–3 columnas (0.77)
                 EstadoConexion().anchoCompleto()
+                VigilanteCasa().anchoCompleto()   // casa cerrada: desvíos o «todo en orden» (2026-11-21)
                 AlertasAuto().anchoCompleto()   // bencina / batería baja (2026-11-13): persistente hasta descartar o hasta que el nivel suba
                     .task {   // DEBUG: HOGAR_HOJA=clima|luces|… abre esa hoja del inicio (capturas del simulador)
                         if let h = ProcessInfo.processInfo.environment["HOGAR_HOJA"].flatMap(Hoja.init(rawValue:)), hoja == nil {
@@ -47,6 +48,8 @@ struct InicioView: View {
         .navigationTitle(casa.sitio.nombre)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
+            // Casa: Habitada | Cerrada bajo el nombre de la casa (2026-11-21, casa_modo.py)
+            if casa.manifiesto?.casa_modo != nil { ToolbarItem(placement: .principal) { CasaModoTitulo() } }
             ToolbarItem(placement: .topBarLeading) {
                 BotonCasa()
             }

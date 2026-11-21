@@ -28,6 +28,11 @@ de verdad, no un envoltorio web). Distribución: Apple Developer Program → ins
   y sus controles por dominio; las fichas con `hogar_detalle` abren sus pestañas del web
 - Inicio nativo: saludo, fecha, familia (foto, en casa o fuera y desde cuándo), clima con pronóstico de 5 días
 
+## v1.0.17 (2026-11-21) — Casa: Habitada | Cerrada
+- Píldora bajo el nombre de la casa (Inicio) → hoja con lo que hará cerrar/abrir (manifiesto `casa_modo.pasos_*`), avisos «antes de
+  salir» (ventanas abiertas, luces) y el botón Cerrar/Abrir la casa (`script.casa_cerrar`/`casa_abrir`, ha_automations/casa_modo.py)
+- Con la casa cerrada, ficha del vigilante arriba del Inicio: «todo en orden» o los desvíos de `sensor.casa_vigilante`
+
 ## v1.0.16 (2026-11-21)
 - Humedad del inicio en dos filas: «Humedad · [estado] · $ mes ›» arriba y la cifra (pieza · programa) con la banda abajo;
   sin cápsulas de piezas ni «parte en 68 %» (pedido del dueño: más compacto)
