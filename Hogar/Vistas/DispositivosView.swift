@@ -44,6 +44,16 @@ struct DispositivosView: View {
                         }
                         .buttonStyle(.tocable)
                     }
+                    // sin señal hace ≥ 7 días en integraciones locales (WiZ, HomeKit, Matter…): ¿retirarlos? (2026-11-21, huerfanos.py)
+                    if let r = casa.e("sensor.hogar_retirar"), (r.numero ?? 0) > 0 {
+                        NavigationLink { RetirarView() } label: {
+                            Label("¿Retirar \(Int(r.numero ?? 0)) sin señal hace más de una semana?", systemImage: "trash.slash")
+                                .frame(maxWidth: .infinity).padding(12)
+                                .background(Color.hogar("amber").opacity(0.14), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                                .foregroundStyle(Color.hogar("amber"))
+                        }
+                        .buttonStyle(.tocable)
+                    }
                     // Pilas y Movimiento (2026-11-15): salieron de «Más»; viven aquí
                     HStack(spacing: 10) {
                         NavigationLink { BateriasView() } label: { atajo("Pilas", "battery.50percent", .hogar("green")) }
@@ -501,5 +511,62 @@ struct ItemDispositivo: Identifiable {
         case "device_tracker": return s == "home" ? "En casa" : s == "not_home" ? "Fuera" : s
         default: return s
         }
+    }
+}
+
+
+/// Dispositivos que su integración local ya no informa hace ≥ 7 días (sensor.hogar_retirar de ha_automations/huerfanos.py).
+/// Las integraciones de controlador (UniFi, Protect, TrueNAS…) se limpian solas de noche; las locales (WiZ, HomeKit, Matter…)
+/// pueden ser un equipo apagado o cortado en la pared: se retiran solo si el usuario confirma.
+struct RetirarView: View {
+    @Environment(Casa.self) private var casa
+    @State private var hechos: Set<String> = []
+
+    var body: some View {
+        let l = ((casa.e("sensor.hogar_retirar")?.attrs["dispositivos"] as? [[String: Any]]) ?? [])
+            .filter { (($0["dias"] as? NSNumber)?.doubleValue ?? 0) >= 7 && !hechos.contains($0["id"] as? String ?? "") }
+        List {
+            Section {
+                ForEach(l.indices, id: \.self) { i in
+                    let d = l[i]
+                    let nombre = d["nombre"] as? String ?? "–"
+                    let dias = Int((d["dias"] as? NSNumber)?.doubleValue ?? 0)
+                    HStack {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(nombre)
+                            Text([d["integracion"] as? String, d["area"] as? String, "sin señal hace \(dias) días"]
+                                    .compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " · "))
+                                .font(.caption).foregroundStyle(.secondary)
+                        }
+                        Spacer()
+                        Button("Retirar", role: .destructive) {
+                            Presentador.confirmar("¿Retirar \(nombre)?",
+                                                  "Se borra de Home Assistant y de la app. Si el equipo vuelve a conectarse, la integración lo agrega de nuevo.",
+                                                  boton: "Retirar") { Task { await retirar(d) } }
+                        }
+                        .buttonStyle(.bordered).tint(.red)
+                    }
+                }
+            } footer: {
+                Text("Equipos que su integración dejó de informar hace más de una semana. Puede ser algo que sacaste o un equipo apagado desde la pared: revisa antes de retirarlo.")
+            }
+        }
+        .navigationTitle("¿Retirar?")
+        .overlay { if l.isEmpty { ContentUnavailableView("Nada por retirar", systemImage: "checkmark.circle") } }
+    }
+
+    private func retirar(_ d: [String: Any]) async {
+        guard let id = d["id"] as? String else { return }
+        for e in (d["entidades"] as? [String]) ?? [] {
+            _ = try? await casa.comando(["type": "config/entity_registry/remove", "entity_id": e])
+        }
+        if !id.contains("."), let devs = try? await casa.comando(["type": "config/device_registry/list"]) as? [[String: Any]],
+           let dv = devs.first(where: { $0["id"] as? String == id }) {
+            for c in (dv["config_entries"] as? [String]) ?? [] {
+                _ = try? await casa.comando(["type": "config/device_registry/remove_config_entry", "device_id": id, "config_entry_id": c])
+            }
+        }
+        hechos.insert(id)
+        casa.registrarCambio("retiró \(d["nombre"] as? String ?? id) (\(d["integracion"] as? String ?? "")): sin señal hace más de una semana")
     }
 }

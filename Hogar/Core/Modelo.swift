@@ -82,7 +82,7 @@ struct Manifiesto: Decodable {
     let plantas: [Planta]?
     /// luces que «Apagar todas» no toca mientras su modo esté on (2026-11-21: dormitorio de visitas de Marbella, ≥ 1.0.9)
     let luces_aparte: [LucesAparte]?
-    struct LucesAparte: Decodable { let modo: String; let luces: [String] }
+    struct LucesAparte: Decodable { let modo: String; let valor: String?; let luces: [String] }
     /// proyectos-futuros (2026-11-18): termostato → sensor.termico_* (modelo térmico), persona → sensor.ubicacion_* (AP), sueño
     let termico: [String: String]?
     let ubicacion: [String: String]?

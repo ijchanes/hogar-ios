@@ -68,6 +68,6 @@ struct ActividadAjustes: View {
 extension Casa {
     /// Luces que una acción masiva («Apagar todas») deja fuera ahora: las de un modo activo (visitas en casa, 2026-11-21)
     var lucesAparte: Set<String> {
-        Set((manifiesto?.luces_aparte ?? []).filter { e($0.modo)?.estado == "on" }.flatMap(\.luces))
+        Set((manifiesto?.luces_aparte ?? []).filter { e($0.modo)?.estado == ($0.valor ?? "on") }.flatMap(\.luces))
     }
 }

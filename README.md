@@ -28,6 +28,11 @@ de verdad, no un envoltorio web). Distribución: Apple Developer Program → ins
   y sus controles por dominio; las fichas con `hogar_detalle` abren sus pestañas del web
 - Inicio nativo: saludo, fecha, familia (foto, en casa o fuera y desde cuándo), clima con pronóstico de 5 días
 
+## v1.0.12 (2026-11-21) — Dispositivos por retirar
+- Dispositivos: «¿Retirar N sin señal hace más de una semana?» (sensor.hogar_retirar de huerfanos.py, integraciones locales)
+  → lista con Retirar (confirma; borra entidades y dispositivo del registro de HA, deja «🛠» en la Actividad)
+- «Apagar todas» respeta el modo de la pieza de visitas por valor (`luces_aparte.valor`: input_select «Visitas»)
+
 ## v1.0.11 (2026-11-21)
 - Sin la ficha del deshumidificador en «Ahora» cuando la banda de humedad está visible (vuelve si se oculta la banda)
 
