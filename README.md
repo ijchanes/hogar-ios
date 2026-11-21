@@ -28,12 +28,16 @@ de verdad, no un envoltorio web). Distribución: Apple Developer Program → ins
   y sus controles por dominio; las fichas con `hogar_detalle` abren sus pestañas del web
 - Inicio nativo: saludo, fecha, familia (foto, en casa o fuera y desde cuándo), clima con pronóstico de 5 días
 
+## v1.0.15 (2026-11-21)
+- Humedad del inicio: vuelve la banda apaga–parte y el alto de antes (el gráfico de barras de la 1.0.14 agrandaba la tarjeta);
+  cada cápsula de pieza se rellena según su humedad contra la banda, con el color del semáforo (propuesta A del dueño)
+
 ## v1.0.14 (2026-11-21) — Menos texto, más gráfico
 - **Auditoría de textos (toda la app):** ~30 explicaciones y notas al pie (Ajustes, Gestión, Cargas, Consumos, Plantas,
   Deshumidificador, Seguridad, Pared, Diseño, Dispositivos…) pasan a `NotaInfo` («Más información ⓘ», globo); la nota de cada
   equipo sin medir en Consumos va en su ⓘ; la tarjeta del gas solo con la cifra del ciclo
 - **Consumos · Este mes:** sin la línea de cantidades; barra apilada Agua · Electricidad · Gas y una cápsula por tipo (cantidad y $)
-- **Humedad del inicio:** gráfico de barras por pieza con la banda apaga–parte, la pieza de control destacada; leyenda parte/apaga
+- **Humedad del inicio:** gráfico de barras por pieza (revertido en la 1.0.15)
 - «% de la casa» (antes «del casa»)
 
 ## v1.0.13 (2026-11-21) — Textos detrás de la ⓘ (system-wide)
