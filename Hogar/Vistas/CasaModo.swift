@@ -41,6 +41,25 @@ struct CasaModoHoja: View {
             let luces = (casa.manifiesto?.piezas ?? []).flatMap(\.luces).filter { casa.e($0.e)?.estado == "on" }.count
             NavigationStack {
                 List {
+                    // casa cerrada: lo que ve el vigilante ahora, lo mismo que la ficha del Inicio (2026-11-21: la ficha decía
+                    // «2 desvíos» y la hoja no los mostraba)
+                    if cerrada {
+                        let v = casa.e(cfg.vigilante)
+                        let d = (v?.attrs["desvios"] as? [String]) ?? []
+                        let cerrando = (v?.attrs["cerrando"] as? Bool) ?? false
+                        Section("Ahora") {
+                            if cerrando {
+                                Label("Cerrando la casa…", systemImage: "hourglass").foregroundStyle(.secondary)
+                            } else if d.isEmpty {
+                                Label("Todo en orden", systemImage: "checkmark.shield.fill").foregroundStyle(Color.hogar("green"))
+                            } else {
+                                ForEach(d, id: \.self) { x in
+                                    Label(x.prefix(1).uppercased() + x.dropFirst(), systemImage: "exclamationmark.triangle.fill")
+                                        .foregroundStyle(Color.hogar("amber"))
+                                }
+                            }
+                        }
+                    }
                     Section {
                         ForEach(cerrada ? (cfg.pasos_abrir ?? []) : (cfg.pasos_cerrar ?? []), id: \.self) { p in
                             Label(p, systemImage: "checkmark.circle").font(.subheadline)
@@ -94,6 +113,7 @@ struct VigilanteCasa: View {
         if let cfg = casa.manifiesto?.casa_modo, casa.e(cfg.e)?.estado == "Cerrada" {
             let v = casa.e(cfg.vigilante)
             let d = (v?.attrs["desvios"] as? [String]) ?? []
+            let cerrando = (v?.attrs["cerrando"] as? Bool) ?? false
             let color: Color = d.isEmpty ? .hogar("indigo") : .hogar("amber")
             Button { hoja = true } label: {
                 Tarjeta(padding: 12) {
@@ -102,7 +122,8 @@ struct VigilanteCasa: View {
                             .font(.title3).foregroundStyle(color)
                             .frame(width: 36, height: 36).background(color.opacity(0.15), in: Circle())
                         VStack(alignment: .leading, spacing: 2) {
-                            Text(d.isEmpty ? "Casa cerrada · todo en orden" : "Casa cerrada · \(d.count) \(d.count == 1 ? "desvío" : "desvíos")")
+                            Text(cerrando ? "Cerrando la casa…" : d.isEmpty ? "Casa cerrada · todo en orden"
+                                 : "Casa cerrada · \(d.count) \(d.count == 1 ? "desvío" : "desvíos")")
                                 .font(.subheadline.weight(.semibold))
                             if !d.isEmpty {
                                 Text(d.joined(separator: " · ")).font(.caption).foregroundStyle(.secondary).lineLimit(2)
