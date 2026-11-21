@@ -274,7 +274,8 @@ struct VistaHumedad: View {
     @Environment(\.widgetFamily) private var familia
 
     var body: some View {
-        if let d = e.dato, let max = d.piezas.first {
+        // la cifra grande = la humedad que controla el equipo (su pieza), si el sitio tiene deshumidificador (1.0.7)
+        if let d = e.dato, let max = d.control.map({ PiezaValor(nombre: d.piezaControl ?? "Control", valor: $0) }) ?? d.piezas.first {
             switch familia {
             case .accessoryCircular:
                 Gauge(value: min(100, max.valor), in: 0...100) {
@@ -326,19 +327,41 @@ struct VistaHumedad: View {
     }
 
     /// Deshumidificador en una línea corta (2026-11-01, pedido del dueño: ícono en vez de texto, gasto del mes, menos
-    /// texto): ícono + W (o «espera» / «apagado») · gasto del mes
+    /// texto). 1.0.7: el estado sale de la clave de sensor.deshumificador_motivo (lo mismo que la app): secando, partiendo,
+    /// espera hasta el techo, pausa por ventana, depósito lleno, deshabilitado, de noche, fuga
     private func deshum(_ d: HumedadSitio) -> some View {
-        HStack(spacing: 4) {
-            Image(systemName: d.deshum != "on" ? "power" : d.deshumidificando ? "dehumidifier.fill" : "dehumidifier")
-            Text(d.deshum != "on" ? "apagado" : d.deshumidificando ? "secando " + Formato.potencia(d.deshumW) : "en espera")
+        let (icono, texto, tono) = Self.estado(d)
+        return HStack(spacing: 4) {
+            Image(systemName: icono)
+            Text(texto)
             if let c = d.clpMes { Text("· \(Formato.pesos(c))").foregroundStyle(.secondary) }
         }
-        .font(.caption2).lineLimit(1).minimumScaleFactor(0.8).monospacedDigit()
-        .foregroundStyle(d.deshumidificando ? .green : .secondary)
+        .font(.caption2).lineLimit(1).minimumScaleFactor(0.7).monospacedDigit()
+        .foregroundStyle(tono)
     }
 
-    /// semáforo del Hogar: ámbar sobre 65 % (lo que el deshumidificador mantiene), rojo desde 75 % (anomalía)
-    private func color(_ v: Double) -> Color { v >= 75 ? .red : v >= 65 ? Color(red: 1, green: 0.7, blue: 0) : .primary }
+    static func estado(_ d: HumedadSitio) -> (String, String, Color) {
+        let ambar = Color(red: 1, green: 0.7, blue: 0)
+        switch d.clave {
+        case "secando": return ("dehumidifier.fill", "Secando", .green)
+        case "partiendo": return ("dehumidifier", "Partiendo", .green)
+        case "espera": return ("dehumidifier", d.techo.map { "Espera · \(Int($0)) %" } ?? "En espera", .secondary)
+        case "pausa": return ("window.vertical.open", "Pausa · ventana", .teal)
+        case "deposito": return ("cup.and.saucer.fill", (d.motivo ?? "").hasPrefix("Depósito") ? "Vaciar depósito" : "Revisar desagüe", ambar)
+        case "deshabilitado": return ("power", "Deshabilitado", .secondary)
+        case "noche": return ("moon.fill", "Noche", .secondary)
+        case "bloqueo": return ("drop.triangle.fill", "Fuga · rearmar", .red)
+        case "apagado": return ("power", "Apagado", .secondary)
+        default:   // HA sin el sensor de motivo: como antes
+            return (d.deshum != "on" ? "power" : d.deshumidificando ? "dehumidifier.fill" : "dehumidifier",
+                    d.deshum != "on" ? "apagado" : d.deshumidificando ? "secando " + Formato.potencia(d.deshumW) : "en espera",
+                    d.deshumidificando ? .green : .secondary)
+        }
+    }
+
+    /// semáforo del Hogar: ámbar desde el techo del programa (lo que el deshumidificador mantiene; 65 si no hay), rojo desde 75 %
+    private var techo: Double { e.dato?.techo ?? 65 }
+    private func color(_ v: Double) -> Color { v >= 75 ? .red : v >= techo ? Color(red: 1, green: 0.7, blue: 0) : .primary }
     private func pct(_ v: Double?) -> String { v.map { "\(Int($0.rounded())) %" } ?? "—" }
 }
 
@@ -346,7 +369,8 @@ extension HumedadSitio {
     static let ejemplo = HumedadSitio(id: "marbella", nombre: "Marbella", promedio: 65,
                                       piezas: [PiezaValor(nombre: "Antonia", valor: 67.9), PiezaValor(nombre: "Visitas", valor: 67.4),
                                                PiezaValor(nombre: "Master", valor: 65), PiezaValor(nombre: "Living", valor: 62.8)],
-                                      deshum: "on", meta: 63, deshumW: 340, clpMes: 4_350)
+                                      deshum: "on", meta: 62, deshumW: 540, clpMes: 4_350,
+                                      motivo: "Secando", clave: "secando", control: 67.9, piezaControl: "Antonia", techo: 68)
 }
 
 // MARK: - Audi Q6

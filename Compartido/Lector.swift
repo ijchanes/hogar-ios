@@ -114,6 +114,11 @@ enum Lector {
             + "'deshum': \(d.map { "states('\($0)')" } ?? "none"), "
             + "'meta': \(d.map { "state_attr('\($0)', 'humidity')" } ?? "none"), "
             + "'w': \(num(r.deshum_w)), "
+            + "'motivo': \(r.deshum_motivo.map { "states('\($0)')" } ?? "none"), "
+            + "'clave': \(r.deshum_motivo.map { "state_attr('\($0)', 'clave')" } ?? "none"), "
+            + "'control': \(r.deshum_control.map { "states('\($0)') | float(none)" } ?? "none"), "
+            + "'pieza': \(r.deshum_control.map { "state_attr('\($0)', 'pieza')" } ?? "none"), "
+            + "'techo': \(r.deshum_techo.map { "states('\($0)') | float(none)" } ?? "none"), "
             + "'clp_mes': \(r.deshum_kwh_mes.map { "(states('\($0)')|float(0)) * (\(num(r.precio))|float(0))" } ?? "none")} | tojson }}"
         guard let j = await plantilla(c, tpl) else { return nil }
         let piezas = (j["piezas"] as? [[Any]] ?? []).compactMap { x -> (String, Double)? in
@@ -123,7 +128,10 @@ enum Lector {
         return HumedadSitio(id: s.id, nombre: s.nombre, promedio: j["prom"] as? Double,
                             piezas: piezas.map { PiezaValor(nombre: $0.0, valor: $0.1) },
                             deshum: j["deshum"] as? String, meta: (j["meta"] as? NSNumber)?.doubleValue,
-                            deshumW: j["w"] as? Double, clpMes: (j["clp_mes"] as? NSNumber)?.doubleValue)
+                            deshumW: j["w"] as? Double, clpMes: (j["clp_mes"] as? NSNumber)?.doubleValue,
+                            motivo: j["motivo"] as? String, clave: j["clave"] as? String,
+                            control: (j["control"] as? NSNumber)?.doubleValue, piezaControl: j["pieza"] as? String,
+                            techo: (j["techo"] as? NSNumber)?.doubleValue)
     }
 
     /// El Audi (solo Terralta tiene `auto_*` en el resumen); sin ubicación a propósito (es del dueño).
@@ -206,6 +214,7 @@ enum Lector {
         let precio, wallbox_kwh, wallbox_km, wallbox_estado: String?   // Live Activity del Wallbox (2026-10-24)
         // widgets de 2026-10-31: energía, humedad, auto y casa
         let kwh_mes, gasto_mes, curva, deshumidificador, deshum_w, deshum_kwh_mes: String?
+        let deshum_motivo, deshum_control, deshum_techo: String?   // widget Humedad por programa (1.0.7)
         let temp, hum, ventanas, luces, puerta: String?
         let auto_carga, auto_autonomia, auto_marcha, auto_lectura, auto_consumo: String?
         let edge_carga, edge_autonomia, edge_marcha, edge_lectura, edge_consumo: String?   // Ford Edge ST (2026-11-15)
@@ -230,7 +239,7 @@ enum Lector {
     /// `exigir`: la copia guardada no sirve si le falta este dato (2026-11-16: el widget del Edge quedaba «Sin datos» hasta
     /// 24 h porque la copia era anterior a las claves `edge_*`)
     private static func resumen(_ s: Sitio, _ c: Cliente, exigir: KeyPath<Resumen, String?>? = nil) async -> Resumen? {
-        let clave = "resumen6.\(s.id)"   // 6: + edge_* (5: + deshum_kwh_mes; 4: lo de los widgets)
+        let clave = "resumen7.\(s.id)"   // 7: + deshum_motivo/control/techo (6: + edge_*; 5: + deshum_kwh_mes; 4: widgets)
         if let d = compartidos.data(forKey: clave), let r = try? JSONDecoder().decode(Resumen.self, from: d),
            Date().timeIntervalSince1970 - compartidos.double(forKey: clave + ".t") < 86_400,
            exigir.map({ r[keyPath: $0] != nil }) ?? true { return r }

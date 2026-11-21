@@ -40,8 +40,16 @@ struct HumedadSitio: Codable {
     let meta: Double?          // humedad objetivo del deshumidificador
     let deshumW: Double?
     var clpMes: Double? = nil  // gasto del deshumidificador en el mes (kWh del mes × tarifa)
+    // programa (1.0.7): la frase y la clave de sensor.deshumificador_motivo, la humedad que controla el equipo (pieza más
+    // húmeda o Antonia con el depósito) y el techo del programa (68 con el depósito, dinámico con el desagüe)
+    var motivo: String? = nil
+    var clave: String? = nil
+    var control: Double? = nil
+    var piezaControl: String? = nil
+    var techo: Double? = nil
 
-    var deshumidificando: Bool { (deshumW ?? 0) > 20 }
+    /// compresor funcionando: > 100 W (al partir pasa ~30 s por ~55 W de ventilador)
+    var deshumidificando: Bool { clave.map { $0 == "secando" } ?? ((deshumW ?? 0) > 100) }
 }
 
 struct AutoEstado: Codable {

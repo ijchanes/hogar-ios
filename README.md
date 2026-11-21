@@ -36,6 +36,10 @@ de verdad, no un envoltorio web). Distribución: Apple Developer Program → ins
 - La vista muestra los umbrales del programa elegido y una línea con **por qué** está secando o no: en espera hasta
   cierto %, en pausa por una ventana, depósito lleno, apagado de noche con gente, deshabilitado. En el Inicio, la ficha
   pasa a ámbar con «Vaciar el depósito» y a gris si está deshabilitado.
+- **Widget Humedad**: la cifra grande es la pieza que controla el equipo (Antonia con el depósito, la más húmeda con el
+  desagüe); el estado dice lo mismo que la app («Secando», «Espera · 68 %», «Pausa · ventana», «Vaciar depósito»,
+  «Deshabilitado»…) y el ámbar empieza en el techo del programa.
+- En el programa Depósito, el deshumidificador apaga a 62 % y enciende a 68 % (antes 60 / 65).
 - (Técnico) `ProgramaDeshum` / `ProgramaDeshumCard` (ClimaVista); manifiesto `ahora.deshum_programa`, `deshum_deposito`,
   `deshum_pausa`; el motivo es `sensor.deshumificador_motivo` (frase + `clave`) del paquete de HA.
 
