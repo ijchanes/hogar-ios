@@ -40,6 +40,10 @@ de verdad, no un envoltorio web). Distribución: Apple Developer Program → ins
   desagüe); el estado dice lo mismo que la app («Secando», «Espera · 68 %», «Pausa · ventana», «Vaciar depósito»,
   «Deshabilitado»…) y el ámbar empieza en el techo del programa.
 - En el programa Depósito, el deshumidificador apaga a 62 % y enciende a 68 % (antes 60 / 65).
+- **Duchas, agua caliente y calefación** (Energía → Consumos): Duchas es una categoría propia. Al tocar Duchas, Agua
+  caliente o Calefacción, el gráfico apila **agua · electricidad · gas** (o por equipo) y «Cómo se compone» muestra cada
+  parte con su cantidad (litros, kWh, m³) y su %. La ficha **Ducha** de cada baño trae la misma composición de 30 días y
+  cada ducha con su gas, agua y luz.
 - (Técnico) `ProgramaDeshum` / `ProgramaDeshumCard` (ClimaVista); manifiesto `ahora.deshum_programa`, `deshum_deposito`,
   `deshum_pausa`; el motivo es `sensor.deshumificador_motivo` (frase + `clave`) del paquete de HA.
 

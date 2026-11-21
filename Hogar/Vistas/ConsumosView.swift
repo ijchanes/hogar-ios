@@ -8,7 +8,8 @@ import Charts
 /// Electricidad: kWh de cada hora × precio de esa hora de la tarifa. Gas: costo del sensor de gas (estimado, con Metrobolsa).
 @MainActor @Observable final class ConsumosDatos {
     /// kwh = solo electricidad; m3 = gas en su unidad (m³s Metrogas, m³ Gasco). Antes el gas sumaba kWh con la luz (2026-11-16)
-    struct Horas { var kwh: [Date: Double] = [:]; var clp: [Date: Double] = [:]; var m3: [Date: Double] = [:] }
+    struct Horas { var kwh: [Date: Double] = [:]; var clp: [Date: Double] = [:]; var m3: [Date: Double] = [:]
+                   var agua: [Date: Double] = [:] }   // m³ de agua potable (2026-11-21)
     var unidadGas = "m³s"
     var porEquipo: [String: Horas] = [:]
     var precioHoras: [Date: Double] = [:]
@@ -22,7 +23,7 @@ import Charts
         let desde = ahora.addingTimeInterval(-86400 * 35)
         let eq = c.categorias.flatMap(\.equipos).filter(\.conSensor)
         let ids = Array(Set(eq.flatMap(\.e)))
-        let costos = eq.compactMap(\.costo)
+        let costos = eq.compactMap(\.costo) + eq.filter(\.esAgua).compactMap(\.volumen)
         async let a = casa.estadisticas(ids, desde: desde, periodo: "hour", tipo: "change", crudo: true)
         async let b = casa.estadisticas(costos + [c.precio], desde: desde, periodo: "hour", tipo: "change", crudo: true)
         async let p = casa.estadisticas([c.precio], desde: desde, periodo: "hour", tipo: "mean", crudo: true)
@@ -43,13 +44,15 @@ import Charts
         let kwhUnidad = c.gas?.kwh_unidad ?? 0
         for q in eq {
             var h = Horas()
-            if q.esGas {
+            if q.esAgua {
+                if let vid = q.volumen { for pt in co[vid] ?? [] { h.agua[pt.t, default: 0] += max(0, pt.v) } }
+            } else if q.esGas {
                 // gas: su volumen (kWh ÷ kWh por unidad); sin el factor (manifiesto viejo) no se muestra cantidad
                 if kwhUnidad > 0 { for id in q.e { for pt in en[id] ?? [] { h.m3[pt.t, default: 0] += max(0, pt.v) / kwhUnidad } } }
             } else {
                 for id in q.e { for pt in en[id] ?? [] { h.kwh[pt.t, default: 0] += max(0, pt.v) } }
             }
-            if q.esGas, let cid = q.costo {
+            if q.esGas || q.esAgua, let cid = q.costo {
                 for pt in co[cid] ?? [] { h.clp[pt.t, default: 0] += max(0, pt.v) }
             } else {
                 for (t, k) in h.kwh { h.clp[t] = k * (precio[t] ?? actual) }
@@ -76,14 +79,39 @@ import Charts
         eqs.reduce(0) { a, q in a + (porEquipo[q.id]?.m3 ?? [:]).filter { $0.key >= desde && $0.key < hasta }.values.reduce(0, +) }
     }
 
-    /// «12 kWh», «0,049 m³s» o «12 kWh · 0,049 m³s» según lo que tengan los equipos (electricidad y/o gas).
+    /// m³ de agua potable de los equipos entre dos instantes.
+    func aguaM3(_ eqs: [Manifiesto.Consumos.Eq], _ desde: Date, _ hasta: Date) -> Double {
+        eqs.reduce(0) { a, q in a + (porEquipo[q.id]?.agua ?? [:]).filter { $0.key >= desde && $0.key < hasta }.values.reduce(0, +) }
+    }
+
+    /// «12 kWh», «0,049 m³s gas», «0,23 m³ agua» o combinados según lo que tengan los equipos.
     func cantidad(_ eqs: [Manifiesto.Consumos.Eq], _ desde: Date, _ hasta: Date) -> String {
-        let k = suma(eqs.filter { !$0.esGas }, desde, hasta).kwh, g = vol(eqs, desde, hasta)
-        let hayE = eqs.contains { !$0.esGas }, hayG = eqs.contains(where: \.esGas)
+        let k = suma(eqs.filter(\.esLuz), desde, hasta).kwh, g = vol(eqs, desde, hasta), a = aguaM3(eqs, desde, hasta)
+        let hayE = eqs.contains(where: \.esLuz), hayG = eqs.contains(where: \.esGas), hayA = eqs.contains(where: \.esAgua)
         var p: [String] = []
         if hayE { p.append("\(kwhTexto(k)) kWh") }
-        if hayG { p.append("\(Fmt.num(g, g < 1 ? 3 : 1)) \(unidadGas)") }
+        if hayG { p.append("\(Fmt.num(g, g < 1 ? 3 : 1)) \(unidadGas)\(hayA ? " gas" : "")") }
+        if hayA { p.append("\(Fmt.num(a, a < 1 ? 3 : 1)) m³\(hayG ? " agua" : "")") }
         return p.joined(separator: " · ")
+    }
+
+    /// Cómo se compone el gasto (2026-11-21, pedido del dueño): por tipo (Agua · Electricidad · Gas), $ y cantidad.
+    struct Parte: Identifiable { let id: String; let clp: Double; let cantidad: String; let icono: String; let color: Color }
+    static let colorTipo: [String: Color] = ["Agua": .cyan, "Electricidad": Color.hogar("amber"), "Gas": Color.hogar("red")]
+    func partes(_ eqs: [Manifiesto.Consumos.Eq], _ desde: Date, _ hasta: Date) -> [Parte] {
+        ["Agua", "Electricidad", "Gas"].compactMap { t in
+            let qs = eqs.filter { $0.tipo == t && $0.conSensor }
+            guard !qs.isEmpty else { return nil }
+            let c = suma(qs, desde, hasta).clp
+            let cant: String
+            switch t {
+            case "Agua": let a = aguaM3(qs, desde, hasta); cant = "\(Fmt.num(a * 1000, 0)) L"
+            case "Gas": let g = vol(qs, desde, hasta); cant = "\(Fmt.num(g, g < 1 ? 3 : 1)) \(unidadGas)"
+            default: cant = "\(kwhTexto(suma(qs, desde, hasta).kwh)) kWh"
+            }
+            return Parte(id: t, clp: c, cantidad: cant, icono: t == "Agua" ? "drop.fill" : t == "Gas" ? "flame.fill" : "bolt.fill",
+                         color: Self.colorTipo[t] ?? .gray)
+        }
     }
 
     /// Hoy y últimos 30 días por tramo de tarifa (barata / media / cara según el precio de cada hora). nil si la tarifa es plana.
@@ -97,7 +125,7 @@ import Charts
         guard (ps.last! - ps.first!) > med * 0.15 else { return nil }
         func nivel(_ p: Double) -> String { p < med * 0.9 ? "Barata" : (p > med * 1.1 ? "Cara" : "Media") }
         var t: [String: Tramo] = ["Barata": Tramo(id: "Barata"), "Media": Tramo(id: "Media"), "Cara": Tramo(id: "Cara")]
-        for q in eqs where !q.esGas {
+        for q in eqs where q.esLuz {
             guard let h = porEquipo[q.id] else { continue }
             for (hora, k) in h.kwh where hora >= desde {
                 let n = nivel(precioHoras[hora] ?? med)
@@ -184,7 +212,7 @@ struct ConsumosView: View {
                                 mini("Fin de mes", pesosCL(total.proyMes.clp))
                                 mini("Fin de año", pesosCL(total.proyAnio.clp))
                             }
-                            Text("Electricidad medida, por la tarifa de cada hora; gas estimado por su encendido, en \(datos.unidadGas).")
+                            Text("Electricidad medida, por la tarifa de cada hora; gas estimado por su encendido, en \(datos.unidadGas); agua de las duchas por sus minutos y la boleta.")
                                 .font(.caption2).foregroundStyle(.secondary)
                         }
                     }
@@ -244,7 +272,7 @@ struct ConsumosView: View {
     private func pctDepto(_ cat: Manifiesto.Consumos.Cat, _ r: ConsumosDatos.Resumen) -> String {
         let mesIni = Calendar.current.dateInterval(of: .month, for: Date())!.start
         let d = datos.deptoKwh.filter { $0.key >= mesIni }.values.reduce(0, +)
-        let k = datos.suma(cat.equipos.filter { !$0.esGas }, mesIni, Date().addingTimeInterval(3600)).kwh
+        let k = datos.suma(cat.equipos.filter(\.esLuz), mesIni, Date().addingTimeInterval(3600)).kwh
         if d > 1, let n = casa.manifiesto?.consumos?.depto?.nombre { return "\(Fmt.num(k / d * 100, 1)) % del \(n)" }
         return ""
     }
@@ -515,6 +543,7 @@ struct ConsumoDetalle: View {
     }
     @State private var rango: Rango = .dia
     @State private var pesos = true
+    @State private var porTipo = true   // gráfico por tipo (agua · electricidad · gas) o por equipo
     @State private var equipoSeleccionado: Manifiesto.Consumos.Eq?
 
     /// La ventana que dibuja el gráfico (24 horas · 30 días · 12 meses · 3 años): los totales de abajo suman exactamente lo mismo.
@@ -528,8 +557,10 @@ struct ConsumoDetalle: View {
         switch rango { case .hora: "últimas 24 h"; case .dia: "últimos 30 días"; case .mes: "últimos 12 meses"; case .anio: "últimos 3 años" }
     }
 
-    /// equipo o categoría solo de gas: se muestra en $ (la cantidad, en su unidad, va en la lista)
-    private var soloGas: Bool { !cat.equipos.isEmpty && cat.equipos.allSatisfy(\.esGas) }
+    /// equipo o categoría sin electricidad (gas, agua): se muestra en $ (la cantidad, en su unidad, va en la lista)
+    private var soloGas: Bool { !cat.equipos.isEmpty && !cat.equipos.contains(where: \.esLuz) }
+    /// la categoría mezcla tipos (agua · electricidad · gas): duchas, agua caliente, calefacción
+    private var mixta: Bool { Set(cat.equipos.filter(\.conSensor).map(\.tipo)).count > 1 }
 
     var body: some View {
         let medidos = cat.equipos.filter(\.conSensor)
@@ -549,7 +580,7 @@ struct ConsumoDetalle: View {
                 if let control { ControlesEntidad(entidad: control) }
                 if cat.equipos.count <= 1, let s = casa.saludDe(potencia) {
                     SaludTarjeta(salud: s)
-                } else if potencia == nil && cat.equipos.count > 1 && !["agua_caliente", "calefaccion"].contains(cat.id) {
+                } else if potencia == nil && cat.equipos.count > 1 && !["duchas", "agua_caliente", "calefaccion"].contains(cat.id) {
                     // Si es una categoría agrupada (p. ej. Refrigeración) con equipos que tienen salud, mostrar sus tarjetas arriba
                     let saludes = cat.equipos.compactMap { q -> (Manifiesto.Consumos.Eq, Entidad)? in
                         guard let s = casa.saludDeEquipo(q) else { return nil }
@@ -582,13 +613,21 @@ struct ConsumoDetalle: View {
                 Tarjeta(padding: 16) {
                     VStack(alignment: .leading, spacing: 12) {
                         Picker("", selection: $rango) { ForEach(Rango.allCases) { Text($0.rawValue).tag($0) } }.pickerStyle(.segmented)
-                        if !soloGas {
-                            Picker("", selection: $pesos) { Text("$").tag(true); Text(cat.equipos.contains(where: \.esGas) ? "kWh luz" : "kWh").tag(false) }
-                                .pickerStyle(.segmented).frame(width: 150)
+                        HStack {
+                            if !soloGas {
+                                Picker("", selection: $pesos) { Text("$").tag(true); Text(mixta ? "kWh luz" : "kWh").tag(false) }
+                                    .pickerStyle(.segmented).frame(width: 150)
+                            }
+                            Spacer()
+                            if mixta && (pesos || soloGas) {
+                                Picker("", selection: $porTipo) { Text("Tipo").tag(true); Text("Equipo").tag(false) }
+                                    .pickerStyle(.segmented).frame(width: 150)
+                            }
                         }
                         grafico(medidos)
                     }
                 }
+                if mixta { composicion(medidos) }
                 Tarjeta(padding: 16) {
                     VStack(alignment: .leading, spacing: 10) {
                         Text("Equipos · \(etiquetaVentana)").font(.subheadline.bold())
@@ -671,26 +710,77 @@ struct ConsumoDetalle: View {
         var t = cal.dateInterval(of: rango.comp, for: Date())?.start ?? Date()
         for _ in 0..<rango.cuantas { inicios.insert(t, at: 0); t = cal.date(byAdding: rango.comp, value: -1, to: t) ?? t }
         var barras: [(Date, String, Double)] = []
+        let enPesos = pesos || soloGas
+        // por tipo (2026-11-21): agua · electricidad · gas apilados; en kWh solo cuenta la luz
+        let tipo = mixta && porTipo && enPesos
+        var acumTipo: [String: [Date: Double]] = [:]
         for q in eqs {
-            guard let h = datos.porEquipo[q.id] else { continue }
+            guard let h = datos.porEquipo[q.id], enPesos || q.esLuz else { continue }
             var acc: [Date: Double] = [:]
-            for (hora, v) in (pesos || soloGas ? h.clp : h.kwh) {
+            for (hora, v) in (enPesos ? h.clp : h.kwh) {
                 if let ini = cal.dateInterval(of: rango.comp, for: hora)?.start { acc[ini, default: 0] += v }
             }
-            for i in inicios { barras.append((i, q.n, acc[i] ?? 0)) }
+            if tipo { for (k, v) in acc { acumTipo[q.tipo, default: [:]][k, default: 0] += v } }
+            else { for i in inicios { barras.append((i, q.n, acc[i] ?? 0)) } }
+        }
+        if tipo {
+            for t in ["Agua", "Electricidad", "Gas"] where acumTipo[t] != nil {
+                for i in inicios { barras.append((i, t, acumTipo[t]?[i] ?? 0)) }
+            }
         }
         let formato: Date.FormatStyle = {
             switch rango { case .hora: .dateTime.hour(); case .dia: .dateTime.day().month(.abbreviated)
                            case .mes: .dateTime.month(.abbreviated); case .anio: .dateTime.year() }
         }()
+        let presentes = ["Agua", "Electricidad", "Gas"].filter { acumTipo[$0] != nil }
+        let dominio = tipo ? presentes : barras.map(\.1).reduce(into: [String]()) { if !$0.contains($1) { $0.append($1) } }
         return Chart {
             ForEach(Array(barras.enumerated()), id: \.offset) { _, b in
-                BarMark(x: .value("Tramo", b.0, unit: rango.comp), y: .value(pesos || soloGas ? "$" : "kWh", b.2))
-                    .foregroundStyle(by: .value("Equipo", b.1))
+                BarMark(x: .value("Tramo", b.0, unit: rango.comp), y: .value(enPesos ? "$" : "kWh", b.2))
+                    .foregroundStyle(by: .value(tipo ? "Tipo" : "Equipo", b.1))
             }
         }
+        .chartForegroundStyleScale(domain: dominio, range: tipo ? presentes.map { ConsumosDatos.colorTipo[$0] ?? .gray }
+                                                                  : dominio.indices.map { Self.paleta[$0 % Self.paleta.count] })
         .chartXAxis { AxisMarks(values: .automatic(desiredCount: 6)) { _ in AxisGridLine(); AxisValueLabel(format: formato) } }
         .frame(height: 260)
+    }
+
+    private static let paleta: [Color] = [.blue, .green, .orange, .purple, .pink, .teal, .yellow, .indigo, .mint, .brown]
+
+    /// Cómo se compone el total de la ventana (2026-11-21, pedido del dueño): agua + electricidad + gas, con su barra.
+    private func composicion(_ eqs: [Manifiesto.Consumos.Eq]) -> some View {
+        let ps = datos.partes(eqs, desde, Date().addingTimeInterval(3600))
+        let total = ps.map(\.clp).reduce(0, +)
+        return Tarjeta(padding: 16) {
+            VStack(alignment: .leading, spacing: 10) {
+                HStack {
+                    Text("Cómo se compone · \(etiquetaVentana)").font(.subheadline.bold())
+                    Spacer()
+                    Text(pesosCL(total)).font(.subheadline.bold()).monospacedDigit()
+                }
+                GeometryReader { geo in
+                    HStack(spacing: 2) {
+                        ForEach(ps) { p in
+                            p.color.frame(width: total > 0 ? max(2, geo.size.width * p.clp / total - 2) : 0)
+                        }
+                    }
+                    .clipShape(Capsule())
+                }
+                .frame(height: 10)
+                ForEach(ps) { p in
+                    HStack(spacing: 8) {
+                        Image(systemName: p.icono).font(.footnote).foregroundStyle(p.color).frame(width: 22)
+                        Text(p.id).font(.subheadline)
+                        Text(p.cantidad).font(.caption).foregroundStyle(.secondary)
+                        Spacer()
+                        Text(total > 0 ? "\(Int((p.clp / total * 100).rounded())) %" : "–").font(.caption).foregroundStyle(.secondary)
+                            .monospacedDigit().frame(width: 40, alignment: .trailing)
+                        Text(pesosCL(p.clp)).font(.subheadline.bold()).monospacedDigit().frame(minWidth: 64, alignment: .trailing)
+                    }
+                }
+            }
+        }
     }
 }
 

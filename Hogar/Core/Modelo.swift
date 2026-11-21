@@ -225,7 +225,12 @@ struct Manifiesto: Decodable {
             /// cuenta ciclos (lavadora, secadora, plancha, lavavajillas): «N ciclos en 30 días · ≈ $ por ciclo» (2026-11-15)
             let ciclos: Bool?
             var esGas: Bool { fuente == "gas" }
-            var conSensor: Bool { !e.isEmpty }
+            /// agua potable del agua caliente (duchas, otros usos; 2026-11-21): costo y volumen, sin kWh
+            var esAgua: Bool { fuente == "agua" }
+            var esLuz: Bool { !esGas && !esAgua }
+            /// el tipo del gasto para «cómo se compone»: Agua · Electricidad · Gas
+            var tipo: String { esAgua ? "Agua" : esGas ? "Gas" : "Electricidad" }
+            var conSensor: Bool { (!e.isEmpty || (esAgua && costo != nil)) && medido != false }
         }
         struct Gas: Decodable, Hashable {
             let proveedor, modelo, precio, ciclo, unidad: String

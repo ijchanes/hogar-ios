@@ -36,8 +36,11 @@ struct DuchaHoja: View {
 
     static func es(_ id: String) -> Bool { id.hasPrefix("binary_sensor.ducha_") }
 
+    /// 2026-11-21: cada ducha con su gas, su agua (litros × precio del m³ de la boleta) y su luz (Shelly del aparato)
     struct Ducha: Identifiable {
-        let inicio: Date, min: Double, m3: Double, clp: Double
+        let inicio: Date, min: Double, m3: Double, gas: Double
+        var litros = 0.0, agua = 0.0, kwh = 0.0, luz = 0.0
+        var clp: Double { gas + agua + luz }
         var id: Date { inicio }
     }
 
@@ -46,9 +49,16 @@ struct DuchaHoja: View {
     private var duchas: [Ducha] {
         let h = (casa.e(registro)?.attrs["historial"] as? [Any]) ?? []
         let n = { (x: Any) -> Double in (x as? NSNumber)?.doubleValue ?? Double("\(x)") ?? 0 }
+        // historial: [inicio, min, kWh gas, m³ gas, $ gas, litros, $ agua, kWh luz, $ luz] (los 4 últimos desde el 2026-11-21;
+        // en las anteriores el agua sale de los minutos × caudal × precio del registro, y la luz queda en 0)
+        let reg = casa.e(registro)
+        let lpm = reg?.num("agua_lpm") ?? 0, pm3 = reg?.num("agua_precio_m3") ?? 0
         return h.compactMap { f -> Ducha? in
             guard let a = f as? [Any], a.count >= 5 else { return nil }
-            return Ducha(inicio: Date(timeIntervalSince1970: n(a[0])), min: n(a[1]), m3: n(a[3]), clp: n(a[4]))
+            var d = Ducha(inicio: Date(timeIntervalSince1970: n(a[0])), min: n(a[1]), m3: n(a[3]), gas: n(a[4]))
+            if a.count >= 9 { d.litros = n(a[5]); d.agua = n(a[6]); d.kwh = n(a[7]); d.luz = n(a[8]) }
+            else { d.litros = d.min * lpm; d.agua = d.litros / 1000 * pm3 }
+            return d
         }.sorted { $0.inicio > $1.inicio }
     }
 
@@ -66,6 +76,7 @@ struct DuchaHoja: View {
                         periodo("7 días", ds.filter { $0.inicio > Date().addingTimeInterval(-7 * 86400) })
                         periodo("30 días", ds.filter { $0.inicio > Date().addingTimeInterval(-30 * 86400) })
                     }
+                    composicion(ds.filter { $0.inicio > Date().addingTimeInterval(-30 * 86400) }, reg)
                     if ds.count >= 2 { grafico(Array(ds.prefix(14)).reversed()) }
                     lista(ds)
                 }
@@ -125,6 +136,47 @@ struct DuchaHoja: View {
         .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
     }
 
+    /// Cómo se compone el costo de las duchas de 30 días (2026-11-21, pedido del dueño): gas + agua + luz, con su barra
+    @ViewBuilder private func composicion(_ l: [Ducha], _ reg: Entidad?) -> some View {
+        if !l.isEmpty {
+            let gas = l.map(\.gas).reduce(0, +), agua = l.map(\.agua).reduce(0, +), luz = l.map(\.luz).reduce(0, +)
+            let total = gas + agua + luz
+            let partes: [(String, Double, String, String, Color)] = [
+                ("Gas", gas, "\(Fmt.num(l.map(\.m3).reduce(0, +), 2)) m³", "flame.fill", Color.hogar("red")),
+                ("Agua", agua, "\(Fmt.num(l.map(\.litros).reduce(0, +), 0)) L", "drop.fill", .cyan),
+                ("Electricidad", luz, reg?.texto("electricidad") == "sin medición" ? "sin medición" : "\(kwhTexto(l.map(\.kwh).reduce(0, +))) kWh",
+                 "bolt.fill", Color.hogar("amber"))]
+            VStack(alignment: .leading, spacing: 10) {
+                HStack {
+                    Text("Cómo se compone · 30 días").font(.subheadline.bold())
+                    Spacer()
+                    Text(pesosCL(total)).font(.subheadline.bold()).monospacedDigit()
+                }
+                GeometryReader { geo in
+                    HStack(spacing: 2) {
+                        ForEach(partes, id: \.0) { p in p.4.frame(width: total > 0 ? max(0, geo.size.width * p.1 / total - 2) : 0) }
+                    }
+                    .clipShape(Capsule())
+                }
+                .frame(height: 10)
+                ForEach(partes, id: \.0) { p in
+                    HStack(spacing: 8) {
+                        Image(systemName: p.3).font(.footnote).foregroundStyle(p.4).frame(width: 22)
+                        Text(p.0).font(.subheadline)
+                        Text(p.2).font(.caption).foregroundStyle(.secondary)
+                        Spacer()
+                        Text(total > 0 ? "\(Int((p.1 / total * 100).rounded())) %" : "–").font(.caption).foregroundStyle(.secondary)
+                            .monospacedDigit().frame(width: 40, alignment: .trailing)
+                        Text(pesosCL(p.1)).font(.subheadline.bold()).monospacedDigit().frame(minWidth: 60, alignment: .trailing)
+                    }
+                }
+                Text("Promedio por ducha: \(pesosCL(total / Double(l.count)))").font(.caption).foregroundStyle(.secondary)
+            }
+            .padding(16)
+            .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+        }
+    }
+
     private func grafico(_ l: [Ducha]) -> some View {
         let prom = l.map(\.min).reduce(0, +) / Double(max(1, l.count))
         return VStack(alignment: .leading, spacing: 8) {
@@ -162,11 +214,15 @@ struct DuchaHoja: View {
                 Text("Todavía no hay duchas registradas.").font(.footnote).foregroundStyle(.secondary)
             }
             ForEach(l.prefix(30)) { d in
-                HStack {
-                    Text(Self.cuando(d.inicio)).font(.subheadline)
-                    Spacer()
-                    Text("\(Fmt.num(d.min, 0)) min").font(.subheadline.monospacedDigit())
-                    Text(pesosCL(d.clp)).font(.subheadline.monospacedDigit()).foregroundStyle(.secondary).frame(width: 64, alignment: .trailing)
+                VStack(alignment: .leading, spacing: 2) {
+                    HStack {
+                        Text(Self.cuando(d.inicio)).font(.subheadline)
+                        Spacer()
+                        Text("\(Fmt.num(d.min, 0)) min").font(.subheadline.monospacedDigit())
+                        Text(pesosCL(d.clp)).font(.subheadline.monospacedDigit()).foregroundStyle(.secondary).frame(width: 64, alignment: .trailing)
+                    }
+                    Text("gas \(pesosCL(d.gas)) · agua \(pesosCL(d.agua)) (\(Fmt.num(d.litros, 0)) L)\(d.luz > 0 ? " · luz \(pesosCL(d.luz))" : "")")
+                        .font(.caption2).foregroundStyle(.secondary)
                 }
                 if d.id != l.prefix(30).last?.id { Divider() }
             }
