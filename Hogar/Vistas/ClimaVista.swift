@@ -91,7 +91,7 @@ struct ClimaView: View {
         let ps = m?.piezas ?? []
         let ac = ps.compactMap(\.ac).filter { !["off", "unavailable", "unknown"].contains(casa.e($0)?.estado ?? "off") }.count
         let termos = Set(ps.flatMap { $0.termostatos.map(\.e) } + (m?.clima?.calefaccion.map(\.e) ?? []))
-        let cal = termos.filter { ["heating", "preheating"].contains(casa.e($0)?.texto("hvac_action") ?? "") }.count
+        let cal = termos.filter { Climatizacion.pideCalor(casa.e($0)) }.count
         let ven = (ps.compactMap(\.purificador) + ps.compactMap(\.extractor)).filter { casa.e($0)?.estado == "on" }.count
         return ac + cal + ven
     }
@@ -115,9 +115,9 @@ struct ClimaView: View {
         }
         let nombres = Set([p.nombre, p.titulo, p.nombreCorto])
         let circuitos = (casa.manifiesto?.clima?.calefaccion ?? []).filter { !nombres.isDisjoint(with: $0.espacios) }.map(\.e)
-        if !out.contains(.calor), (p.termostatos.map(\.e) + circuitos).contains(where: {
-            ["heating", "preheating"].contains(casa.e($0)?.texto("hvac_action") ?? "")
-        }) { out.append(.calor) }
+        if !out.contains(.calor), (p.termostatos.map(\.e) + circuitos).contains(where: { Climatizacion.pideCalor(casa.e($0)) }) {
+            out.append(.calor)
+        }
         return out
     }
 

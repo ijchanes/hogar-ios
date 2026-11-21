@@ -404,10 +404,14 @@ struct FichasAhora: View {
                     id: \.1) { ent, nombre, icono, color, ins in
                 if let e = casa.e(ent), (e.numero ?? 0) > 0 {
                     let l = (e.attrs["piezas"] as? [String]) ?? []
+                    // calefacción con caldera medida (attr «quemando», 2026-11-21): la llama solo si la caldera quema de verdad;
+                    // si no, las piezas piden calor pero la caldera está en pausa → «Pide calor» sin llama
+                    let q = e.attrs["quemando"].map { "\($0)".lowercased() == "true" || "\($0)" == "1" }
                     boton(.clima) {
-                        Ficha(icono: icono, valor: l.count == 1 ? l[0] : "\(l.count) hab.", etiqueta: nombre,
+                        Ficha(icono: icono, valor: l.count == 1 ? l[0] : "\(l.count) hab.",
+                              etiqueta: q == nil ? nombre : (q! ? "Calentando" : "Pide calor"),
                               color: .hogar(color),
-                              insignia: (icono: ins, color: color == "calor" ? Climatizacion.calor : Climatizacion.frio))
+                              insignia: q == false ? nil : (icono: ins, color: color == "calor" ? Climatizacion.calor : Climatizacion.frio))
                     }
                     .prioridad(40)
                 }

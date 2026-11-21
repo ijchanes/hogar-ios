@@ -257,10 +257,7 @@ struct FichaPieza: View {
         // 2. Calefacción
         for p in todas {
             for t in p.termostatos {
-                if let e = casa.e(t.e) {
-                    let act = e.texto("hvac_action") ?? ""
-                    if act == "heating" || act == "preheating" || e.estado == "heat" { suma("mdi:fire", Climatizacion.calor) }
-                }
+                if Climatizacion.pideCalor(casa.e(t.e)) { suma("mdi:fire", Climatizacion.calor) }
             }
             if let ac = casa.e(p.ac) {
                 let act = ac.texto("hvac_action") ?? ""
@@ -862,8 +859,7 @@ struct Termostato: View {
     var body: some View {
         let e = casa.e(entidad)
         let objetivo = e?.num("temperature")
-        let act = e?.texto("hvac_action") ?? ""
-        let calentando = act == "heating" || act == "preheating"
+        let calentando = Climatizacion.pideCalor(e)
         let titulo = nombre.isEmpty || nombre == "Calefacción" ? "Calefacción" : "Calefacción · \(nombre)"
         Tarjeta(padding: 12, encendido: calentando ? true : nil, tinte: Climatizacion.calor) {
           VStack(spacing: 0) {

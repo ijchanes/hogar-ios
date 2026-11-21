@@ -71,6 +71,16 @@ enum Climatizacion {
     static let frio = Color(red: 0, green: 0.478, blue: 1)                  // #007AFF
     static let calor = Color(red: 1, green: 0.231, blue: 0.188)             // #FF3B30
 
+    /// Un termostato pide calor: hvac_action heating/preheating o, si no lo informa (Tado X por Matter en Marbella), modo heat
+    /// con la pieza bajo la consigna (2026-11-21: antes bastaba el modo heat y todo el invierno salía «calentando»).
+    static func pideCalor(_ e: Entidad?) -> Bool {
+        guard let e else { return false }
+        let act = e.texto("hvac_action") ?? ""
+        if !act.isEmpty { return act == "heating" || act == "preheating" }
+        guard e.estado == "heat", let t = e.num("current_temperature"), let c = e.num("temperature") else { return false }
+        return t < c
+    }
+
     /// Color de un equipo de clima o ventilación según lo que hace ahora; nil si la entidad no es de clima.
     static func color(_ e: Entidad?) -> Color? {
         guard let e else { return nil }
@@ -86,7 +96,7 @@ enum Climatizacion {
             }
             switch e.estado {
             case "cool", "dry": return frio
-            case "heat": return calor
+            case "heat": return pideCalor(e) ? calor : .secondary
             case "fan_only": return ventilacion
             case "off", "unavailable", "unknown": return .secondary
             default: return frio   // auto / heat_cool sin hvac_action: el A/C de la casa enfría casi siempre
