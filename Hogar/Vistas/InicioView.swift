@@ -748,7 +748,7 @@ struct LucesEncendidas: View {
                             if l.id != prendidas.last?.id { Divider() }
                         }
                         Button(role: .destructive) {
-                            casa.servicio("light", "turn_off", entidad: nil, datos: ["entity_id": prendidas.map(\.id)])
+                            casa.servicio("light", "turn_off", entidad: nil, datos: ["entity_id": prendidas.map(\.id).filter { !casa.lucesAparte.contains($0) }])
                         } label: {
                             Label("Apagar todas", systemImage: "lightbulb.slash").frame(maxWidth: .infinity)
                         }

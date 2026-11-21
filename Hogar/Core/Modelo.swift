@@ -80,6 +80,9 @@ struct Manifiesto: Decodable {
     let aspiradoras: [String: Aspiradora]?
     /// plantas (2026-11-15, ha_dashboards/plantas.py): sensores de suelo del Homey con su sensor principal sensor.planta_<id>
     let plantas: [Planta]?
+    /// luces que «Apagar todas» no toca mientras su modo esté on (2026-11-21: dormitorio de visitas de Marbella, ≥ 1.0.9)
+    let luces_aparte: [LucesAparte]?
+    struct LucesAparte: Decodable { let modo: String; let luces: [String] }
     /// proyectos-futuros (2026-11-18): termostato → sensor.termico_* (modelo térmico), persona → sensor.ubicacion_* (AP), sueño
     let termico: [String: String]?
     let ubicacion: [String: String]?

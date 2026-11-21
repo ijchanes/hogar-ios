@@ -28,6 +28,10 @@ de verdad, no un envoltorio web). Distribución: Apple Developer Program → ins
   y sus controles por dominio; las fichas con `hogar_detalle` abren sus pestañas del web
 - Inicio nativo: saludo, fecha, familia (foto, en casa o fuera y desde cuándo), clima con pronóstico de 5 días
 
+## v1.0.9 (2026-11-21) — Dormitorio de visitas
+- «Apagar todas» (Inicio y Luces) no toca las luces de `luces_aparte` del manifiesto mientras su modo esté on: el dormitorio de
+  visitas de Marbella con `input_boolean.visitas_en_casa` (el interruptor «Visitas en casa» está en la pieza Visitas)
+
 ## v1.0.8 (2026-11-21) — Humedad en el inicio, Actividad sin «flood» de movimiento, calefacción real
 - **Humedad** (bloque nuevo del inicio, tras el auto; solo sitios con deshumidificador): cifra de control, banda apaga–parte
   del programa con marcador, estado en palabras y gasto del mes; chips con las otras piezas. Toca → detalle del deshumidificador

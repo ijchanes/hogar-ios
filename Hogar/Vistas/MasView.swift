@@ -115,7 +115,7 @@ struct LucesView: View {
         .background(Color(uiColor: .systemGroupedBackground))
         .navigationTitle("Luces")
         .alert("¿Apagar las \(prendidas.count) luces prendidas?", isPresented: $apagarTodas) {
-            Button("Apagar", role: .destructive) { casa.servicio("light", "turn_off", entidad: nil, datos: ["entity_id": prendidas]) }
+            Button("Apagar", role: .destructive) { casa.servicio("light", "turn_off", entidad: nil, datos: ["entity_id": prendidas.filter { !casa.lucesAparte.contains($0) }]) }
             Button("Cancelar", role: .cancel) {}
         }
     }
