@@ -321,20 +321,25 @@ struct VistaHumedad: View {
                 .foregroundStyle(color(max.valor)).minimumScaleFactor(0.7)
             Text(max.nombre).font(.caption2).foregroundStyle(.secondary).lineLimit(1)
             Spacer(minLength: 0)
-            if d.deshum != nil { deshum(d) }
-            Text(e.date, style: .time).font(.system(size: 9)).foregroundStyle(e.vieja ? .orange : .secondary)
+            if d.deshum != nil { deshum(d, conGasto: false) }
+            // gasto del mes y hora en su propia línea (2026-11-21, pedido del dueño: «Espera · 6… · $2.089» salía cortado)
+            HStack(spacing: 4) {
+                if d.deshum != nil, let c = d.clpMes { Text("\(Formato.pesos(c)) mes ·") }
+                Text(e.date, style: .time).foregroundStyle(e.vieja ? .orange : .secondary)
+            }
+            .font(.system(size: 10)).foregroundStyle(.secondary).monospacedDigit().lineLimit(1)
         }
     }
 
     /// Deshumidificador en una línea corta (2026-11-01, pedido del dueño: ícono en vez de texto, gasto del mes, menos
     /// texto). 1.0.7: el estado sale de la clave de sensor.deshumificador_motivo (lo mismo que la app): secando, partiendo,
     /// espera hasta el techo, pausa por ventana, depósito lleno, deshabilitado, de noche, fuga
-    private func deshum(_ d: HumedadSitio) -> some View {
+    private func deshum(_ d: HumedadSitio, conGasto: Bool = true) -> some View {
         let (icono, texto, tono) = Self.estado(d)
         return HStack(spacing: 4) {
             Image(systemName: icono)
             Text(texto)
-            if let c = d.clpMes { Text("· \(Formato.pesos(c))").foregroundStyle(.secondary) }
+            if conGasto, let c = d.clpMes { Text("· \(Formato.pesos(c))").foregroundStyle(.secondary) }
         }
         .font(.caption2).lineLimit(1).minimumScaleFactor(0.7).monospacedDigit()
         .foregroundStyle(tono)
@@ -345,7 +350,7 @@ struct VistaHumedad: View {
         switch d.clave {
         case "secando": return ("dehumidifier.fill", "Secando", .green)
         case "partiendo": return ("dehumidifier", "Partiendo", .green)
-        case "espera": return ("dehumidifier", d.techo.map { "Espera · \(Int($0)) %" } ?? "En espera", .secondary)
+        case "espera": return ("dehumidifier", d.techo.map { "Parte en \(Int($0)) %" } ?? "En espera", .secondary)
         case "pausa": return ("window.vertical.open", "Pausa · ventana", .teal)
         case "deposito": return ("cup.and.saucer.fill", (d.motivo ?? "").hasPrefix("Depósito") ? "Vaciar depósito" : "Revisar desagüe", ambar)
         case "deshabilitado": return ("power", "Deshabilitado", .secondary)

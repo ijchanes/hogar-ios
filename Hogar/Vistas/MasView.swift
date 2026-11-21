@@ -681,23 +681,29 @@ struct ActividadReciente: View {
         }
         let reglas = casa.manifiesto?.actividad?.entidades ?? [:]
         var vanos: [String: (String, Bool)] = [:]   // entidad → (texto, es ventana)
-        for p in casa.manifiesto?.piezas ?? [] { for v in p.vanos { vanos[v.e] = ("\(p.nombreCorto) · \(v.n)", v.tipo == "ventana") } }
-        let mov = ((casa.lista(Dinamica.movimiento) as? [[Any]]) ?? []).compactMap { x -> (String, String)? in
+        for p in casa.manifiesto?.piezas ?? [] { for v in p.vanos { vanos[v.e] = (v.n == p.nombreCorto || v.n.isEmpty ? p.nombreCorto : "\(p.nombreCorto) · \(v.n)", v.tipo == "ventana") } }
+        // movimiento por área (2026-11-21): el nombre de la fila es el área de HA («Hall», no «Presence Multi-Sensor FP300»)
+        let mov = ((casa.lista(Dinamica.movimiento) as? [[Any]]) ?? []).compactMap { x -> (String, (String, String))? in
             guard let id = x[safe: 0] as? String else { return nil }
-            return (id, x[safe: 1] as? String ?? id)
+            let area = x[safe: 4] as? String ?? "", an = x[safe: 5] as? String ?? ""
+            return (id, (area.isEmpty ? id : area, an.isEmpty ? (x[safe: 1] as? String ?? id) : an))
         }
-        let nombresMov = Dictionary(mov, uniquingKeysWith: { a, _ in a })
-        let ids = Array(Set(reglas.keys).union(vanos.keys).union(nombresMov.keys))
+        let areaMov = Dictionary(mov, uniquingKeysWith: { a, _ in a })
+        let social = Set(casa.manifiesto?.actividad?.zona_social ?? [])
+        let personas = casa.manifiesto?.actividad?.personas
+        let ids = Array(Set(reglas.keys).union(vanos.keys))
         let ev = await casa.registro(ids, horas: 24)
+        // el movimiento sin el filtro de rebotes (un FP300 marca presencia 10–20 s: «limpiar» la tomaba por rebote)
+        let evMov = await casa.registro(Array(areaMov.keys) + (personas.map { [$0] } ?? []), horas: 24, limpio: false)
+            .filter { !["unavailable", "unknown"].contains($0.estado) }
         var out: [Fila] = []
+        out += Self.sesionesMovimiento(evMov, areas: areaMov, social: social, personas: personas)
         for e in ev {
             if let r = reglas[e.entidad]?.estados[e.estado], r.count >= 3 {
                 out.append(Fila(cat: reglas[e.entidad]?.cat ?? "", entidad: e.entidad, texto: r[0], icono: r[1], color: r[2], cuando: e.cuando))
             } else if let (n, ventana) = vanos[e.entidad], e.estado == "on" {
                 out.append(Fila(cat: "aperturas", entidad: e.entidad, texto: "\(ventana ? "Se abrió la ventana" : "Se abrió la puerta") · \(n)",
                                 icono: ventana ? "mdi:window-open-variant" : "mdi:door-open", color: "orange", cuando: e.cuando))
-            } else if let n = nombresMov[e.entidad], e.estado == "on" {
-                out.append(Fila(cat: "movimiento", entidad: e.entidad, texto: "Movimiento · \(n)", icono: "mdi:motion-sensor", color: "amber", cuando: e.cuando))
             }
         }
         let ordenadas = out.sorted { $0.cuando > $1.cuando }
@@ -710,6 +716,52 @@ struct ActividadReciente: View {
         }
         filas = limpias
         cargado = true
+    }
+}
+
+extension ActividadReciente {
+    /// Movimiento sin «flood» (2026-11-21, pedido del dueño: en Marbella se vive en cocina-comedor-living y la Actividad era
+    /// una lista de «Movimiento · …»). Por área de HA (varios sensores de la misma área = uno):
+    /// - una fila por visita: empieza con movimiento tras ≥ 30 min sin nada en esa área; dice cuánto duró
+    /// - con gente en casa (personas_en_casa > 0 en ese momento), la zona social no sale
+    /// - con la casa vacía sale siempre, aunque sea la zona social (seguridad), en rojo
+    static func sesionesMovimiento(_ ev: [Casa.Evento], areas: [String: (String, String)], social: Set<String>,
+                                   personas: String?) -> [Fila] {
+        let pausa: TimeInterval = 30 * 60
+        let asc = ev.sorted { $0.cuando < $1.cuando }
+        // personas en casa a lo largo del tiempo (si el registro no trae cambios en 24 h, se usa «hay gente»)
+        let cambiosPersonas = asc.filter { $0.entidad == personas }.map { ($0.cuando, Int(Double($0.estado) ?? 1)) }
+        func gente(_ t: Date) -> Bool {
+            var n = cambiosPersonas.first.map { _ in 1 } ?? 1
+            for (c, v) in cambiosPersonas where c <= t { n = v }
+            return n > 0
+        }
+        struct Sesion { var inicio: Date; var fin: Date; let area: String; let nombre: String; let vacia: Bool; let entidad: String }
+        var abiertas: [String: Sesion] = [:]
+        var hechas: [Sesion] = []
+        for e in asc {
+            guard let (area, nombre) = areas[e.entidad] else { continue }
+            if var s = abiertas[area] {
+                if e.estado == "on" && e.cuando.timeIntervalSince(s.fin) >= pausa {
+                    hechas.append(s)
+                    abiertas[area] = Sesion(inicio: e.cuando, fin: e.cuando, area: area, nombre: nombre, vacia: !gente(e.cuando), entidad: e.entidad)
+                } else {
+                    s.fin = max(s.fin, e.cuando)
+                    abiertas[area] = s
+                }
+            } else if e.estado == "on" {
+                abiertas[area] = Sesion(inicio: e.cuando, fin: e.cuando, area: area, nombre: nombre, vacia: !gente(e.cuando), entidad: e.entidad)
+            }
+        }
+        hechas += abiertas.values
+        return hechas.compactMap { s in
+            if !s.vacia && social.contains(s.area) { return nil }
+            let min = Int(s.fin.timeIntervalSince(s.inicio) / 60)
+            let dur = min >= 1 ? " · \(min) min" : ""
+            return Fila(cat: "movimiento", entidad: s.entidad,
+                        texto: s.vacia ? "Movimiento con la casa vacía · \(s.nombre)\(dur)" : "Movimiento · \(s.nombre)\(dur)",
+                        icono: "mdi:motion-sensor", color: s.vacia ? "red" : "amber", cuando: s.inicio)
+        }
     }
 }
 

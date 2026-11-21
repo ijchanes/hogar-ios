@@ -28,6 +28,16 @@ de verdad, no un envoltorio web). Distribución: Apple Developer Program → ins
   y sus controles por dominio; las fichas con `hogar_detalle` abren sus pestañas del web
 - Inicio nativo: saludo, fecha, familia (foto, en casa o fuera y desde cuándo), clima con pronóstico de 5 días
 
+## v1.0.8 (2026-11-21) — Humedad en el inicio, Actividad sin «flood» de movimiento, calefacción real
+- **Humedad** (bloque nuevo del inicio, tras el auto; solo sitios con deshumidificador): cifra de control, banda apaga–parte
+  del programa con marcador, estado en palabras y gasto del mes; chips con las otras piezas. Toca → detalle del deshumidificador
+- **Actividad · movimiento:** por área de HA (sin «Presencia pieza X» ni nombres crudos), una fila por visita (≥ 30 min sin
+  movimiento en esa área) con su duración; con gente en casa no sale la zona social (living, cocina, comedor:
+  `actividad.zona_social` del manifiesto); con la casa vacía sale todo en rojo
+- **Calefacción:** `Climatizacion.pideCalor` (Tado X sin hvac_action = modo heat y bajo la consigna); ficha «Calentando»
+  con llama solo si la caldera quema (`quemando`), si no «Pide calor»
+- **Widget Humedad:** «Parte en 68 %» y el gasto del mes en su propia línea (antes «Espera · 6…» cortado)
+
 ## v1.0.7 (2026-11-21) — Deshumidificador: programa según cómo está conectado
 
 - El detalle del deshumidificador de Marbella trae el **programa**: **Desagüe** (en el hall con la manguera), **Depósito**

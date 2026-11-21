@@ -272,6 +272,9 @@ struct Manifiesto: Decodable {
         let deshum_bloqueo: String?   // input_boolean del bloqueo por fuga (2026-11-21, botón Rearmar)
         // programa (desagüe / depósito / deshabilitado), depósito lleno y pausa por ventana (2026-11-21, ≥ 1.0.7)
         let deshum_programa, deshum_deposito, deshum_pausa: String?
+        // banda de humedad del inicio (2026-11-21, ≥ 1.0.8): motivo (atributo clave), control (atributo pieza), techo
+        // (atributo meta = donde apaga) y kWh del mes
+        let deshum_motivo, deshum_control, deshum_techo, deshum_kwh_mes: String?
         let estacion: [String: String]?   // WeatherFlow: temp, hum, viento, rafaga, lluvia, intensidad, uv, rayos…
         struct Wallbox: Decodable {
             let p: String
@@ -308,6 +311,10 @@ struct Manifiesto: Decodable {
         let avisos: String?
         /// 2026-11-13: expresiones (sin distinguir mayúsculas) de avisos viejos y verbosos que la pestaña Avisos esconde
         let ocultar: [String]?
+        /// 2026-11-21: áreas de HA de la zona social (living, cocina, comedor) y el sensor de personas en casa: con gente en
+        /// casa el movimiento de esas áreas no sale y el resto sale como una fila por visita
+        let zona_social: [String]?
+        let personas: String?
         /// estado → [texto, ícono, color]
         struct Regla: Decodable { let cat: String; let estados: [String: [String]] }
     }

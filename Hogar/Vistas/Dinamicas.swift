@@ -15,9 +15,11 @@ enum Dinamica {
     static let movimiento = """
     {% set ns = namespace(l=[]) %}{% for s in states.binary_sensor | selectattr('attributes.device_class', 'defined') \
     | selectattr('attributes.device_class', 'in', ['motion', 'occupancy', 'presence']) \
-    | rejectattr('state', 'eq', 'unavailable') | rejectattr('entity_id', 'search', 'iphone') %}\
+    | rejectattr('state', 'eq', 'unavailable') | rejectattr('entity_id', 'search', 'iphone') \
+    | rejectattr('entity_id', 'search', 'presencia_pieza_|alguien_en_casa|doorbell|_presence') %}\
     {% set ns.l = ns.l + [[s.entity_id, s.name | replace(' Occupancy', '') | replace(' Motion', ''), s.state, \
-    as_timestamp(s.last_changed)]] %}{% endfor %}{{ ns.l | sort(attribute=3, reverse=true) | tojson }}
+    as_timestamp(s.last_changed), area_id(s.entity_id) or '', area_name(s.entity_id) or '']] %}{% endfor %}\
+    {{ ns.l | sort(attribute=3, reverse=true) | tojson }}
     """
 
 
