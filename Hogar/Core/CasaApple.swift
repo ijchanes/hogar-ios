@@ -18,6 +18,8 @@ final class CasaApple: NSObject {
     struct Tabla: Decodable {
         let casa: String
         let accesorios: [Fila]
+        /// habitación → otros nombres con que puede existir en Casa: se juntan en una sola (2026-11-22)
+        let alias: [String: [String]]?
         struct Fila: Decodable { let accesorio: String; let habitacion: String; let nombre: String?; let serie: String? }
     }
 
@@ -41,7 +43,28 @@ final class CasaApple: NSObject {
         for f in t.accesorios {
             if let ya = filas[f.accesorio], ya.habitacion != f.habitacion { ambiguos.insert(f.accesorio) } else { filas[f.accesorio] = f }
         }
-        var movidos = 0, renombrados = 0, nuevas = 0, fallas = 0
+        var movidos = 0, renombrados = 0, nuevas = 0, fallas = 0, juntadas = 0
+        // 1) habitaciones equivalentes («Antonia» y «Dormitorio Antonia») → una sola con el nombre de Hogar: la que ya existe se
+        // renombra, lo que haya en las demás (también lo que no viene de HA) se mueve allí y la vacía se borra
+        let norm = { (x: String) in x.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: .current) }
+        for hab in Set(t.accesorios.map(\.habitacion)) {
+            let nombres = Set(([hab] + (t.alias?[hab] ?? [])).map(norm))
+            let candidatas = casa.rooms.filter { nombres.contains(norm($0.name)) }
+            guard !candidatas.isEmpty else { continue }
+            let destino = candidatas.first { norm($0.name) == norm(hab) }
+                ?? candidatas.max { $0.accessories.count < $1.accessories.count }!
+            if destino.name != hab {
+                do { try await destino.updateName(hab) } catch { fallas += 1 }
+            }
+            for r in candidatas where r.uniqueIdentifier != destino.uniqueIdentifier {
+                for a in r.accessories {
+                    do { try await casa.assignAccessory(a, to: destino); movidos += 1 } catch { fallas += 1 }
+                }
+                if r.accessories.isEmpty {
+                    do { try await casa.removeRoom(r); juntadas += 1 } catch { fallas += 1 }
+                }
+            }
+        }
         // 2026-11-22: primero por el número de serie (el puente Matter pone el entity_id, cortado a 32), que no cambia al renombrar
         // ni cuando Casa agrega « 2» a un nombre repetido; si no hay serie, por el nombre sin ese sufijo
         let porSerie = Dictionary(t.accesorios.compactMap { f in f.serie.map { ($0, f) } }, uniquingKeysWith: { a, _ in a })
@@ -49,7 +72,7 @@ final class CasaApple: NSObject {
             let limpio = acc.name.replacingOccurrences(of: #" \d+$"#, with: "", options: .regularExpression)
             let porNombre = [acc.name, limpio].lazy.compactMap { n in ambiguos.contains(n) ? nil : filas[n] }.first
             guard let f = Self.serie(acc).flatMap({ porSerie[$0] }) ?? porNombre else { continue }
-            var pieza = casa.rooms.first { $0.name == f.habitacion }
+            var pieza = casa.rooms.first { norm($0.name) == norm(f.habitacion) }
             if pieza == nil {
                 do { pieza = try await casa.addRoom(named: f.habitacion); nuevas += 1 } catch { fallas += 1; continue }
             }
@@ -61,6 +84,7 @@ final class CasaApple: NSObject {
             }
         }
         estado = "\(casa.name): \(movidos) movidos, \(renombrados) renombrados, \(nuevas) habitaciones nuevas"
+            + (juntadas > 0 ? ", \(juntadas) habitaciones repetidas juntadas" : "")
             + (ambiguos.isEmpty ? "" : ", \(ambiguos.count) nombres repetidos sin tocar")
             + (fallas > 0 ? ", \(fallas) fallas" : "") + "."
     }

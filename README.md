@@ -28,6 +28,11 @@ de verdad, no un envoltorio web). Distribución: Apple Developer Program → ins
   y sus controles por dominio; las fichas con `hogar_detalle` abren sus pestañas del web
 - Inicio nativo: saludo, fecha, familia (foto, en casa o fuera y desde cuándo), clima con pronóstico de 5 días
 
+## v1.0.24 (2026-11-22) — Casa de Apple sin habitaciones repetidas
+- «Ordenar Casa de Apple» junta las habitaciones equivalentes (`alias` de casa.json: nombre corto de la pieza, área de HA; p. ej.
+  «Antonia» y «Dormitorio Antonia», «Comedor» en «Living y comedor»): renombra la que ya existe al nombre de Hogar, mueve allí
+  todo lo de las otras (también lo que no viene de HA) y borra las vacías. Nombres comparados sin mayúsculas ni tildes
+
 ## v1.0.23 (2026-11-22) — Donas completas
 - Dona de `hogar-fichas` (consumo por habitación, por pieza, luces…): lo que el total tiene y los medidores no se llama **«Sin medir»**
   y va ordenado con el resto (antes «Sin asignar» se agregaba al final y el límite de 8 filas lo dejaba fuera: un gris enorme sin
