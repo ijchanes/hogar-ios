@@ -488,6 +488,7 @@ struct DeshumidificadorNativoView: View {
 
                     // por qué está (o no) secando (1.0.7, pedido del dueño): sensor.deshumificador_motivo de HA
                     MotivoDeshum()
+                    ImpulsoDeshum()
 
                     // Valores principales: Humedad actual vs Meta
                     HStack(alignment: .lastTextBaseline, spacing: 16) {
@@ -767,6 +768,7 @@ struct DeshumidificadorEquipoCard: View {
                 }
 
                 MotivoDeshum()
+                ImpulsoDeshum()
                 BloqueoFugaDeshum(compacto: true)
                 if let hum {
                     HStack {
@@ -793,7 +795,8 @@ enum ProgramaDeshum: String, CaseIterable, Identifiable {
     static let idDeposito = "binary_sensor.deshumificador_deposito_lleno"
     static let idPausa = "binary_sensor.deshumificador_pausa_ventana"
     static let idMotivo = "sensor.deshumificador_motivo"
-    static let ids = [idPrograma, idDeposito, idPausa, idMotivo]
+    static let idImpulso = "input_boolean.deshumificador_impulso"
+    static let ids = [idPrograma, idDeposito, idPausa, idMotivo, idImpulso]
     var corto: String { switch self { case .desague: "Desagüe"; case .deposito: "Depósito"; case .deshabilitado: "Deshabilitado" } }
     var descripcion: String {
         switch self {
@@ -803,6 +806,41 @@ enum ProgramaDeshum: String, CaseIterable, Identifiable {
         }
     }
     @MainActor static func actual(_ casa: Casa) -> ProgramaDeshum? { casa.e(idPrograma).flatMap { ProgramaDeshum(rawValue: $0.estado) } }
+}
+
+/// Impulso manual (2026-11-21, pedido del dueño: «si está pegado en 67 % y quiero que baje, lo pueda lanzar»): seca ahora hasta
+/// la meta aunque no llegue al techo y vuelve solo a lo normal (`input_boolean.deshumificador_impulso`, automatización
+/// «Impulso» de ha_automations/marbella_deshumidificador_apply.py). Solo aparece si sirve: sobre la meta y con el compresor parado.
+struct ImpulsoDeshum: View {
+    @Environment(Casa.self) private var casa
+    @State private var enviado = false
+    var body: some View {
+        let activo = casa.e(ProgramaDeshum.idImpulso)?.estado == "on"
+        let meta = casa.e("humidifier.deshumificador_marbella")?.num("humidity")
+        let hum = casa.e("sensor.humedad_promedio_humedas")?.numero
+        let clave = casa.e(ProgramaDeshum.idMotivo)?.texto("clave") ?? ""
+        let sirve = ["espera", "noche"].contains(clave) && (hum ?? 0) > (meta ?? 100)
+        Group {
+            if activo || sirve, let meta, casa.e(ProgramaDeshum.idImpulso) != nil {
+                Button {
+                    enviado = true
+                    casa.servicio("input_boolean", activo ? "turn_off" : "turn_on", entidad: ProgramaDeshum.idImpulso)
+                    Task { try? await Task.sleep(for: .seconds(6)); enviado = false }
+                } label: {
+                    HStack(spacing: 6) {
+                        Image(systemName: activo ? "stop.fill" : "bolt.fill")
+                        Text(activo ? "Detener impulso" : "Impulso · secar hasta \(Int(meta)) %")
+                        Spacer(minLength: 0)
+                        if enviado { ProgressView().controlSize(.mini) }
+                    }
+                    .font(.subheadline.weight(.semibold)).padding(.horizontal, 12).padding(.vertical, 8)
+                }
+                .buttonStyle(.bordered).tint(activo ? .secondary : Color.hogar("blue"))
+                .disabled(enviado)
+            }
+        }
+        .onChange(of: activo) { _, _ in enviado = false }
+    }
 }
 
 /// La frase de HA que explica el estado: secando, en espera (a cuánto parte), pausa por ventana, depósito lleno, de noche…
@@ -826,6 +864,7 @@ struct MotivoDeshum: View {
         case "deposito": ("cup.and.saucer.fill", Color.hogar("amber"))
         case "pausa": ("window.vertical.open", Color.hogar("teal"))
         case "secando", "partiendo": ("humidity.fill", Color.hogar("blue"))
+        case "impulso": ("bolt.fill", Color.hogar("blue"))
         case "noche": ("moon.fill", Color.secondary)
         case "deshabilitado", "apagado": ("power", Color.secondary)
         default: ("clock", Color.hogar("teal"))

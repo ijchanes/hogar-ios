@@ -58,6 +58,7 @@ struct HumedadBanda: View {
         switch clave {
         case "secando": return ("mdi:air-humidifier", "Secando", .green)
         case "partiendo": return ("mdi:air-humidifier", "Partiendo", .green)
+        case "impulso": return ("mdi:lightning-bolt", "Impulso", .green)
         case "espera": return ("mdi:pause-circle-outline", "En espera", .secondary)
         case "pausa": return ("mdi:window-open-variant", "En pausa · ventana abierta", .teal)
         case "deposito":
