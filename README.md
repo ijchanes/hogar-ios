@@ -28,6 +28,11 @@ de verdad, no un envoltorio web). Distribución: Apple Developer Program → ins
   y sus controles por dominio; las fichas con `hogar_detalle` abren sus pestañas del web
 - Inicio nativo: saludo, fecha, familia (foto, en casa o fuera y desde cuándo), clima con pronóstico de 5 días
 
+## v1.2.1 (2026-11-22) — Energía: los datos del sitio que se está viendo
+- La 1.2.0 cargaba los datos de Consumos una sola vez para las cinco pestañas y **no los volvía a cargar al cambiar de
+  casa**: en Terralta se veían la luz y los equipos de Marbella ($33.736, 66 % sin medir, sin Infraestructura). Ahora
+  `ConsumosDatos` recuerda su sitio y se recarga al cambiarlo (y descarta una carga que termina después del cambio)
+
 ## v1.2.0 (2026-11-22) — Toda Energía en el idioma de Consumos; vidrio en toda la app
 - **Depto, Total, Wallbox e Infra nativas** (`EnergiaNativa.swift`), con la forma de Consumos: cifra grande (`Heroe`) +
   barra de partes en los colores de los rubros + tres `MiniCifra` + filas `FilaDato` (círculo de color, cifra, %, barra).

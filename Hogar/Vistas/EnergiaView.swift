@@ -353,8 +353,9 @@ struct EnergiaTab: View {
                     if let c = casa.manifiesto?.consumos { datos.cargado = false; await datos.cargar(casa, c) }
                 }
                 .navigationTitle("Energía")
-                .task(id: casa.fase == .conectada) {
-                    guard casa.fase == .conectada, let c = casa.manifiesto?.consumos, !datos.cargado else { return }
+                .task(id: "\(casa.sitio)|\(casa.fase == .conectada)") {
+                    guard casa.fase == .conectada, let c = casa.manifiesto?.consumos,
+                          !datos.cargado || datos.sitio != "\(casa.sitio)" else { return }
                     await datos.cargar(casa, c)
                 }
             }

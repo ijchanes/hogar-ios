@@ -21,9 +21,13 @@ import Charts
     var precioActual = 185.0
     var inicioCarga = Date()
     var cargado = false
+    /// sitio de los datos cargados (1.2.1): al cambiar de casa se cargan de nuevo (en la 1.2.0 quedaban los del otro sitio)
+    var sitio: String?
     static let conCiclos: Set<String> = ["lavado", "secado", "planchado"]
 
     func cargar(_ casa: Casa, _ c: Manifiesto.Consumos) async {
+        let clave = "\(casa.sitio)"
+        if sitio != clave { cargado = false; porEquipo = [:]; luzClp = [:]; wallboxClp = [:]; wallboxKwh = [:]; deptoKwh = [:] }
         let ahora = Date()
         // 2026-11-22: desde el inicio del mes anterior (o 35 días si es antes): con 35 días fijos «el mes anterior a la misma
         // fecha» quedaba con 5 días de datos y todas las flechas salían ▲ 300-400 %
@@ -79,7 +83,9 @@ import Charts
             }
             out[q.id] = h
         }
+        guard "\(casa.sitio)" == clave else { return }   // cambió de casa mientras cargaba: la otra carga manda
         porEquipo = out
+        sitio = clave
         cargado = true
     }
 
@@ -336,9 +342,9 @@ struct ConsumosView: View {
                     .environment(casa)
                 }
             }
-            .task(id: casa.fase == .conectada) {
+            .task(id: "\(casa.sitio)|\(casa.fase == .conectada)") {
                 guard casa.fase == .conectada else { return }
-                if !datos.cargado { await datos.cargar(casa, c) }
+                if !datos.cargado || datos.sitio != "\(casa.sitio)" { await datos.cargar(casa, c) }
                 // DEBUG (capturas): HOGAR_FILTRO=cat:<id> abre esa categoría
                 if let f = ProcessInfo.processInfo.environment["HOGAR_FILTRO"], f.hasPrefix("cat:"), detalle == nil { let k = String(f.dropFirst(4))
                     detalle = cats.first { $0.id == k }
