@@ -559,6 +559,11 @@ struct DeshumidificadorNativoView: View {
 
                     Divider()
 
+                    // potencia en vivo (2026-11-21, pedido del dueño: «una parte sencilla con live watts»): la cifra del enchufe,
+                    // qué la explica y la última hora en una línea
+                    PotenciaVivaDeshum(watts: pot, enchufe: casa.e(ProgramaDeshum.idEnchufe)?.estado == "on",
+                                       historia: (datosPotencia ?? []).filter { $0.t > Date().addingTimeInterval(-3600) })
+
                     // Grilla de métricas de hoy y del mes
                     GrillaFichas {   // 0.78: fichas horizontales, 2 por fila
                         boton(.horas) { metricaMini("Compresor", String(format: "%.1f h", horas), "mdi:clock-outline", .blue) }
@@ -690,7 +695,7 @@ struct DeshumidificadorNativoView: View {
                 }
             }
         }
-        .task { await casa.suscribirExtra(["sensor.deshumificador_techo", idHum, BloqueoFugaDeshum.idBloqueo, BloqueoFugaDeshum.idFuga]
+        .task { await casa.suscribirExtra(["sensor.deshumificador_techo", idHum, idPot, ProgramaDeshum.idEnchufe, BloqueoFugaDeshum.idBloqueo, BloqueoFugaDeshum.idFuga]
                                           + ProgramaDeshum.ids) }
         .sheet(item: $detalle) { m in
             NavigationStack { DeshumDetalle(metrica: m).toolbar { Button("Listo") { detalle = nil } } }
@@ -796,6 +801,7 @@ enum ProgramaDeshum: String, CaseIterable, Identifiable {
     static let idPausa = "binary_sensor.deshumificador_pausa_ventana"
     static let idMotivo = "sensor.deshumificador_motivo"
     static let idImpulso = "input_boolean.deshumificador_impulso"
+    static let idEnchufe = "switch.smart_switch"
     static let ids = [idPrograma, idDeposito, idPausa, idMotivo, idImpulso]
     var corto: String { switch self { case .desague: "Desagüe"; case .deposito: "Depósito"; case .deshabilitado: "Deshabilitado" } }
     var descripcion: String {
@@ -840,6 +846,48 @@ struct ImpulsoDeshum: View {
             }
         }
         .onChange(of: activo) { _, _ in enviado = false }
+    }
+}
+
+/// Potencia del deshumidificador en vivo: watts grandes, qué los explica (compresor ~530–590 W; al partir ~55 W solo el
+/// ventilador; enchufe apagado = 0) y la última hora como línea escalonada con el valor de ahora al final.
+struct PotenciaVivaDeshum: View {
+    let watts: Double
+    let enchufe: Bool
+    let historia: [Casa.Punto]
+    var body: some View {
+        let (texto, color): (String, Color) = !enchufe ? ("Enchufe apagado", .secondary)
+            : watts > 100 ? ("Compresor", Color.hogar("blue"))
+            : watts > 20 ? ("Ventilador · partiendo", Color.hogar("teal"))
+            : ("Enchufe encendido · sin consumo", Color.hogar("amber"))
+        let puntos = historia.map { ($0.t, $0.v) } + [(Date(), watts)]
+        HStack(alignment: .center, spacing: 12) {
+            VStack(alignment: .leading, spacing: 1) {
+                HStack(alignment: .firstTextBaseline, spacing: 3) {
+                    Image(systemName: "bolt.fill").font(.caption).foregroundStyle(color)
+                    Text("\(Int(watts.rounded()))").font(.system(size: 26, weight: .semibold, design: .rounded))
+                        .monospacedDigit().contentTransition(.numericText()).animation(.default, value: watts)
+                    Text("W").font(.subheadline.weight(.medium)).foregroundStyle(.secondary)
+                }
+                Text(texto).font(.caption).foregroundStyle(color).lineLimit(1)
+            }
+            .fixedSize()
+            Chart {
+                ForEach(Array(puntos.enumerated()), id: \.offset) { _, p in
+                    AreaMark(x: .value("Hora", p.0), y: .value("W", p.1))
+                        .interpolationMethod(.stepEnd)
+                        .foregroundStyle(LinearGradient(colors: [color.opacity(0.3), color.opacity(0.02)], startPoint: .top, endPoint: .bottom))
+                    LineMark(x: .value("Hora", p.0), y: .value("W", p.1))
+                        .interpolationMethod(.stepEnd).foregroundStyle(color).lineStyle(StrokeStyle(lineWidth: 1.5))
+                }
+            }
+            .chartXScale(domain: Date().addingTimeInterval(-3600)...Date())
+            .chartYScale(domain: 0...max(650, (puntos.map(\.1).max() ?? 0) * 1.1))
+            .chartXAxis(.hidden).chartYAxis(.hidden)
+            .frame(height: 40)
+            .overlay(alignment: .bottomTrailing) { Text("última hora").font(.caption2).foregroundStyle(.tertiary).offset(y: 12) }
+        }
+        .padding(.bottom, 6)
     }
 }
 

@@ -55,6 +55,7 @@ struct DetalleInteligente: View {
         } else if entidad.hasPrefix("humidifier.") && entidad.contains("deshum") {
             NavigationStack {
                 ScrollView { DeshumidificadorNativoView().padding() }
+                    .defaultScrollAnchor(ProcessInfo.processInfo.environment["HOGAR_ABAJO"] == "1" ? .center : nil)   // DEBUG (capturas)
                     .background(Color(uiColor: .systemGroupedBackground))
                     .navigationTitle("Deshumidificador").navigationBarTitleDisplayMode(.inline)
                     .toolbar { Button("Listo") { cerrar() } }
