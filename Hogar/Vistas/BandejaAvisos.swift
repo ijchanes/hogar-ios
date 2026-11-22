@@ -117,12 +117,12 @@ struct LectorAviso: View {
                                 Label(anotado ? "Anotado" : pl.accionRiego, systemImage: anotado ? "checkmark" : "drop.fill")
                                     .font(.headline).frame(maxWidth: .infinity).padding(.vertical, 6)
                             }
-                            .buttonStyle(.borderedProminent).tint(Color.hogar("blue")).disabled(anotado)
+                            .botonVidrio(true).tint(Color.hogar("blue")).disabled(anotado)
                             Button { verPlanta = pl } label: {
                                 Label("Ver \(pl.articulo == "del" ? "el" : "la") \(pl.nombre.lowercased())", systemImage: "leaf")
                                     .frame(maxWidth: .infinity).padding(.vertical, 4)
                             }
-                            .buttonStyle(.bordered)
+                            .botonVidrio()
                         }
                         .padding(.top, 4)
                     }

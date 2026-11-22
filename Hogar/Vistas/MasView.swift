@@ -93,7 +93,7 @@ struct LucesView: View {
                         Spacer()
                         if !prendidas.isEmpty {
                             Button { apagarTodas = true } label: { Label("Apagar todas", systemImage: "lightbulb.slash").font(.subheadline.weight(.semibold)) }
-                                .buttonStyle(.bordered).tint(.hogar("amber")).controlSize(.small)
+                                .botonVidrio().tint(.hogar("amber")).controlSize(.small)
                         }
                     }
                 }
@@ -419,7 +419,7 @@ struct ActividadView: View {
         let reglas = casa.manifiesto?.actividad?.entidades ?? [:]
         let cats = Array(Set(reglas.values.map(\.cat))).filter { casa.muestra($0) }.sorted()
         List {
-            Picker("", selection: $avisos) { Text("Eventos").tag(false); Text("Avisos").tag(true) }.pickerStyle(.segmented)
+            SelectorVidrio(opciones: [(false, "Eventos"), (true, "Avisos")], seleccion: $avisos)
             if !avisos {
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack {
@@ -488,7 +488,7 @@ struct ActividadView: View {
     }
 
     private func chip(_ t: String, _ c: String?) -> some View {
-        Button(t) { filtro = c }.buttonStyle(.bordered).tint(filtro == c ? .accentColor : .secondary).font(.caption)
+        Button(t) { filtro = c }.botonVidrio().tint(filtro == c ? .accentColor : .secondary).font(.caption)
     }
 
     static func nombreCat(_ c: String) -> String {
@@ -554,11 +554,7 @@ struct ActividadReciente: View {
             HStack {
                 Text("Actividad").font(.title3.weight(.semibold))
                 Spacer()
-                Picker("", selection: $verAvisos.animation(.easeInOut(duration: 0.25))) {
-                    Text("Eventos").tag(false)
-                    Text(activas.isEmpty ? "Avisos" : "Avisos · \(activas.count)").tag(true)
-                }
-                .pickerStyle(.segmented)
+                SelectorVidrio(opciones: [(false, "Eventos"), (true, activas.isEmpty ? "Avisos" : "Avisos · \(activas.count)")], seleccion: $verAvisos.animation(.easeInOut(duration: 0.25)))
                 .frame(width: 200)
                 Button { ajustes = true } label: { Image(systemName: "gearshape").foregroundStyle(.secondary) }
                     .accessibilityLabel("Qué mostrar en Actividad")
@@ -985,7 +981,7 @@ struct ControlCarga: View {
         Button(action: accion) {
             Label(titulo, systemImage: simbolo).font(.footnote.weight(.semibold)).lineLimit(1).fixedSize()
         }
-        .buttonStyle(.bordered).tint(color).controlSize(.small)
+        .botonVidrio().tint(color).controlSize(.small)
         .disabled(ocupado)
     }
 }

@@ -612,9 +612,9 @@ enum NombreRango {
 
 /// Selector de pestañas de las secciones (2026-11-22, pedido del dueño: «usa más el efecto glass, los botones están feos»):
 /// cápsulas en una franja de vidrio; la elegida, vidrio interactivo teñido que se desliza. iOS < 26: material.
-struct SelectorVidrio: View {
-    let opciones: [(String, String)]   // (tag, texto)
-    @Binding var seleccion: String
+struct SelectorVidrio<T: Hashable>: View {
+    let opciones: [(T, String)]   // (tag, texto)
+    @Binding var seleccion: T
     @Namespace private var ns
 
     var body: some View {
@@ -624,11 +624,12 @@ struct SelectorVidrio: View {
                 Button {
                     withAnimation(.spring(response: 0.32, dampingFraction: 0.82)) { seleccion = op.0 }
                 } label: {
+                    // mismo tamaño en todas (con 5 pestañas la letra baja un punto: «Consumos» se achicaba sola)
                     Text(op.1)
-                        .font(.subheadline.weight(on ? .semibold : .medium))
+                        .font((opciones.count >= 5 ? Font.footnote : Font.subheadline).weight(.semibold))
                         .foregroundStyle(on ? Color.primary : Color.secondary)
-                        .lineLimit(1).minimumScaleFactor(0.75)
-                        .padding(.vertical, 8).padding(.horizontal, 6)
+                        .lineLimit(1).minimumScaleFactor(0.9)
+                        .padding(.vertical, 8).padding(.horizontal, 3)
                         .frame(maxWidth: .infinity)
                         .background {
                             if on { Self.pastilla.matchedGeometryEffect(id: "sel", in: ns) }
@@ -637,6 +638,7 @@ struct SelectorVidrio: View {
                 }
                 .buttonStyle(.plain)
                 .sensoryFeedback(.selection, trigger: on)
+                .accessibilityAddTraits(on ? .isSelected : [])
             }
         }
         .padding(4)
@@ -659,4 +661,22 @@ struct SelectorVidrio: View {
                 .overlay(Capsule().strokeBorder(Color.white.opacity(0.18), lineWidth: 0.5))
         }
     }
+}
+
+
+/// Botones con efecto vidrio en toda la app (1.2.0): `.botonVidrio()` = .glass, `.botonVidrio(true)` = .glassProminent
+/// (la acción principal); iOS < 26: bordered / borderedProminent.
+struct BotonVidrio: ViewModifier {
+    var prominente = false
+    func body(content: Content) -> some View {
+        if #available(iOS 26.0, *) {
+            if prominente { content.buttonStyle(.glassProminent) } else { content.buttonStyle(.glass) }
+        } else {
+            if prominente { content.botonVidrio(true) } else { content.botonVidrio() }
+        }
+    }
+}
+
+extension View {
+    func botonVidrio(_ prominente: Bool = false) -> some View { modifier(BotonVidrio(prominente: prominente)) }
 }

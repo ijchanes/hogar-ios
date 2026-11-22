@@ -310,10 +310,7 @@ struct AutoDetalle: View {
                 let l = LecturaAuto(a, casa)
                 VStack(alignment: .leading, spacing: 16) {
                     if casa.autos.count > 1 {
-                        Picker("Auto", selection: Binding(get: { casa.auto?.id ?? "" }, set: { casa.autoSel = $0 })) {
-                            ForEach(casa.autos, id: \.nombre) { Text($0.corto ?? $0.nombre).tag($0.id ?? "") }
-                        }
-                        .pickerStyle(.segmented)
+                        SelectorVidrio(opciones: casa.autos.map { ($0.id ?? "", $0.corto ?? $0.nombre) }, seleccion: Binding(get: { casa.auto?.id ?? "" }, set: { casa.autoSel = $0 }))
                     }
                     // DEBUG (capturas): con HOGAR_BLOQUE la tarjeta del auto no se dibuja (para ver el bloque entero)
                     if (ProcessInfo.processInfo.environment["HOGAR_BLOQUE"] ?? "").isEmpty {
@@ -607,8 +604,7 @@ struct MapaRecorridos: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             EncabezadoSeccion(titulo: "Recorridos", icono: "mdi:map-outline") {
-                Picker("", selection: $rango) { ForEach(rangos.indices, id: \.self) { Text(rangos[$0].0).tag($0) } }
-                    .pickerStyle(.segmented).fixedSize()
+                SelectorVidrio(opciones: rangos.indices.map { ($0, rangos[$0].0) }, seleccion: $rango).fixedSize()
             }
             Map(position: $posicion) {
                 ForEach(tramos.indices, id: \.self) { i in
@@ -708,8 +704,7 @@ struct GraficoAuto: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             EncabezadoSeccion(titulo: series.first?.1 == "Combustible" ? "Combustible" : "Batería", icono: "mdi:chart-line") {
-                Picker("", selection: $rango) { ForEach(rangos.indices, id: \.self) { Text(rangos[$0].0).tag($0) } }
-                    .pickerStyle(.segmented).fixedSize()
+                SelectorVidrio(opciones: rangos.indices.map { ($0, rangos[$0].0) }, seleccion: $rango).fixedSize()
             }
             ForEach(series.indices, id: \.self) { i in
                 let s = series[i]
@@ -963,7 +958,7 @@ struct AlertasAuto: View {
                 descartadas = (ids.union([id])).sorted().joined(separator: ",")
                 Task { await EnVivo.shared.descartarNivel(id) }   // también la quita de la pantalla de bloqueo
             }
-                .font(.subheadline.weight(.semibold)).buttonStyle(.bordered).tint(color)
+                .font(.subheadline.weight(.semibold)).botonVidrio().tint(color)
         }
         .padding(12)
         .background(color.opacity(0.14), in: RoundedRectangle(cornerRadius: 16, style: .continuous))

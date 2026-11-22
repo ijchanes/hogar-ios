@@ -645,13 +645,10 @@ struct MenuLateralPared: View {
                     }
                     .buttonStyle(.tocable)
                 }
-                Picker("Sitio", selection: Binding(get: { casa.sitio }, set: { s in
+                SelectorVidrio(opciones: Sitio.todos.map { ($0, $0.nombre) }, seleccion: Binding(get: { casa.sitio }, set: { s in
                     abierto = false
                     PanelLateral.shared.cerrar(animado: false) { Task { await casa.cambiarSitio(s) } }
-                })) {
-                    ForEach(Sitio.todos) { Text($0.nombre).tag($0) }
-                }
-                .pickerStyle(.segmented)
+                }))
                 ScrollView {
                     VStack(spacing: 4) {
                         fila(Destino(id: "casa", nombre: "Casa", icono: "mdi:home-outline"))

@@ -100,10 +100,7 @@ struct CargasAuto: View {
             activa
             Tarjeta(padding: 12) {
                 VStack(alignment: .leading, spacing: 12) {
-                    Picker("Período", selection: $periodo) {
-                        Text("Día").tag("dia"); Text("Mes").tag("mes"); Text("Año").tag("anio")
-                    }
-                    .pickerStyle(.segmented)
+                    SelectorVidrio(opciones: [("dia", "Día"), ("mes", "Mes"), ("anio", "Año")], seleccion: $periodo)
                     .onChange(of: periodo) { desplazar = 0 }
                     HStack {
                         Button { desplazar -= 1 } label: { Image(systemName: "chevron.left") }

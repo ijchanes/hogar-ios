@@ -28,6 +28,17 @@ de verdad, no un envoltorio web). Distribución: Apple Developer Program → ins
   y sus controles por dominio; las fichas con `hogar_detalle` abren sus pestañas del web
 - Inicio nativo: saludo, fecha, familia (foto, en casa o fuera y desde cuándo), clima con pronóstico de 5 días
 
+## v1.2.0 (2026-11-22) — Toda Energía en el idioma de Consumos; vidrio en toda la app
+- **Depto, Total, Wallbox e Infra nativas** (`EnergiaNativa.swift`), con la forma de Consumos: cifra grande (`Heroe`) +
+  barra de partes en los colores de los rubros + tres `MiniCifra` + filas `FilaDato` (círculo de color, cifra, %, barra).
+  Depto = ahora por rubro (W) + tarifa + cuentas del ciclo + potencia; Total = empalme, uso de 63 A, ramas e historial $
+  apilado por rubro + Sin medir + Auto (Hoy / 30 días); Wallbox = auto del mes, últimas cargas, control y cargador en vivo;
+  Infra = mes, promedio, 12 meses, partes y costo por mes. Datos: los mismos `ConsumosDatos` (una carga) y `energia2` del
+  manifiesto (`hogar_app.energia_nativa`)
+- **Vidrio en toda la app**: los 34 selectores segmentados → `SelectorVidrio` (genérico) y los botones `bordered` /
+  `borderedProminent` → `.botonVidrio()` (`.glass` / `.glassProminent`). Quedan con el control del sistema los dos de íconos
+  de modos de clima
+
 ## v1.1.0 (2026-11-22) — Energía en un idioma
 - **Consumos abre con la dona del mes** («Por uso» por rubro con «Sin medir» incluido · «Por servicio» Luz · Gas · Agua). El
   total = luz del medidor sin el auto (`energia:costo_casa`, el mismo «Luz · este mes» del Depto) + gas + agua; el auto va

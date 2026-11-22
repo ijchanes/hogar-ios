@@ -155,8 +155,7 @@ struct Distribucion: View {
                 Icono(nombre: "mdi:chart-donut", tam: 17).foregroundStyle(.secondary)
                 Text("Distribución").font(.title3.weight(.semibold))
                 Spacer()
-                Picker("", selection: $hoy) { Text("En vivo").tag(false); Text("Hoy").tag(true) }
-                    .pickerStyle(.segmented).frame(width: 170)
+                SelectorVidrio(opciones: [(false, "En vivo"), (true, "Hoy")], seleccion: $hoy).frame(width: 170)
             }
             .padding(.horizontal, 4)
             if total > 0 {
@@ -210,8 +209,7 @@ struct GraficoPotencia: View {
                 HStack {
                     Text(titulo).font(.subheadline.weight(.semibold))
                     Spacer()
-                    Picker("", selection: $horas) { Text("Hora").tag(1); Text("Hoy").tag(24); Text("Semana").tag(168) }
-                        .pickerStyle(.segmented).frame(width: 160)
+                    SelectorVidrio(opciones: [(1, "Hora"), (24, "Hoy"), (168, "Semana")], seleccion: $horas).frame(width: 160)
                 }
                 if let puntos, !puntos.isEmpty {
                     Chart(puntos) { p in
@@ -317,24 +315,52 @@ struct ConsumoDiario: View {
 struct EnergiaTab: View {
     @Environment(Casa.self) private var casa
     @AppStorage("energia.vista") private var vista = "energia"
+    /// los datos de Consumos, una carga para las cinco pestañas (1.2.0)
+    @State private var datos = ConsumosDatos()
 
     var body: some View {
         let ps = [("energia", "Depto"), ("consumos", "Consumos")] + VistaGenerica.energiaPlus
-        let hay = ps.filter { $0.0 == "consumos" ? casa.manifiesto?.consumos != nil : casa.vistas[$0.0] != nil }
+        let nativo = casa.manifiesto?.energia2 != nil && casa.manifiesto?.consumos != nil
+        let hay = ps.filter { p in
+            switch p.0 {
+            case "consumos": return casa.manifiesto?.consumos != nil
+            case "energia": return true
+            case "energia-plus-wallbox": return nativo ? casa.manifiesto?.energia2?.costo_wallbox != nil : casa.vistas[p.0] != nil
+            default: return nativo || casa.vistas[p.0] != nil
+            }
+        }
         let actual = hay.contains { $0.0 == vista } ? vista : (hay.first?.0 ?? "energia")
-        // el selector va al comienzo del contenido (antes en un safeAreaInset arriba: el título grande quedaba montado
-        // o cortado bajo la barra, 2026-10-23)
         let selector = hay.count > 1 ? AnyView(SelectorVidrio(opciones: hay, seleccion: $vista)) : nil
         Group {
-            if actual == "consumos" {
-                ScrollView { VStack(alignment: .leading, spacing: 12) { if let selector { selector }; ConsumosView() }.padding(16) }
-                    .background(Color(uiColor: .systemGroupedBackground))
-                    .navigationTitle("Energía")   // 0.82: el mismo título en todas las pestañas
+            if nativo || actual == "consumos" {
+                // 1.2.0 (pedido del dueño: «toda la sección Energía en el idioma de Consumos»): las cinco pestañas nativas
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 12) {
+                        if let selector { selector }
+                        switch actual {
+                        case "consumos": ConsumosView(compartidos: datos)
+                        case "energia-plus": TotalVista(datos: datos)
+                        case "energia-plus-wallbox": WallboxVista(datos: datos)
+                        case "energia-plus-infra": InfraVista(datos: datos)
+                        default: DeptoVista(datos: datos)
+                        }
+                    }
+                    .padding(16)
+                    .animation(.snappy, value: actual)
+                }
+                .background(Color(uiColor: .systemGroupedBackground))
+                .refreshable {
+                    if let c = casa.manifiesto?.consumos { datos.cargado = false; await datos.cargar(casa, c) }
+                }
+                .navigationTitle("Energía")
+                .task(id: casa.fase == .conectada) {
+                    guard casa.fase == .conectada, let c = casa.manifiesto?.consumos, !datos.cargado else { return }
+                    await datos.cargar(casa, c)
+                }
             }
-            else if casa.vistas[actual] != nil { VistaGenerica(clave: actual, cabeza: selector, conPestanas: false, titulo: "Energía", heroe: true) }
+            else if casa.vistas[actual] != nil { VistaGenerica(clave: actual, cabeza: selector, conPestanas: false, titulo: "Energía", heroe: true).id(actual) }
             else { EnergiaView() }
         }
-        .id(actual)
         .onAppear {   // DEBUG (capturas): HOGAR_DET=energia:<vista> abre esa pestaña (consumos, energia-plus…)
             if let d = ProcessInfo.processInfo.environment["HOGAR_DET"], d.hasPrefix("energia:") { vista = String(d.dropFirst(8)) }
         }

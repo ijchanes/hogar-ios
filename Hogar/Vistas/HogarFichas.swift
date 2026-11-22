@@ -536,8 +536,7 @@ struct FlujoEnergia: View {
                 if let t = n.s("titulo") { Text(t).font(.headline) }
                 Spacer()
                 if n.s("voltaje") != nil {
-                    Picker("Unidad", selection: $unidad) { ForEach(["W", "A", "V"], id: \.self) { Text($0).tag($0) } }
-                        .pickerStyle(.segmented).frame(width: 130)
+                    SelectorVidrio(opciones: ["W", "A", "V"].map { ($0, $0) }, seleccion: $unidad).frame(width: 130)
                 }
             }
             .padding(.horizontal, 4)

@@ -64,6 +64,7 @@ struct Manifiesto: Decodable {
     let resumen: Resumen
     let piezas: [Pieza]
     let energia: Energia
+    let energia2: Energia2?
     let homelab: [Servidor]
     let entidades: [String]
     let ahora: Ahora?
@@ -266,6 +267,22 @@ struct Manifiesto: Decodable {
             let base: Double?
             let kwh_unidad: Double?   // kWh por m³s / m³: el gas se muestra en su unidad (≥ 0.64.5)
         }
+    }
+
+    /// Energía nativa (≥ 1.2.0): empalme, ramas, costos exactos, partes de Infraestructura, cuentas (hogar_app.energia_nativa)
+    struct Energia2: Decodable {
+        let empalme: String
+        let corriente: String?
+        let capacidad_a: Double?
+        let ramas: [Rama]
+        let resto: Rama?
+        let costo_casa: String
+        let costo_wallbox, kwh_wallbox: String?
+        let infra: [Parte]
+        let standby, luz_mes, kwh_hoy: String
+        let cuentas: [String]
+        struct Rama: Decodable, Hashable { let n: String; let p: String?; let i: String; let c: String }
+        struct Parte: Decodable, Hashable { let n, c: String; let e, p, costo: [String] }
     }
 
     struct Energia: Decodable {

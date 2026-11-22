@@ -146,10 +146,7 @@ struct ListaDispositivos: View {
         let grupos = Dictionary(grouping: visibles) { $0.areaNombre ?? "Sin habitación" }
         List(selection: seleccionando ? $seleccion : .constant(Set<String>())) {
             Section {
-                Picker("Filtro", selection: $filtro) {
-                    Text("Todos").tag(0); Text("Con problemas").tag(1); Text("Sin habitación").tag(2)
-                }
-                .pickerStyle(.segmented)
+                SelectorVidrio(opciones: [(0, "Todos"), (1, "Con problemas"), (2, "Sin habitación")], seleccion: $filtro)
                 .listRowBackground(Color.clear).listRowInsets(EdgeInsets())
             }
             ForEach(grupos.keys.sorted { ($0 == "Sin habitación" ? 1 : 0, $0) < ($1 == "Sin habitación" ? 1 : 0, $1) }, id: \.self) { g in
@@ -544,7 +541,7 @@ struct RetirarView: View {
                                                   "Se borra de Home Assistant y de la app. Si el equipo vuelve a conectarse, la integración lo agrega de nuevo.",
                                                   boton: "Retirar") { Task { await retirar(d) } }
                         }
-                        .buttonStyle(.bordered).tint(.red)
+                        .botonVidrio().tint(.red)
                     }
                 }
             } footer: {

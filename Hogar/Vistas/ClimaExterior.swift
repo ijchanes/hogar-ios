@@ -80,7 +80,7 @@ struct ClimaExteriorView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
                 portada(w, c, noche)
-                Picker("", selection: $pestana) { Text("Ahora").tag(0); Text("Pronóstico").tag(1) }.pickerStyle(.segmented)
+                SelectorVidrio(opciones: [(0, "Ahora"), (1, "Pronóstico")], seleccion: $pestana)
                 if pestana == 0 { ahora(w) } else { pronostico }
             }
             .padding()

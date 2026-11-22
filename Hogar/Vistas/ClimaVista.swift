@@ -23,11 +23,8 @@ struct ClimaView: View {
         ScrollView {   // DEBUG (capturas): HOGAR_FONDO=medio abre desplazado al medio
             VStack(alignment: .leading, spacing: 16) {
                 resumen(piezas)
-                Picker("", selection: $pestana) {
-                    Text("Piezas").tag("piezas"); Text("Gráfico").tag("grafico"); Text("Equipos").tag("equipos")
-                    if extra != nil || esMarbella { Text(tituloExtra).tag("uso") }
-                }
-                .pickerStyle(.segmented)
+                SelectorVidrio(opciones: [("piezas", "Piezas"), ("grafico", "Gráfico"), ("equipos", "Equipos")]
+                               + (extra != nil || esMarbella ? [("uso", tituloExtra)] : []), seleccion: $pestana)
                 switch pestana {
                 case "grafico": GraficoClima(piezas: piezas)
                 case "equipos": ClimaEquipos()
@@ -235,8 +232,7 @@ struct GraficoClima: View {
 
     var body: some View {
         VStack(spacing: 12) {
-            Picker("", selection: $magnitud) { Text("Temperatura").tag(0); Text("Humedad").tag(1); Text("CO₂").tag(2) }
-                .pickerStyle(.segmented)
+            SelectorVidrio(opciones: [(0, "Temperatura"), (1, "Humedad"), (2, "CO₂")], seleccion: $magnitud)
             Tarjeta {
                 VStack(alignment: .leading, spacing: 12) {
                     HStack {
@@ -244,8 +240,7 @@ struct GraficoClima: View {
                              ?? ["Temperatura", "Humedad", "CO₂"][magnitud])
                             .font(.subheadline.weight(.semibold)).monospacedDigit()
                         Spacer()
-                        Picker("", selection: $dias) { Text("Hoy").tag(1); Text("Semana").tag(7) }
-                            .pickerStyle(.segmented).frame(width: 140)
+                        SelectorVidrio(opciones: [(1, "Hoy"), (7, "Semana")], seleccion: $dias).frame(width: 140)
                     }
                     grafico.frame(height: 240)
                     leyenda
@@ -606,11 +601,7 @@ struct DeshumidificadorNativoView: View {
                             }
                         }
                         Spacer()
-                        Picker("", selection: $dias) {
-                            Text("Hoy").tag(1)
-                            Text("Semana").tag(7)
-                        }
-                        .pickerStyle(.segmented)
+                        SelectorVidrio(opciones: [(1, "Hoy"), (7, "Semana")], seleccion: $dias)
                         .frame(width: 140)
                     }
 
@@ -855,7 +846,7 @@ struct ImpulsoDeshum: View {
                     }
                     .font(.subheadline.weight(.semibold)).padding(.horizontal, 12).padding(.vertical, 8)
                 }
-                .buttonStyle(.bordered).tint(activo ? .secondary : Color.hogar("blue"))
+                .botonVidrio().tint(activo ? .secondary : Color.hogar("blue"))
                 .disabled(enviado)
             }
         }
@@ -954,10 +945,7 @@ struct ProgramaDeshumCard: View {
                               titulo: "Programas")
                 }
             }
-            Picker("Programa", selection: Binding(get: { pendiente ?? actual ?? .desague }, set: elegir)) {
-                ForEach(ProgramaDeshum.allCases) { Text($0.corto).tag($0) }
-            }
-            .pickerStyle(.segmented)
+            SelectorVidrio(opciones: ProgramaDeshum.allCases.map { ($0, $0.corto) }, seleccion: Binding(get: { pendiente ?? actual ?? .desague }, set: elegir))
             .disabled(actual == nil)
             // el estado del momento (depósito lleno, pausa por ventana…) lo dice MotivoDeshum, arriba del detalle
         }
@@ -1018,7 +1006,7 @@ struct BloqueoFugaDeshum: View {
                         Label(enviado ? "Rearmando…" : "Rearmar", systemImage: "arrow.clockwise")
                             .font(.subheadline.bold()).frame(maxWidth: .infinity).padding(.vertical, 8)
                     }
-                    .buttonStyle(.borderedProminent).tint(Color.hogar("red"))
+                    .botonVidrio(true).tint(Color.hogar("red"))
                     .disabled(mojado || enviado)
                 }
                 if compacto {

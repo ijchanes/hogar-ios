@@ -165,8 +165,7 @@ struct TemperaturasPiezas: View {
             VStack(alignment: .leading, spacing: 12) {
                 HStack(spacing: 6) {
                     Icono(nombre: humedad ? "mdi:water-percent" : "mdi:home-thermometer-outline", tam: 17).foregroundStyle(.secondary)
-                    Picker("", selection: $humedad) { Text("Temperatura").tag(false); Text("Humedad").tag(true) }
-                        .pickerStyle(.segmented).fixedSize()
+                    SelectorVidrio(opciones: [(false, "Temperatura"), (true, "Humedad")], seleccion: $humedad).fixedSize()
                     Spacer()
                     Text("24 h").font(.caption.weight(.semibold)).foregroundStyle(.secondary)
                 }
@@ -617,14 +616,14 @@ struct ContenidoPieza: View {
                         Button { casa.servicio("script", "turn_on", entidad: x.e) } label: {
                             Label { Text(x.n) } icon: { Icono(nombre: x.i, tam: 18) }.frame(maxWidth: .infinity)
                         }
-                        .buttonStyle(.bordered).tint(Color.hogar("amber"))
+                        .botonVidrio().tint(Color.hogar("amber"))
                     }
                     let prendidas = pieza.luces.filter { casa.e($0.e)?.estado == "on" }.map(\.e)
                     if !prendidas.isEmpty {
                         Button { casa.servicio("light", "turn_off", entidad: nil, datos: ["entity_id": prendidas]) } label: {
                             Label { Text("Apagar") } icon: { Icono(nombre: "mdi:lightbulb-off-outline", tam: 18) }.frame(maxWidth: .infinity)
                         }
-                        .buttonStyle(.bordered)
+                        .botonVidrio()
                     }
                 }
             }
@@ -982,7 +981,7 @@ struct Paso: View {
                 .font(.headline.monospacedDigit()).frame(minWidth: 52)
             Button { fijar(v + paso) } label: { Image(systemName: "plus") }.disabled(maximo.map { v + paso > $0 } ?? false)
         }
-        .buttonStyle(.bordered)
+        .botonVidrio()
         .sensoryFeedback(.selection, trigger: local)
         .onChange(of: valor) { _, _ in local = nil }
     }
@@ -1019,7 +1018,7 @@ struct Medio: View {
                 if sonando { Image(systemName: "waveform").foregroundStyle(color).symbolEffect(.variableColor.iterative) }
                 if vivo, e?.estado != "off" {
                     Button { casa.alternar(entidad) } label: { Image(systemName: e?.estado == "playing" ? "pause.fill" : "play.fill") }
-                        .buttonStyle(.bordered)
+                        .botonVidrio()
                 }
             }
         }

@@ -217,7 +217,7 @@ struct BarrasEnergia: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Picker("", selection: $rango) { ForEach(rangos.indices, id: \.self) { Text(rangos[$0].0).tag($0) } }.pickerStyle(.segmented)
+            SelectorVidrio(opciones: rangos.indices.map { ($0, rangos[$0].0) }, seleccion: $rango)
             Tarjeta(padding: 12) {
                 if let puntos, !puntos.isEmpty {
                     let total = puntos.reduce(0) { $0 + $1.v }
@@ -289,7 +289,7 @@ struct ContinuaSensor: View {
     var body: some View {
         let u = e?.unidad ?? ""
         VStack(alignment: .leading, spacing: 10) {
-            Picker("", selection: $rango) { Text("Hoy").tag(0); Text("Mes").tag(1); Text("Año").tag(2) }.pickerStyle(.segmented)
+            SelectorVidrio(opciones: [(0, "Hoy"), (1, "Mes"), (2, "Año")], seleccion: $rango)
             Tarjeta(padding: 12) {
                 if rango == 0 {
                     if let hoy, !hoy.isEmpty {

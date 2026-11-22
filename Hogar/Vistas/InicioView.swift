@@ -760,7 +760,7 @@ struct LucesEncendidas: View {
                         } label: {
                             Label("Apagar todas", systemImage: "lightbulb.slash").frame(maxWidth: .infinity)
                         }
-                        .buttonStyle(.bordered).padding(.top, 10)
+                        .botonVidrio().padding(.top, 10)
                     }
                 }
             }

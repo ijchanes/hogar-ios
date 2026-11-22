@@ -78,7 +78,7 @@ struct PanelAlarma: View {
                                 }
                                 .frame(maxWidth: .infinity).padding(.vertical, 8)
                             }
-                            .buttonStyle(.bordered)
+                            .botonVidrio()
                             .tint(e.estado == estado ? (estado == "disarmed" ? .gray : Color.hogar("green")) : .secondary)
                             .sensoryFeedback(.impact, trigger: e.estado)
                         }
@@ -110,7 +110,7 @@ struct PanelAgua: View {
                     Text(cerrada ? "Cerrada" : e?.estado == "open" ? "Abierta" : (e?.estado ?? "–")).font(.subheadline).foregroundStyle(.secondary)
                 }
                 Spacer()
-                Button(cerrada ? "Abrir" : "Cerrar") { confirmar = true }.buttonStyle(.bordered).tint(cerrada ? .blue : .red)
+                Button(cerrada ? "Abrir" : "Cerrar") { confirmar = true }.botonVidrio().tint(cerrada ? .blue : .red)
             }
         }
         .confirmationDialog(cerrada ? "¿Abrir el agua?" : "¿Cerrar el agua del departamento?", isPresented: $confirmar, titleVisibility: .visible) {

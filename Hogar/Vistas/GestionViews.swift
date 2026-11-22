@@ -212,7 +212,7 @@ struct EntradasIntegracion: View {
                     Spacer()
                     if !i.deshabilitada {
                         Button("Recargar") { Task { await casa.recargarIntegracion(i); try? await Task.sleep(for: .seconds(3)); await recargar() } }
-                            .buttonStyle(.bordered).controlSize(.small)
+                            .botonVidrio().controlSize(.small)
                     }
                 }
             }
@@ -567,7 +567,7 @@ struct ServidorCasaView: View {
                                     casa.instalar(u.id)
                                 }
                             }
-                            .buttonStyle(.borderedProminent).controlSize(.small)
+                            .botonVidrio(true).controlSize(.small)
                         }
                     }
                 }

@@ -88,7 +88,7 @@ struct CasaModoHoja: View {
                             Label(cerrada ? "Abrir la casa" : "Cerrar la casa", systemImage: cerrada ? "house" : "lock")
                                 .font(.headline).frame(maxWidth: .infinity)
                         }
-                        .buttonStyle(.borderedProminent)
+                        .botonVidrio(true)
                         .tint(cerrada ? Color.hogar("green") : Color.hogar("indigo"))
                         .listRowBackground(Color.clear)
                     }

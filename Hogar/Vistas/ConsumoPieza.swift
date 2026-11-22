@@ -39,10 +39,7 @@ struct ConsumoPiezaView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
                 resumen
-                Picker("", selection: $pestana) {
-                    Text("Hoy").tag("hoy"); Text("Ahora").tag("ahora"); Text("Historial").tag("historial"); Text("Depto").tag("casa")
-                }
-                .pickerStyle(.segmented)
+                SelectorVidrio(opciones: [("hoy", "Hoy"), ("ahora", "Ahora"), ("historial", "Historial"), ("casa", "Depto")], seleccion: $pestana)
                 switch pestana {
                 case "ahora": reparto(enVivo: true)
                 case "historial": historial

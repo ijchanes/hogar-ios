@@ -29,7 +29,7 @@ struct DetalleEntidad: View {
                         Text("Historial y tendencia").font(.headline)
                         principal(e, numerico: numerico, energia: energia)
                     } else if entidad.hasPrefix("alarm_control_panel.") && casa.manifiesto?.seguridad != nil {
-                        Picker("", selection: $pestana) { Text("Alarma").tag(0); Text("Seguridad").tag(1) }.pickerStyle(.segmented)
+                        SelectorVidrio(opciones: [(0, "Alarma"), (1, "Seguridad")], seleccion: $pestana)
                         if pestana == 1 { ContenidoSeguridad(conAlarma: false) } else { principal(e, numerico: numerico, energia: energia) }
                     } else {
                         principal(e, numerico: numerico, energia: energia)
@@ -202,7 +202,7 @@ struct ControlesEntidad: View {
             Button {
                 casa.servicio(String(e?.dominio ?? "script"), ["button", "input_button"].contains(String(e?.dominio ?? "")) ? "press" : "turn_on", entidad: entidad)
             } label: { Label("Ejecutar", systemImage: "play.fill").frame(maxWidth: .infinity) }
-            .buttonStyle(.borderedProminent)
+            .botonVidrio(true)
         case "valve":
             PanelAgua(entidad: entidad)
         case "alarm_control_panel":
@@ -238,8 +238,7 @@ struct DetalleNodos: View {
                         }
                     }
                     if hoja.tabs.count > 1 {
-                        Picker("", selection: $i) { ForEach(hoja.tabs.indices, id: \.self) { Text(NombreRango.nombre(hoja.tabs[$0].s("n") ?? "")).tag($0) } }
-                            .pickerStyle(.segmented)
+                        SelectorVidrio(opciones: hoja.tabs.indices.map { ($0, NombreRango.nombre(hoja.tabs[$0].s("n") ?? "")) }, seleccion: $i)
                     }
                     if hoja.tabs.indices.contains(i) { BloqueNodos(nodos: hoja.tabs[i].ns("c")).id(i) }
                     if let id = hoja.entidad, e != nil { ControlesEntidad(entidad: id) }

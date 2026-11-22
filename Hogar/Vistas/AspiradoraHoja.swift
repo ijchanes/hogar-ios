@@ -50,11 +50,8 @@ struct AspiradoraHoja: View {
                         Tarjeta(padding: 12) {
                             VStack(alignment: .leading, spacing: 8) {
                                 Text("Potencia").font(.subheadline.weight(.semibold))
-                                Picker("Potencia", selection: Binding(get: { e?.texto("fan_speed") ?? "" },
-                                                                      set: { casa.servicio("vacuum", "set_fan_speed", entidad: entidad, datos: ["fan_speed": $0]) })) {
-                                    ForEach(vel, id: \.self) { Text(Self.potencia($0)).tag($0) }
-                                }
-                                .pickerStyle(.segmented)
+                                SelectorVidrio(opciones: vel.map { ($0, Self.potencia($0)) }, seleccion: Binding(get: { e?.texto("fan_speed") ?? "" },
+                                                                      set: { casa.servicio("vacuum", "set_fan_speed", entidad: entidad, datos: ["fan_speed": $0]) }))
                             }
                         }
                     }

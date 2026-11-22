@@ -100,8 +100,7 @@ struct DeshumDetalle: View {
                     acumulados(h, f, tasa)
                     Tarjeta(padding: 16) {
                         VStack(alignment: .leading, spacing: 12) {
-                            Picker("", selection: $rango) { ForEach(Rango.allCases) { Text($0.rawValue).tag($0) } }
-                                .pickerStyle(.segmented)
+                            SelectorVidrio(opciones: Rango.allCases.map { ($0, $0.rawValue) }, seleccion: $rango)
                             grafico(rango == .hora ? f : h, tasa)
                         }
                     }

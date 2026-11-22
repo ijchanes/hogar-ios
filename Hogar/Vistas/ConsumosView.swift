@@ -16,6 +16,7 @@ import Charts
     var deptoKwh: [Date: Double] = [:]
     var potHoras: [String: [Date: Double]] = [:]   // potencia media por hora de los equipos con ciclos (lavado, secado)
     var wallboxClp: [Date: Double] = [:]   // costo del auto por hora (aparte, fuera de la dona)
+    var wallboxKwh: [Date: Double] = [:]   // kWh del auto por hora (sesiones de la pestaña Wallbox)
     var luzClp: [Date: Double] = [:]       // costo de la luz del medidor sin el auto, por hora (energia:costo_casa)
     var precioActual = 185.0
     var inicioCarga = Date()
@@ -39,11 +40,14 @@ import Charts
         async let d = casa.estadisticas(c.depto?.e ?? [], desde: desde, periodo: "hour", tipo: "change", crudo: true)
         async let wbq = casa.estadisticas(c.wallbox.map { [$0] } ?? [], desde: desde, periodo: "hour", tipo: "change", crudo: true)
         async let lzq = casa.estadisticas(c.luz.map { [$0] } ?? [], desde: desde, periodo: "hour", tipo: "change", crudo: true)
+        async let wkq = casa.estadisticas(casa.manifiesto?.energia2?.kwh_wallbox.map { [$0] } ?? [], desde: desde, periodo: "hour", tipo: "change", crudo: true)
         // por equipo (`ciclos` del manifiesto, 2026-11-15: el lavavajillas pasó a Cocina) o por categoría (manifiestos anteriores)
         let ciclosEq = c.categorias.flatMap { cat in cat.equipos.filter { $0.ciclos == true || Self.conCiclos.contains(cat.id) } }
             .filter { !$0.p.isEmpty && $0.conSensor }
         async let w = casa.estadisticas(ciclosEq.flatMap(\.p), desde: ahora.addingTimeInterval(-86400 * 35), periodo: "hour", tipo: "mean", crudo: true)
-        let (en, co, pr, dp, pw, wq, lz) = await (a, b, p, d, w, wbq, lzq)
+        let (en, co, pr, dp, pw, wq, lz, wk) = await (a, b, p, d, w, wbq, lzq, wkq)
+        wallboxKwh = [:]
+        for (_, pts) in wk { for pt in pts { wallboxKwh[pt.t, default: 0] += max(0, pt.v) } }
         luzClp = [:]
         for (_, pts) in lz { for pt in pts { luzClp[pt.t, default: 0] += max(0, pt.v) } }
         wallboxClp = [:]
@@ -255,7 +259,10 @@ func kwhTexto(_ v: Double) -> String { Fmt.num(v, v < 0.1 ? 3 : v < 1 ? 2 : v < 
 
 struct ConsumosView: View {
     @Environment(Casa.self) private var casa
-    @State private var datos = ConsumosDatos()
+    /// los datos de toda la pestaña Energía (1.2.0: Depto, Total, Wallbox e Infra usan los mismos); sin ellos, propios
+    var compartidos: ConsumosDatos? = nil
+    @State private var propios = ConsumosDatos()
+    private var datos: ConsumosDatos { compartidos ?? propios }
     @State private var detalle: Manifiesto.Consumos.Cat?
     @State private var detalleGas = false
 
@@ -331,7 +338,7 @@ struct ConsumosView: View {
             }
             .task(id: casa.fase == .conectada) {
                 guard casa.fase == .conectada else { return }
-                await datos.cargar(casa, c)
+                if !datos.cargado { await datos.cargar(casa, c) }
                 // DEBUG (capturas): HOGAR_FILTRO=cat:<id> abre esa categoría
                 if let f = ProcessInfo.processInfo.environment["HOGAR_FILTRO"], f.hasPrefix("cat:"), detalle == nil { let k = String(f.dropFirst(4))
                     detalle = cats.first { $0.id == k }
@@ -833,16 +840,14 @@ struct ConsumoDetalle: View {
                 }
                 Tarjeta(padding: 16) {
                     VStack(alignment: .leading, spacing: 12) {
-                        Picker("", selection: $rango) { ForEach(Rango.allCases) { Text($0.rawValue).tag($0) } }.pickerStyle(.segmented)
+                        SelectorVidrio(opciones: Rango.allCases.map { ($0, $0.rawValue) }, seleccion: $rango)
                         HStack {
                             if !soloGas {
-                                Picker("", selection: $pesos) { Text("$").tag(true); Text(mixta ? "kWh luz" : "kWh").tag(false) }
-                                    .pickerStyle(.segmented).frame(width: 150)
+                                SelectorVidrio(opciones: [(true, "$"), (false, mixta ? "kWh luz" : "kWh")], seleccion: $pesos).frame(width: 150)
                             }
                             Spacer()
                             if mixta && (pesos || soloGas) {
-                                Picker("", selection: $porTipo) { Text("Tipo").tag(true); Text("Equipo").tag(false) }
-                                    .pickerStyle(.segmented).frame(width: 150)
+                                SelectorVidrio(opciones: [(true, "Tipo"), (false, "Equipo")], seleccion: $porTipo).frame(width: 150)
                             }
                         }
                         grafico(medidos)

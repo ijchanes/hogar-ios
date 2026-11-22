@@ -313,7 +313,7 @@ struct Rasgo: View {
                     Button {
                         casa.servicio("alarm_control_panel", m == "disarmed" ? "alarm_disarm" : "alarm_arm_" + m.replacingOccurrences(of: "armed_", with: ""), entidad: id)
                     } label: { Text(InicioView.alarma(m)).font(.caption).frame(maxWidth: .infinity) }
-                    .buttonStyle(.bordered).tint(e?.estado == m ? Color.hogar("green") : .secondary)
+                    .botonVidrio().tint(e?.estado == m ? Color.hogar("green") : .secondary)
                 }
             }
         case "valve-open-close":
@@ -321,7 +321,7 @@ struct Rasgo: View {
                 Button("Abrir") { nav.confirmar = ("¿Abrir el agua?", { casa.servicio("valve", "open_valve", entidad: id) }) }
                 Button("Cerrar", role: .destructive) { nav.confirmar = ("¿Cerrar el agua?", { casa.servicio("valve", "close_valve", entidad: id) }) }
             }
-            .buttonStyle(.bordered)
+            .botonVidrio()
         case "numeric-input":
             if let v = e?.numero {
                 HStack { Spacer()

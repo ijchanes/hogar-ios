@@ -41,7 +41,7 @@ struct HojaRiego: View {
                         Label(p.accionRiego, systemImage: p.esDeposito ? "drop.circle.fill" : "drop.fill")
                             .font(.headline).foregroundStyle(.white).frame(maxWidth: .infinity).padding(.vertical, 6)
                     }
-                    .buttonStyle(.borderedProminent).tint(Color.hogar("blue"))
+                    .botonVidrio(true).tint(Color.hogar("blue"))
                     .listRowBackground(Color.clear).listRowInsets(EdgeInsets())
                     if let u = d.deshacible {
                         Button(role: .destructive) { casa.servicio("script", "planta_deshacer", datos: ["planta": p.id]) } label: {

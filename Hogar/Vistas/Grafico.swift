@@ -24,8 +24,7 @@ struct FechasNodo: View {
     @Environment(PeriodoEnergia.self) private var entorno: PeriodoEnergia?
     var body: some View {
         @Bindable var p = entorno ?? PeriodoEnergia.porDefecto
-        Picker("", selection: $p.modo) { ForEach(0..<4, id: \.self) { Text(PeriodoEnergia.nombres[$0]).tag($0) } }
-            .pickerStyle(.segmented)
+        SelectorVidrio(opciones: (0..<4).map { ($0, PeriodoEnergia.nombres[$0]) }, seleccion: $p.modo)
     }
 }
 

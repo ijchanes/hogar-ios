@@ -985,10 +985,7 @@ struct TabsNodo: View {
         if soloGraf {
             let k = tabs.indices.contains(i) ? i : 0
             VStack(alignment: .leading, spacing: 8) {
-                let selector = Picker("", selection: $i) {
-                    ForEach(tabs.indices, id: \.self) { Text(NombreRango.nombre(tabs[$0].s("n") ?? "")).tag($0) }
-                }
-                .pickerStyle(.segmented).fixedSize()
+                let selector = SelectorVidrio(opciones: tabs.indices.map { ($0, NombreRango.nombre(tabs[$0].s("n") ?? "")) }, seleccion: $i).fixedSize()
                 // el rango del título se va: lo dice el selector; si el título no cabe entero, solo el selector (la pestaña
                 // ya dice qué es) en vez de «Real vs objetiv…»
                 ViewThatFits(in: .horizontal) {
@@ -1007,10 +1004,7 @@ struct TabsNodo: View {
         } else {
         VStack(alignment: .leading, spacing: 10) {
             if tabs.count > 1 {
-                Picker("", selection: $i) {
-                    ForEach(tabs.indices, id: \.self) { Text(NombreRango.nombre(tabs[$0].s("n") ?? "")).tag($0) }
-                }
-                .pickerStyle(.segmented)
+                SelectorVidrio(opciones: tabs.indices.map { ($0, NombreRango.nombre(tabs[$0].s("n") ?? "")) }, seleccion: $i)
             }
             if tabs.indices.contains(i) { BloqueNodos(nodos: tabs[i].ns("c")).id(i) }
             else if let t = tabs.first { BloqueNodos(nodos: t.ns("c")).id(0) }
@@ -1031,8 +1025,7 @@ struct PeriodoNodo: View {
     var body: some View {
         let rangos = n.ns("rangos")
         VStack(alignment: .leading, spacing: 8) {
-            Picker("", selection: $i) { ForEach(rangos.indices, id: \.self) { Text(NombreRango.nombre(rangos[$0].s("n") ?? "")).tag($0) } }
-                .pickerStyle(.segmented)
+            SelectorVidrio(opciones: rangos.indices.map { ($0, NombreRango.nombre(rangos[$0].s("n") ?? "")) }, seleccion: $i)
             if let g = n.n("g") { GrafNodo(n: Self.conRango(g, rangos, i)).id(i) }
         }
     }
@@ -1133,13 +1126,10 @@ struct SelectorNodo: View {
                     Spacer(minLength: 0)
                     if let info = n.s("info"), !info.isEmpty { InfoBoton(texto: info, titulo: n.s("n")) }   // 2026-11-21
                 }
-                Picker("", selection: Binding(get: { sel }, set: { v in
+                SelectorVidrio(opciones: (n["op"] as? [String] ?? []).map { ($0, $0) }, seleccion: Binding(get: { sel }, set: { v in
                     let real = alias.first { $0.value == v }?.key ?? v
                     casa.servicio(String(e.split(separator: ".").first ?? "select"), "select_option", entidad: e, datos: ["option": real])
-                })) {
-                    ForEach(n["op"] as? [String] ?? [], id: \.self) { Text($0).tag($0) }
-                }
-                .pickerStyle(.segmented)
+                }))
             }
         }
     }
@@ -1153,7 +1143,7 @@ struct BotonNodo: View {
         Button { ejecutar(n.n("tap"), entidad: n.s("e"), casa: casa, nav: nav) } label: {
             Label { Text(n.s("n") ?? "") } icon: { Icono(nombre: n.s("i") ?? "mdi:gesture-tap", tam: 16) }
         }
-        .buttonStyle(.bordered)
+        .botonVidrio()
     }
 }
 
