@@ -158,6 +158,9 @@ struct ControlesEntidad: View {
         case "light": Tarjeta(padding: 8) { FilaLuz(nombre: e?.nombre ?? "", entidad: entidad) }
         case "switch", "input_boolean", "fan", "humidifier":
             FilaInterruptor(nombre: e?.estado == "on" ? "Encendido" : "Apagado", entidad: entidad, icono: e?.texto("icon") ?? "mdi:power")
+            if e?.dominio == "fan", (Int(e?.num("supported_features") ?? 0) & 1) != 0 {   // FanEntityFeature.SET_SPEED
+                PorcentajeVentilador(entidad: entidad)
+            }
             if e?.dominio == "fan", let modos = e?.attrs["preset_modes"] as? [String], !modos.isEmpty {
                 Tarjeta(padding: 12) {
                     HStack {
@@ -254,6 +257,37 @@ struct DetalleNodos: View {
         .presentationDetents([.medium, .large]).hojaOpaca()
         .onAppear {   // como el web: abre en «24 h» si existe
             if let k = hoja.tabs.firstIndex(where: { ($0.s("n") ?? "").hasSuffix("24 h") }), k > 0 { i = k }
+        }
+    }
+}
+
+/// Velocidad de un ventilador con `set_percentage` (en el SNOOZ el porcentaje es el volumen del ruido blanco).
+struct PorcentajeVentilador: View {
+    @Environment(Casa.self) private var casa
+    let entidad: String
+    @State private var valor: Double?
+
+    var body: some View {
+        let e = casa.e(entidad)
+        let titulo = entidad.contains("snooz") ? "Volumen" : "Velocidad"
+        let paso = max(e?.num("percentage_step") ?? 1, 1)
+        let actual = valor ?? (e?.num("percentage") ?? 0)
+        Tarjeta(padding: 12) {
+            VStack(spacing: 6) {
+                HStack {
+                    Text(titulo).foregroundStyle(.secondary)
+                    Spacer()
+                    Text("\(Int(actual.rounded())) %").monospacedDigit()
+                }
+                Slider(value: Binding(get: { actual }, set: { valor = $0 }), in: 0...100, step: paso) { editando in
+                    if !editando, let v = valor {
+                        casa.servicio("fan", "set_percentage", entidad: entidad, datos: ["percentage": Int(v.rounded())])
+                        Task { try? await Task.sleep(nanoseconds: 1_500_000_000); valor = nil }
+                    }
+                }
+                .tint(Color.hogar("blue"))
+                .disabled(e?.disponible != true)
+            }
         }
     }
 }

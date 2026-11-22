@@ -28,6 +28,10 @@ de verdad, no un envoltorio web). Distribución: Apple Developer Program → ins
   y sus controles por dominio; las fichas con `hogar_detalle` abren sus pestañas del web
 - Inicio nativo: saludo, fecha, familia (foto, en casa o fuera y desde cuándo), clima con pronóstico de 5 días
 
+## v1.0.20 (2026-11-22) — Volumen de ventiladores
+- Detalle de un `fan` con `set_percentage` (bit 1 de `supported_features`): barra de 0–100 % con el paso de `percentage_step`
+  (`PorcentajeVentilador`, Detalle.swift). En el SNOOZ del Master de Marbella se llama «Volumen» (su porcentaje es el ruido)
+
 ## v1.0.19 (2026-11-21) — Segunda pasada de textos a la ⓘ
 - La revisión de la 1.0.14 solo miró textos literales: faltaban los que vienen de variables. Descripción de los programas del
   deshumidificador (ⓘ junto a «Programa»), leyenda del gráfico de tendencia, cargas sin registrar, mantenimiento, riegos y orden

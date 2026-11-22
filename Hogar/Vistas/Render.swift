@@ -229,6 +229,7 @@ struct PestanaNav<C: View>: View {
             if casa.fase == .conectada, let e = ProcessInfo.processInfo.environment["HOGAR_DETALLE"], !e.isEmpty,
                ProcessInfo.processInfo.environment["HOGAR_TAB"].map({ _ in true }) ?? false, nav.entidad == nil, !detalleAbierto {
                 detalleAbierto = true
+                await casa.suscribirExtra([e])   // una entidad que aún no está en el manifiesto también se puede capturar
                 try? await Task.sleep(nanoseconds: 500_000_000)
                 nav.entidad = e
             }
