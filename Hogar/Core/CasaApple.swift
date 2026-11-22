@@ -18,7 +18,7 @@ final class CasaApple: NSObject {
     struct Tabla: Decodable {
         let casa: String
         let accesorios: [Fila]
-        struct Fila: Decodable { let accesorio: String; let habitacion: String; let nombre: String? }
+        struct Fila: Decodable { let accesorio: String; let habitacion: String; let nombre: String?; let serie: String? }
     }
 
     func ordenar(_ datos: Data) async {
@@ -42,8 +42,13 @@ final class CasaApple: NSObject {
             if let ya = filas[f.accesorio], ya.habitacion != f.habitacion { ambiguos.insert(f.accesorio) } else { filas[f.accesorio] = f }
         }
         var movidos = 0, renombrados = 0, nuevas = 0, fallas = 0
+        // 2026-11-22: primero por el número de serie (el puente Matter pone el entity_id, cortado a 32), que no cambia al renombrar
+        // ni cuando Casa agrega « 2» a un nombre repetido; si no hay serie, por el nombre sin ese sufijo
+        let porSerie = Dictionary(t.accesorios.compactMap { f in f.serie.map { ($0, f) } }, uniquingKeysWith: { a, _ in a })
         for acc in casa.accessories {
-            guard let f = filas[acc.name], !ambiguos.contains(acc.name) else { continue }
+            let limpio = acc.name.replacingOccurrences(of: #" \d+$"#, with: "", options: .regularExpression)
+            let porNombre = [acc.name, limpio].lazy.compactMap { n in ambiguos.contains(n) ? nil : filas[n] }.first
+            guard let f = Self.serie(acc).flatMap({ porSerie[$0] }) ?? porNombre else { continue }
             var pieza = casa.rooms.first { $0.name == f.habitacion }
             if pieza == nil {
                 do { pieza = try await casa.addRoom(named: f.habitacion); nuevas += 1 } catch { fallas += 1; continue }
@@ -58,6 +63,14 @@ final class CasaApple: NSObject {
         estado = "\(casa.name): \(movidos) movidos, \(renombrados) renombrados, \(nuevas) habitaciones nuevas"
             + (ambiguos.isEmpty ? "" : ", \(ambiguos.count) nombres repetidos sin tocar")
             + (fallas > 0 ? ", \(fallas) fallas" : "") + "."
+    }
+}
+
+extension CasaApple {
+    /// Número de serie del accesorio (servicio «Información del accesorio»).
+    nonisolated static func serie(_ a: HMAccessory) -> String? {
+        a.services.first { $0.serviceType == HMServiceTypeAccessoryInformation }?
+            .characteristics.first { $0.characteristicType == HMCharacteristicTypeSerialNumber }?.value as? String
     }
 }
 

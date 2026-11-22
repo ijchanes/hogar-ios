@@ -28,6 +28,12 @@ de verdad, no un envoltorio web). Distribución: Apple Developer Program → ins
   y sus controles por dominio; las fichas con `hogar_detalle` abren sus pestañas del web
 - Inicio nativo: saludo, fecha, familia (foto, en casa o fuera y desde cuándo), clima con pronóstico de 5 días
 
+## v1.0.22 (2026-11-22) — «Ordenar Casa de Apple» por número de serie
+- Cada accesorio del puente Matter trae como número de serie su entity_id (cortado a 32): `casa.json` lleva `serie` y la app lo busca
+  por ahí (`CasaApple.serie`), así funciona aunque ya se haya renombrado o Casa le haya puesto « 2» por un nombre repetido.
+  Respaldo: el nombre sin ese sufijo. La tabla cubre todo el puente (flujos en «Flujos», el resto por su área de HA): Marbella 54/54,
+  Terralta 74/74. La casa de Marbella en Casa se llama «Bahía Bonita»
+
 ## v1.0.21 (2026-11-22) — Calefacción con tado X por la nube (Marbella)
 - Manifiesto `tado` (ha_dashboards/hogar_app.py `tado()`): por termostato Matter, su pieza en la integración `tado_x` (válvula %,
   calentando, tiempo calentando hoy, próximo cambio del programa, control manual, pila y conexión del cabezal) y el gas repartido
