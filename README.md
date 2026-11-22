@@ -28,6 +28,11 @@ de verdad, no un envoltorio web). Distribución: Apple Developer Program → ins
   y sus controles por dominio; las fichas con `hogar_detalle` abren sus pestañas del web
 - Inicio nativo: saludo, fecha, familia (foto, en casa o fuera y desde cuándo), clima con pronóstico de 5 días
 
+## v1.0.23 (2026-11-22) — Donas completas
+- Dona de `hogar-fichas` (consumo por habitación, por pieza, luces…): lo que el total tiene y los medidores no se llama **«Sin medir»**
+  y va ordenado con el resto (antes «Sin asignar» se agregaba al final y el límite de 8 filas lo dejaba fuera: un gris enorme sin
+  nombre). Dona grande arriba y la lista completa debajo, cada fila con su barra de % (antes usaba media página)
+
 ## v1.0.22 (2026-11-22) — «Ordenar Casa de Apple» por número de serie
 - Cada accesorio del puente Matter trae como número de serie su entity_id (cortado a 32): `casa.json` lleva `serie` y la app lo busca
   por ahí (`CasaApple.serie`), así funciona aunque ya se haya renombrado o Casa le haya puesto « 2» por un nombre repetido.

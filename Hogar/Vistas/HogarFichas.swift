@@ -247,44 +247,56 @@ struct HogarFichasNodo: View {
 
     private var dona: some View {
         var items = fichas.indices.map { (i: $0, f: fichas[$0], v: max(0, valor($0) ?? 0)) }.filter { $0.v > 0 }
-            .sorted { $0.v > $1.v }
         var suma = items.reduce(0) { $0 + $1.v }
         let tot = max(n.n("total").flatMap { t in t.s("entidad").flatMap { casa.e($0)?.numero } } ?? total ?? suma, suma)
         let f0 = fichas.first ?? (n["areas"] != nil ? ["unidad": n.s("clase") == "energy" ? "kWh" : "W", "decimales": 2] : [:])
-        // como el web: lo que el total tiene y los equipos no, «Sin asignar» (al final); se ocultan las partes < 0,5 %
+        // lo que el total tiene y los medidores no = «Sin medir» (2026-11-22: antes «Sin asignar» se agregaba al final y el límite
+        // de 8 filas lo dejaba fuera de la leyenda: un gris enorme sin nombre); va ordenado con el resto
         if n.n("total") != nil, tot - suma > 1e-6 {
-            var f: Nodo = ["nombre": "Sin asignar", "color": "#8E8E93", "unidad": f0.s("unidad") ?? "", "decimales": f0.d("decimales") ?? 0]
+            var f: Nodo = ["nombre": "Sin medir", "color": "#8E8E93", "unidad": f0.s("unidad") ?? "", "decimales": f0.d("decimales") ?? 0]
             if let e = n.n("total")?.s("entidad") { f["abrir"] = e }   // el gráfico del total
             items.append((i: 999, f: f, v: tot - suma))
             suma = tot
         }
-        items = items.filter { tot > 0 && $0.v / tot >= 0.005 }
+        items = items.filter { tot > 0 && $0.v / tot >= 0.005 }.sorted { $0.v > $1.v }
+        let color = { (x: (i: Int, f: Nodo, v: Double)) in Color.hogar(x.f.s("color") ?? GrafNodo.paleta[x.i % GrafNodo.paleta.count]) }
+        // dona grande arriba y la lista completa debajo, cada fila con su barra (2026-11-22, pedido del dueño: usaba media página)
         return VStack(alignment: .leading, spacing: 8) {
             titulo
             Tarjeta {
-                HStack(alignment: .center, spacing: 16) {
+                VStack(spacing: 14) {
                     Chart(items, id: \.i) { x in
-                        SectorMark(angle: .value("v", x.v), innerRadius: .ratio(0.62), angularInset: 1.5)
-                            .foregroundStyle(Color.hogar(x.f.s("color") ?? GrafNodo.paleta[x.i % GrafNodo.paleta.count]))
-                            .cornerRadius(3)
+                        SectorMark(angle: .value("v", x.v), innerRadius: .ratio(0.64), angularInset: 1.5)
+                            .foregroundStyle(color(x)).cornerRadius(4)
                     }
-                    .frame(width: 130, height: 130)
+                    .frame(width: 210, height: 210)
                     .overlay {
-                        VStack(spacing: 0) {
-                            Text(texto(tot, f0)).font(.headline).minimumScaleFactor(0.6).lineLimit(1)
-                            Text(n.s("centro") ?? "Total").font(.caption2).foregroundStyle(.secondary)
+                        VStack(spacing: 2) {
+                            Text(texto(tot, f0)).font(.title2.bold()).minimumScaleFactor(0.6).lineLimit(1)
+                            Text(n.s("centro") ?? "Total").font(.caption).foregroundStyle(.secondary)
                         }
-                        .frame(width: 84)
+                        .frame(width: 130)
                     }
-                    VStack(alignment: .leading, spacing: 6) {
-                        ForEach(items.prefix(8), id: \.i) { x in
+                    .frame(maxWidth: .infinity)
+                    VStack(spacing: 10) {
+                        ForEach(items, id: \.i) { x in
                             BotonDetalle(ficha: x.f) {
-                                HStack(spacing: 6) {
-                                    Circle().fill(Color.hogar(x.f.s("color") ?? GrafNodo.paleta[x.i % GrafNodo.paleta.count])).frame(width: 8, height: 8)
-                                    Text(x.f.s("nombre") ?? "").font(.caption).lineLimit(1).minimumScaleFactor(0.75)
-                                    Spacer(minLength: 4)
-                                    Text(texto(x.v, x.f)).font(.caption.weight(.semibold)).monospacedDigit()
-                                    Text("\(Int((x.v / max(suma, 0.0001) * 100).rounded())) %").font(.caption2).foregroundStyle(.secondary)
+                                VStack(spacing: 4) {
+                                    HStack(spacing: 8) {
+                                        Circle().fill(color(x)).frame(width: 9, height: 9)
+                                        Text(x.f.s("nombre") ?? "").font(.subheadline).lineLimit(1).minimumScaleFactor(0.75)
+                                        Spacer(minLength: 4)
+                                        Text(texto(x.v, x.f)).font(.subheadline.weight(.semibold)).monospacedDigit()
+                                        Text("\(Int((x.v / max(suma, 0.0001) * 100).rounded())) %").font(.caption).foregroundStyle(.secondary)
+                                            .frame(width: 38, alignment: .trailing)
+                                    }
+                                    GeometryReader { g in
+                                        ZStack(alignment: .leading) {
+                                            Capsule().fill(Color.gray.opacity(0.12))
+                                            Capsule().fill(color(x).opacity(0.85)).frame(width: max(4, g.size.width * x.v / max(suma, 0.0001)))
+                                        }
+                                    }
+                                    .frame(height: 5).padding(.leading, 17)
                                 }
                             }
                         }
