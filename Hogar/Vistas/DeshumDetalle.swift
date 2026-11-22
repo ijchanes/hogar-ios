@@ -62,7 +62,8 @@ struct DeshumDetalle: View {
     @State private var arranques: [Date] = []
 
     private let idPot = "sensor.deshumificador_power"
-    private let idEnchufe = "switch.smart_switch"   // el que prende el higrostato (fuente del history_stats «ciclos hoy»)
+    // arranques del compresor (2026-11-21; antes el enchufe, que contaba ventilador y encendidos de segundos)
+    private let idEnchufe = "binary_sensor.deshumificador_secando"
     private let idEnergia = "sensor.deshumificador_energy"
     private let idTasa = "sensor.tasa_extraccion_deshumificador"
     private let idPrecio = "sensor.costo_kwh_tarifa_variable"
@@ -104,7 +105,7 @@ struct DeshumDetalle: View {
                             grafico(rango == .hora ? f : h, tasa)
                         }
                     }
-                    NotaInfo(texto: "Tiempo y ciclos de la potencia medida (ciclos exactos los últimos 10 días; antes, estimados por la duración media de un ciclo); extracción = horas × \(Fmt.num(tasa, 2)) L/h.")
+                    NotaInfo(texto: "Tiempo y ciclos del compresor, de la potencia medida (ciclos exactos los últimos 10 días; antes, estimados por la duración media de un ciclo). Extracción = horas de compresor × la tasa según la humedad del aire (ahora \(Fmt.num(tasa, 2)) L/h); la de hoy en la ficha la integra HA minuto a minuto y se calibra con cada llenado del depósito.")
                         .font(.caption2).foregroundStyle(.secondary).multilineTextAlignment(.center)
                 } else {
                     ProgressView().frame(maxWidth: .infinity, minHeight: 300)

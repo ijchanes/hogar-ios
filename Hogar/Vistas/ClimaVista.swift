@@ -447,7 +447,9 @@ struct DeshumidificadorNativoView: View {
         let horas = casa.e(idHoras)?.numero ?? 0
         let ciclos = Int(casa.e(idCiclos)?.numero ?? 0)
         let extrSensor = casa.e(idExtraccion)?.numero
-        let extr: Double? = (extrSensor ?? 0) > 0 ? extrSensor : horas * (casa.e("sensor.tasa_extraccion_deshumificador")?.numero ?? 1.5)
+        // litros de HA (2026-11-21): tasa por humedad absoluta del aire integrada con el compresor andando; sin el sensor,
+        // horas de compresor × tasa actual
+        let extr: Double? = extrSensor ?? casa.e("sensor.tasa_extraccion_deshumificador")?.numero.map { horas * $0 }
         let kwhMes = casa.e(idMes)?.numero ?? 0
         let prog = ProgramaDeshum.actual(casa)
         let deshab = prog == .deshabilitado
@@ -695,7 +697,8 @@ struct DeshumidificadorNativoView: View {
                 }
             }
         }
-        .task { await casa.suscribirExtra(["sensor.deshumificador_techo", idHum, idPot, ProgramaDeshum.idEnchufe, BloqueoFugaDeshum.idBloqueo, BloqueoFugaDeshum.idFuga]
+        .task { await casa.suscribirExtra(["sensor.deshumificador_techo", idHum, idPot, ProgramaDeshum.idEnchufe, idExtraccion, idHoras, idCiclos,
+                                           "sensor.tasa_extraccion_deshumificador", BloqueoFugaDeshum.idBloqueo, BloqueoFugaDeshum.idFuga]
                                           + ProgramaDeshum.ids) }
         .sheet(item: $detalle) { m in
             NavigationStack { DeshumDetalle(metrica: m).toolbar { Button("Listo") { detalle = nil } } }
