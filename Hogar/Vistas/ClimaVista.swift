@@ -91,7 +91,7 @@ struct ClimaView: View {
         let ps = m?.piezas ?? []
         let ac = ps.compactMap(\.ac).filter { !["off", "unavailable", "unknown"].contains(casa.e($0)?.estado ?? "off") }.count
         let termos = Set(ps.flatMap { $0.termostatos.map(\.e) } + (m?.clima?.calefaccion.map(\.e) ?? []))
-        let cal = termos.filter { Climatizacion.pideCalor(casa.e($0)) }.count
+        let cal = termos.filter { casa.calentando($0) }.count
         let ven = (ps.compactMap(\.purificador) + ps.compactMap(\.extractor)).filter { casa.e($0)?.estado == "on" }.count
         return ac + cal + ven
     }
@@ -115,7 +115,7 @@ struct ClimaView: View {
         }
         let nombres = Set([p.nombre, p.titulo, p.nombreCorto])
         let circuitos = (casa.manifiesto?.clima?.calefaccion ?? []).filter { !nombres.isDisjoint(with: $0.espacios) }.map(\.e)
-        if !out.contains(.calor), (p.termostatos.map(\.e) + circuitos).contains(where: { Climatizacion.pideCalor(casa.e($0)) }) {
+        if !out.contains(.calor), (p.termostatos.map(\.e) + circuitos).contains(where: { casa.calentando($0) }) {
             out.append(.calor)
         }
         return out
@@ -383,7 +383,18 @@ struct ClimaEquipos: View {
                 let termos = ps.flatMap { p in p.termostatos.map { (p.nombreCorto, $0) } }
                 if !termos.isEmpty {
                     Seccion(titulo: "Calefacción", icono: "mdi:radiator") {
-                        VStack(spacing: 10) { ForEach(termos, id: \.1.e) { Termostato(nombre: $0.0, entidad: $0.1.e) } }
+                        VStack(spacing: 10) {
+                            if m?.tado != nil { GasCalefaccionResumen() }   // tado X por la nube (Marbella, 1.0.21)
+                            // un termostato por fila aunque esté en varias piezas (baño dentro del dormitorio, comedor en el living);
+                            // nombre = el del equipo («Radiador Comedor» → «Comedor»), no el de la pieza (2026-11-22)
+                            let unicos = termos.reduce(into: [(String, String)]()) { acc, x in
+                                if !acc.contains(where: { $0.1 == x.1.e }) {
+                                    let n = casa.e(x.1.e)?.nombre.replacingOccurrences(of: "Radiador ", with: "") ?? x.0
+                                    acc.append((n, x.1.e))
+                                }
+                            }
+                            ForEach(unicos, id: \.1) { Termostato(nombre: $0.0, entidad: $0.1) }
+                        }
                     }
                 }
             }

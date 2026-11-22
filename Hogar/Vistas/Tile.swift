@@ -74,6 +74,7 @@ struct TileNodo: View {
             : (sie && salud != nil) ? salud?.texto("resumen")
             : (medidor && !sie) ? (casa.consumoW(id).map { $0 >= 1 ? Fmt.watts($0) : "Apagado" } ?? "Apagado")   // horno, encimera
             : (sie && e?.dominio == "media_player" && vivo && e?.estado != "playing" && e?.estado != "paused") ? "En espera"
+            : (e?.dominio == "climate" && casa.lineaTado(id) != nil) ? "Calentando · \(casa.lineaTado(id)!)"   // tado (1.0.21)
             : Self.estado(e, atributo: n.s("sc"), dp: casa.registro[id]?.dp)
         let feats = n.ns("f")
         // anatomía Homey (2026-11-14, aprobada por el dueño): botón ⏻ arriba a la derecha en lo que se enciende (sin abrir la ficha),

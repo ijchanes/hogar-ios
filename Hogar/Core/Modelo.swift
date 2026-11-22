@@ -92,6 +92,19 @@ struct Manifiesto: Decodable {
     struct LucesAparte: Decodable { let modo: String; let valor: String?; let luces: [String] }
     /// proyectos-futuros (2026-11-18): termostato → sensor.termico_* (modelo térmico), persona → sensor.ubicacion_* (AP), sueño
     let termico: [String: String]?
+    /// tado X por la nube (Marbella, 2026-11-22, app ≥ 1.0.21): por termostato Matter, los datos de su pieza en tado
+    let tado: Tado?
+    struct Tado: Decodable {
+        let piezas: [String: PiezaTado]
+        let caldera_w, gas_w, quemando, precio: String
+        let llama_w, kwh_m3: Double?
+        let exterior, cuota: String?
+        struct PiezaTado: Decodable {
+            let nube, valvula, calentando, horas_hoy, ventana, proximo, proxima_temp, manual, manual_fin, bateria, conexion: String
+            let gas_w, gas_kwh: String?
+            let principal: Bool?
+        }
+    }
     let ubicacion: [String: String]?
     let sueno: String?
     /// Novedades de la app (README de hogar-ios, `hogar_app.novedades`): Más → Ayuda → Novedades

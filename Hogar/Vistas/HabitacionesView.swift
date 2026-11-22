@@ -257,7 +257,7 @@ struct FichaPieza: View {
         // 2. Calefacción
         for p in todas {
             for t in p.termostatos {
-                if Climatizacion.pideCalor(casa.e(t.e)) { suma("mdi:fire", Climatizacion.calor) }
+                if casa.calentando(t.e) { suma("mdi:fire", Climatizacion.calor) }
             }
             if let ac = casa.e(p.ac) {
                 let act = ac.texto("hvac_action") ?? ""
@@ -859,7 +859,8 @@ struct Termostato: View {
     var body: some View {
         let e = casa.e(entidad)
         let objetivo = e?.num("temperature")
-        let calentando = Climatizacion.pideCalor(e)
+        let calentando = casa.calentando(entidad)
+        let tado = casa.tado(entidad)
         let titulo = nombre.isEmpty || nombre == "Calefacción" ? "Calefacción" : "Calefacción · \(nombre)"
         Tarjeta(padding: 12, encendido: calentando ? true : nil, tinte: Climatizacion.calor) {
           VStack(spacing: 0) {
@@ -868,13 +869,14 @@ struct Termostato: View {
                     .foregroundStyle(calentando ? Climatizacion.calor : .secondary).frame(width: 26)
                 VStack(alignment: .leading, spacing: 1) {
                     Text(titulo)
-                    Text("Ahora \(Fmt.grados(e?.num("current_temperature")))" + (calentando ? " · calentando" : ""))
+                    Text("Ahora \(Fmt.grados(e?.num("current_temperature")))" + (calentando ? " · " + (casa.lineaTado(entidad) ?? "calentando") : ""))
                         .font(.caption).foregroundStyle(calentando ? Climatizacion.calor : .secondary)
                 }
                 Spacer()
                 if e?.estado != "off", let objetivo {
                     Paso(valor: objetivo, paso: 0.5) { v in
-                        casa.servicio("climate", "set_temperature", entidad: entidad, datos: ["temperature": v])
+                        // con tado por la nube, el ajuste respeta la duración del modo manual de tado (por Matter quedaba sin fin)
+                        casa.servicio("climate", "set_temperature", entidad: tado?.nube ?? entidad, datos: ["temperature": v])
                     }
                 } else {
                     Text("Apagado").foregroundStyle(.secondary)

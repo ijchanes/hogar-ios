@@ -75,6 +75,7 @@ struct DetalleEntidad: View {
             }
         }
         ControlesEntidad(entidad: entidad)
+        if casa.tado(entidad) != nil { TadoPiezaTarjeta(entidad: entidad) }   // tado X por la nube (Marbella, 1.0.21)
         if let t = casa.manifiesto?.termico?[entidad] { TermicoTarjeta(entidad: t) }
         // 2026-11-14 (pedido del dueño: «no estupideces de información»): el gráfico para medidas; el registro de cambios solo donde es
         // la información (aperturas, alarma, agua, eventos, personas). Los equipos con controles muestran sus controles y nada más

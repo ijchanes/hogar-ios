@@ -28,6 +28,18 @@ de verdad, no un envoltorio web). Distribución: Apple Developer Program → ins
   y sus controles por dominio; las fichas con `hogar_detalle` abren sus pestañas del web
 - Inicio nativo: saludo, fecha, familia (foto, en casa o fuera y desde cuándo), clima con pronóstico de 5 días
 
+## v1.0.21 (2026-11-22) — Calefacción con tado X por la nube (Marbella)
+- Manifiesto `tado` (ha_dashboards/hogar_app.py `tado()`): por termostato Matter, su pieza en la integración `tado_x` (válvula %,
+  calentando, tiempo calentando hoy, próximo cambio del programa, control manual, pila y conexión del cabezal) y el gas repartido
+- Detalle de cada termostato: tarjeta **«Calefacción de la pieza»** (`TadoPiezaTarjeta`): apertura de la válvula grande con su barra,
+  llama y kW de gas de la pieza, calentando hoy · gas hoy (kWh) · costo hoy, gráfico Hoy (apertura + gas) | Semana (kWh por día),
+  ventana abierta según tado, pila baja / sin conexión, «Ajuste manual hasta…» con **Volver al programa** o el próximo cambio.
+  El Termostato X (manda a la caldera) muestra **Caldera**: quemando / bomba sin llama / reposo, llama hoy, gas y costo del día
+- Clima › Equipos: **resumen de gas de la calefacción** (`GasCalefaccionResumen`): la caldera y cada pieza con su válvula y kWh de hoy
+  (tocar = detalle); los termostatos ya no se repiten por pieza (uno por equipo, con su nombre)
+- «Calentando» sale de tado (válvula / `hvac_action`) en piezas, Clima y fichas; la ficha de calefacción dice «Calentando · válvula
+  45 % · gas 9,7 kW». Cambiar la temperatura usa el termostato de la nube (respeta la duración del manual de tado; por Matter quedaba sin fin)
+
 ## v1.0.20 (2026-11-22) — Volumen de ventiladores
 - Detalle de un `fan` con `set_percentage` (bit 1 de `supported_features`): barra de 0–100 % con el paso de `percentage_step`
   (`PorcentajeVentilador`, Detalle.swift). En el SNOOZ del Master de Marbella se llama «Volumen» (su porcentaje es el ruido)
