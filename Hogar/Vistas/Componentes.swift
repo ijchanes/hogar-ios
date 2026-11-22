@@ -609,3 +609,54 @@ enum NombreRango {
         }
     }
 }
+
+/// Selector de pestañas de las secciones (2026-11-22, pedido del dueño: «usa más el efecto glass, los botones están feos»):
+/// cápsulas en una franja de vidrio; la elegida, vidrio interactivo teñido que se desliza. iOS < 26: material.
+struct SelectorVidrio: View {
+    let opciones: [(String, String)]   // (tag, texto)
+    @Binding var seleccion: String
+    @Namespace private var ns
+
+    var body: some View {
+        let fila = HStack(spacing: 2) {
+            ForEach(opciones, id: \.0) { op in
+                let on = op.0 == seleccion
+                Button {
+                    withAnimation(.spring(response: 0.32, dampingFraction: 0.82)) { seleccion = op.0 }
+                } label: {
+                    Text(op.1)
+                        .font(.subheadline.weight(on ? .semibold : .medium))
+                        .foregroundStyle(on ? Color.primary : Color.secondary)
+                        .lineLimit(1).minimumScaleFactor(0.75)
+                        .padding(.vertical, 8).padding(.horizontal, 6)
+                        .frame(maxWidth: .infinity)
+                        .background {
+                            if on { Self.pastilla.matchedGeometryEffect(id: "sel", in: ns) }
+                        }
+                        .contentShape(Capsule())
+                }
+                .buttonStyle(.plain)
+                .sensoryFeedback(.selection, trigger: on)
+            }
+        }
+        .padding(4)
+        Group {
+            if #available(iOS 26.0, *) {
+                GlassEffectContainer { fila.glassEffect(.regular, in: Capsule()) }
+            } else {
+                fila.background(.ultraThinMaterial, in: Capsule())
+                    .overlay(Capsule().strokeBorder(Color.white.opacity(0.12), lineWidth: 0.5))
+            }
+        }
+    }
+
+    @ViewBuilder static var pastilla: some View {
+        if #available(iOS 26.0, *) {
+            Capsule().fill(Color.accentColor.opacity(0.22))
+                .glassEffect(.regular.tint(Color.accentColor.opacity(0.35)).interactive(), in: Capsule())
+        } else {
+            Capsule().fill(Color.accentColor.opacity(0.25))
+                .overlay(Capsule().strokeBorder(Color.white.opacity(0.18), lineWidth: 0.5))
+        }
+    }
+}

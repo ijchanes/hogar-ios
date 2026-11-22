@@ -68,6 +68,11 @@ struct HogarFichasNodo: View {
         let cada = max(pesados || n.s("clase") == "energy" ? 60 : 10, n.d("actualizar") ?? 30)
         var primera = true
         var reintentos = 0
+        // 2026-11-22: los JS leen `hass.states[...]` de entidades que ninguna vista suscribe (Infra · «Ahora» quedaba en 0 W):
+        // suscribir las que nombran antes de evaluar
+        let fuentes = (fichas.compactMap { $0.s("js") } + [n.n("total")?.s("js")].compactMap { $0 }).compactMap { casa.motor.resolver($0) }
+        let nombradas = Set(fuentes.flatMap { $0.matches(of: #/sensor\.[a-z0-9_]+/#).map { String($0.output) } })
+        if !nombradas.isEmpty { await casa.suscribirExtra(Array(nombradas)) }
         repeat {
             // pestaña oculta o app en segundo plano: no calcular (la primera vez sí, para no mostrar vacío)
             if !primera && !Actividad.shared.activa(pestana) {

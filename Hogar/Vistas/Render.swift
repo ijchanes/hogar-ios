@@ -302,11 +302,8 @@ struct VistaGenerica: View {
             Pila(espacio: 20, mosaico: true) {
                 EstadoConexion().anchoCompleto()
                 if conPestanas, let ps = Self.pestanas(self.clave, sitio: casa.sitio, vistas: casa.vistas) {
-                    Picker("", selection: Binding(get: { clave }, set: { pestana = $0 })) {
-                        ForEach(ps, id: \.0) { Text($0.1).tag($0.0) }
-                    }
-                    .pickerStyle(.segmented)
-                    .anchoCompleto()
+                    SelectorVidrio(opciones: ps, seleccion: Binding(get: { clave }, set: { pestana = $0 }))
+                        .anchoCompleto()
                 }
                 if let cabeza, clave == self.clave { cabeza.anchoCompleto() }   // la tarjeta nativa va solo en su pestaña
                 // «Add-ons» del resumen lleva aquí: la lista del Supervisor (2026-10-28, antes la vista no los mostraba)

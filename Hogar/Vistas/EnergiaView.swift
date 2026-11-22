@@ -160,17 +160,17 @@ struct Distribucion: View {
             }
             .padding(.horizontal, 4)
             if total > 0 {
-                Text("Casa \(u(total)) · medido \(min(100, Int((medido / total * 100).rounded()))) %")
+                Text("Depto \(u(total)) · \(min(100, Int((medido / total * 100).rounded()))) % identificado")
                     .font(.caption).foregroundStyle(.secondary).padding(.horizontal, 4)
             }
             if !hijos.isEmpty {
                 Tarjeta {
                     VStack(spacing: 12) {
                         BarraValor(nombre: "Always On", texto: "\(u(siempre)) · \(pct(siempre))", fraccion: siempre / tope,
-                                   color: .hogar("purple"), icono: "mdi:power-plug-battery-outline")
+                                   color: .gray, icono: "mdi:power-plug-battery-outline")
                             .fontWeight(.semibold)
                         ForEach(hijos, id: \.0) { x, v in
-                            BarraValor(nombre: x.n, texto: "\(u(v)) · \(pct(v))", fraccion: v / tope, color: .hogar("purple"), icono: x.i)
+                            BarraValor(nombre: x.n, texto: "\(u(v)) · \(pct(v))", fraccion: v / tope, color: .hogar(x.c ?? "gray"), icono: x.i)
                                 .padding(.leading, 18)
                         }
                     }
@@ -200,7 +200,7 @@ struct Distribucion: View {
 struct GraficoPotencia: View {
     @Environment(Casa.self) private var casa
     let entidad: String
-    var titulo = "Potencia de la casa"
+    var titulo = "Potencia del depto"
     @State private var horas = 24
     @State private var puntos: [Casa.Punto]?
 
@@ -319,14 +319,12 @@ struct EnergiaTab: View {
     @AppStorage("energia.vista") private var vista = "energia"
 
     var body: some View {
-        let ps = [("energia", casa.sitio == .marbella ? "Casa" : "Depto"), ("consumos", "Consumos")] + VistaGenerica.energiaPlus
+        let ps = [("energia", "Depto"), ("consumos", "Consumos")] + VistaGenerica.energiaPlus
         let hay = ps.filter { $0.0 == "consumos" ? casa.manifiesto?.consumos != nil : casa.vistas[$0.0] != nil }
         let actual = hay.contains { $0.0 == vista } ? vista : (hay.first?.0 ?? "energia")
         // el selector va al comienzo del contenido (antes en un safeAreaInset arriba: el título grande quedaba montado
         // o cortado bajo la barra, 2026-10-23)
-        let selector = hay.count > 1 ? AnyView(
-            Picker("", selection: $vista) { ForEach(hay, id: \.0) { Text($0.1).tag($0.0) } }
-                .pickerStyle(.segmented)) : nil
+        let selector = hay.count > 1 ? AnyView(SelectorVidrio(opciones: hay, seleccion: $vista)) : nil
         Group {
             if actual == "consumos" {
                 ScrollView { VStack(alignment: .leading, spacing: 12) { if let selector { selector }; ConsumosView() }.padding(16) }

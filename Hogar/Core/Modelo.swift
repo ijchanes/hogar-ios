@@ -233,6 +233,10 @@ struct Manifiesto: Decodable {
         let precio: String
         let gas: Gas?
         let depto: Depto?     // base del «% del depto» (Terralta: canal 1; Marbella: el empalme)
+        /// estadística del costo del auto (Terralta `energia:costo_wallbox`): va aparte, fuera de la dona (≥ 1.1.0)
+        let wallbox: String?
+        /// estadística del costo de la luz del medidor sin el auto (`energia:costo_casa`): el total eléctrico del mes (≥ 1.1.0)
+        let luz: String?
         struct Depto: Decodable, Hashable { let nombre: String; let e: [String] }
         struct Cat: Decodable, Identifiable, Hashable {
             let id, nombre, icono, color: String
@@ -247,6 +251,8 @@ struct Manifiesto: Decodable {
             let medido: Bool?
             /// cuenta ciclos (lavadora, secadora, plancha, lavavajillas): «N ciclos en 30 días · ≈ $ por ciclo» (2026-11-15)
             let ciclos: Bool?
+            /// fuera del medidor del depto (Terralta: la bodega, en el canal 0): suma aparte al total del mes (≥ 1.1.0)
+            let fuera: Bool?
             var esGas: Bool { fuente == "gas" }
             /// agua potable del agua caliente (duchas, otros usos; 2026-11-21): costo y volumen, sin kWh
             var esAgua: Bool { fuente == "agua" }

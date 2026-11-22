@@ -40,7 +40,7 @@ struct ConsumoPiezaView: View {
             VStack(alignment: .leading, spacing: 16) {
                 resumen
                 Picker("", selection: $pestana) {
-                    Text("Hoy").tag("hoy"); Text("Ahora").tag("ahora"); Text("Historial").tag("historial"); Text("Casa").tag("casa")
+                    Text("Hoy").tag("hoy"); Text("Ahora").tag("ahora"); Text("Historial").tag("historial"); Text("Depto").tag("casa")
                 }
                 .pickerStyle(.segmented)
                 switch pestana {
@@ -75,7 +75,7 @@ struct ConsumoPiezaView: View {
         return HStack(spacing: 10) {
             cifra("Ahora", Fmt.watts(w), "mdi:flash", .hogar("amber")) { nav.entidad = idPotencia }
             cifra("Hoy", Fmt.kwh(k), "mdi:calendar-today", .hogar("blue")) { nav.entidad = idHoy }
-            cifra("De la casa", pct.map { "\(Fmt.num($0)) %" } ?? "–", "mdi:home-percent-outline", .hogar("green")) { pestana = "casa" }
+            cifra("Del depto", pct.map { "\(Fmt.num($0)) %" } ?? "–", "mdi:home-percent-outline", .hogar("green")) { pestana = "casa" }
         }
     }
 

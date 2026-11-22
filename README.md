@@ -28,6 +28,20 @@ de verdad, no un envoltorio web). Distribución: Apple Developer Program → ins
   y sus controles por dominio; las fichas con `hogar_detalle` abren sus pestañas del web
 - Inicio nativo: saludo, fecha, familia (foto, en casa o fuera y desde cuándo), clima con pronóstico de 5 días
 
+## v1.1.0 (2026-11-22) — Energía en un idioma
+- **Consumos abre con la dona del mes** («Por uso» por rubro con «Sin medir» incluido · «Por servicio» Luz · Gas · Agua). El
+  total = luz del medidor sin el auto (`energia:costo_casa`, el mismo «Luz · este mes» del Depto) + gas + agua; el auto va
+  en una línea aparte («Además, el auto: $…»). Tocar un trozo o la leyenda abre el rubro
+- **Fila de cada rubro**: $ del mes y % del total, barra de su peso, gasto por día de 30 días en su color y $/día · W ahora;
+  las proyecciones quedan en el detalle. Fila «Sin medir» al final (ⓘ)
+- **Un color por rubro en toda la app** (colores de `consumos.json`: Consumos, Total, la Distribución y los detalles);
+  Infraestructura verde. Total apila los mismos rubros de Consumos + «Sin medir» (sin «Red UniFi / Home Office / Consumo base»)
+- **Arreglos**: las flechas contra el mes anterior comparaban 22 días con 5 (la app cargaba 35 días; ahora desde el inicio
+  del mes anterior); «Fin de año» → «12 meses» (era el ritmo de 30 días × 12); Infra «Ahora 0 W» (las fichas con JS ahora
+  suscriben los sensores que leen)
+- **Pestañas con efecto vidrio** (`SelectorVidrio`): Energía, las vistas con pestañas y la dona
+- «Depto» en los dos sitios (Marbella decía «Casa»); «Depto 398 W · 95 % identificado» en la Distribución
+
 ## v1.0.24 (2026-11-22) — Casa de Apple sin habitaciones repetidas
 - «Ordenar Casa de Apple» junta las habitaciones equivalentes (`alias` de casa.json: nombre corto de la pieza, área de HA; p. ej.
   «Antonia» y «Dormitorio Antonia», «Comedor» en «Living y comedor»): renombra la que ya existe al nombre de Hogar, mueve allí
