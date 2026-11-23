@@ -29,7 +29,7 @@ struct HumedadBanda: View {
                             Text(texto).lineLimit(1)
                         }
                         .font(.caption.weight(.medium)).foregroundStyle(tono)
-                        .padding(.horizontal, 7).padding(.vertical, 3)
+                        .padding(.horizontal, 10).padding(.vertical, 5)
                         .background(tono.opacity(0.12), in: Capsule())
                         Spacer(minLength: 4)
                         if let kwh, let precio {

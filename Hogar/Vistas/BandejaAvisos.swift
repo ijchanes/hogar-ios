@@ -94,7 +94,7 @@ struct LectorAviso: View {
                             Text(p.titulo).font(.title3.weight(.semibold)).fixedSize(horizontal: false, vertical: true)
                             if let t = p.tipo {
                                 Text(t.capitalized(with: Locale(identifier: "es")))
-                                    .font(.caption.weight(.semibold)).padding(.horizontal, 8).padding(.vertical, 3)
+                                    .font(.caption.weight(.semibold)).padding(.horizontal, 11).padding(.vertical, 5)
                                     .background(Color.hogar(t.contains("normal") ? "green" : "orange").opacity(0.18), in: Capsule())
                                     .foregroundStyle(Color.hogar(t.contains("normal") ? "green" : "orange"))
                             }

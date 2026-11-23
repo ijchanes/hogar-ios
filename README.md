@@ -28,6 +28,22 @@ de verdad, no un envoltorio web). Distribución: Apple Developer Program → ins
   y sus controles por dominio; las fichas con `hogar_detalle` abren sus pestañas del web
 - Inicio nativo: saludo, fecha, familia (foto, en casa o fuera y desde cuándo), clima con pronóstico de 5 días
 
+## v1.2.2 (2026-11-22) — Botones con aire, Energía tocable, «Electricidad»
+- **Botones con más margen en toda la app** (pedido del dueño: «se ven apretados»): `.botonVidrio()` usa el estilo propio
+  `EstiloVidrio` (cápsula de vidrio interactivo, 18×10 pt en tamaño normal, respeta `.controlSize` y el rol destructivo) en vez
+  de `.glass`/`.glassProminent`; las pestañas `SelectorVidrio` y las cápsulas/chips con más relleno. Arregla además una recursión
+  infinita del respaldo iOS < 26 de la 1.2.0
+- **Energía: todo abre un detalle** (regla del drill-down): la cifra grande de Depto (potencia del depto), Total (empalme), Wallbox
+  (todas las cargas) e Infra (su rubro); las `MiniCifra` (Hoy → kWh de hoy, Electricidad · mes → Consumos, Standby, Auto · mes →
+  Wallbox); cada rama del empalme (su medidor; el auto → panel del Wallbox); cada parte de Infra (su equipo de Consumos); cada carga
+  del auto (`SesionCargaHoja`: kWh por hora, duración, precio) y «Todas las cargas»; «Sin medir» (`SinMedirHoja`: $ del mes, día a
+  día, W ahora y los equipos aún sin medidor). En la dona, los trozos sin rubro también abren (Sin medir, Gas, Agua → Duchas,
+  Electricidad → Depto)
+- **Total**: la barra de ramas ocupa el % de uso del empalme (A ÷ 63 A) sobre un riel vacío, no el ancho entero
+- **«Electricidad», no «luz»** cuando se habla de energía (Consumos, Depto, cuentas, duchas; en HA: fichas, cuentas y
+  `sensor.hogar_luz_mes` = «Hogar electricidad mes»). Quedan «luz» para iluminación/lux y «corte de luz» en los avisos de la UPS
+- **Wallbox en lavanda `#A39BD1`** (el rosado `#FF2D92` «quema la vista»): app (`Idioma.auto`) y `energia.C["wallbox"]`
+
 ## v1.2.1 (2026-11-22) — Energía: los datos del sitio que se está viendo
 - La 1.2.0 cargaba los datos de Consumos una sola vez para las cinco pestañas y **no los volvía a cargar al cambiar de
   casa**: en Terralta se veían la luz y los equipos de Marbella ($33.736, 66 % sin medir, sin Infraestructura). Ahora

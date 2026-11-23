@@ -618,7 +618,7 @@ struct SelectorVidrio<T: Hashable>: View {
     @Namespace private var ns
 
     var body: some View {
-        let fila = HStack(spacing: 2) {
+        let fila = HStack(spacing: opciones.count >= 5 ? 0 : 2) {
             ForEach(opciones, id: \.0) { op in
                 let on = op.0 == seleccion
                 Button {
@@ -628,8 +628,8 @@ struct SelectorVidrio<T: Hashable>: View {
                     Text(op.1)
                         .font((opciones.count >= 5 ? Font.footnote : Font.subheadline).weight(.semibold))
                         .foregroundStyle(on ? Color.primary : Color.secondary)
-                        .lineLimit(1).minimumScaleFactor(0.9)
-                        .padding(.vertical, 8).padding(.horizontal, 3)
+                        .lineLimit(1).minimumScaleFactor(opciones.count >= 5 ? 0.8 : 0.9)
+                        .padding(.vertical, 9).padding(.horizontal, opciones.count >= 5 ? 1 : 10)
                         .frame(maxWidth: .infinity)
                         .background {
                             if on { Self.pastilla.matchedGeometryEffect(id: "sel", in: ns) }
@@ -664,17 +664,55 @@ struct SelectorVidrio<T: Hashable>: View {
 }
 
 
-/// Botones con efecto vidrio en toda la app (1.2.0): `.botonVidrio()` = .glass, `.botonVidrio(true)` = .glassProminent
-/// (la acción principal); iOS < 26: bordered / borderedProminent.
+/// Botones con efecto vidrio en toda la app (1.2.0): `.botonVidrio()` = vidrio, `.botonVidrio(true)` = vidrio teñido
+/// (la acción principal). 1.2.2 (2026-11-22, pedido del dueño: «dale más margen a los textos en sus botones, se ven
+/// apretados»): estilo propio con más aire que .glass/.glassProminent del sistema (17×10 pt en tamaño normal; respeta
+/// `.controlSize`), cápsula, vidrio interactivo en iOS 26 y material antes. Rol destructivo = rojo.
+struct EstiloVidrio: ButtonStyle {
+    var prominente = false
+    @Environment(\.controlSize) private var tam
+    @Environment(\.isEnabled) private var activo
+
+    func makeBody(configuration: Configuration) -> some View {
+        let (h, v): (CGFloat, CGFloat) = switch tam {
+        case .mini: (10, 5)
+        case .small: (14, 7)
+        case .large, .extraLarge: (22, 13)
+        default: (18, 10)
+        }
+        let rojo = configuration.role == .destructive
+        let texto: AnyShapeStyle = prominente ? AnyShapeStyle(Color.white) : rojo ? AnyShapeStyle(Color.red) : AnyShapeStyle(.tint)
+        let base = configuration.label
+            .fontWeight(prominente ? .semibold : .medium)
+            .foregroundStyle(texto)
+            .padding(.horizontal, h).padding(.vertical, v)
+            .contentShape(Capsule())
+        return Group {
+            if #available(iOS 26.0, *) {
+                if prominente {
+                    base.background(Capsule().fill(rojo ? AnyShapeStyle(Color.red) : AnyShapeStyle(.tint)))
+                        .glassEffect(.regular.interactive(), in: Capsule())
+                } else {
+                    base.glassEffect(.regular.interactive(), in: Capsule())
+                }
+            } else {
+                if prominente {
+                    base.background(Capsule().fill(rojo ? AnyShapeStyle(Color.red) : AnyShapeStyle(.tint)))
+                } else {
+                    base.background(.ultraThinMaterial, in: Capsule())
+                        .overlay(Capsule().strokeBorder(Color.white.opacity(0.14), lineWidth: 0.5))
+                }
+            }
+        }
+        .opacity(activo ? (configuration.isPressed ? 0.75 : 1) : 0.4)
+        .scaleEffect(configuration.isPressed ? 0.97 : 1)
+        .animation(.snappy(duration: 0.18), value: configuration.isPressed)
+    }
+}
+
 struct BotonVidrio: ViewModifier {
     var prominente = false
-    func body(content: Content) -> some View {
-        if #available(iOS 26.0, *) {
-            if prominente { content.buttonStyle(.glassProminent) } else { content.buttonStyle(.glass) }
-        } else {
-            if prominente { content.botonVidrio(true) } else { content.botonVidrio() }
-        }
-    }
+    func body(content: Content) -> some View { content.buttonStyle(EstiloVidrio(prominente: prominente)) }
 }
 
 extension View {

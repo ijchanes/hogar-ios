@@ -873,7 +873,7 @@ struct FichaNodo: View {
                     if !icono.isEmpty { Icono(nombre: icono, tam: 15).foregroundStyle(color) }
                     if !p.isEmpty { Self.textoChip(p) }
                 }
-                .padding(.horizontal, 11).padding(.vertical, 7)
+                .padding(.horizontal, 14).padding(.vertical, 8)
                 .background(tenido ? AnyShapeStyle(color.opacity(0.14)) : AnyShapeStyle(.background.secondary), in: Capsule())
                 .overlay(Capsule().strokeBorder(tenido ? color.opacity(0.28) : Color.primary.opacity(0.06), lineWidth: 0.5))
             } else {

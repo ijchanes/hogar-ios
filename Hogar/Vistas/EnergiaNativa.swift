@@ -10,7 +10,7 @@ enum Idioma {
     static let luz = Color(red: 1, green: 0.84, blue: 0.04)
     static let gas = Color(red: 1, green: 0.48, blue: 0.27)
     static let agua = Color(red: 0.31, green: 0.76, blue: 0.97)
-    static let auto = Color.hogar("#FF2D92")
+    static let auto = Color.hogar("#A39BD1")   // 1.2.2: lavanda suave (el rosado #FF2D92 «quema la vista»)
     static let infra = Color.hogar("#30D158")
     static let sinMedir = Color(red: 0.42, green: 0.42, blue: 0.44)
     static func pct(_ v: Double, _ tot: Double) -> String {
@@ -25,7 +25,16 @@ struct MiniCifra: View {
     let valor: String
     let etiqueta: String
     var color: Color = .primary
+    /// 1.2.2 (pedido del dueño: «todo debe terminar en una vista de detalle útil»): con acción, la cifra abre su detalle
+    var accion: (() -> Void)? = nil
     var body: some View {
+        if let accion {
+            Button(action: accion) { caja.overlay(alignment: .topTrailing) {
+                Image(systemName: "chevron.right").font(.system(size: 8, weight: .bold)).foregroundStyle(.tertiary).padding(6)
+            } }.buttonStyle(.tocable)
+        } else { caja }
+    }
+    private var caja: some View {
         VStack(spacing: 3) {
             Text(valor).font(.subheadline.bold()).monospacedDigit().foregroundStyle(color).lineLimit(1).minimumScaleFactor(0.7)
             Text(etiqueta).font(.caption2).foregroundStyle(.secondary).lineLimit(1).minimumScaleFactor(0.8)
@@ -39,14 +48,20 @@ struct MiniCifra: View {
 struct BarraPartes: View {
     let partes: [(Color, Double)]
     var alto: CGFloat = 10
+    /// fracción del ancho que ocupan las partes (1.2.2, Total: el uso del empalme contra su capacidad); el resto, riel vacío
+    var lleno: Double? = nil
     var body: some View {
         let ps = partes.filter { $0.1 > 0 }
         let tot = max(ps.reduce(0) { $0 + $1.1 }, 0.0001)
         GeometryReader { g in
-            HStack(spacing: 2) {
-                ForEach(ps.indices, id: \.self) { i in
-                    RoundedRectangle(cornerRadius: 3, style: .continuous).fill(ps[i].0.gradient)
-                        .frame(width: max(3, (g.size.width - CGFloat(max(0, ps.count - 1)) * 2) * CGFloat(ps[i].1 / tot)))
+            let ancho = g.size.width * CGFloat(min(1, max(0.02, lleno ?? 1)))
+            ZStack(alignment: .leading) {
+                if lleno != nil { RoundedRectangle(cornerRadius: 3, style: .continuous).fill(Color.secondary.opacity(0.18)) }
+                HStack(spacing: 2) {
+                    ForEach(ps.indices, id: \.self) { i in
+                        RoundedRectangle(cornerRadius: 3, style: .continuous).fill(ps[i].0.gradient)
+                            .frame(width: max(3, (ancho - CGFloat(max(0, ps.count - 1)) * 2) * CGFloat(ps[i].1 / tot)))
+                    }
                 }
             }
         }
@@ -152,6 +167,14 @@ struct GrillaFlujo: Layout {
     }
 }
 
+/// Chevron del encabezado de una cifra grande que se toca (va en `delta` de `Heroe`).
+let chevronHeroe = AnyView(Image(systemName: "chevron.right").font(.caption.bold()).foregroundStyle(.tertiary))
+
+extension View {
+    /// Toca la tarjeta entera; los botones de adentro (MiniCifra) mantienen su propio toque.
+    func alTocar(_ f: @escaping () -> Void) -> some View { contentShape(Rectangle()).onTapGesture(perform: f) }
+}
+
 func pesosK(_ v: Double) -> String { v >= 1000 ? "$\(Fmt.num(v / 1000, v >= 10000 ? 0 : 1))k" : pesosCL(v) }
 
 // MARK: Depto — ¿cuánto ahora?
@@ -161,6 +184,8 @@ struct DeptoVista: View {
     @Environment(Navegador.self) private var nav
     let datos: ConsumosDatos
     @State private var detalle: Manifiesto.Consumos.Cat?
+    @State private var sinMedir = false
+    @AppStorage("energia.vista") private var vista = "energia"
 
     var body: some View {
         if let c = casa.manifiesto?.consumos, let en = casa.manifiesto?.energia, let e2 = casa.manifiesto?.energia2 {
@@ -177,18 +202,19 @@ struct DeptoVista: View {
             let mes = casa.e(e2.luz_mes)?.numero
             VStack(alignment: .leading, spacing: 12) {
                 Heroe(etiqueta: "Ahora · depto", icono: "mdi:home-lightning-bolt-outline", color: Idioma.luz, cifra: Fmt.watts(total),
-                      detalle: tar?.num("precio").map { "\(Tarifa.nombre(tar?.estado ?? "")) · $\(Fmt.num($0))/kWh" }) {
+                      detalle: tar?.num("precio").map { "\(Tarifa.nombre(tar?.estado ?? "")) · $\(Fmt.num($0))/kWh" }, delta: chevronHeroe) {
                     VStack(alignment: .leading, spacing: 12) {
                         BarraPartes(partes: cats.map { (Color.hogar($0.0.color), $0.1) } + [(Idioma.sinMedir, sin)])
                         Text("\(Idioma.pct(min(ident, total), max(total, 1))) identificado · \(Fmt.watts(sin)) sin medir")
                             .font(.caption).foregroundStyle(.secondary)
                         HStack(spacing: 8) {
-                            MiniCifra(valor: Fmt.kwh(casa.e(e2.kwh_hoy)?.numero), etiqueta: "Hoy" + (hoy.map { " · " + pesosCL($0) } ?? ""))
-                            MiniCifra(valor: mes.map(pesosCL) ?? "–", etiqueta: "Luz · este mes")
-                            MiniCifra(valor: Fmt.watts(casa.e(e2.standby)?.numero), etiqueta: "Standby")
+                            MiniCifra(valor: Fmt.kwh(casa.e(e2.kwh_hoy)?.numero), etiqueta: "Hoy" + (hoy.map { " · " + pesosCL($0) } ?? "")) { nav.entidad = e2.kwh_hoy }
+                            MiniCifra(valor: mes.map(pesosCL) ?? "–", etiqueta: "Electricidad · mes") { vista = "consumos" }
+                            MiniCifra(valor: Fmt.watts(casa.e(e2.standby)?.numero), etiqueta: "Standby") { nav.entidad = e2.standby }
                         }
                     }
                 }
+                .alTocar { nav.entidad = en.total }
                 Tarifa(entidad: en.tarifa)
                 TituloGrupo(titulo: "En qué se va ahora", icono: "mdi:chart-donut")
                 ForEach(cats, id: \.0.id) { cat, w in
@@ -198,8 +224,10 @@ struct DeptoVista: View {
                     }.buttonStyle(.tocable)
                 }
                 if sin >= 1 {
-                    FilaDato(icono: "questionmark", color: Idioma.sinMedir, titulo: "Sin medir", sub: "Luz sin equipo identificado",
-                             valor: Fmt.watts(sin), fraccion: sin / tope)
+                    Button { sinMedir = true } label: {
+                        FilaDato(icono: "questionmark", color: Idioma.sinMedir, titulo: "Sin medir", sub: "Electricidad sin equipo identificado",
+                                 valor: Fmt.watts(sin), fraccion: sin / tope, flecha: true)
+                    }.buttonStyle(.tocable)
                 }
                 let cuentas = e2.cuentas.filter { casa.e($0)?.numero != nil }
                 if !cuentas.isEmpty {
@@ -214,6 +242,10 @@ struct DeptoVista: View {
                 NavigationStack { ConsumoDetalle(cat: cat, datos: datos).toolbar { Button("Listo") { detalle = nil } } }
                     .environment(casa).hojaOpaca()
             }
+            .sheet(isPresented: $sinMedir) {
+                NavigationStack { SinMedirHoja(datos: datos).toolbar { Button("Listo") { sinMedir = false } } }
+                    .environment(casa).environment(nav).hojaOpaca()
+            }
             .task { await casa.suscribirExtra([e2.luz_mes, e2.standby, e2.kwh_hoy] + e2.cuentas + c.categorias.flatMap(\.equipos).flatMap(\.p)) }
         }
     }
@@ -221,7 +253,7 @@ struct DeptoVista: View {
     private func filaCuenta(_ id: String) -> some View {
         let e = casa.e(id)
         let svc = String(id.split(separator: "_").last ?? "")
-        let (n, i, col): (String, String, Color) = svc == "luz" ? ("Luz", "bolt.fill", Idioma.luz)
+        let (n, i, col): (String, String, Color) = svc == "luz" ? ("Electricidad", "bolt.fill", Idioma.luz)
             : svc == "gas" ? ("Gas", "flame.fill", Idioma.gas) : ("Agua", "drop.fill", Idioma.agua)
         let sobre = e?.num("sobre_anterior")
         let hasta = e?.texto("ciclo_hasta").flatMap { s -> String? in
@@ -237,8 +269,10 @@ struct DeptoVista: View {
 
 struct TotalVista: View {
     @Environment(Casa.self) private var casa
+    @Environment(Navegador.self) private var nav
     let datos: ConsumosDatos
     @AppStorage("energia.total.rango") private var rango = "dias"
+    @AppStorage("energia.vista") private var vista = "energia"
 
     struct Punto: Identifiable { let id = UUID(); let t: Date; let serie: String; let v: Double }
 
@@ -257,28 +291,34 @@ struct TotalVista: View {
             let amp = e2.corriente.flatMap { casa.e($0)?.numero }
             VStack(alignment: .leading, spacing: 12) {
                 Heroe(etiqueta: "Empalme · ahora", icono: "mdi:transmission-tower", color: Idioma.luz, cifra: Fmt.watts(red),
-                      detalle: amp.map { "\(Fmt.num($0, 1)) A" }) {
+                      detalle: amp.map { "\(Fmt.num($0, 1)) A" }, delta: chevronHeroe) {
                     VStack(alignment: .leading, spacing: 12) {
-                        BarraPartes(partes: ramas.map { (Color.hogar($0.0.c), $0.1) })
-                        if let cap = e2.capacidad_a, let amp {
-                            let u = amp / cap
+                        // 1.2.2 (pedido del dueño): la barra de ramas ocupa el % de uso del empalme (A ÷ capacidad), no el ancho entero
+                        let u = e2.capacidad_a.flatMap { cap in amp.map { $0 / cap } }
+                        BarraPartes(partes: ramas.map { (Color.hogar($0.0.c), $0.1) }, lleno: u)
+                        if let cap = e2.capacidad_a, let amp, let u {
                             HStack {
                                 Text("Uso del empalme").font(.caption).foregroundStyle(.secondary)
                                 Spacer()
                                 Text("\(Idioma.pct(amp, cap)) de \(Fmt.num(cap)) A").font(.caption.weight(.semibold)).monospacedDigit()
+                                    .foregroundStyle(u >= 0.9 ? Color.hogar("red") : u >= 0.7 ? Color.hogar("amber") : Color.primary)
                             }
-                            ProgressView(value: min(1, u)).tint(u >= 0.9 ? .hogar("red") : u >= 0.7 ? .hogar("amber") : .hogar("green"))
                         }
                         HStack(spacing: 8) {
-                            MiniCifra(valor: datos.cargado ? pesosCL(luzHoy + autoHoy) : "–", etiqueta: "Hoy")
-                            MiniCifra(valor: datos.cargado ? pesosCL(luzMes + autoMes) : "–", etiqueta: "Este mes")
-                            if e2.costo_wallbox != nil { MiniCifra(valor: datos.cargado ? pesosCL(autoMes) : "–", etiqueta: "Auto · mes") }
+                            MiniCifra(valor: datos.cargado ? pesosCL(luzHoy + autoHoy) : "–", etiqueta: "Hoy") { nav.entidad = e2.empalme }
+                            MiniCifra(valor: datos.cargado ? pesosCL(luzMes + autoMes) : "–", etiqueta: "Este mes") { vista = "consumos" }
+                            if e2.costo_wallbox != nil { MiniCifra(valor: datos.cargado ? pesosCL(autoMes) : "–", etiqueta: "Auto · mes") { vista = "energia-plus-wallbox" } }
                         }
                     }
                 }
+                .alTocar { nav.entidad = e2.empalme }
                 TituloGrupo(titulo: "Ramas", icono: "mdi:source-branch")
                 ForEach(ramas, id: \.0) { r, w in
-                    FilaDato(icono: r.i, color: .hogar(r.c), titulo: r.n, sub: "\(Idioma.pct(w, suma)) del uso", valor: Fmt.watts(w), fraccion: w / suma)
+                    // cada rama abre su medidor (el auto → el panel del Wallbox, por DetalleInteligente); el resto, el empalme
+                    Button { nav.entidad = r.p ?? e2.empalme } label: {
+                        FilaDato(icono: r.i, color: .hogar(r.c), titulo: r.n, sub: "\(Idioma.pct(w, suma)) del uso", valor: Fmt.watts(w),
+                                 fraccion: w / suma, flecha: true)
+                    }.buttonStyle(.tocable)
                 }
                 if datos.cargado { historial(c) }
             }
@@ -344,8 +384,10 @@ struct TotalVista: View {
 struct WallboxVista: View {
     @Environment(Casa.self) private var casa
     let datos: ConsumosDatos
+    @State private var sesion: Sesion?
+    @State private var todas = false
 
-    struct Sesion: Identifiable { let id: Date; var fin: Date; var kwh = 0.0; var clp = 0.0 }
+    struct Sesion: Identifiable, Hashable { let id: Date; var fin: Date; var kwh = 0.0; var clp = 0.0 }
     static let fecha: DateFormatter = {
         let f = DateFormatter(); f.locale = Locale(identifier: "es_CL"); f.dateFormat = "EEE d MMM · HH:mm"; return f
     }()
@@ -374,7 +416,8 @@ struct WallboxVista: View {
             return datos.wallbox(d0, d1)
         }
         VStack(alignment: .leading, spacing: 12) {
-            Heroe(etiqueta: "Auto · este mes", icono: "mdi:car-electric", color: Idioma.auto, cifra: datos.cargado ? pesosCL(clp) : "–") {
+            Heroe(etiqueta: "Auto · este mes", icono: "mdi:car-electric", color: Idioma.auto, cifra: datos.cargado ? pesosCL(clp) : "–",
+                  delta: ses.isEmpty ? nil : chevronHeroe) {
                 VStack(alignment: .leading, spacing: 12) {
                     SerieDias(valores: dias, color: Idioma.auto)
                     HStack(spacing: 8) {
@@ -384,18 +427,175 @@ struct WallboxVista: View {
                     }
                 }
             }
+            .alTocar { if !ses.isEmpty { todas = true } }
             if let wb = casa.manifiesto?.ahora?.wallbox { ControlCarga(wb: wb) }
             if !ses.isEmpty {
                 TituloGrupo(titulo: "Últimas cargas", icono: "mdi:ev-station")
                 let mx = ses.prefix(6).map(\.clp).max() ?? 1
                 ForEach(ses.prefix(6)) { s in
-                    FilaDato(icono: "mdi:ev-station", color: Idioma.auto, titulo: Self.fecha.string(from: s.id),
-                             sub: "\(Fmt.num(s.kwh, 1)) kWh · \(Fmt.num(s.fin.timeIntervalSince(s.id) / 3600, 0)) h",
-                             valor: pesosCL(s.clp), nota: s.kwh > 0 ? "$\(Fmt.num(s.clp / s.kwh, 0))/kWh" : nil, fraccion: s.clp / max(mx, 1))
+                    Button { sesion = s } label: { Self.fila(s, mx) }.buttonStyle(.tocable)
+                }
+                if ses.count > 6 {
+                    Button { todas = true } label: {
+                        FilaDato(icono: "list.bullet", color: Idioma.auto, titulo: "Todas las cargas", sub: "\(ses.count) desde \(Self.fecha.string(from: ses.last!.id))",
+                                 valor: "", flecha: true)
+                    }.buttonStyle(.tocable)
                 }
             }
             TituloGrupo(titulo: "Cargador en vivo", icono: "mdi:flash")
             WallboxPanel()
+        }
+        .sheet(item: $sesion) { s in
+            NavigationStack { SesionCargaHoja(s: s, datos: datos).toolbar { Button("Listo") { sesion = nil } } }
+                .environment(casa).hojaOpaca()
+        }
+        .sheet(isPresented: $todas) {
+            NavigationStack { TodasCargasHoja(sesiones: ses, datos: datos).toolbar { Button("Listo") { todas = false } } }
+                .environment(casa).hojaOpaca()
+        }
+    }
+
+    static func fila(_ s: Sesion, _ mx: Double) -> some View {
+        FilaDato(icono: "mdi:ev-station", color: Idioma.auto, titulo: fecha.string(from: s.id),
+                 sub: "\(Fmt.num(s.kwh, 1)) kWh · \(Fmt.num(s.fin.timeIntervalSince(s.id) / 3600, 0)) h",
+                 valor: pesosCL(s.clp), nota: s.kwh > 0 ? "$\(Fmt.num(s.clp / s.kwh, 0))/kWh" : nil, fraccion: s.clp / max(mx, 1), flecha: true)
+    }
+}
+
+/// Todas las cargas de los datos cargados (desde el inicio del mes anterior); cada una abre su detalle.
+struct TodasCargasHoja: View {
+    let sesiones: [WallboxVista.Sesion]
+    let datos: ConsumosDatos
+    @State private var sesion: WallboxVista.Sesion?
+    var body: some View {
+        let mx = sesiones.map(\.clp).max() ?? 1
+        let kwh = sesiones.reduce(0) { $0 + $1.kwh }, clp = sesiones.reduce(0) { $0 + $1.clp }
+        ScrollView {
+            VStack(alignment: .leading, spacing: 12) {
+                Heroe(etiqueta: "Cargas del auto", icono: "mdi:car-electric", color: Idioma.auto, cifra: pesosCL(clp),
+                      detalle: "\(sesiones.count) cargas") {
+                    HStack(spacing: 8) {
+                        MiniCifra(valor: "\(Fmt.num(kwh, 0)) kWh", etiqueta: "Energía")
+                        MiniCifra(valor: kwh > 0 ? "$\(Fmt.num(clp / kwh, 0))" : "–", etiqueta: "$ por kWh")
+                        MiniCifra(valor: sesiones.isEmpty ? "–" : pesosCL(clp / Double(sesiones.count)), etiqueta: "Por carga")
+                    }
+                }
+                ForEach(sesiones) { s in
+                    Button { sesion = s } label: { WallboxVista.fila(s, mx) }.buttonStyle(.tocable)
+                }
+            }
+            .padding(16)
+        }
+        .background(Color(uiColor: .systemGroupedBackground))
+        .navigationTitle("Cargas").navigationBarTitleDisplayMode(.inline)
+        .navigationDestination(item: $sesion) { s in SesionCargaHoja(s: s, datos: datos) }
+    }
+}
+
+/// Una carga: kWh y $ por hora (barras en el color del tramo de la tarifa), duración, $/kWh y en qué tramo cayó.
+struct SesionCargaHoja: View {
+    let s: WallboxVista.Sesion
+    let datos: ConsumosDatos
+    struct Hora: Identifiable { let id: Date; let kwh, clp: Double; var precio: Double { kwh > 0 ? clp / kwh : 0 } }
+    var body: some View {
+        let horas: [Hora] = datos.wallboxKwh.keys.filter { $0 >= s.id && $0 < s.fin }.sorted()
+            .map { Hora(id: $0, kwh: datos.wallboxKwh[$0] ?? 0, clp: datos.wallboxClp[$0] ?? 0) }
+        let dur = s.fin.timeIntervalSince(s.id) / 3600
+        let hf: DateFormatter = { let f = DateFormatter(); f.dateFormat = "HH:mm"; return f }()
+        let precios = horas.filter { $0.kwh > 0.05 }.map(\.precio)
+        ScrollView {
+            VStack(alignment: .leading, spacing: 12) {
+                Heroe(etiqueta: WallboxVista.fecha.string(from: s.id), icono: "mdi:ev-station", color: Idioma.auto, cifra: pesosCL(s.clp),
+                      detalle: "\(hf.string(from: s.id))–\(hf.string(from: s.fin))") {
+                    HStack(spacing: 8) {
+                        MiniCifra(valor: "\(Fmt.num(s.kwh, 1)) kWh", etiqueta: "Energía")
+                        MiniCifra(valor: "\(Fmt.num(dur, 0)) h", etiqueta: "Duración")
+                        MiniCifra(valor: s.kwh > 0 ? "$\(Fmt.num(s.clp / s.kwh, 0))" : "–", etiqueta: "$ por kWh")
+                    }
+                }
+                Tarjeta(padding: 14) {
+                    VStack(alignment: .leading, spacing: 10) {
+                        Text("Por hora").font(.subheadline.weight(.semibold))
+                        Chart(horas) { h in
+                            BarMark(x: .value("Hora", h.id, unit: .hour), y: .value("kWh", h.kwh))
+                                .foregroundStyle(Idioma.auto.gradient)
+                        }
+                        .chartXAxis { AxisMarks(values: .stride(by: .hour, count: max(1, horas.count / 6))) { _ in AxisValueLabel(format: .dateTime.hour()) } }
+                        .chartYAxis { AxisMarks { v in AxisGridLine(); AxisValueLabel { Text("\(Fmt.num(v.as(Double.self) ?? 0, 0)) kWh") } } }
+                        .frame(height: 170)
+                    }
+                }
+                if let mn = precios.min(), let mx = precios.max() {
+                    FilaDato(icono: "mdi:cash-clock", color: Idioma.luz, titulo: "Precio de la energía",
+                             sub: mn == mx ? "Toda la carga al mismo precio" : "Entre $\(Fmt.num(mn, 0)) y $\(Fmt.num(mx, 0)) por kWh",
+                             valor: s.kwh > 0 ? "$\(Fmt.num(s.clp / s.kwh, 0))/kWh" : "–", nota: "promedio")
+                }
+                ForEach(horas.filter { $0.kwh > 0.05 }) { h in
+                    FilaDato(icono: "clock", color: Idioma.auto, titulo: hf.string(from: h.id),
+                             sub: "\(Fmt.num(h.kwh, 1)) kWh · $\(Fmt.num(h.precio, 0))/kWh", valor: pesosCL(h.clp),
+                             fraccion: h.kwh / max(horas.map(\.kwh).max() ?? 1, 0.01))
+                }
+            }
+            .padding(16)
+        }
+        .background(Color(uiColor: .systemGroupedBackground))
+        .navigationTitle("Carga").navigationBarTitleDisplayMode(.inline)
+    }
+}
+
+/// «Sin medir» (1.2.2): la electricidad del medidor que ningún equipo explica — W ahora, $ del mes, día a día de 30 días y
+/// los equipos que aún no tienen medidor (por rubro).
+struct SinMedirHoja: View {
+    @Environment(Casa.self) private var casa
+    @Environment(Navegador.self) private var nav
+    let datos: ConsumosDatos
+    var body: some View {
+        if let c = casa.manifiesto?.consumos {
+            let todos = c.categorias.flatMap(\.equipos)
+            let cal = Calendar.current, ahora = Date(), fin = ahora.addingTimeInterval(3600)
+            let mesIni = cal.dateInterval(of: .month, for: ahora)!.start
+            let rep = datos.reparto(todos, mesIni, fin)
+            let hoy = datos.reparto(todos, cal.startOfDay(for: ahora), fin).sinMedir
+            let dias: [Double] = (0..<30).map { i in
+                let d0 = cal.startOfDay(for: ahora.addingTimeInterval(Double(i - 29) * 86400))
+                return datos.reparto(todos, d0, d0.addingTimeInterval(86400)).sinMedir
+            }
+            let dia = max(1.0, ahora.timeIntervalSince(mesIni) / 86400)
+            let totalW = (casa.manifiesto?.energia).flatMap { casa.e($0.total)?.numero } ?? 0
+            let identW = todos.filter { $0.fuera != true && $0.esLuz }.flatMap(\.p).reduce(0) { $0 + max(0, casa.e($1)?.numero ?? 0) }
+            let sinW = max(0, totalW - identW)
+            let pendientes = c.categorias.compactMap { cat -> (Manifiesto.Consumos.Cat, [Manifiesto.Consumos.Eq])? in
+                let q = cat.equipos.filter { $0.esLuz && !$0.conSensor }
+                return q.isEmpty ? nil : (cat, q)
+            }
+            ScrollView {
+                VStack(alignment: .leading, spacing: 12) {
+                    Heroe(etiqueta: "Sin medir · este mes", icono: "mdi:help-circle-outline", color: Idioma.sinMedir,
+                          cifra: pesosCL(rep.sinMedir), detalle: "\(Idioma.pct(rep.sinMedir, max(rep.total, 1))) del mes") {
+                        VStack(alignment: .leading, spacing: 12) {
+                            SerieDias(valores: dias, color: Idioma.sinMedir)
+                            HStack(spacing: 8) {
+                                MiniCifra(valor: Fmt.watts(sinW), etiqueta: "Ahora") { if let t = casa.manifiesto?.energia.total { nav.entidad = t } }
+                                MiniCifra(valor: pesosCL(hoy), etiqueta: "Hoy")
+                                MiniCifra(valor: pesosCL(rep.sinMedir / dia), etiqueta: "Promedio/día")
+                            }
+                            NotaInfo(texto: "La electricidad que el medidor del depto registra y ningún equipo con medidor explica: enchufes sin medir, standby, cargadores… Baja a medida que se suman medidores.")
+                                .font(.caption2).foregroundStyle(.secondary)
+                        }
+                    }
+                    if !pendientes.isEmpty {
+                        TituloGrupo(titulo: "Equipos sin medidor", icono: "mdi:power-plug-off-outline")
+                        ForEach(pendientes, id: \.0.id) { cat, qs in
+                            ForEach(qs) { q in
+                                FilaDato(icono: q.i, color: .hogar(cat.color), titulo: q.n, sub: q.nota ?? cat.nombre, valor: "")
+                            }
+                        }
+                    }
+                }
+                .padding(16)
+            }
+            .background(Color(uiColor: .systemGroupedBackground))
+            .navigationTitle("Sin medir").navigationBarTitleDisplayMode(.inline)
         }
     }
 }
@@ -405,6 +605,7 @@ struct WallboxVista: View {
 struct InfraVista: View {
     @Environment(Casa.self) private var casa
     let datos: ConsumosDatos
+    @Environment(Navegador.self) private var nav
     @State private var meses: [String: [Date: Double]] = [:]
     @State private var detalle: Manifiesto.Consumos.Cat?
 
@@ -426,7 +627,7 @@ struct InfraVista: View {
             let mesInfra = r?.mes.clp ?? partes.reduce(0) { $0 + mesParte($1.0) }
             VStack(alignment: .leading, spacing: 12) {
                 Heroe(etiqueta: "Infraestructura · este mes", icono: "mdi:server-network", color: Idioma.infra,
-                      cifra: datos.cargado ? pesosCL(mesInfra) : "–", detalle: "\(Fmt.watts(w)) ahora") {
+                      cifra: datos.cargado ? pesosCL(mesInfra) : "–", detalle: "\(Fmt.watts(w)) ahora", delta: cat == nil ? nil : chevronHeroe) {
                     VStack(alignment: .leading, spacing: 12) {
                         BarraPartes(partes: partes.map { (Color.hogar($0.0.c), $0.1) })
                         HStack(spacing: 8) {
@@ -436,10 +637,15 @@ struct InfraVista: View {
                         }
                     }
                 }
+                .alTocar { if let cat { detalle = cat } }
                 TituloGrupo(titulo: "Partes", icono: "mdi:server")
                 ForEach(partes, id: \.0) { p, pw in
-                    FilaDato(icono: cat?.icono ?? "mdi:server-network", color: .hogar(p.c), titulo: p.n, sub: "\(Fmt.watts(pw)) ahora",
-                             valor: pesosCL(mesParte(p)), nota: Idioma.pct(pw, max(w, 1)) + " de ahora", fraccion: pw / max(w, 1))
+                    // su medidor: DetalleInteligente lo abre como equipo de Consumos (potencia, kWh y $, salud) si está registrado
+                    Button { if let id = p.p.first ?? p.e.first { nav.entidad = id } } label: {
+                        FilaDato(icono: cat?.icono ?? "mdi:server-network", color: .hogar(p.c), titulo: p.n, sub: "\(Fmt.watts(pw)) ahora",
+                                 valor: pesosCL(mesParte(p)), nota: Idioma.pct(pw, max(w, 1)) + " de ahora", fraccion: pw / max(w, 1),
+                                 flecha: !(p.p.isEmpty && p.e.isEmpty))
+                    }.buttonStyle(.tocable).disabled(p.p.isEmpty && p.e.isEmpty)
                 }
                 if !porMes.isEmpty { grafico(e2) }
                 if let cat {

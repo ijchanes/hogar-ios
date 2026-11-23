@@ -80,7 +80,7 @@ struct Camara: View {
                 .overlay { ImagenHA(ruta: "/api/camera_proxy/\(entidad)", cada: 10).scaledToFill() }
                 .clipShape(RoundedRectangle(cornerRadius: FilaMedidas.radio, style: .continuous))
                 .overlay(alignment: .bottomLeading) {
-                    Text(nombre).font(.caption.weight(.semibold)).padding(.horizontal, 8).padding(.vertical, 4)
+                    Text(nombre).font(.caption.weight(.semibold)).padding(.horizontal, 11).padding(.vertical, 5)
                         .background(.ultraThinMaterial, in: Capsule()).padding(8)
                 }
                 // siempre encendida (2026-11-14): punto de salud (verde grabando · ámbar conectada sin grabar · rojo sin respuesta)

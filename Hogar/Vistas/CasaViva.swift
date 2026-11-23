@@ -15,7 +15,7 @@ struct CuentaHoja: View {
         let e = casa.e(entidad)
         let svc = String(entidad.split(separator: "_").last ?? "")
         let (titulo, icono, color): (String, String, String) =
-            svc == "luz" ? ("Luz", "bolt.fill", "amber") : svc == "gas" ? ("Gas", "flame.fill", "orange") : ("Agua", "drop.fill", "blue")
+            svc == "luz" ? ("Electricidad", "bolt.fill", "amber") : svc == "gas" ? ("Gas", "flame.fill", "orange") : ("Agua", "drop.fill", "blue")
         let proy = e?.numero ?? 0
         let fecha = e?.num("a_la_fecha") ?? 0
         let ant = e?.num("anterior")

@@ -319,7 +319,7 @@ struct GraficoClima: View {
                     }
                     .font(.caption)
                     .opacity(oculta ? 0.45 : 1)
-                    .padding(.horizontal, 8).padding(.vertical, 6)
+                    .padding(.horizontal, 11).padding(.vertical, 7)
                     .background(Color.secondary.opacity(0.08), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
                 }
                 .buttonStyle(.tocable)
@@ -475,12 +475,12 @@ struct DeshumidificadorNativoView: View {
                             Label("Fuga detectada", systemImage: "exclamationmark.triangle.fill")
                                 .font(.caption.bold())
                                 .foregroundStyle(.white)
-                                .padding(.horizontal, 10).padding(.vertical, 4)
+                                .padding(.horizontal, 13).padding(.vertical, 5)
                                 .background(Color.red, in: Capsule())
                         } else if deshab {
                             Label("Deshabilitado", systemImage: "power")
                                 .font(.caption.weight(.bold)).foregroundStyle(.secondary)
-                                .padding(.horizontal, 10).padding(.vertical, 4)
+                                .padding(.horizontal, 13).padding(.vertical, 5)
                                 .background(Color.secondary.opacity(0.12), in: Capsule())
                         } else {
                             HStack(spacing: 5) {
@@ -489,7 +489,7 @@ struct DeshumidificadorNativoView: View {
                                 Text(estadoDh == .secando ? "Secando · \(Int(pot)) W" : estadoDh.texto)
                                     .font(.caption.weight(.bold)).foregroundStyle(estadoDh.color)
                             }
-                            .padding(.horizontal, 10).padding(.vertical, 4)
+                            .padding(.horizontal, 13).padding(.vertical, 5)
                             .background(estadoDh.color.opacity(estadoDh == .secando ? 0.16 : 0.08), in: Capsule())
                         }
                     }
@@ -515,7 +515,7 @@ struct DeshumidificadorNativoView: View {
                                 Image(systemName: deshab ? "power" : "target").font(.caption.bold())
                                 Text(deshab ? "–" : "\(Int(techo)) · \(Int(meta)) %").font(.subheadline.bold())
                             }
-                            .padding(.horizontal, 10).padding(.vertical, 6)
+                            .padding(.horizontal, 13).padding(.vertical, 7)
                             .background((deshab ? Color.secondary : Color.green).opacity(0.15), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
                             .foregroundStyle(deshab ? Color.secondary : Color.green)
                         }

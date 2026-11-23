@@ -313,7 +313,7 @@ struct Rasgo: View {
                     Button {
                         casa.servicio("alarm_control_panel", m == "disarmed" ? "alarm_disarm" : "alarm_arm_" + m.replacingOccurrences(of: "armed_", with: ""), entidad: id)
                     } label: { Text(InicioView.alarma(m)).font(.caption).frame(maxWidth: .infinity) }
-                    .botonVidrio().tint(e?.estado == m ? Color.hogar("green") : .secondary)
+                    .botonVidrio().controlSize(.small).tint(e?.estado == m ? Color.hogar("green") : .secondary)
                 }
             }
         case "valve-open-close":

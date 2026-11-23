@@ -130,7 +130,7 @@ struct CuidadosHoja: View {
                                     Label(x.texto, systemImage: x.alerta ? "exclamationmark.circle.fill" : "checkmark.circle.fill")
                                         .font(.caption.weight(.semibold))
                                         .foregroundStyle(x.alerta ? Color.hogar("orange") : Color.hogar("green"))
-                                        .padding(.horizontal, 8).padding(.vertical, 4)
+                                        .padding(.horizontal, 11).padding(.vertical, 5)
                                         .background((x.alerta ? Color.hogar("orange") : Color.hogar("green")).opacity(0.13), in: Capsule())
                                 }
                                 Text(k.x).font(.subheadline).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)

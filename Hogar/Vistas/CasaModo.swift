@@ -18,7 +18,7 @@ struct CasaModoTitulo: View {
                     Text(cerrada ? "Cerrada" : "Habitada").font(.caption2.weight(.semibold))
                 }
                 .foregroundStyle(cerrada ? Color.hogar("indigo") : Color.hogar("green"))
-                .padding(.horizontal, 7).padding(.vertical, 2)
+                .padding(.horizontal, 10).padding(.vertical, 4)
                 .background((cerrada ? Color.hogar("indigo") : Color.hogar("green")).opacity(0.15), in: Capsule())
             }
         }

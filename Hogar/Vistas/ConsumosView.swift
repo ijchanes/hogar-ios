@@ -271,6 +271,8 @@ struct ConsumosView: View {
     private var datos: ConsumosDatos { compartidos ?? propios }
     @State private var detalle: Manifiesto.Consumos.Cat?
     @State private var detalleGas = false
+    @State private var sinMedir = false
+    @AppStorage("energia.vista") private var vista = "energia"
 
     var body: some View {
         if let c = casa.manifiesto?.consumos {
@@ -296,7 +298,15 @@ struct ConsumosView: View {
                     VStack(alignment: .leading, spacing: 12) {
                         Heroe(etiqueta: "Este mes · depto", icono: "mdi:cash-multiple", color: .hogar("amber"), cifra: pesosCL(rep.total)) {
                             VStack(alignment: .leading, spacing: 12) {
-                                DonaConsumos(rep: rep, porCat: porCat) { detalle = $0 }
+                                DonaConsumos(rep: rep, porCat: porCat, abrir: { detalle = $0 }) { id in
+                                    // 1.2.2: los trozos sin rubro también abren algo (pedido del dueño: «todo termina en un detalle»)
+                                    switch id {
+                                    case "sin": sinMedir = true
+                                    case "gas": if c.gas != nil { detalleGas = true }
+                                    case "agua": detalle = cats.first { $0.equipos.contains(where: \.esAgua) }
+                                    default: if compartidos != nil { vista = "energia" }   // Electricidad → el Depto
+                                    }
+                                }
                                 if c.wallbox != nil, datos.wallbox(mesIni, fin) > 1 {
                                     HStack(spacing: 6) {
                                         Icono(nombre: "mdi:car-electric", tam: 14).foregroundStyle(.secondary)
@@ -308,10 +318,13 @@ struct ConsumosView: View {
                                 HStack(spacing: 8) {
                                     mini("Promedio/día", pesosCL(rep.total / dia))
                                     mini("Fin de mes", pesosCL(rep.total / dia * diasMes))
-                                    if repAnt.luz > 50 { miniDelta("Luz vs mes ant.", rep.luz, repAnt.luz) }
+                                    if repAnt.luz > 50 {
+                                        Button { if compartidos != nil { vista = "energia" } } label: { miniDelta("Electricidad vs ant.", rep.luz, repAnt.luz) }
+                                            .buttonStyle(.tocable)
+                                    }
                                     else { mini("Hoy", pesosCL(datos.reparto(todos, cal.startOfDay(for: ahora), fin).total)) }
                                 }
-                                NotaInfo(texto: "Total = luz del medidor del depto (por la tarifa de cada hora) + gas + agua. «Sin medir» es la luz que el medidor ve y ningún equipo registra. Gas estimado por su encendido, en \(datos.unidadGas); agua de las duchas por sus minutos y la boleta. Fin de mes al ritmo del mes.")
+                                NotaInfo(texto: "Total = electricidad del medidor del depto (por la tarifa de cada hora) + gas + agua. «Sin medir» es la electricidad que el medidor ve y ningún equipo registra. Gas estimado por su encendido, en \(datos.unidadGas); agua de las duchas por sus minutos y la boleta. Fin de mes al ritmo del mes.")
                                     .font(.caption2).foregroundStyle(.secondary)
                             }
                         }
@@ -324,7 +337,9 @@ struct ConsumosView: View {
                         ForEach(ordenadas) { cat in
                             Button { detalle = cat } label: { fila(cat, res[cat.id] ?? .init(), rep.total, dia) }.buttonStyle(.tocable)
                         }
-                        if rep.sinMedir > 0.5 { filaSinMedir(rep) }
+                        if rep.sinMedir > 0.5 {
+                            Button { sinMedir = true } label: { filaSinMedir(rep) }.buttonStyle(.tocable)
+                        }
                     }
                 } else {
                     ProgressView().frame(maxWidth: .infinity, minHeight: 200)
@@ -332,6 +347,10 @@ struct ConsumosView: View {
             }
             .sheet(item: $detalle) { cat in
                 NavigationStack { ConsumoDetalle(cat: cat, datos: datos).toolbar { Button("Listo") { detalle = nil } } }.environment(casa)
+            }
+            .sheet(isPresented: $sinMedir) {
+                NavigationStack { SinMedirHoja(datos: datos).toolbar { Button("Listo") { sinMedir = false } } }
+                    .environment(casa).environment(Navegador()).hojaOpaca()
             }
             .sheet(isPresented: $detalleGas) {
                 if let g = c.gas {
@@ -427,7 +446,7 @@ struct ConsumosView: View {
         }
     }
 
-    /// «Sin medir»: la luz del medidor que ningún equipo registra (no se toca: no tiene detalle; la explicación en la ⓘ).
+    /// «Sin medir»: la electricidad del medidor que ningún equipo registra; abre `SinMedirHoja` (1.2.2).
     private func filaSinMedir(_ rep: ConsumosDatos.Reparto) -> some View {
         let parte = rep.total > 0 ? rep.sinMedir / rep.total : 0
         return Tarjeta(padding: 14) {
@@ -438,15 +457,16 @@ struct ConsumosView: View {
                     VStack(alignment: .leading, spacing: 2) {
                         HStack(spacing: 4) {
                             Text("Sin medir").font(.subheadline.weight(.semibold))
-                            InfoBoton(texto: "La luz que el medidor del depto registra y ningún equipo con medidor explica: enchufes sin medir, standby, cargadores, la cocina sin pinza… Baja a medida que se suman medidores.", titulo: "Sin medir")
+                            InfoBoton(texto: "La electricidad que el medidor del depto registra y ningún equipo con medidor explica: enchufes sin medir, standby, cargadores, la cocina sin pinza… Baja a medida que se suman medidores.", titulo: "Sin medir")
                         }
-                        Text("Luz sin equipo identificado").font(.caption).foregroundStyle(.secondary)
+                        Text("Electricidad sin equipo identificado").font(.caption).foregroundStyle(.secondary)
                     }
                     Spacer()
                     VStack(alignment: .trailing, spacing: 2) {
                         Text(pesosCL(rep.sinMedir)).font(.headline.bold()).monospacedDigit()
                         Text("\(Fmt.num(parte * 100, 0)) % del mes").font(.caption).foregroundStyle(.secondary).monospacedDigit()
                     }
+                    Image(systemName: "chevron.right").font(.caption2.bold()).foregroundStyle(.tertiary)
                 }
                 GeometryReader { g in
                     ZStack(alignment: .leading) {
@@ -496,6 +516,8 @@ struct DonaConsumos: View {
     let rep: ConsumosDatos.Reparto
     let porCat: [(Manifiesto.Consumos.Cat, Double)]
     let abrir: (Manifiesto.Consumos.Cat) -> Void
+    /// trozos sin rubro: "sin" · "luz" · "gas" · "agua" (1.2.2)
+    var otro: (String) -> Void = { _ in }
     @AppStorage("consumos.dona") private var vista = "uso"
     @State private var angulo: Double?
     static let gris = Color(red: 0.42, green: 0.42, blue: 0.44)
@@ -505,7 +527,7 @@ struct DonaConsumos: View {
         let trozos: [Trozo] = vista == "uso"
             ? porCat.map { Trozo(id: $0.0.id, n: $0.0.nombre, v: $0.1, color: .hogar($0.0.color), cat: $0.0) }
                 + (rep.sinMedir > 0.5 ? [Trozo(id: "sin", n: "Sin medir", v: rep.sinMedir, color: Self.gris, cat: nil)] : [])
-            : [Trozo(id: "luz", n: "Luz", v: rep.luz, color: Color(red: 1, green: 0.84, blue: 0.04), cat: nil),
+            : [Trozo(id: "luz", n: "Electricidad", v: rep.luz, color: Color(red: 1, green: 0.84, blue: 0.04), cat: nil),
                Trozo(id: "gas", n: "Gas", v: rep.gas, color: Color(red: 1, green: 0.48, blue: 0.27), cat: nil),
                Trozo(id: "agua", n: "Agua", v: rep.agua, color: Color(red: 0.31, green: 0.76, blue: 0.97), cat: nil)].filter { $0.v > 0.5 }
         let tot = max(1, trozos.reduce(0) { $0 + $1.v })
@@ -523,7 +545,7 @@ struct DonaConsumos: View {
                 .onChange(of: angulo) { _, a in
                     guard let a else { return }
                     var acc = 0.0
-                    for x in trozos { acc += x.v; if a <= acc { if let c = x.cat { abrir(c) }; break } }
+                    for x in trozos { acc += x.v; if a <= acc { if let c = x.cat { abrir(c) } else { otro(x.id) }; break } }
                     angulo = nil
                 }
                 .chartBackground { _ in
@@ -535,7 +557,7 @@ struct DonaConsumos: View {
                 .frame(width: 136, height: 136)
                 VStack(alignment: .leading, spacing: 5) {
                     ForEach(leyenda.prefix(vista == "uso" ? 8 : 3)) { x in
-                        Button { if let c = x.cat { abrir(c) } } label: {
+                        Button { if let c = x.cat { abrir(c) } else { otro(x.id) } } label: {
                             HStack(spacing: 6) {
                                 Circle().fill(x.color).frame(width: 8, height: 8)
                                 Text(x.n).font(.caption).lineLimit(1)
@@ -544,7 +566,7 @@ struct DonaConsumos: View {
                             }
                             .contentShape(Rectangle())
                         }
-                        .buttonStyle(.tocable).disabled(x.cat == nil)
+                        .buttonStyle(.tocable)
                     }
                     if vista == "uso" && trozos.count > 8 {
                         Text("+ \(trozos.count - 8) más abajo").font(.caption2).foregroundStyle(.tertiary)
@@ -849,7 +871,7 @@ struct ConsumoDetalle: View {
                         SelectorVidrio(opciones: Rango.allCases.map { ($0, $0.rawValue) }, seleccion: $rango)
                         HStack {
                             if !soloGas {
-                                SelectorVidrio(opciones: [(true, "$"), (false, mixta ? "kWh luz" : "kWh")], seleccion: $pesos).frame(width: 150)
+                                SelectorVidrio(opciones: [(true, "$"), (false, mixta ? "kWh eléctricos" : "kWh")], seleccion: $pesos).frame(width: mixta ? 210 : 150)
                             }
                             Spacer()
                             if mixta && (pesos || soloGas) {
@@ -1085,7 +1107,7 @@ struct RepartoTipos: View {
                             }
                             Text(pesosCL(p.clp)).font(.caption2).foregroundStyle(.secondary).monospacedDigit()
                         }
-                        .padding(.horizontal, 9).padding(.vertical, 6)
+                        .padding(.horizontal, 12).padding(.vertical, 7)
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .background(p.color.opacity(0.13), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
                     }

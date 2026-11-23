@@ -256,7 +256,7 @@ struct TarjetaPlanta: View {
                     .font(.caption).foregroundStyle(.secondary).lineLimit(1)
                 Label(d.estado.texto, systemImage: d.estado.simbolo)
                     .font(.caption.weight(.semibold)).foregroundStyle(c)
-                    .padding(.horizontal, 8).padding(.vertical, 3)
+                    .padding(.horizontal, 11).padding(.vertical, 5)
                     .background(c.opacity(0.15), in: Capsule())
                     .symbolEffect(.pulse, isActive: d.estado == .regar)
                     .padding(.top, 2)

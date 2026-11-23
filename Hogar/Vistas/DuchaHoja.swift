@@ -238,7 +238,7 @@ struct DuchaHoja: View {
                         Text("\(Fmt.num(d.min, 0)) min").font(.subheadline.monospacedDigit())
                         Text(pesosCL(d.clp)).font(.subheadline.monospacedDigit()).foregroundStyle(.secondary).frame(width: 64, alignment: .trailing)
                     }
-                    Text("gas \(pesosCL(d.gas)) · agua \(pesosCL(d.agua)) (\(Fmt.num(d.litros, 0)) L)\(d.luz > 0 ? " · luz \(pesosCL(d.luz))" : "")")
+                    Text("gas \(pesosCL(d.gas)) · agua \(pesosCL(d.agua)) (\(Fmt.num(d.litros, 0)) L)\(d.luz > 0 ? " · electricidad \(pesosCL(d.luz))" : "")")
                         .font(.caption2).foregroundStyle(.secondary)
                 }
                 if d.id != l.prefix(30).last?.id { Divider() }

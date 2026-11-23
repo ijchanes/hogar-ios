@@ -424,7 +424,7 @@ struct FichaEstado: View {
                             Text("\(Int(c))").font(.caption.weight(.semibold)).monospacedDigit()
                         }
                         .foregroundStyle(.secondary)
-                        .padding(.horizontal, 6).padding(.vertical, 2)
+                        .padding(.horizontal, 9).padding(.vertical, 4)
                         .background(Color.primary.opacity(0.07), in: Capsule())
                     }
                 }
@@ -698,7 +698,7 @@ struct UnifiNodo: View {
                                     Spacer(minLength: 2)
                                     Text("\(Fmt.num(casa.e(l.first)?.numero)) ms").fontWeight(.semibold).monospacedDigit()
                                 }
-                                .font(.caption2).padding(.horizontal, 8).padding(.vertical, 5)
+                                .font(.caption2).padding(.horizontal, 11).padding(.vertical, 6)
                                 .background(Color.primary.opacity(0.05), in: RoundedRectangle(cornerRadius: 9))
                             }
                         }

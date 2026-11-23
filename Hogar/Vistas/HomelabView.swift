@@ -374,11 +374,11 @@ struct AddonsLista: View {
             if ocupado.contains(x.id) {
                 ProgressView().frame(width: 36)
             } else if x.corriendo {
-                Button { confirmar = x } label: { Image(systemName: "arrow.clockwise").frame(width: 36, height: 30) }
-                    .botonVidrio().accessibilityLabel("Reiniciar \(x.nombre)")
+                Button { confirmar = x } label: { Image(systemName: "arrow.clockwise").frame(width: 20, height: 18) }
+                    .botonVidrio().controlSize(.small).accessibilityLabel("Reiniciar \(x.nombre)")
             } else {
-                Button { Task { await accion(x, "start") } } label: { Image(systemName: "play.fill").frame(width: 36, height: 30) }
-                    .botonVidrio().tint(Color.hogar("green")).accessibilityLabel("Iniciar \(x.nombre)")
+                Button { Task { await accion(x, "start") } } label: { Image(systemName: "play.fill").frame(width: 20, height: 18) }
+                    .botonVidrio().controlSize(.small).tint(Color.hogar("green")).accessibilityLabel("Iniciar \(x.nombre)")
             }
         }
         .padding(.vertical, 7)

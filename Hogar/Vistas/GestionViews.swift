@@ -305,7 +305,7 @@ struct SeguridadAvisosView: View {
                             VStack(alignment: .leading, spacing: 2) {
                                 HStack(spacing: 6) {
                                     Text(c.nombre)
-                                    if on != c.def { Text("cambiado").font(.caption2).padding(.horizontal, 5).padding(.vertical, 1)
+                                    if on != c.def { Text("cambiado").font(.caption2).padding(.horizontal, 8).padding(.vertical, 3)
                                         .background(Color.hogar("amber").opacity(0.2), in: Capsule()).foregroundStyle(Color.hogar("amber")) }
                                 }
                                 Text(c.desc).font(.caption).foregroundStyle(.secondary)

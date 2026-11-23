@@ -165,7 +165,7 @@ struct CargasAuto: View {
                 if a == nil {
                     Button { auto.seguirCarga() } label: {
                         Label("Seguir", systemImage: "antenna.radiowaves.left.and.right")
-                            .font(.caption.weight(.semibold)).padding(.horizontal, 11).padding(.vertical, 7)
+                            .font(.caption.weight(.semibold)).padding(.horizontal, 14).padding(.vertical, 8)
                             .foregroundStyle(.white).background(Color.hogar("green"), in: Capsule())
                     }
                     .buttonStyle(.tocable)

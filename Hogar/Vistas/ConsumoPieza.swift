@@ -165,7 +165,7 @@ struct ConsumoPiezaView: View {
                         Text(p.eq?.nombre ?? "Sin medidor").font(sangria ? .subheadline : .body).lineLimit(1)
                         if let eq = p.eq, (eq.potencias + eq.energias).contains(where: { $0.contains("estimad") }) {
                             Text("estimado").font(.caption2.weight(.medium)).foregroundStyle(.secondary)
-                                .padding(.horizontal, 6).padding(.vertical, 2).background(Color.secondary.opacity(0.14), in: Capsule())
+                                .padding(.horizontal, 9).padding(.vertical, 4).background(Color.secondary.opacity(0.14), in: Capsule())
                         }
                         if p.eq?.id == "luces" {
                             Image(systemName: luzAbierta ? "chevron.up" : "chevron.down").font(.caption2.weight(.semibold)).foregroundStyle(.tertiary)
