@@ -28,6 +28,12 @@ de verdad, no un envoltorio web). Distribución: Apple Developer Program → ins
   y sus controles por dominio; las fichas con `hogar_detalle` abren sus pestañas del web
 - Inicio nativo: saludo, fecha, familia (foto, en casa o fuera y desde cuándo), clima con pronóstico de 5 días
 
+## v1.2.4 (2026-11-23) — Puertas y ventanas en pausa
+- **Detalle de cada puerta o ventana** (`AperturaDetalle`): estado y desde cuándo, **pausa** (interruptor bypass de Ajax: no dispara la alarma, no cuenta como abierta ni avisa con la casa cerrada) y aperturas de 7 días. Lo abren Seguridad, las piezas, «Abiertas» del Inicio (ahora tocables), la hoja de la casa y `nav.entidad` de cualquier sensor de apertura
+- **Cerrar la casa con algo abierto avisa antes** («Cerrar la casa igual» / «Revisar»), con cada puerta/ventana tocable; las que están en pausa van aparte
+- Casa cerrada: cada desvío del vigilante abre lo suyo (puertas/ventanas, luces, alarma, agua)
+- Contadores sin las aperturas en pausa (ficha del Inicio, `sensor.hogar_ventanas_abiertas`, vigilante)
+
 ## v1.2.3 (2026-11-22) — El total del mes, a la vista
 - **Consumos**: «Total del mes» (antes «Este mes · depto») = electricidad + **auto** + gas + agua, con lo que incluye escrito junto
   a la cifra. El auto entra como un trozo más de la dona (lavanda; en el mes pesa ~15 %, no la deforma), dentro de Electricidad

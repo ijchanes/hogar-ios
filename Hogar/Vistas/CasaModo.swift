@@ -31,13 +31,14 @@ struct CasaModoTitulo: View {
 struct CasaModoHoja: View {
     @Environment(Casa.self) private var casa
     @Environment(\.dismiss) private var cerrar
+    @State private var avisoAbiertas = false
 
     var body: some View {
         if let cfg = casa.manifiesto?.casa_modo {
             let cerrada = casa.e(cfg.e)?.estado == "Cerrada"
-            let abiertas = (casa.manifiesto?.piezas ?? []).flatMap { p in
-                p.ventanas.filter { casa.e($0)?.estado == "on" }.map { _ in p.nombreCorto }
-            }
+            // 2026-11-23 (pedido del dueño, salida de Marbella): puertas y ventanas abiertas sin pausa, cada una con su detalle
+            let abiertas = casa.abiertas()
+            let pausadas = casa.abiertas(conPausa: true).filter { casa.enPausa($0.1) }
             let luces = (casa.manifiesto?.piezas ?? []).flatMap(\.luces).filter { casa.e($0.e)?.estado == "on" }.count
             NavigationStack {
                 List {
@@ -53,10 +54,9 @@ struct CasaModoHoja: View {
                             } else if d.isEmpty {
                                 Label("Todo en orden", systemImage: "checkmark.shield.fill").foregroundStyle(Color.hogar("green"))
                             } else {
-                                ForEach(d, id: \.self) { x in
-                                    Label(x.prefix(1).uppercased() + x.dropFirst(), systemImage: "exclamationmark.triangle.fill")
-                                        .foregroundStyle(Color.hogar("amber"))
-                                }
+                                // cada desvío abre lo suyo (2026-11-23, pedido del dueño: «si hay algo abierto, poder ir a detalle»)
+                                ForEach(d.filter { !$0.contains("abierta") || $0.contains("agua") }, id: \.self) { x in desvio(x, cfg) }
+                                ForEach(abiertas, id: \.1.e) { p, v in vanoFila(p, v, color: .hogar("amber")) }
                             }
                         }
                     }
@@ -69,21 +69,26 @@ struct CasaModoHoja: View {
                     }
                     if !cerrada && (!abiertas.isEmpty || luces > 0) {
                         Section("Antes de salir") {
-                            if !abiertas.isEmpty {
-                                Label("Ventana abierta: \(Array(Set(abiertas)).sorted().joined(separator: ", "))", systemImage: "window.vertical.open")
-                                    .foregroundStyle(Color.hogar("amber"))
-                            }
+                            ForEach(abiertas, id: \.1.e) { p, v in vanoFila(p, v, color: .hogar("amber")) }
                             if luces > 0 {
                                 Label("\(luces) \(luces == 1 ? "luz encendida" : "luces encendidas") (se apagan)", systemImage: "lightbulb")
                                     .foregroundStyle(.secondary)
                             }
                         }
                     }
+                    if !pausadas.isEmpty {
+                        Section {
+                            ForEach(pausadas, id: \.1.e) { p, v in vanoFila(p, v, color: .secondary) }
+                        } header: {
+                            Text("Abiertas en pausa")
+                        } footer: {
+                            Text("No cuentan para la alarma ni para el vigilante.")
+                        }
+                    }
                     Section {
                         Button {
-                            casa.servicio("script", "turn_on", entidad: cerrada ? cfg.abrir : cfg.cerrar)
-                            casa.registrarCambio(cerrada ? "abrió la casa" : "cerró la casa")
-                            cerrar()
+                            if !cerrada && !abiertas.isEmpty { avisoAbiertas = true; return }
+                            ejecutar(cfg, cerrada)
                         } label: {
                             Label(cerrada ? "Abrir la casa" : "Cerrar la casa", systemImage: cerrada ? "house" : "lock")
                                 .font(.headline).frame(maxWidth: .infinity)
@@ -93,6 +98,15 @@ struct CasaModoHoja: View {
                         .listRowBackground(Color.clear)
                     }
                 }
+                .confirmationDialog(abiertas.count == 1 ? "\(abiertas[0].0.nombreCorto) · \(abiertas[0].1.n) está abierta"
+                                    : "Hay \(abiertas.count) puertas o ventanas abiertas",
+                                    isPresented: $avisoAbiertas, titleVisibility: .visible) {
+                    Button("Cerrar la casa igual", role: .destructive) { ejecutar(cfg, false) }
+                    Button("Revisar", role: .cancel) {}
+                } message: {
+                    Text(abiertas.map { "\($0.0.nombreCorto) · \($0.1.n)" }.joined(separator: ", ")
+                         + ". Ciérrala antes de salir o, si queda así a propósito, ponla en pausa desde su detalle.")
+                }
                 .navigationTitle(cerrada ? "Casa cerrada" : "Casa habitada")
                 .navigationBarTitleDisplayMode(.inline)
                 .toolbar {
@@ -100,6 +114,37 @@ struct CasaModoHoja: View {
                     ToolbarItem(placement: .topBarTrailing) { Button("Listo") { cerrar() } }
                 }
             }
+        }
+    }
+
+    private func ejecutar(_ cfg: Manifiesto.CasaModo, _ cerrada: Bool) {
+        casa.servicio("script", "turn_on", entidad: cerrada ? cfg.abrir : cfg.cerrar)
+        casa.registrarCambio(cerrada ? "abrió la casa" : "cerró la casa")
+        cerrar()
+    }
+
+    private func vanoFila(_ p: Manifiesto.Pieza, _ v: Manifiesto.Pieza.Apertura, color: Color) -> some View {
+        NavigationLink { AperturaDetalle(entidad: v.e) } label: {
+            HStack {
+                Label("\(p.nombreCorto) · \(v.n)", systemImage: v.tipo == "ventana" ? "window.vertical.open" : "door.left.hand.open")
+                    .foregroundStyle(color)
+                Spacer()
+                if let e = casa.e(v.e) { Text(Fmt.hace(e.cambio)).font(.caption).foregroundStyle(.secondary) }
+            }
+        }
+    }
+
+    /// Un desvío del vigilante con su destino: luces, alarma, agua; lo demás (caldera, consumo…) queda como texto.
+    @ViewBuilder private func desvio(_ x: String, _ cfg: Manifiesto.CasaModo) -> some View {
+        let t = Label(x.prefix(1).uppercased() + x.dropFirst(), systemImage: "exclamationmark.triangle.fill").foregroundStyle(Color.hogar("amber"))
+        if x.contains("luz") || x.contains("luces") {
+            NavigationLink { LucesView() } label: { t }
+        } else if x.contains("alarma") {
+            NavigationLink { ScrollView { PanelAlarma().padding() }.navigationTitle("Alarma") } label: { t }
+        } else if x.contains("agua"), let a = cfg.agua {
+            NavigationLink { ScrollView { PanelAgua(entidad: a).padding() }.navigationTitle("Agua") } label: { t }
+        } else {
+            t
         }
     }
 }

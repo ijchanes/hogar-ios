@@ -712,7 +712,7 @@ struct ContenidoPieza: View {
                     Tarjeta {
                         VStack(spacing: 10) {
                             ForEach(pieza.vanos, id: \.e) { v in
-                                NavigationLink { HistorialApertura(nombre: "\(pieza.nombreCorto) · \(v.n)", entidad: v.e) } label: {
+                                NavigationLink { AperturaDetalle(entidad: v.e) } label: {
                                     FilaApertura(pieza: pieza.nombreCorto, vano: v)
                                 }
                                 .buttonStyle(.tocable)

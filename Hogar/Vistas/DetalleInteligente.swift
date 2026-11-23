@@ -31,6 +31,10 @@ struct DetalleInteligente: View {
                     .toolbar { Button("Listo") { cerrar() } }
             }
             .onAppear { if let id = a.id { casa.autoSel = id } }
+        } else if casa.vano(entidad) != nil {
+            NavigationStack {
+                AperturaDetalle(entidad: entidad).toolbar { Button("Listo") { cerrar() } }
+            }
         } else if entidad.contains("wallbox") {
             NavigationStack {
                 ScrollView { WallboxPanel().padding() }

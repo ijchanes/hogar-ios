@@ -217,7 +217,7 @@ struct Aperturas: View {
                     VStack(spacing: 10) {
                         ForEach(piezas) { p in
                             ForEach(p.vanos, id: \.e) { v in
-                                NavigationLink { HistorialApertura(nombre: "\(p.nombreCorto) · \(v.n)", entidad: v.e) } label: {
+                                NavigationLink { AperturaDetalle(entidad: v.e) } label: {
                                     FilaApertura(pieza: p.nombreCorto, vano: v)
                                 }
                                 .buttonStyle(.tocable)
@@ -244,8 +244,12 @@ struct FilaApertura: View {
                 .foregroundStyle(abierta ? Color.hogar("orange") : .secondary).frame(width: 24)
             Text("\(pieza) · \(vano.n)").lineLimit(1)
             Spacer()
+            if casa.enPausa(vano) {
+                Text("En pausa").font(.caption.weight(.semibold)).foregroundStyle(.secondary)
+                    .padding(.horizontal, 8).padding(.vertical, 3).background(Color.secondary.opacity(0.14), in: Capsule())
+            }
             Text(abierta ? "Abierta" : e?.disponible == false ? "Sin señal" : "Cerrada")
-                .foregroundStyle(abierta ? Color.hogar("orange") : .secondary)
+                .foregroundStyle(abierta && !casa.enPausa(vano) ? Color.hogar("orange") : .secondary)
             if let e { Text(Fmt.hace(e.cambio)).font(.caption).foregroundStyle(.tertiary).frame(width: 64, alignment: .trailing) }
             Image(systemName: "chevron.right").font(.caption).foregroundStyle(.tertiary)
         }
@@ -253,30 +257,95 @@ struct FilaApertura: View {
     }
 }
 
-struct HistorialApertura: View {
+/// Una puerta o ventana (2026-11-23, pedido del dueño: «si hay algo abierto, poder ir a detalle» y «bypass como las alarmas»):
+/// estado y desde cuándo, la **pausa** (interruptor bypass de Ajax: el sensor no cuenta para la alarma, el vigilante de la casa
+/// cerrada ni los avisos; para la ventana que vive abierta, como el comedor de Marbella) y sus aperturas de 7 días.
+struct AperturaDetalle: View {
     @Environment(Casa.self) private var casa
-    let nombre: String
     let entidad: String
     @State private var eventos: [Casa.Evento]?
+    @State private var confirmar = false
 
     var body: some View {
+        let lugar = casa.vano(entidad)
+        let v = lugar?.1
+        let e = casa.e(entidad)
+        let abierta = e?.estado == "on"
+        let ventana = v?.tipo == "ventana"
+        let pausa = v.map { casa.enPausa($0) } ?? false
+        let color: Color = pausa ? .secondary : abierta ? .hogar("orange") : .hogar("green")
         List {
-            if let eventos {
-                if eventos.isEmpty { Text("Sin aperturas en 7 días.").foregroundStyle(.secondary) }
-                ForEach(eventos) { ev in
-                    HStack {
-                        Icono(nombre: ev.estado == "on" ? "mdi:door-open" : "mdi:door-closed", tam: 18)
-                            .foregroundStyle(ev.estado == "on" ? Color.hogar("orange") : .secondary)
-                        Text(ev.estado == "on" ? "Se abrió" : ev.estado == "off" ? "Se cerró" : ev.estado)
-                        Spacer()
-                        Text(ev.cuando, format: .dateTime.weekday(.abbreviated).day().hour().minute()).foregroundStyle(.secondary)
+            Section {
+                HStack(spacing: 14) {
+                    Icono(nombre: ventana ? (abierta ? "mdi:window-open-variant" : "mdi:window-closed-variant")
+                          : (abierta ? "mdi:door-open" : "mdi:door-closed"), tam: 26)
+                        .foregroundStyle(color).frame(width: 52, height: 52).background(color.opacity(0.15), in: Circle())
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text(e?.disponible == false ? "Sin señal" : abierta ? "Abierta" : "Cerrada").font(.title2.bold())
+                        if let e { Text("Desde \(Fmt.hace(e.cambio))").font(.subheadline).foregroundStyle(.secondary) }
+                        if pausa { Text("En pausa: no cuenta para la seguridad").font(.caption.weight(.semibold)).foregroundStyle(.secondary) }
                     }
                 }
-            } else {
-                ProgressView()
+                .padding(.vertical, 4)
+            }
+            if let b = v?.b {
+                Section {
+                    Toggle(isOn: Binding(get: { pausa }, set: { nuevo in
+                        if nuevo { confirmar = true } else { cambiar(b, pausar: false) }
+                    })) {
+                        Label("En pausa", systemImage: "pause.circle")
+                    }
+                    .tint(Color.hogar("indigo"))
+                } footer: {
+                    NotaInfo(texto: "En pausa (bypass de Ajax), este sensor no dispara la alarma, no cuenta como abierto ni avisa con la "
+                             + "casa cerrada. Sirve para una puerta o ventana que queda abierta a propósito. Vuelve a activarlo cuando la cierres.")
+                }
+            }
+            Section("Aperturas · 7 días") {
+                if let eventos {
+                    if eventos.isEmpty { Text("Sin aperturas en 7 días.").foregroundStyle(.secondary) }
+                    ForEach(eventos) { ev in
+                        HStack {
+                            Icono(nombre: ev.estado == "on" ? "mdi:door-open" : "mdi:door-closed", tam: 18)
+                                .foregroundStyle(ev.estado == "on" ? Color.hogar("orange") : .secondary)
+                            Text(ev.estado == "on" ? "Se abrió" : ev.estado == "off" ? "Se cerró" : ev.estado)
+                            Spacer()
+                            Text(ev.cuando, format: .dateTime.weekday(.abbreviated).day().hour().minute()).foregroundStyle(.secondary)
+                        }
+                    }
+                } else {
+                    ProgressView()
+                }
             }
         }
-        .navigationTitle(nombre)
+        .navigationTitle(lugar.map { "\($0.0.nombreCorto) · \($0.1.n)" } ?? (e?.nombre ?? "Apertura"))
+        .navigationBarTitleDisplayMode(.inline)
+        .confirmationDialog("¿Poner en pausa \(v?.n ?? "este sensor")?", isPresented: $confirmar, titleVisibility: .visible) {
+            Button("Poner en pausa") { if let b = v?.b { cambiar(b, pausar: true) } }
+        } message: {
+            Text("No disparará la alarma ni avisará mientras siga en pausa.")
+        }
         .task { eventos = await casa.registro([entidad], horas: 168) }
+    }
+
+    private func cambiar(_ b: String, pausar: Bool) {
+        casa.servicio("switch", pausar ? "turn_on" : "turn_off", entidad: b)
+        let lugar = casa.vano(entidad).map { "\($0.0.nombreCorto) · \($0.1.n)" } ?? entidad
+        casa.registrarCambio(pausar ? "puso en pausa \(lugar)" : "quitó la pausa de \(lugar)")
+    }
+}
+
+extension Casa {
+    /// La pieza y el vano de una puerta/ventana (por su sensor).
+    func vano(_ id: String) -> (Manifiesto.Pieza, Manifiesto.Pieza.Apertura)? {
+        for p in manifiesto?.piezas ?? [] { if let v = p.vanos.first(where: { $0.e == id }) { return (p, v) } }
+        return nil
+    }
+    func enPausa(_ v: Manifiesto.Pieza.Apertura) -> Bool { v.b.map { e($0)?.estado == "on" } ?? false }
+    /// Abiertas ahora: (pieza, vano), sin las que están en pausa salvo `conPausa`.
+    func abiertas(conPausa: Bool = false) -> [(Manifiesto.Pieza, Manifiesto.Pieza.Apertura)] {
+        (manifiesto?.piezas ?? []).flatMap { p in
+            p.vanos.filter { e($0.e)?.estado == "on" && (conPausa || !enPausa($0)) }.map { (p, $0) }
+        }
     }
 }

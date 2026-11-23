@@ -275,7 +275,8 @@ struct FichasAhora: View {
         // (sensor.hogar_ventanas_abiertas) y la hoja lista todas las aperturas; ahora cuenta lo mismo que la hoja.
         // 2026-11-07 (pedido del dueño: «2 abiertas · 1 ventana · 1 pu…» cortado): como las demás fichas, el valor dice
         // DÓNDE (la pieza, o «N abiertas» si son varias piezas) y la etiqueta QUÉ, en palabras que caben.
-        let abiertos = (casa.manifiesto?.piezas ?? []).flatMap { p in p.vanos.filter { casa.e($0.e)?.estado == "on" }.map { (p, $0) } }
+        // 2026-11-23: sin las que están en pausa (bypass de Ajax: la ventana del comedor de Marbella vive abierta)
+        let abiertos = casa.abiertas()
         let nv = abiertos.isEmpty ? Int(casa.e(r.ventanas)?.numero ?? 0) : abiertos.filter { $0.1.tipo == "ventana" }.count
         let np = abiertos.count - abiertos.filter { $0.1.tipo == "ventana" }.count
         if nv + np > 0 {
@@ -771,22 +772,31 @@ struct LucesEncendidas: View {
 struct VentanasAbiertas: View {
     @Environment(Casa.self) private var casa
     var body: some View {
-        let abiertas = (casa.manifiesto?.piezas ?? []).flatMap { p in
-            p.vanos.filter { casa.e($0.e)?.estado == "on" }.map { (p.nombreCorto, $0) }
-        }
+        // 2026-11-23 (pedido del dueño: «si hay algo abierto, poder ir a detalle»): cada fila abre su puerta/ventana
+        let todas = casa.abiertas(conPausa: true)
+        let abiertas = todas.filter { !casa.enPausa($0.1) }, pausadas = todas.filter { casa.enPausa($0.1) }
         List {
-            if abiertas.isEmpty { Text("Todas las puertas y ventanas están cerradas.").foregroundStyle(.secondary) }
-            ForEach(abiertas, id: \.1.e) { pieza, v in
-                HStack {
-                    Icono(nombre: v.tipo == "ventana" ? "mdi:window-open-variant" : "mdi:door-open", tam: 20)
-                        .foregroundStyle(Color.hogar("orange"))
-                    Text("\(pieza) · \(v.n)")
-                    Spacer()
-                    if let e = casa.e(v.e) { Text(Fmt.hace(e.cambio)).foregroundStyle(.secondary) }
-                }
+            if todas.isEmpty { Text("Todas las puertas y ventanas están cerradas.").foregroundStyle(.secondary) }
+            if !abiertas.isEmpty {
+                Section { ForEach(abiertas, id: \.1.e) { p, v in fila(p.nombreCorto, v) } }
+            }
+            if !pausadas.isEmpty {
+                Section("En pausa") { ForEach(pausadas, id: \.1.e) { p, v in fila(p.nombreCorto, v) } }
             }
         }
         .navigationTitle("Abiertas")
+    }
+
+    private func fila(_ pieza: String, _ v: Manifiesto.Pieza.Apertura) -> some View {
+        NavigationLink { AperturaDetalle(entidad: v.e) } label: {
+            HStack {
+                Icono(nombre: v.tipo == "ventana" ? "mdi:window-open-variant" : "mdi:door-open", tam: 20)
+                    .foregroundStyle(casa.enPausa(v) ? Color.secondary : Color.hogar("orange"))
+                Text("\(pieza) · \(v.n)")
+                Spacer()
+                if let e = casa.e(v.e) { Text(Fmt.hace(e.cambio)).foregroundStyle(.secondary) }
+            }
+        }
     }
 }
 

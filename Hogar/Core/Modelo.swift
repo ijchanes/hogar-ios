@@ -211,7 +211,11 @@ struct Manifiesto: Decodable {
         let clima_ext: ClimaExt?
         let tv_arte: String?   // binary_sensor «modo arte» del Samsung The Frame de la pieza (2026-11-11)
 
-        struct Apertura: Decodable, Hashable { let n: String; let e: String; let tipo: String }
+        struct Apertura: Decodable, Hashable {
+            let n: String; let e: String; let tipo: String
+            /// interruptor «bypass» de Ajax del sensor (2026-11-23, app ≥ 1.2.4): encendido = en pausa (no cuenta ni avisa)
+            var b: String? = nil
+        }
 
         /// Lo exterior que la ficha muestra como insignia (UV, lluvia, viento). Cada dato: entidad, atributo opcional
         /// (el pronóstico de Terralta trae `uv_index` y `wind_speed` como atributos del `weather`), umbral `min` y,
