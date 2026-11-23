@@ -28,6 +28,14 @@ de verdad, no un envoltorio web). Distribución: Apple Developer Program → ins
   y sus controles por dominio; las fichas con `hogar_detalle` abren sus pestañas del web
 - Inicio nativo: saludo, fecha, familia (foto, en casa o fuera y desde cuándo), clima con pronóstico de 5 días
 
+## v1.2.3 (2026-11-22) — El total del mes, a la vista
+- **Consumos**: «Total del mes» (antes «Este mes · depto») = electricidad + **auto** + gas + agua, con lo que incluye escrito junto
+  a la cifra. El auto entra como un trozo más de la dona (lavanda; en el mes pesa ~15 %, no la deforma), dentro de Electricidad
+  en «Por servicio» y como fila propia (→ Wallbox); se fue la línea «Además, el auto»
+- **Total**: arriba la tarjeta **«Total del mes · empalme»** con Departamento + Bodega + Auto = Total ($ y %, cada línea abre su
+  detalle) y Hoy · Promedio/día · Fin de mes; debajo «Empalme · ahora» (potencia y uso de los 63 A). Bodega = sus equipos fuera
+  del medidor del depto; Departamento = electricidad del mes sin el auto − bodega
+
 ## v1.2.2 (2026-11-22) — Botones con aire, Energía tocable, «Electricidad»
 - **Botones con más margen en toda la app** (pedido del dueño: «se ven apretados»): `.botonVidrio()` usa el estilo propio
   `EstiloVidrio` (cápsula de vidrio interactivo, 18×10 pt en tamaño normal, respeta `.controlSize` y el rol destructivo) en vez

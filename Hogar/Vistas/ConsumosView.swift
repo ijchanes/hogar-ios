@@ -285,7 +285,8 @@ struct ConsumosView: View {
                 if datos.cargado {
                     // 2026-11-22 (pedido del dueño: «un idioma» + «ver en una dona la distribución»): el total del mes es la luz
                     // del medidor del depto + gas + agua; la dona lo reparte por rubro (colores de consumos.json, los mismos de
-                    // Total y la Distribución) con «Sin medir» incluido. El auto va aparte (deformaría la dona)
+                    // Total y la Distribución) con «Sin medir» incluido. 1.2.3 (pedido del dueño): el auto entra a la dona y al total (en el mes
+                    // pesa ~15 %, no la deforma); el título dice «Total del mes»
                     let cal = Calendar.current, ahora = Date()
                     let mesIni = cal.dateInterval(of: .month, for: ahora)!.start, fin = ahora.addingTimeInterval(3600)
                     let rep = datos.reparto(todos, mesIni, fin)
@@ -295,36 +296,33 @@ struct ConsumosView: View {
                     let dia = max(1.0, ahora.timeIntervalSince(mesIni) / 86400)
                     let diasMes = Double(cal.range(of: .day, in: .month, for: ahora)?.count ?? 30)
                     let porCat = ordenadas.map { ($0, res[$0.id]?.mes.clp ?? 0) }.filter { $0.1 > 0.5 }
+                    let auto = c.wallbox != nil ? datos.wallbox(mesIni, fin) : 0
+                    let autoHoy = c.wallbox != nil ? datos.wallbox(cal.startOfDay(for: ahora), fin) : 0
+                    let gran = rep.total + auto
                     VStack(alignment: .leading, spacing: 12) {
-                        Heroe(etiqueta: "Este mes · depto", icono: "mdi:cash-multiple", color: .hogar("amber"), cifra: pesosCL(rep.total)) {
+                        Heroe(etiqueta: "Total del mes", icono: "mdi:cash-multiple", color: .hogar("amber"), cifra: pesosCL(gran),
+                              detalle: (auto > 0.5 ? "electricidad, auto" : "electricidad") + (rep.gas > 0.5 ? ", gas" : "") + (rep.agua > 0.5 ? " y agua" : "")) {
                             VStack(alignment: .leading, spacing: 12) {
-                                DonaConsumos(rep: rep, porCat: porCat, abrir: { detalle = $0 }) { id in
+                                DonaConsumos(rep: rep, porCat: porCat, auto: auto, abrir: { detalle = $0 }) { id in
                                     // 1.2.2: los trozos sin rubro también abren algo (pedido del dueño: «todo termina en un detalle»)
                                     switch id {
                                     case "sin": sinMedir = true
                                     case "gas": if c.gas != nil { detalleGas = true }
                                     case "agua": detalle = cats.first { $0.equipos.contains(where: \.esAgua) }
+                                    case "auto": if compartidos != nil { vista = "energia-plus-wallbox" }
                                     default: if compartidos != nil { vista = "energia" }   // Electricidad → el Depto
                                     }
                                 }
-                                if c.wallbox != nil, datos.wallbox(mesIni, fin) > 1 {
-                                    HStack(spacing: 6) {
-                                        Icono(nombre: "mdi:car-electric", tam: 14).foregroundStyle(.secondary)
-                                        Text("Además, el auto: \(pesosCL(datos.wallbox(mesIni, fin))) este mes").font(.caption).foregroundStyle(.secondary)
-                                        Spacer(minLength: 0)
-                                        InfoBoton(texto: "El Wallbox va aparte del reparto: una carga pesa más que todo el depto en un día y dejaría la dona sin proporción. Su detalle está en la pestaña Wallbox.", titulo: "Auto")
-                                    }
-                                }
                                 HStack(spacing: 8) {
-                                    mini("Promedio/día", pesosCL(rep.total / dia))
-                                    mini("Fin de mes", pesosCL(rep.total / dia * diasMes))
+                                    mini("Promedio/día", pesosCL(gran / dia))
+                                    mini("Fin de mes", pesosCL(gran / dia * diasMes))
                                     if repAnt.luz > 50 {
                                         Button { if compartidos != nil { vista = "energia" } } label: { miniDelta("Electricidad vs ant.", rep.luz, repAnt.luz) }
                                             .buttonStyle(.tocable)
                                     }
-                                    else { mini("Hoy", pesosCL(datos.reparto(todos, cal.startOfDay(for: ahora), fin).total)) }
+                                    else { mini("Hoy", pesosCL(datos.reparto(todos, cal.startOfDay(for: ahora), fin).total + autoHoy)) }
                                 }
-                                NotaInfo(texto: "Total = electricidad del medidor del depto (por la tarifa de cada hora) + gas + agua. «Sin medir» es la electricidad que el medidor ve y ningún equipo registra. Gas estimado por su encendido, en \(datos.unidadGas); agua de las duchas por sus minutos y la boleta. Fin de mes al ritmo del mes.")
+                                NotaInfo(texto: "Total = electricidad del medidor del depto (por la tarifa de cada hora) + la carga del auto + gas + agua. «Sin medir» es la electricidad que el medidor ve y ningún equipo registra. Gas estimado por su encendido, en \(datos.unidadGas); agua de las duchas por sus minutos y la boleta. Fin de mes al ritmo del mes.")
                                     .font(.caption2).foregroundStyle(.secondary)
                             }
                         }
@@ -335,10 +333,22 @@ struct ConsumosView: View {
                             .buttonStyle(.tocable)
                         }
                         ForEach(ordenadas) { cat in
-                            Button { detalle = cat } label: { fila(cat, res[cat.id] ?? .init(), rep.total, dia) }.buttonStyle(.tocable)
+                            Button { detalle = cat } label: { fila(cat, res[cat.id] ?? .init(), gran, dia) }.buttonStyle(.tocable)
+                        }
+                        if auto > 0.5 {
+                            // el auto, como un rubro más (1.2.3): abre la pestaña Wallbox
+                            Button { if compartidos != nil { vista = "energia-plus-wallbox" } } label: {
+                                FilaDato(icono: "mdi:car-electric", color: Idioma.auto, titulo: "Auto",
+                                         sub: "\(pesosCL(auto / dia))/día · Wallbox", valor: pesosCL(auto),
+                                         nota: "\(Idioma.pct(auto, gran)) del mes", fraccion: auto / max(gran, 1),
+                                         serie: (0..<30).map { i in
+                                             let d0 = cal.startOfDay(for: ahora.addingTimeInterval(Double(i - 29) * 86400))
+                                             return datos.wallbox(d0, d0.addingTimeInterval(86400)) },
+                                         flecha: compartidos != nil)
+                            }.buttonStyle(.tocable)
                         }
                         if rep.sinMedir > 0.5 {
-                            Button { sinMedir = true } label: { filaSinMedir(rep) }.buttonStyle(.tocable)
+                            Button { sinMedir = true } label: { filaSinMedir(rep, gran) }.buttonStyle(.tocable)
                         }
                     }
                 } else {
@@ -447,8 +457,8 @@ struct ConsumosView: View {
     }
 
     /// «Sin medir»: la electricidad del medidor que ningún equipo registra; abre `SinMedirHoja` (1.2.2).
-    private func filaSinMedir(_ rep: ConsumosDatos.Reparto) -> some View {
-        let parte = rep.total > 0 ? rep.sinMedir / rep.total : 0
+    private func filaSinMedir(_ rep: ConsumosDatos.Reparto, _ total: Double) -> some View {
+        let parte = total > 0 ? rep.sinMedir / total : 0
         return Tarjeta(padding: 14) {
             VStack(alignment: .leading, spacing: 9) {
                 HStack(spacing: 10) {
@@ -515,6 +525,8 @@ struct SerieDias: View {
 struct DonaConsumos: View {
     let rep: ConsumosDatos.Reparto
     let porCat: [(Manifiesto.Consumos.Cat, Double)]
+    /// el auto del mes (1.2.3): un trozo más en «Por uso» y dentro de Electricidad en «Por servicio»
+    var auto: Double = 0
     let abrir: (Manifiesto.Consumos.Cat) -> Void
     /// trozos sin rubro: "sin" · "luz" · "gas" · "agua" (1.2.2)
     var otro: (String) -> Void = { _ in }
@@ -526,8 +538,9 @@ struct DonaConsumos: View {
     var body: some View {
         let trozos: [Trozo] = vista == "uso"
             ? porCat.map { Trozo(id: $0.0.id, n: $0.0.nombre, v: $0.1, color: .hogar($0.0.color), cat: $0.0) }
+                + (auto > 0.5 ? [Trozo(id: "auto", n: "Auto", v: auto, color: Idioma.auto, cat: nil)] : [])
                 + (rep.sinMedir > 0.5 ? [Trozo(id: "sin", n: "Sin medir", v: rep.sinMedir, color: Self.gris, cat: nil)] : [])
-            : [Trozo(id: "luz", n: "Electricidad", v: rep.luz, color: Color(red: 1, green: 0.84, blue: 0.04), cat: nil),
+            : [Trozo(id: "luz", n: "Electricidad", v: rep.luz + auto, color: Color(red: 1, green: 0.84, blue: 0.04), cat: nil),
                Trozo(id: "gas", n: "Gas", v: rep.gas, color: Color(red: 1, green: 0.48, blue: 0.27), cat: nil),
                Trozo(id: "agua", n: "Agua", v: rep.agua, color: Color(red: 0.31, green: 0.76, blue: 0.97), cat: nil)].filter { $0.v > 0.5 }
         let tot = max(1, trozos.reduce(0) { $0 + $1.v })
@@ -550,7 +563,7 @@ struct DonaConsumos: View {
                 }
                 .chartBackground { _ in
                     VStack(spacing: 1) {
-                        Text("\(Fmt.num((rep.total > 0 ? rep.medido / rep.total : 1) * 100, 0)) %").font(.headline.bold()).monospacedDigit()
+                        Text("\(Fmt.num((rep.total + auto > 0 ? (rep.medido + auto) / (rep.total + auto) : 1) * 100, 0)) %").font(.headline.bold()).monospacedDigit()
                         Text("medido").font(.caption2).foregroundStyle(.secondary)
                     }
                 }

@@ -289,7 +289,44 @@ struct TotalVista: View {
             let luzMes = datos.reparto(todos, mesIni, fin).luz
             let autoHoy = datos.wallbox(cal.startOfDay(for: ahora), fin), autoMes = datos.wallbox(mesIni, fin)
             let amp = e2.corriente.flatMap { casa.e($0)?.numero }
+            let dia = max(1.0, ahora.timeIntervalSince(mesIni) / 86400)
+            let diasMes = Double(cal.range(of: .day, in: .month, for: ahora)?.count ?? 30)
+            let mesTot = luzMes + autoMes
+            // Departamento + Bodega + Auto = Total (1.2.3, pedido del dueño). Bodega = sus equipos fuera del medidor del depto
+            let bodegaMes = datos.suma(todos.filter { $0.fuera == true && $0.esLuz && $0.conSensor }, mesIni, fin).clp
+            let ramaBodega = e2.ramas.first { $0.n == "Bodega" }
             VStack(alignment: .leading, spacing: 12) {
+                // 1.2.3 (pedido del dueño: «en Total hay que adivinar que es Este mes»): la cifra del mes, explícita y arriba
+                Heroe(etiqueta: "Total del mes · empalme", icono: "mdi:cash-multiple", color: .hogar("amber"),
+                      cifra: datos.cargado ? pesosCL(mesTot) : "–", detalle: "electricidad", delta: chevronHeroe) {
+                    VStack(alignment: .leading, spacing: 12) {
+                        if datos.cargado {
+                            let colBodega = ramaBodega.map { Color.hogar($0.c) } ?? Idioma.infra
+                            BarraPartes(partes: [(Idioma.luz, luzMes - bodegaMes), (colBodega, bodegaMes), (Idioma.auto, autoMes)])
+                            VStack(spacing: 6) {
+                                lineaMes("Departamento", Idioma.luz, luzMes - bodegaMes, mesTot) { vista = "energia" }
+                                if bodegaMes > 0.5 {
+                                    lineaMes("Bodega", colBodega, bodegaMes, mesTot) { nav.entidad = ramaBodega?.p ?? e2.empalme }
+                                }
+                                if e2.costo_wallbox != nil { lineaMes("Auto", Idioma.auto, autoMes, mesTot) { vista = "energia-plus-wallbox" } }
+                                Divider()
+                                HStack {
+                                    Text("Total").font(.subheadline.weight(.bold))
+                                    Spacer()
+                                    Text(pesosCL(mesTot)).font(.subheadline.weight(.bold)).monospacedDigit()
+                                    Text("100 %").font(.caption).foregroundStyle(.secondary).monospacedDigit().frame(minWidth: 36, alignment: .trailing)
+                                    Image(systemName: "chevron.right").font(.caption2.bold()).hidden()
+                                }
+                            }
+                        }
+                        HStack(spacing: 8) {
+                            MiniCifra(valor: datos.cargado ? pesosCL(luzHoy + autoHoy) : "–", etiqueta: "Hoy") { nav.entidad = e2.empalme }
+                            MiniCifra(valor: datos.cargado ? pesosCL(mesTot / dia) : "–", etiqueta: "Promedio/día")
+                            MiniCifra(valor: datos.cargado ? pesosCL(mesTot / dia * diasMes) : "–", etiqueta: "Fin de mes")
+                        }
+                    }
+                }
+                .alTocar { vista = "consumos" }
                 Heroe(etiqueta: "Empalme · ahora", icono: "mdi:transmission-tower", color: Idioma.luz, cifra: Fmt.watts(red),
                       detalle: amp.map { "\(Fmt.num($0, 1)) A" }, delta: chevronHeroe) {
                     VStack(alignment: .leading, spacing: 12) {
@@ -303,11 +340,6 @@ struct TotalVista: View {
                                 Text("\(Idioma.pct(amp, cap)) de \(Fmt.num(cap)) A").font(.caption.weight(.semibold)).monospacedDigit()
                                     .foregroundStyle(u >= 0.9 ? Color.hogar("red") : u >= 0.7 ? Color.hogar("amber") : Color.primary)
                             }
-                        }
-                        HStack(spacing: 8) {
-                            MiniCifra(valor: datos.cargado ? pesosCL(luzHoy + autoHoy) : "–", etiqueta: "Hoy") { nav.entidad = e2.empalme }
-                            MiniCifra(valor: datos.cargado ? pesosCL(luzMes + autoMes) : "–", etiqueta: "Este mes") { vista = "consumos" }
-                            if e2.costo_wallbox != nil { MiniCifra(valor: datos.cargado ? pesosCL(autoMes) : "–", etiqueta: "Auto · mes") { vista = "energia-plus-wallbox" } }
                         }
                     }
                 }
@@ -324,6 +356,22 @@ struct TotalVista: View {
             }
             .task { await casa.suscribirExtra([e2.empalme] + [e2.corriente].compactMap { $0 } + e2.ramas.compactMap(\.p)) }
         }
+    }
+
+    /// Línea del reparto del mes: punto, nombre, $ y %; toca → su detalle.
+    private func lineaMes(_ n: String, _ color: Color, _ v: Double, _ tot: Double, abrir: @escaping () -> Void) -> some View {
+        Button(action: abrir) {
+            HStack(spacing: 8) {
+                Circle().fill(color).frame(width: 9, height: 9)
+                Text(n).font(.subheadline.weight(.semibold))
+                Spacer(minLength: 4)
+                Text(pesosCL(v)).font(.subheadline.weight(.semibold)).monospacedDigit()
+                Text(Idioma.pct(v, max(tot, 1))).font(.caption).foregroundStyle(.secondary).monospacedDigit().frame(minWidth: 36, alignment: .trailing)
+                Image(systemName: "chevron.right").font(.caption2.bold()).foregroundStyle(.tertiary)
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.tocable)
     }
 
     /// $ por hora de hoy o por día de 30 días, apilado por rubro + Sin medir + Auto (los colores de Consumos).
