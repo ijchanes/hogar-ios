@@ -122,9 +122,10 @@ struct TermicoTarjeta: View {
                 HStack {
                     Text("Cómo se comporta la pieza").font(.subheadline.bold())
                     Spacer()
-                    InfoBoton(texto: "Modelo aprendido de los últimos 30 días de este termostato y la temperatura exterior: de noche, con todo "
-                                     + "apagado, mide cuánto se enfría; con la calefacción encendida, cuánto sube. Se recalcula cada hora y mejora "
-                                     + "con el invierno.", titulo: "Modelo térmico")
+                    InfoBoton(texto: "Modelo aprendido de este termostato y la temperatura exterior: de noche, con todo apagado, mide "
+                                     + "cuánto se enfría (últimos 30 días); con la calefacción encendida, cuánto sube. Cada calentamiento se "
+                                     + "guarda sin fecha de vencimiento, así el invierno sirve para el próximo. Se recalcula cada hora.",
+                                     titulo: "Modelo térmico")
                 }
                 if let e {
                     HStack(spacing: 8) {
@@ -132,6 +133,15 @@ struct TermicoTarjeta: View {
                         dato("Con calefacción", e.num("calienta_c_h").map { "+\(Fmt.num($0, 1)) °C" } ?? "–", "por hora")
                         dato("Para la consigna", e.numero.map { $0 > 0 ? Self.duracion($0) : "Lista" } ?? "–", "calentando")
                     }
+                    // calentamientos medidos (2026-11-24): se guardan sin el límite de 30 días, para la llegada programada
+                    let n = Int(e.num("calentamientos") ?? 0)
+                    HStack {
+                        Text(n > 0 ? "\(n) \(n == 1 ? "calentamiento medido" : "calentamientos medidos")" : "Aún sin calentamientos medidos")
+                        Spacer()
+                        if let m = e.num("sube_3c_min") { Text("Subir 3 °C: \(Self.duracion(m))").monospacedDigit() }
+                    }
+                    .font(.caption.weight(.semibold))
+                    if let u = e.attrs["ultimo"] as? String { Text("Último: \(u)").font(.caption).foregroundStyle(.secondary) }
                     if (e.num("muestras_calor") ?? 0) < 20 {
                         NotaInfo(texto: "Todavía hay pocas horas de calefacción encendida para medir cuánto sube.").font(.caption).foregroundStyle(.secondary)
                     }

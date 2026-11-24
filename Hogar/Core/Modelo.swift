@@ -89,6 +89,13 @@ struct Manifiesto: Decodable {
         let e, cerrar, abrir, vigilante: String
         let alarma, agua, info: String?
         let pasos_cerrar, pasos_abrir: [String]?
+        /// llegada programada (2026-11-24, ≥ 1.3.0): «Abrir para llegar a las…» + anillos de 80/25 km de la geocerca
+        let llegada: Llegada?
+        struct Llegada: Decodable {
+            let e, programada, preparando, camino, anticipo, programar, cancelar: String
+            let frio: Bool?
+            let desarma_min: Int?
+        }
     }
     struct LucesAparte: Decodable { let modo: String; let valor: String?; let luces: [String] }
     /// proyectos-futuros (2026-11-18): termostato → sensor.termico_* (modelo térmico), persona → sensor.ubicacion_* (AP), sueño

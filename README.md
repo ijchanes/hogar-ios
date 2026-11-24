@@ -28,6 +28,11 @@ de verdad, no un envoltorio web). Distribución: Apple Developer Program → ins
   y sus controles por dominio; las fichas con `hogar_detalle` abren sus pestañas del web
 - Inicio nativo: saludo, fecha, familia (foto, en casa o fuera y desde cuándo), clima con pronóstico de 5 días
 
+## v1.3.0 (2026-11-24) — Llegada programada
+- **«Abrir para llegar a las…»** en la hoja de la casa (casa cerrada, solo administrador): calefacción con lo que tarda la casa en calentar, A/C 30 min antes (Terralta), alarma desarmada 5 min antes si vienes en camino; la píldora dice «Llega 16:30»; «Cancelar llegada»
+- **Anillos de 80 y 25 km** en la geocerca (solo Ignacio): al entrar, hora de llegada por Apple Maps → HA pregunta «¿Abro la casa?» o adelanta la llegada
+- **Calefacción**: «Calentar la casa: X» con los calentamientos medidos (Clima) y, en cada termostato, calentamientos medidos, último y cuánto tarda en subir 3 °C
+
 ## v1.2.5 (2026-11-24) — Infra: año proyectado
 - **Energía › Infra**: la tercera cifra pasa de «12 meses» (suma real, que con medidores desde may-2026 daba solo ~7 meses) a **«Año proyectado»** = ritmo de los últimos 30 días × 365/30, como Consumos y la Energía+ web; con 12 meses de historia pasa a lo real de 365 días. Un cambio de consumo se nota en días, no en un año
 - **Promedio/mes por parte**, como el web: solo meses cerrados en que cada medidor midió el mes entero (sin su primer mes parcial)

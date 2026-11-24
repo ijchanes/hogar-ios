@@ -1,5 +1,6 @@
 import Foundation
 import CoreLocation
+import MapKit
 import UIKit
 import UserNotifications
 
@@ -57,17 +58,33 @@ final class Geocerca: NSObject, CLLocationManagerDelegate {
         }
     }
 
+    /// Anillos de llegada (2026-11-24, pedido del dueño): 80 y 25 km alrededor de cada casa, solo para quien programa la
+    /// llegada (decisión del dueño: Ignacio). Al entrar, la app calcula la hora de llegada con Apple Maps y HA pregunta
+    /// «¿Abro la casa?» (casa_modo.py → llegada()). iOS monitorea hasta 20 regiones: 3 por sitio.
+    static let anillosKm: [Double] = [80, 25]
+    static let personaAnillos = "ignacio"
+
     private func monitorear() {
         // permiso para la bienvenida al llegar (iOS lo pregunta una sola vez)
         if ProcessInfo.processInfo.environment["HOGAR_LLAT"] == nil {   // no en las capturas del simulador
             UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound]) { _, _ in }
         }
         guard CLLocationManager.isMonitoringAvailable(for: CLCircularRegion.self) else { return }
-        let ids = Set(zonas.keys.map { "hogar.\($0)" })
-        lm.monitoredRegions.filter { !ids.contains($0.identifier) }.forEach { lm.stopMonitoring(for: $0) }
+        var regiones: [CLCircularRegion] = []
         for z in zonas.values {
-            let r = CLCircularRegion(center: CLLocationCoordinate2D(latitude: z.lat, longitude: z.lon),
-                                     radius: min(max(z.radio, 150), lm.maximumRegionMonitoringDistance), identifier: "hogar.\(z.sitio)")
+            let c = CLLocationCoordinate2D(latitude: z.lat, longitude: z.lon)
+            regiones.append(CLCircularRegion(center: c, radius: min(max(z.radio, 150), lm.maximumRegionMonitoringDistance),
+                                             identifier: "hogar.\(z.sitio)"))
+            if z.persona == Self.personaAnillos {
+                for km in Self.anillosKm {
+                    regiones.append(CLCircularRegion(center: c, radius: min(km * 1000, lm.maximumRegionMonitoringDistance),
+                                                     identifier: "anillo\(Int(km)).\(z.sitio)"))
+                }
+            }
+        }
+        let ids = Set(regiones.map(\.identifier))
+        lm.monitoredRegions.filter { !ids.contains($0.identifier) }.forEach { lm.stopMonitoring(for: $0) }
+        for r in regiones {
             r.notifyOnEntry = true
             r.notifyOnExit = true
             lm.startMonitoring(for: r)
@@ -77,11 +94,72 @@ final class Geocerca: NSObject, CLLocationManagerDelegate {
     // MARK: eventos (iOS puede lanzar la app solo para esto)
 
     nonisolated func locationManager(_ manager: CLLocationManager, didEnterRegion region: CLRegion) {
-        Task { @MainActor in await self.reportar(region.identifier, dentro: true, ubicacion: manager.location) }
+        Task { @MainActor in
+            if region.identifier.hasPrefix("anillo") { await self.anillo(region.identifier, dentro: true, ubicacion: manager.location) }
+            else { await self.reportar(region.identifier, dentro: true, ubicacion: manager.location) }
+        }
     }
 
     nonisolated func locationManager(_ manager: CLLocationManager, didExitRegion region: CLRegion) {
-        Task { @MainActor in await self.reportar(region.identifier, dentro: false, ubicacion: manager.location) }
+        Task { @MainActor in
+            if region.identifier.hasPrefix("anillo") { await self.anillo(region.identifier, dentro: false, ubicacion: manager.location) }
+            else { await self.reportar(region.identifier, dentro: false, ubicacion: manager.location) }
+        }
+    }
+
+    /// Cruce de un anillo de llegada («anillo80.marbella»): minutos a la casa por Apple Maps (con tráfico) o, si no responde,
+    /// por la distancia en línea recta × 1,3 a 70 km/h; HA decide si pregunta o adelanta la llegada (script hogar_app_anillo).
+    func anillo(_ id: String, dentro: Bool, ubicacion: CLLocation?) async {
+        let partes = id.dropFirst("anillo".count).split(separator: ".", maxSplits: 1)
+        guard partes.count == 2, let km = Int(partes[0]), let z = zonas[String(partes[1])] else { return }
+        let tarea = UIApplication.shared.beginBackgroundTask(withName: "anillo")
+        defer { UIApplication.shared.endBackgroundTask(tarea) }
+        var datos: [String: Any] = ["persona": z.persona, "anillo": km, "dentro": dentro]
+        if let u = ubicacion {
+            datos["lat"] = u.coordinate.latitude
+            datos["lon"] = u.coordinate.longitude
+            if dentro { datos["eta"] = await Self.minutosA(z, desde: u) }
+        } else if dentro {
+            datos["eta"] = Double(km) * 1.3 / 70 * 60
+        }
+        let sitio = Sitio.porId(z.sitio)
+        if await llamar(sitio, "hogar_app_anillo", datos, bases: [sitio.remota, sitio.local]) {
+            ultimo = "\(dentro ? "Entró a" : "Salió de") \(km) km de \(sitio.nombre) · \(Date().formatted(date: .omitted, time: .shortened))"
+        }
+    }
+
+    static func minutosA(_ z: Zona, desde u: CLLocation) async -> Double {
+        let destino = CLLocation(latitude: z.lat, longitude: z.lon)
+        let recta = u.distance(from: destino) / 1000 * 1.3 / 70 * 60
+        let pedido = MKDirections.Request()
+        pedido.source = MKMapItem(placemark: MKPlacemark(coordinate: u.coordinate))
+        pedido.destination = MKMapItem(placemark: MKPlacemark(coordinate: destino.coordinate))
+        pedido.transportType = .automobile
+        pedido.departureDate = Date()
+        let tiempo = try? await withThrowingTaskGroup(of: TimeInterval?.self) { g in
+            g.addTask { try await MKDirections(request: pedido).calculateETA().expectedTravelTime }
+            g.addTask { try await Task.sleep(for: .seconds(8)); return nil }
+            let r = try await g.next() ?? nil
+            g.cancelAll()
+            return r
+        }
+        return tiempo.map { ($0 / 60).rounded() } ?? recta.rounded()
+    }
+
+    /// POST a un script del HA del sitio con la sesión del llavero (refresh token + mTLS fuera de casa).
+    private func llamar(_ sitio: Sitio, _ script: String, _ datos: [String: Any], bases: [URL]) async -> Bool {
+        guard let refresh = Llavero.texto("refresh.\(sitio.id)") else { return false }
+        let (sesion, _) = Red.sesion(identidad: Llavero.identidadGuardada(), espera: 12)
+        for base in bases {
+            guard let t = try? await Auth.refrescar(base: base, refresh: refresh, sesion: sesion) else { continue }
+            var r = URLRequest(url: base.appendingPathComponent("api/services/script/\(script)"))
+            r.httpMethod = "POST"
+            r.setValue("Bearer \(t.access)", forHTTPHeaderField: "Authorization")
+            r.setValue("application/json", forHTTPHeaderField: "Content-Type")
+            r.httpBody = try? JSONSerialization.data(withJSONObject: datos)
+            if let (_, resp) = try? await sesion.data(for: r), (resp as? HTTPURLResponse)?.statusCode == 200 { return true }
+        }
+        return false
     }
 
     nonisolated func locationManagerDidChangeAuthorization(_ manager: CLLocationManager) {

@@ -365,6 +365,7 @@ struct ClimaEquipos: View {
             if let c = m?.clima, !c.calefaccion.isEmpty {
                 Seccion(titulo: "Calefacción", icono: "mdi:radiator") {
                     VStack(spacing: 10) {
+                        CalentarCasaFila()
                         if let cc = c.casa { CalefaccionCasa(cfg: cc) }
                         ForEach(c.calefaccion, id: \.e) { x in
                             VStack(alignment: .leading, spacing: 4) {
@@ -379,6 +380,7 @@ struct ClimaEquipos: View {
                 if !termos.isEmpty {
                     Seccion(titulo: "Calefacción", icono: "mdi:radiator") {
                         VStack(spacing: 10) {
+                            CalentarCasaFila()
                             if m?.tado != nil { GasCalefaccionResumen() }   // tado X por la nube (Marbella, 1.0.21)
                             // un termostato por fila aunque esté en varias piezas (baño dentro del dormitorio, comedor en el living);
                             // nombre = el del equipo («Radiador Comedor» → «Comedor»), no el de la pieza (2026-11-22)

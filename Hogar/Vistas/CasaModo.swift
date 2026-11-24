@@ -10,20 +10,27 @@ struct CasaModoTitulo: View {
     var body: some View {
         let cfg = casa.manifiesto?.casa_modo
         let cerrada = casa.e(cfg?.e)?.estado == "Cerrada"
+        // llegada programada (1.3.0): la píldora dice «Llega 16:30» en naranjo
+        let llega = cfg?.llegada.flatMap { l in casa.e(l.programada)?.estado == "on" ? Llegada.fecha(casa, l) : nil }
+        let color: Color = llega != nil ? .hogar("orange") : cerrada ? .hogar("indigo") : .hogar("green")
         Button { hoja = true } label: {
             VStack(spacing: 1) {
                 Text(casa.sitio.nombre).font(.headline)
                 HStack(spacing: 3) {
-                    Image(systemName: cerrada ? "lock.fill" : "house.fill").font(.system(size: 9, weight: .bold))
-                    Text(cerrada ? "Cerrada" : "Habitada").font(.caption2.weight(.semibold))
+                    Image(systemName: llega != nil ? "car.fill" : cerrada ? "lock.fill" : "house.fill").font(.system(size: 9, weight: .bold))
+                    Text(llega.map { "Llega \(Llegada.hora($0))" } ?? (cerrada ? "Cerrada" : "Habitada")).font(.caption2.weight(.semibold))
                 }
-                .foregroundStyle(cerrada ? Color.hogar("indigo") : Color.hogar("green"))
+                .foregroundStyle(color)
                 .padding(.horizontal, 10).padding(.vertical, 4)
-                .background((cerrada ? Color.hogar("indigo") : Color.hogar("green")).opacity(0.15), in: Capsule())
+                .background(color.opacity(0.15), in: Capsule())
             }
         }
         .buttonStyle(.plain)
         .accessibilityLabel("\(casa.sitio.nombre), casa \(cerrada ? "cerrada" : "habitada")")
+        .task {   // DEBUG (capturas): HOGAR_HOJA=casa abre la hoja
+            guard ProcessInfo.processInfo.environment["HOGAR_HOJA"] == "casa" else { return }
+            try? await Task.sleep(for: .seconds(3)); hoja = true
+        }
         .sheet(isPresented: $hoja) { CasaModoHoja().presentationDetents([.medium, .large]).hojaOpaca() }
     }
 }
@@ -60,6 +67,8 @@ struct CasaModoHoja: View {
                             }
                         }
                     }
+                    // llegada programada (2026-11-24): solo con la casa cerrada y para el administrador (decisión del dueño)
+                    if cerrada, casa.esAdmin, let l = cfg.llegada { Llegada(cfg: l) }
                     Section {
                         ForEach(cerrada ? (cfg.pasos_abrir ?? []) : (cfg.pasos_cerrar ?? []), id: \.self) { p in
                             Label(p, systemImage: "checkmark.circle").font(.subheadline)
@@ -181,6 +190,120 @@ struct VigilanteCasa: View {
             }
             .buttonStyle(.tocable)
             .sheet(isPresented: $hoja) { CasaModoHoja().presentationDetents([.medium, .large]).hojaOpaca() }
+        }
+    }
+}
+
+/// Llegada programada (2026-11-24, pedido del dueño: «abre Marbella para llegar a las 16:30»). HA: casa_modo.py → llegada():
+/// calefacción con el anticipo aprendido (termico.py), A/C 30 min antes (Terralta), alarma 5 min antes si vienes en camino
+/// (anillos de 80/25 km de la geocerca), vuelve a cerrarse si en 2 h no llega nadie.
+struct Llegada: View {
+    @Environment(Casa.self) private var casa
+    let cfg: Manifiesto.CasaModo.Llegada
+    @State private var hora = Llegada.sugerida()
+
+    static func fecha(_ casa: Casa, _ l: Manifiesto.CasaModo.Llegada) -> Date? {
+        (casa.e(l.e)?.attrs["timestamp"] as? NSNumber).map { Date(timeIntervalSince1970: $0.doubleValue) }
+    }
+    static func hora(_ d: Date) -> String {
+        let cal = Calendar.current
+        return (cal.isDateInToday(d) ? "" : cal.isDateInTomorrow(d) ? "mañana " : d.formatted(.dateTime.day().month()) + " ") + Fmt.hora24(d)
+    }
+    /// en 2 h, redondeado a los 15 min
+    static func sugerida() -> Date {
+        let t = Date().addingTimeInterval(2 * 3600).timeIntervalSince1970
+        return Date(timeIntervalSince1970: (t / 900).rounded(.up) * 900)
+    }
+    /// la hora elegida: si ya pasó hoy, es mañana
+    private var destino: Date {
+        let cal = Calendar.current
+        let c = cal.dateComponents([.hour, .minute], from: hora)
+        var d = cal.date(bySettingHour: c.hour ?? 0, minute: c.minute ?? 0, second: 0, of: Date()) ?? hora
+        if d < Date() { d = cal.date(byAdding: .day, value: 1, to: d) ?? d }
+        return d
+    }
+
+    var body: some View {
+        let prog = casa.e(cfg.programada)?.estado == "on"
+        let ant = casa.e(cfg.anticipo)
+        let calentar = (ant?.attrs["calentar"] as? Bool) ?? false
+        let medido = (ant?.attrs["medido"] as? Bool) ?? true
+        let minutos = max(30, ant?.numero ?? 0)
+        Section {
+            if prog, let f = Llegada.fecha(casa, cfg) {
+                let prep = casa.e(cfg.preparando)?.estado == "on"
+                let camino = casa.e(cfg.camino)?.estado == "on"
+                Label("Llegada \(Llegada.hora(f))", systemImage: "car.fill").font(.headline).foregroundStyle(Color.hogar("orange"))
+                if prep { Label("Preparando la casa", systemImage: "hourglass").foregroundStyle(.secondary) }
+                Label(camino ? "Vienes en camino" : "Todavía no te veo en camino",
+                      systemImage: camino ? "location.fill" : "location.slash").foregroundStyle(camino ? Color.hogar("green") : .secondary)
+                plan(f, calentar: calentar, minutos: minutos, medido: medido)
+                Button(role: .destructive) {
+                    casa.servicio("script", "turn_on", entidad: cfg.cancelar)
+                    casa.registrarCambio("canceló la llegada")
+                } label: { Label("Cancelar llegada", systemImage: "xmark.circle") }
+            } else {
+                DatePicker("Llegar a las", selection: $hora, displayedComponents: .hourAndMinute)
+                plan(destino, calentar: calentar, minutos: minutos, medido: medido)
+                Button {
+                    let f = DateFormatter(); f.dateFormat = "yyyy-MM-dd HH:mm:00"
+                    casa.servicio("script", "casa_programar", datos: ["llegada": f.string(from: destino)])
+                    casa.registrarCambio("programó la llegada para las \(Llegada.hora(destino))")
+                } label: {
+                    Label("Abrir para llegar a las \(Llegada.hora(destino))", systemImage: "car.fill").font(.headline).frame(maxWidth: .infinity)
+                }
+                .botonVidrio(true).tint(Color.hogar("orange")).listRowBackground(Color.clear)
+            }
+        } header: {
+            Text("Llegada")
+        } footer: {
+            NotaInfo(texto: "La calefacción parte con lo que tarda la casa en calentar (aprendido de cada encendido). La alarma se "
+                     + "desarma unos minutos antes solo si la app te ve en camino (cruzaste los 80 o 25 km); si no, sigue armada y te "
+                     + "pregunta. Si en 2 h no llega nadie, la casa vuelve a cerrarse.")
+        }
+    }
+
+    @ViewBuilder private func plan(_ f: Date, calentar: Bool, minutos: Double, medido: Bool) -> some View {
+        if calentar {
+            Label("Calefacción desde las \(Fmt.hora24(f.addingTimeInterval(-minutos * 60))) · \(TermicoTarjeta.duracion(minutos))"
+                  + (medido ? "" : " (estimado: aún sin calentamientos medidos)"), systemImage: "flame")
+                .font(.subheadline).foregroundStyle(.secondary)
+        } else {
+            Label("Calefacción: la casa ya está a temperatura", systemImage: "flame").font(.subheadline).foregroundStyle(.secondary)
+        }
+        if cfg.frio == true {
+            Label("A/C desde las \(Fmt.hora24(f.addingTimeInterval(-30 * 60))) si hace calor", systemImage: "snowflake")
+                .font(.subheadline).foregroundStyle(.secondary)
+        }
+        Label("Alarma: se desarma \(cfg.desarma_min ?? 5) min antes si vienes en camino", systemImage: "lock.open")
+            .font(.subheadline).foregroundStyle(.secondary)
+    }
+}
+
+/// Calefacción (Clima): cuánto tarda la casa en llegar a la consigna y con cuántos calentamientos medidos (termico.py).
+struct CalentarCasaFila: View {
+    @Environment(Casa.self) private var casa
+
+    var body: some View {
+        if let l = casa.manifiesto?.casa_modo?.llegada, let a = casa.e(l.anticipo) {
+            let n = (casa.manifiesto?.termico ?? [:]).values.reduce(into: Set<String>()) { $0.insert($1) }
+                .compactMap { casa.e($0)?.num("calentamientos") }.reduce(0, +)
+            let calentar = (a.attrs["calentar"] as? Bool) ?? false
+            HStack(spacing: 12) {
+                Image(systemName: "timer").font(.title3).foregroundStyle(Color.hogar("orange"))
+                    .frame(width: 36, height: 36).background(Color.hogar("orange").opacity(0.15), in: Circle())
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(calentar ? "Calentar la casa: \(TermicoTarjeta.duracion(a.numero ?? 0))" : "La casa está a temperatura")
+                        .font(.subheadline.weight(.semibold))
+                    Text(n > 0 ? "\(Int(n)) \(n == 1 ? "calentamiento medido" : "calentamientos medidos")" : "Aún sin calentamientos medidos")
+                        .font(.caption).foregroundStyle(.secondary)
+                }
+                Spacer(minLength: 0)
+                InfoBoton(texto: "Cada vez que la calefacción pide calor se guarda cuánto subió cada pieza, en cuánto tiempo y con qué "
+                          + "temperatura afuera, sin olvidarlo al cambiar de temporada. Con eso la llegada programada sabe a qué hora "
+                          + "prender. Sin mediciones se supone 2 h.", titulo: "Tiempo para calentar")
+            }
+            .task { await casa.suscribirExtra([l.anticipo] + Array(Set((casa.manifiesto?.termico ?? [:]).values))) }
         }
     }
 }
