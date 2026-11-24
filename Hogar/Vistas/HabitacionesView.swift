@@ -886,6 +886,7 @@ struct Termostato: View {
             }
           }
         }
+        .abreClimaDetalle(entidad)
     }
 }
 
@@ -916,31 +917,45 @@ struct CalefaccionCasa: View {
     }
 }
 
-/// Ícono de la fila de un termostato o A/C: si el equipo tiene panel (clima.equipos, ≥ 1.4.0), tocarlo lo abre (con un chevron chico).
+/// Ícono de la fila de un termostato o A/C: con panel (clima.equipos, ≥ 1.4.0) lleva un chevron chico; la tarjeta entera lo abre
+/// (`abreClimaDetalle`).
 struct BotonDetalleClima: View {
     @Environment(Casa.self) private var casa
     @Environment(\.enClimaDetalle) private var dentro
     let entidad: String
     let icono: String
     let color: Color
-    @State private var abierto = false
     var body: some View {
-        let q = dentro ? nil : casa.manifiesto?.clima?.equipos?.first { $0.abre(entidad) }
-        if let q {
-            Button { abierto = true } label: {
-                HStack(spacing: 2) {
-                    Icono(nombre: icono, tam: 20).foregroundStyle(color)
-                    Image(systemName: "chevron.right").font(.system(size: 9, weight: .bold)).foregroundStyle(.tertiary)
-                }
-                .frame(width: 34, height: 34).contentShape(Rectangle())
-            }
-            .buttonStyle(.tocable)
-            .accessibilityLabel("Abrir el detalle")
-            .sheet(isPresented: $abierto) { ClimaDetalleHoja(equipo: q, entidad: entidad).environment(casa).hojaOpaca() }
+        let hay = !dentro && casa.manifiesto?.clima?.equipos?.contains { $0.abre(entidad) } == true
+        HStack(spacing: 2) {
+            Icono(nombre: icono, tam: 20).foregroundStyle(color)
+            if hay { Image(systemName: "chevron.right").font(.system(size: 9, weight: .bold)).foregroundStyle(.tertiary) }
+        }
+        .frame(width: hay ? 34 : 26)
+    }
+}
+
+/// Tocar la tarjeta (fuera de sus botones, ± y selector de modo) abre el panel del equipo (1.4.1: antes solo el ícono, y el
+/// dueño tocaba la fila y no pasaba nada).
+struct AbreClimaDetalle: ViewModifier {
+    @Environment(Casa.self) private var casa
+    @Environment(\.enClimaDetalle) private var dentro
+    let entidad: String
+    @State private var abierto = false
+    func body(content: Content) -> some View {
+        if !dentro, let q = casa.manifiesto?.clima?.equipos?.first(where: { $0.abre(entidad) }) {
+            content
+                .contentShape(Rectangle())
+                .onTapGesture { abierto = true }
+                .sheet(isPresented: $abierto) { ClimaDetalleHoja(equipo: q, entidad: entidad).environment(casa).hojaOpaca() }
         } else {
-            Icono(nombre: icono, tam: 20).foregroundStyle(color).frame(width: 26)
+            content
         }
     }
+}
+
+extension View {
+    func abreClimaDetalle(_ entidad: String) -> some View { modifier(AbreClimaDetalle(entidad: entidad)) }
 }
 
 struct AireAcondicionado: View {
@@ -979,6 +994,7 @@ struct AireAcondicionado: View {
                 .pickerStyle(.segmented)
             }
         }
+        .abreClimaDetalle(entidad)
     }
 }
 

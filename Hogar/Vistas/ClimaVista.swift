@@ -19,17 +19,22 @@ struct ClimaView: View {
         let piezas = (m?.piezas ?? []).filter { $0.habitacional && ($0.temp != nil || $0.hum != nil || $0.co2 != nil) }
         let extra = casa.vistas["clima-extra"]
         let esMarbella = casa.manifiesto?.ahora?.deshumidificador != nil || casa.e("humidifier.deshumificador_marbella") != nil
-        let tituloExtra = esMarbella ? "Deshum." : "Uso"
+        let equipos = m?.clima?.equipos ?? []
+        // 1.4.1: con paneles nativos (clima.equipos) la 4.ª pestaña es «Detalle» (A/C, calefacción y, en Marbella, el
+        // deshumidificador); sin ellos (manifiesto viejo) sigue la de antes
+        let tituloExtra = !equipos.isEmpty ? "Detalle" : esMarbella ? "Deshum." : "Uso"
         ScrollView {   // DEBUG (capturas): HOGAR_FONDO=medio abre desplazado al medio
             VStack(alignment: .leading, spacing: 16) {
                 resumen(piezas)
                 SelectorVidrio(opciones: [("piezas", "Piezas"), ("grafico", "Gráfico"), ("equipos", "Equipos")]
-                               + (extra != nil || esMarbella ? [("uso", tituloExtra)] : []), seleccion: $pestana)
+                               + (extra != nil || esMarbella || !equipos.isEmpty ? [("uso", tituloExtra)] : []), seleccion: $pestana)
                 switch pestana {
                 case "grafico": GraficoClima(piezas: piezas)
                 case "equipos": ClimaEquipos()
                 case "uso":
-                    if esMarbella {
+                    if !equipos.isEmpty {
+                        PanelesClima(equipos: equipos, deshum: esMarbella)
+                    } else if esMarbella {
                         DeshumidificadorNativoView()
                     } else if let extra {
                         ForEach(NodoID.lista(extra.ns("secciones"))) { s in BloqueNodos(nodos: s.nodo.ns("c")) }
@@ -386,7 +391,10 @@ struct ClimaEquipos: View {
                             // nombre = el del equipo («Radiador Comedor» → «Comedor»), no el de la pieza (2026-11-22)
                             let unicos = termos.reduce(into: [(String, String)]()) { acc, x in
                                 if !acc.contains(where: { $0.1 == x.1.e }) {
-                                    let n = casa.e(x.1.e)?.nombre.replacingOccurrences(of: "Radiador ", with: "") ?? x.0
+                                    // «Radiador Living Living» → «Living» (1.4.1: el nombre del equipo repetía la pieza)
+                                    let n = (casa.e(x.1.e)?.nombre.replacingOccurrences(of: "Radiador ", with: "") ?? x.0)
+                                        .split(separator: " ").reduce(into: [String]()) { a, w in if a.last != String(w) { a.append(String(w)) } }
+                                        .joined(separator: " ")
                                     acc.append((n, x.1.e))
                                 }
                             }

@@ -267,8 +267,9 @@ struct BarraValvula: View {
 /// «Gas de la calefacción» en Clima › Equipos (Marbella): la caldera y cada pieza con su válvula y el gas de ahora; tocar = detalle.
 struct GasCalefaccionResumen: View {
     @Environment(Casa.self) private var casa
-    @Environment(Navegador.self) private var nav: Navegador?
     @State private var hoy: [String: Double] = [:]
+    /// 1.4.1: la fila abre el panel de la pieza (antes `nav?.entidad`, que en Clima no tenía navegador: tocar no hacía nada)
+    @State private var abierta: String?
 
     var body: some View {
         if let tc = casa.manifiesto?.tado {
@@ -285,7 +286,7 @@ struct GasCalefaccionResumen: View {
                     }
                     ForEach(piezas, id: \.key) { id, t in
                         let cal = casa.calentando(id)
-                        Button { nav?.entidad = id } label: {
+                        Button { abierta = id } label: {
                             HStack(spacing: 10) {
                                 Image(systemName: "heater.vertical.fill").foregroundStyle(cal ? Climatizacion.calor : .secondary).frame(width: 22)
                                 Text(nombre(t)).lineLimit(1)
@@ -310,6 +311,9 @@ struct GasCalefaccionResumen: View {
                 }
             }
             .task { hoy = await casa.cambioDeHoy(piezas.compactMap { $0.value.gas_kwh }) }
+            .sheet(item: Binding(get: { abierta.map(IdTexto.init) }, set: { abierta = $0?.id })) { x in
+                DetalleInteligente(entidad: x.id).environment(casa)
+            }
         }
     }
 

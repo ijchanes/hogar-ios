@@ -28,6 +28,15 @@ de verdad, no un envoltorio web). Distribución: Apple Developer Program → ins
   y sus controles por dominio; las fichas con `hogar_detalle` abren sus pestañas del web
 - Inicio nativo: saludo, fecha, familia (foto, en casa o fuera y desde cuándo), clima con pronóstico de 5 días
 
+## v1.4.1 (2026-11-24) — QA de Clima (pedido del dueño: «¿hiciste un QA funcional y visual?»)
+- Tocar la tarjeta entera de un A/C o termostato abre su panel (antes solo el ícono); las filas del gas de la caldera (Marbella)
+  abrían con `nav?.entidad` sin navegador en Clima: no hacían nada.
+- Clima › «Detalle» (reemplaza «Uso»/«Deshum.»): selector A/C Living · A/C Master · Calefacción (+ Deshumidificador) con el panel
+  completo; Smart/Manual de los dos A/C.
+- Panel con la estructura del deshumidificador: modo arriba, una tarjeta principal (estado, motivo, temperatura, barra, potencia,
+  fichas, costos), color del equipo también en reposo, franjas moradas y área tenue en «¿Cumple?». «Living Living» y «Hall (manda…)».
+- QA funcional: target `HogarUITests` (XCUITest) + `./mac.sh qa [sitio] [Clase/test]`: toca como una persona y deja capturas en `qa/`.
+
 ## v1.4.0 (2026-11-24) — Clima 10/10
 - `ClimaDetalle` (Vistas/ClimaDetalle.swift): un panel por equipo de clima (manifiesto `clima.equipos`), al nivel del deshumidificador:
   aviso con su arreglo (unidad exterior apagada, pausa por ventana, sin señal), estado con verbo y motivo de HA

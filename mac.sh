@@ -36,8 +36,19 @@ case "${1:-compilar}" in
   simulador)   # mac.sh simulador [mcp] [captura.png]: abre la app en el simulador con el token de HA del LXC (sin imprimirlo)
     sincronizar
     python3 -c 'import sys; sys.path.insert(0, "/mnt/nas/stacks/ha_automations"); from sismo import ha_creds; print(ha_creds(sys.argv[1])[1])' "${2:-haos-bunker}" \
-      | command ssh "$MAC" "ESPERA=${ESPERA:-10} TAB=${TAB:-inicio} PIEZA=${PIEZA:-} VISTA=${VISTA:-} DETALLE=${DETALLE:-} CAJON=${CAJON:-} FILTRO=\"${FILTRO:-}\" DET=\"${DET:-}\" HOJA=${HOJA:-} FONDO=${FONDO:-} PERS=${PERS:-} BLOQUE=${BLOQUE:-} ABAJO=${ABAJO:-} SUBTAB=${SUBTAB:-} PLEGABLE=${PLEGABLE:-} MENU=${MENU:-} MAS=${MAS:-} CIELO=${CIELO:-} VISTAS=${VISTAS:-} RESUMEN=${RESUMEN:-} FICHA=${FICHA:-} TILE=${TILE:-} FAMILIA=${FAMILIA:-} AUTO=${AUTO:-} APARIENCIA=${APARIENCIA:-light} DISPOSITIVO=${DISPOSITIVO:-} ARGS=\"${ARGS:-}\" SITIO=${SITIO:-terralta} ~/Developer/hogar-ios/sim.sh"
+      | command ssh "$MAC" "ESPERA=${ESPERA:-10} TAB=${TAB:-inicio} PIEZA=${PIEZA:-} VISTA=${VISTA:-} DETALLE=${DETALLE:-} CAJON=${CAJON:-} FILTRO=\"${FILTRO:-}\" DET=\"${DET:-}\" HOJA=${HOJA:-} FONDO=${FONDO:-} PERS=${PERS:-} BLOQUE=${BLOQUE:-} ABAJO=${ABAJO:-} SUBTAB=${SUBTAB:-} PLEGABLE=${PLEGABLE:-} MENU=${MENU:-} MAS=${MAS:-} CIELO=${CIELO:-} VISTAS=${VISTAS:-} RESUMEN=${RESUMEN:-} FICHA=${FICHA:-} TILE=${TILE:-} FAMILIA=${FAMILIA:-} AUTO=${AUTO:-} EQUIPO=${EQUIPO:-} APARIENCIA=${APARIENCIA:-light} DISPOSITIVO=${DISPOSITIVO:-} ARGS=\"${ARGS:-}\" SITIO=${SITIO:-terralta} ~/Developer/hogar-ios/sim.sh"
     command scp -q "$MAC:Developer/hogar-ios/build/captura.png" "${3:-captura.png}"
+    ;;
+  qa)          # mac.sh qa [sitio] [Clase/test]: QA funcional XCUITest en el simulador (toca como una persona); capturas en build/qa/
+    sincronizar
+    S=${2:-terralta}; M=$([ "$S" = marbella ] && echo haos-marbella || echo haos-bunker)
+    python3 -c 'import sys; sys.path.insert(0, "/mnt/nas/stacks/ha_automations"); from sismo import ha_creds; print(ha_creds(sys.argv[1])[1])' "$M" \
+      | command ssh "$MAC" "T=\$(head -1); cd $DIR && rm -rf build/qa && mkdir -p build/qa && export DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer &&
+        D=\$(xcrun simctl list devices available | grep -E 'iPhone [0-9]+ Pro \\(' | tail -1 | grep -oE '[0-9A-F-]{36}') &&
+        TEST_RUNNER_HOGAR_LLAT=\$T TEST_RUNNER_HOGAR_SITIO=$S TEST_RUNNER_HOGAR_QA_DIR=\$PWD/build/qa \
+        xcodebuild test -project Hogar.xcodeproj -scheme Hogar -destination id=\$D -derivedDataPath build ${3:+-only-testing:HogarUITests/$3} 2>&1 \
+        | grep -E 'error:|failed|passed|XCTAssert|Test Case|TEST (SUCCEEDED|FAILED)' | tail -40"
+    mkdir -p qa && command scp -q "$MAC:Developer/hogar-ios/build/qa/*.png" qa/ 2>/dev/null; ls qa | tail -20
     ;;
   iphone)      # compila firmado (Debug) e instala en el iPhone físico conectado (cable o misma red, emparejado en Xcode)
     sincronizar

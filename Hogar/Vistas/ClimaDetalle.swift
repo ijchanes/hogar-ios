@@ -186,11 +186,10 @@ struct ClimaDetalle: View {
     var body: some View {
         VStack(spacing: 16) {
             alerta
-            hero
+            modo          // arriba, como el «Programa» del deshumidificador
             if !equipo.esAC, equipo.circuitos.count > 1 { selectorCircuito }
+            hero
             control
-            potenciaViva
-            fichas
             CorrelacionClima(equipo: equipo, circuito: circ)
             aprendizaje
             NotaInfo(texto: nota).font(.caption2)
@@ -245,7 +244,7 @@ struct ClimaDetalle: View {
     private var hero: some View {
         let est = casa.e(equipo.estado)
         let clave = est?.texto("clave") ?? ""
-        let color = Self.color(clave)
+        let color = Self.colorEstado(clave, ac: equipo.esAC)
         let e = climate.flatMap { casa.e($0) }
         let temp: Double? = equipo.esAC ? (est?.num("temperatura") ?? e?.num("current_temperature"))
             : (circ?.temp.flatMap { casa.e($0)?.numero } ?? e?.num("current_temperature"))
@@ -254,10 +253,16 @@ struct ClimaDetalle: View {
         return Tarjeta(padding: 16) {
             VStack(alignment: .leading, spacing: 14) {
                 HStack {
-                    Label(equipo.esAC ? equipo.n : "Calefacción · \(circ?.nombre ?? "")", systemImage: equipo.esAC ? "air.conditioner.horizontal.fill" : "heater.vertical.fill")
-                        .font(.headline.weight(.semibold)).lineLimit(1).minimumScaleFactor(0.8)
+                    Label {
+                        Text(equipo.esAC ? equipo.n : "Calefacción · \(circ?.nombre ?? "")").foregroundStyle(.primary)
+                    } icon: {
+                        Image(systemName: equipo.esAC ? "air.conditioner.horizontal.fill" : "heater.vertical.fill")
+                            .foregroundStyle(equipo.esAC ? Climatizacion.frio : Climatizacion.calor)
+                    }
+                    .font(.headline.weight(.semibold)).lineLimit(1).minimumScaleFactor(0.8)
                     Spacer()
-                    Pildora(texto: est?.estado ?? "–", color: color, activo: ["enfriando", "calentando", "llama", "funcionando"].contains(clave))
+                    Pildora(texto: est?.estado ?? "–", color: color, icono: Self.icono(clave),
+                            activo: ["enfriando", "calentando", "llama", "funcionando", "pide"].contains(clave))
                 }
                 // con el aviso arriba (unidad exterior, pausa) el motivo diría lo mismo
                 if let m = est?.texto("motivo"), !m.isEmpty, !["exterior", "pausa"].contains(clave) {
@@ -296,6 +301,9 @@ struct ClimaDetalle: View {
                 if !equipo.esAC, let llega = llegaEn(temp: temp, consigna: consigna) {
                     Label(llega, systemImage: "timer").font(.caption).foregroundStyle(.secondary)
                 }
+                Divider()
+                potenciaViva
+                fichas
             }
         }
     }
@@ -331,10 +339,19 @@ struct ClimaDetalle: View {
 
     // MARK: 3. modo y control
 
+    @ViewBuilder private var modo: some View {
+        if equipo.esAC {
+            if let m = equipo.modo { ModoSmartManual(entidad: m) }
+        } else if let cc = casa.manifiesto?.clima?.casa {
+            CalefaccionCasa(cfg: cc)
+        } else if let nube = equipo.nube, !nube.isEmpty {
+            CasaTado(nube: nube)
+        }
+    }
+
     @ViewBuilder private var control: some View {
         if equipo.esAC, let ac = equipo.e {
             VStack(spacing: 10) {
-                if let modo = equipo.modo { ModoSmartManual(entidad: modo) }
                 AireAcondicionado(entidad: ac)
                 if let aj = casa.manifiesto?.clima?.ajustes_ac {
                     DisclosureGroup("Ajustes del programa") { ProgramaAC(ajustes: aj).padding(.top, 6) }
@@ -343,8 +360,6 @@ struct ClimaDetalle: View {
             }
         } else if let c = circ {
             VStack(spacing: 10) {
-                if let cc = casa.manifiesto?.clima?.casa { CalefaccionCasa(cfg: cc) }
-                if let nube = equipo.nube, !nube.isEmpty { CasaTado(nube: nube) }
                 Termostato(nombre: c.nombre, entidad: c.e)
                 if casa.tado(c.e) != nil { TadoPiezaTarjeta(entidad: c.e) }
             }
@@ -364,9 +379,7 @@ struct ClimaDetalle: View {
                 return w > llama ? ("Caldera quemando", Climatizacion.calor) : w > bomba ? ("Bomba sin llama", Color.hogar("amber"))
                     : ("Caldera en reposo", .secondary)
             }()
-            Tarjeta(padding: 14) {
-                PotenciaVivaClima(watts: w, texto: texto, color: color, historia: vivo, tope: equipo.esAC ? 1500 : 200)
-            }
+            PotenciaVivaClima(watts: w, texto: texto, color: color, historia: vivo, tope: equipo.esAC ? 1500 : 200)
         }
     }
 
@@ -375,9 +388,7 @@ struct ClimaDetalle: View {
     @ViewBuilder private var fichas: some View {
         if let s = serie {
             let pr = s.proyecciones(.costo)
-            Tarjeta(padding: 14) {
-                VStack(alignment: .leading, spacing: 12) {
-                    Text("Hoy").font(.subheadline.bold())
+            VStack(alignment: .leading, spacing: 12) {
                     GrillaFichas {
                         boton(.horas) { Ficha(icono: "mdi:clock-outline", valor: "\(Fmt.num(s.total(.day, .horas), 1)) h",
                                              etiqueta: equipo.esAC ? "Compresor" : "Calefacción", color: .blue) }
@@ -390,20 +401,20 @@ struct ClimaDetalle: View {
                     Button { detalle = .costo } label: {
                         HStack(spacing: 8) {
                             ForEach([("Mes", s.total(.month, .costo)), ("Fin de mes", pr.mes), ("Fin de año", pr.anio)], id: \.0) { it in
-                                VStack(spacing: 3) {
+                                VStack(spacing: 4) {
+                                    Icono(nombre: "mdi:cash", tam: 14).foregroundStyle(.green)
                                     Text(Fmt.pesos(it.1)).font(.subheadline.bold()).monospacedDigit().lineLimit(1).minimumScaleFactor(0.6)
                                     Text(it.0).font(.caption2).foregroundStyle(.secondary)
                                 }
                                 .frame(maxWidth: .infinity).padding(.vertical, 8)
-                                .background(Color.green.opacity(0.08), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                                .background(Color.secondary.opacity(0.06), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
                             }
                         }
                     }
                     .buttonStyle(.tocable)
-                }
             }
         } else {
-            Tarjeta { ProgressView().frame(maxWidth: .infinity, minHeight: 120) }
+            ProgressView().frame(maxWidth: .infinity, minHeight: 120)
         }
     }
 
@@ -479,6 +490,13 @@ struct ClimaDetalle: View {
         }
     }
 
+    /// El color del estado; en reposo/apagado el del equipo, tenue (como «En espera» del deshumidificador): A/C azul, calefacción
+    /// naranja (el rojo queda para calentando y para las fallas)
+    static func colorEstado(_ clave: String, ac: Bool) -> Color {
+        let c = color(clave)
+        return c == .secondary ? (ac ? Climatizacion.frio : Color.hogar("orange")) : c
+    }
+
     static func icono(_ clave: String) -> String {
         switch clave {
         case "enfriando": "snowflake"
@@ -497,6 +515,54 @@ struct ClimaDetalle: View {
     }
 }
 
+// MARK: - pestaña «Detalle» de Clima
+
+/// Clima › Detalle (1.4.1): un selector con cada equipo y su panel completo en la misma pestaña (como «Deshum.» en Marbella).
+struct PanelesClima: View {
+    @Environment(Casa.self) private var casa
+    let equipos: [Manifiesto.Clima.Equipo]
+    let deshum: Bool
+    @State private var sel = ProcessInfo.processInfo.environment["HOGAR_EQUIPO"] ?? ""
+
+    var body: some View {
+        let ids = (deshum ? ["deshum"] : []) + equipos.map(\.id)
+        let actual = ids.contains(sel) ? sel : (ids.first ?? "")
+        VStack(spacing: 14) {
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 8) {
+                    ForEach(ids, id: \.self) { id in chip(id, activo: id == actual) }
+                }
+            }
+            if actual == "deshum" {
+                DeshumidificadorNativoView()
+            } else if let q = equipos.first(where: { $0.id == actual }) {
+                ClimaDetalle(equipo: q, inicial: q.e ?? q.circuitos.first?.e ?? "").id(q.id).environment(Navegador())
+            }
+        }
+    }
+
+    private func chip(_ id: String, activo: Bool) -> some View {
+        let q = equipos.first { $0.id == id }
+        let est = q.flatMap { casa.e($0.estado) }
+        let clave = est?.texto("clave") ?? ""
+        let color = id == "deshum" ? Color.hogar("blue") : ClimaDetalle.colorEstado(clave, ac: q?.esAC == true)
+        let nombre = id == "deshum" ? "Deshumidificador" : (q?.n ?? id)
+        let icono = id == "deshum" ? "humidity.fill" : q?.esAC == true ? "air.conditioner.horizontal.fill" : "heater.vertical.fill"
+        return Button { withAnimation(.snappy) { sel = id } } label: {
+            HStack(spacing: 6) {
+                Image(systemName: icono).font(.caption).foregroundStyle(activo ? .white : color)
+                Text(nombre).font(.subheadline.weight(.semibold)).lineLimit(1)
+                if let e = est, id != "deshum" { Text(e.estado).font(.caption).opacity(0.8).lineLimit(1) }
+            }
+            .foregroundStyle(activo ? Color.white : Color.primary)
+            .padding(.horizontal, 12).padding(.vertical, 8)
+            .background(activo ? AnyShapeStyle(color.gradient)
+                               : AnyShapeStyle(Color.secondary.opacity(0.1)), in: Capsule())
+        }
+        .buttonStyle(.tocable)
+    }
+}
+
 // MARK: - piezas del panel
 
 struct EnClimaDetalleKey: EnvironmentKey { static let defaultValue = false }
@@ -511,14 +577,19 @@ extension EnvironmentValues {
 struct Pildora: View {
     let texto: String
     let color: Color
+    var icono: String? = nil
     var activo = false
     var body: some View {
         HStack(spacing: 5) {
-            Circle().fill(color).frame(width: 8, height: 8)
+            if activo, let icono {
+                Image(systemName: icono).font(.caption2.weight(.bold)).foregroundStyle(color).symbolEffect(.pulse, options: .repeating)
+            } else {
+                Circle().fill(color).frame(width: 8, height: 8)
+            }
             Text(texto).font(.caption.weight(.bold)).foregroundStyle(color).lineLimit(1)
         }
-        .padding(.horizontal, 12).padding(.vertical, 5)
-        .background(color.opacity(activo ? 0.18 : 0.08), in: Capsule())
+        .padding(.horizontal, 13).padding(.vertical, 5)
+        .background(color.opacity(activo ? 0.16 : 0.08), in: Capsule())
     }
 }
 
@@ -594,8 +665,16 @@ struct ModoSmartManual: View {
     let entidad: String
     var body: some View {
         let actual = casa.e(entidad)?.estado ?? "Smart"
-        Tarjeta(padding: 12) {
-            VStack(alignment: .leading, spacing: 8) {
+        Tarjeta(padding: 16) {
+            VStack(alignment: .leading, spacing: 10) {
+                HStack {
+                    Label("Modo", systemImage: actual == "Manual" ? "hand.raised.fill" : "wand.and.stars")
+                        .font(.subheadline.bold()).foregroundStyle(.primary)
+                    Spacer()
+                    InfoBoton(texto: "Smart: la casa lo prende al llegar, al acercarte (pre-enfriar) y con calor en casa, lo ajusta (escalonado) "
+                                     + "y lo apaga al llegar a la consigna. Manual: ninguna automatización lo toca hasta que vuelvas a Smart; "
+                                     + "siguen la pausa por ventana abierta y el apagado al armar la alarma en ausente.", titulo: "Modo del A/C")
+                }
                 SelectorVidrio(opciones: [("Smart", "Smart"), ("Manual", "Manual")],
                                seleccion: Binding(get: { actual }, set: {
                                    casa.servicio("input_select", "select_option", entidad: entidad, datos: ["option": $0])
@@ -695,7 +774,7 @@ struct CorrelacionClima: View {
                         Text(subtitulo).font(.caption).foregroundStyle(.secondary).monospacedDigit()
                     }
                     Spacer()
-                    SelectorVidrio(opciones: [(1, "Hoy"), (7, "Semana")], seleccion: $dias).frame(width: 140)
+                    SelectorVidrio(opciones: [(1, "Hoy"), (7, "Semana")], seleccion: $dias).frame(width: 170)
                 }
                 if let temp {
                     if temp.isEmpty { Text("Sin datos de temperatura.").font(.footnote).foregroundStyle(.secondary).frame(height: 60) }
@@ -756,7 +835,7 @@ struct CorrelacionClima: View {
         return Chart {
             ForEach(Array(bandas.enumerated()), id: \.offset) { _, b in
                 RectangleMark(xStart: .value("Desde", max(b.0, desde)), xEnd: .value("Hasta", b.1), yStart: .value("lo", lo), yEnd: .value("hi", hi))
-                    .foregroundStyle(color.opacity(0.12))
+                    .foregroundStyle(LinearGradient(colors: [Color.purple.opacity(0.32), Color.purple.opacity(0.08)], startPoint: .top, endPoint: .bottom))
             }
             ForEach(exterior) { p in
                 LineMark(x: .value("Hora", p.t), y: .value("°C", p.v), series: .value("s", "Exterior"))
@@ -767,6 +846,11 @@ struct CorrelacionClima: View {
                 LineMark(x: .value("Hora", p.t), y: .value("°C", p.v), series: .value("s", "Consigna"))
                     .foregroundStyle(Color.green).lineStyle(StrokeStyle(lineWidth: 1.5, dash: [5, 4]))
                     .interpolationMethod(.stepEnd)
+            }
+            ForEach(temp) { p in
+                AreaMark(x: .value("Hora", p.t), yStart: .value("lo", lo), yEnd: .value("°C", p.v), series: .value("s", "Área"))
+                    .foregroundStyle(LinearGradient(colors: [color.opacity(0.10), color.opacity(0.0)], startPoint: .top, endPoint: .bottom))
+                    .interpolationMethod(.monotone)
             }
             ForEach(temp) { p in
                 LineMark(x: .value("Hora", p.t), y: .value("°C", p.v), series: .value("s", "Pieza"))
@@ -798,7 +882,7 @@ struct CorrelacionClima: View {
             item(Capsule().fill(color).frame(width: 14, height: 4), "Pieza")
             item(Rectangle().fill(Color.green).frame(width: 14, height: 2), equipo.esAC ? "Confort" : "Consigna")
             if !exterior.isEmpty { item(Rectangle().fill(Color.secondary).frame(width: 14, height: 1.5), "Exterior") }
-            item(RoundedRectangle(cornerRadius: 2).fill(color.opacity(0.3)).frame(width: 14, height: 10), equipo.esAC ? "Compresor" : "Caldera")
+            item(RoundedRectangle(cornerRadius: 2).fill(Color.purple.opacity(0.4)).frame(width: 14, height: 10), equipo.esAC ? "Compresor" : "Caldera")
         }
         .frame(maxWidth: .infinity)
     }
