@@ -28,6 +28,16 @@ de verdad, no un envoltorio web). Distribución: Apple Developer Program → ins
   y sus controles por dominio; las fichas con `hogar_detalle` abren sus pestañas del web
 - Inicio nativo: saludo, fecha, familia (foto, en casa o fuera y desde cuándo), clima con pronóstico de 5 días
 
+## v1.4.0 (2026-11-24) — Clima 10/10
+- `ClimaDetalle` (Vistas/ClimaDetalle.swift): un panel por equipo de clima (manifiesto `clima.equipos`), al nivel del deshumidificador:
+  aviso con su arreglo (unidad exterior apagada, pausa por ventana, sin señal), estado con verbo y motivo de HA
+  (`sensor.clima_ac_<x>_estado`, `sensor.calefaccion_<sitio>_estado`), temperatura que decide con barra consigna/umbral, Smart/Manual
+  (A/C Living y Master), control y ajustes, potencia en vivo (unidad exterior / llama de la caldera), fichas de hoy → `EquipoDetalle`
+  hora/día/mes/año, Mes · Fin de mes · Fin de año (estacional con el año pasado), «¿Cumple?» (pieza vs consigna con franjas de
+  encendido y exterior) y aprendizaje (modelo térmico / uso típico).
+- Se abre tocando el A/C o un termostato en cualquier parte (`DetalleInteligente`) y desde el ícono con chevron de las filas de Clima.
+- Calefacción: un equipo por casa (la caldera) con selector de circuito; Marbella con «Calefacción · casa» (programa / apagar todas).
+
 ## v1.3.0 (2026-11-24) — Llegada programada
 - **«Abrir para llegar a las…»** en la hoja de la casa (casa cerrada, solo administrador): calefacción con lo que tarda la casa en calentar, A/C 30 min antes (Terralta), alarma desarmada 5 min antes si vienes en camino; la píldora dice «Llega 16:30»; «Cancelar llegada»
 - **Anillos de 80 y 25 km** en la geocerca (solo Ignacio): al entrar, hora de llegada por Apple Maps → HA pregunta «¿Abro la casa?» o adelanta la llegada

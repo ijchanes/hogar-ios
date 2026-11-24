@@ -6,6 +6,7 @@ import SwiftUI
 ///   · el Wallbox                                       → su panel con controles
 ///   · la aspiradora                                    → sus controles + batería, depósito, limpiezas de la semana
 ///   · el clima exterior                                → el pronóstico
+///   · un A/C o un termostato (clima.equipos)        → ClimaDetalle: estado y motivo, modo, potencia, costos, aprendizaje
 ///   · el deshumidificador                              → su vista completa (humedad vs. meta, compresor, costos)
 ///   · un equipo del registro de Consumos (o su estado, o un control cuyo medidor es un equipo) → controles arriba + potencia en
 ///     vivo, kWh y $ por hora/día/mes/año, proyecciones, salud
@@ -31,6 +32,9 @@ struct DetalleInteligente: View {
                     .toolbar { Button("Listo") { cerrar() } }
             }
             .onAppear { if let id = a.id { casa.autoSel = id } }
+        } else if let q = casa.manifiesto?.clima?.equipos?.first(where: { $0.abre(entidad) }) {
+            // Clima 10/10 (1.4.0): el A/C o un termostato abre el panel de su equipo (estado, motivo, modo, costos, aprendizaje)
+            ClimaDetalleHoja(equipo: q, entidad: entidad)
         } else if casa.vano(entidad) != nil {
             NavigationStack {
                 AperturaDetalle(entidad: entidad).toolbar { Button("Listo") { cerrar() } }

@@ -364,6 +364,24 @@ struct Manifiesto: Decodable {
         struct CalefCasa: Decodable { let modo: String; let programa: String?; let presets_casa: [String]; let presets_pieza: [String] }
         struct Circuito: Decodable, Hashable { let n: String; let e: String; let espacios: [String] }
         struct AjustesAC: Decodable { let auto: String; let numeros: [ConIcono] }
+        /// Clima 10/10 (2026-11-24, ≥ 1.4.0): un equipo por A/C y uno por calefacción (la caldera con sus circuitos) → `ClimaDetalle`
+        let equipos: [Equipo]?
+        struct Equipo: Decodable, Identifiable, Hashable {
+            let id, tipo, n, estado, potencia: String
+            let e, temp, consigna, energia, costo, precio, exterior, modo, enchufe, enchufe_w, llama, anticipo: String?
+            let on_w: Double
+            let llama_w, bomba_w: Double?
+            let nube: [String]?
+            let circuitos: [Circuito]
+            struct Circuito: Decodable, Hashable {
+                let n, e: String; let accion, temp, termico: String?
+                /// «Radiador Living» → «Living» (como la lista de Clima)
+                var nombre: String { n.replacingOccurrences(of: "Radiador ", with: "") }
+            }
+            var esAC: Bool { tipo == "ac" }
+            /// el equipo que se abre al tocar `entidad` (el A/C o uno de los termostatos de la calefacción)
+            func abre(_ entidad: String) -> Bool { e == entidad || circuitos.contains { $0.e == entidad || $0.accion == entidad } }
+        }
     }
 
     struct Actividad: Decodable {

@@ -864,8 +864,7 @@ struct Termostato: View {
         Tarjeta(padding: 12, encendido: calentando ? true : nil, tinte: Climatizacion.calor) {
           VStack(spacing: 0) {
             HStack(spacing: 12) {
-                Icono(nombre: "mdi:radiator", tam: 20)
-                    .foregroundStyle(calentando ? Climatizacion.calor : .secondary).frame(width: 26)
+                BotonDetalleClima(entidad: entidad, icono: "mdi:radiator", color: calentando ? Climatizacion.calor : .secondary)
                 VStack(alignment: .leading, spacing: 1) {
                     Text(titulo)
                     Text("Ahora \(Fmt.grados(e?.num("current_temperature")))" + (calentando ? " · " + (casa.lineaTado(entidad) ?? "calentando") : ""))
@@ -917,6 +916,33 @@ struct CalefaccionCasa: View {
     }
 }
 
+/// Ícono de la fila de un termostato o A/C: si el equipo tiene panel (clima.equipos, ≥ 1.4.0), tocarlo lo abre (con un chevron chico).
+struct BotonDetalleClima: View {
+    @Environment(Casa.self) private var casa
+    @Environment(\.enClimaDetalle) private var dentro
+    let entidad: String
+    let icono: String
+    let color: Color
+    @State private var abierto = false
+    var body: some View {
+        let q = dentro ? nil : casa.manifiesto?.clima?.equipos?.first { $0.abre(entidad) }
+        if let q {
+            Button { abierto = true } label: {
+                HStack(spacing: 2) {
+                    Icono(nombre: icono, tam: 20).foregroundStyle(color)
+                    Image(systemName: "chevron.right").font(.system(size: 9, weight: .bold)).foregroundStyle(.tertiary)
+                }
+                .frame(width: 34, height: 34).contentShape(Rectangle())
+            }
+            .buttonStyle(.tocable)
+            .accessibilityLabel("Abrir el detalle")
+            .sheet(isPresented: $abierto) { ClimaDetalleHoja(equipo: q, entidad: entidad).environment(casa).hojaOpaca() }
+        } else {
+            Icono(nombre: icono, tam: 20).foregroundStyle(color).frame(width: 26)
+        }
+    }
+}
+
 struct AireAcondicionado: View {
     @Environment(Casa.self) private var casa
     let entidad: String
@@ -931,8 +957,7 @@ struct AireAcondicionado: View {
         Tarjeta(padding: 12, encendido: acOn ? true : nil, tinte: colorAC ?? .secondary) {
             VStack(alignment: .leading, spacing: 10) {
                 HStack(spacing: 12) {
-                    Icono(nombre: "mdi:air-conditioner", tam: 20)
-                        .foregroundStyle(Climatizacion.color(e) ?? .secondary).frame(width: 26)
+                    BotonDetalleClima(entidad: entidad, icono: "mdi:air-conditioner", color: Climatizacion.color(e) ?? .secondary)
                     VStack(alignment: .leading, spacing: 1) {
                         Text("Aire acondicionado")
                         Text("Ahora \(Fmt.grados(e?.num("current_temperature")))").font(.caption).foregroundStyle(.secondary)
