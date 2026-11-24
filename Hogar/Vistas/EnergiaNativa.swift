@@ -670,8 +670,17 @@ struct InfraVista: View {
             let total = datos.reparto(c.categorias.flatMap(\.equipos), mesIni, fin).total
             let mesParte: (Manifiesto.Energia2.Parte) -> Double = { p in meses[p.n]?[mesIni] ?? 0 }
             let porMes: [Date: Double] = meses.values.reduce(into: [:]) { a, m in for (t, v) in m { a[t, default: 0] += v } }
-            let cerrados = porMes.filter { $0.key < mesIni && $0.value > 0 }.sorted { $0.key < $1.key }.dropFirst()   // sin el primero (incompleto)
-            let doce = porMes.filter { $0.key > cal.date(byAdding: .month, value: -12, to: mesIni)! }.values.reduce(0, +)
+            // promedio por mes POR PARTE (como Energía+ web): meses cerrados con la parte midiendo también el mes anterior (sin el
+            // primer mes de cada medidor, que es parcial); una parte sin meses completos aporta su ritmo del mes en curso
+            let dias = max(ahora.timeIntervalSince(mesIni) / 86400, 1)
+            let promedio: Double? = meses.isEmpty ? nil : e2.infra.reduce(0) { a, p in
+                let m = meses[p.n] ?? [:]
+                let ks = m.keys.filter { k in k < mesIni && (m[k] ?? 0) > 0 && (m[cal.date(byAdding: .month, value: -1, to: k)!] ?? 0) > 0 }
+                return a + (ks.isEmpty ? (m[mesIni] ?? 0) / dias * 30.4 : ks.reduce(0) { $0 + m[$1]! } / Double(ks.count))
+            }
+            // año: ritmo de los últimos 30 días × 365/30 hasta tener 12 meses de historia (resumen de Consumos); sin la categoría,
+            // lo real de 12 meses
+            let anio = r?.proyAnio.clp ?? porMes.filter { $0.key > cal.date(byAdding: .month, value: -12, to: mesIni)! }.values.reduce(0, +)
             let mesInfra = r?.mes.clp ?? partes.reduce(0) { $0 + mesParte($1.0) }
             VStack(alignment: .leading, spacing: 12) {
                 Heroe(etiqueta: "Infraestructura · este mes", icono: "mdi:server-network", color: Idioma.infra,
@@ -680,8 +689,8 @@ struct InfraVista: View {
                         BarraPartes(partes: partes.map { (Color.hogar($0.0.c), $0.1) })
                         HStack(spacing: 8) {
                             MiniCifra(valor: total > 0 ? Idioma.pct(mesInfra, total) : "–", etiqueta: "del mes")
-                            MiniCifra(valor: cerrados.isEmpty ? "–" : pesosCL(cerrados.map(\.value).reduce(0, +) / Double(cerrados.count)), etiqueta: "Promedio/mes")
-                            MiniCifra(valor: doce > 0 ? pesosCL(doce) : "–", etiqueta: "12 meses")
+                            MiniCifra(valor: (promedio ?? 0) > 0 ? pesosCL(promedio!) : "–", etiqueta: "Promedio/mes")
+                            MiniCifra(valor: anio > 0 ? pesosCL(anio) : "–", etiqueta: "Año proyectado")
                         }
                     }
                 }

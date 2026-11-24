@@ -28,6 +28,10 @@ de verdad, no un envoltorio web). Distribución: Apple Developer Program → ins
   y sus controles por dominio; las fichas con `hogar_detalle` abren sus pestañas del web
 - Inicio nativo: saludo, fecha, familia (foto, en casa o fuera y desde cuándo), clima con pronóstico de 5 días
 
+## v1.2.5 (2026-11-24) — Infra: año proyectado
+- **Energía › Infra**: la tercera cifra pasa de «12 meses» (suma real, que con medidores desde may-2026 daba solo ~7 meses) a **«Año proyectado»** = ritmo de los últimos 30 días × 365/30, como Consumos y la Energía+ web; con 12 meses de historia pasa a lo real de 365 días. Un cambio de consumo se nota en días, no en un año
+- **Promedio/mes por parte**, como el web: solo meses cerrados en que cada medidor midió el mes entero (sin su primer mes parcial)
+
 ## v1.2.4 (2026-11-23) — Puertas y ventanas en pausa
 - **Detalle de cada puerta o ventana** (`AperturaDetalle`): estado y desde cuándo, **pausa** (interruptor bypass de Ajax: no dispara la alarma, no cuenta como abierta ni avisa con la casa cerrada) y aperturas de 7 días. Lo abren Seguridad, las piezas, «Abiertas» del Inicio (ahora tocables), la hoja de la casa y `nav.entidad` de cualquier sensor de apertura
 - **Cerrar la casa con algo abierto avisa antes** («Cerrar la casa igual» / «Revisar»), con cada puerta/ventana tocable; las que están en pausa van aparte
