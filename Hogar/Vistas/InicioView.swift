@@ -504,7 +504,7 @@ struct ListaAtencion: View {
             if let e = pieza?.temp { return AnyView(DetalleInteligente(entidad: e)) }
             return nil
         case _ where t.range(of: "[Ss]ervicios? web", options: .regularExpression) != nil, _ where t.contains("contenedores"):
-            return casa.vistas["docker"] != nil ? vista("docker") : nil
+            return casa.vistas["docker"] != nil ? AnyView(DockerView()) : nil
         case _ where t.contains("NAS"): return casa.vistas["homelab-nas"] != nil ? vista("homelab-nas") : nil
         case _ where t.contains("UPS"): return casa.vistas["homelab"] != nil ? vista("homelab") : nil
         case _ where t.localizedCaseInsensitiveContains("closet"): return casa.vistas["noc"] != nil ? vista("noc") : nil

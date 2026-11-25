@@ -89,6 +89,7 @@ struct Pestanas: View {
         case "baterias": BateriasView()
         case "wallbox": ScrollView { WallboxPanel().padding() }.navigationTitle("Wallbox")
         case "auto": AutoView()
+        case "docker": DockerView()   // 1.5.0: gestión nativa (antes la vista web)
         case "plantas": PlantasView()
         // gestión (2026-11-15): también abribles como sección (capturas del simulador con TAB=…)
         case "dispositivos": DispositivosView()

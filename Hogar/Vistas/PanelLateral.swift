@@ -189,9 +189,16 @@ struct DestinoRuta: View {
 
     var body: some View {
         switch r {
-        case .vista(let k): VistaGenerica(clave: k)
+        // Docker (1.5.0): la vista web «docker» se abre como la gestión nativa; sus gráficos, por «docker-graficos»
+        case .vista(let k): if k == "docker" { DockerView() } else { VistaGenerica(clave: k) }
         case .popup(let h): PopupGenerico(hash: h)
-        case .nativa(let k): if k == "auto" { AutoView() } else { ClimaView() }
+        case .nativa(let k):
+            switch k {
+            case "auto": AutoView()
+            case "docker": DockerView()
+            case "docker-graficos": VistaGenerica(clave: "docker")
+            default: ClimaView()
+            }
         case .pieza(let id): if let p = casa.manifiesto?.piezas.first(where: { $0.id == id }) { PiezaView(pieza: p) }
         }
     }
