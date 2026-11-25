@@ -119,7 +119,8 @@ struct TarjetaCategoria: View {
         .frame(minHeight: FilaMedidas.contenido)
         .padding(.horizontal, FilaMedidas.margenH).padding(.vertical, FilaMedidas.margenV)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
-        .background(Color(uiColor: .secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: FilaMedidas.radio, style: .continuous))
+        // 1.7.0: teñida con el color de su categoría (rojo si tiene problemas), como las fichas de dato
+        .background((problemas > 0 ? Color.hogar("red") : c.color).opacity(0.13), in: RoundedRectangle(cornerRadius: FilaMedidas.radio, style: .continuous))
     }
 }
 

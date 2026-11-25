@@ -15,8 +15,9 @@ struct FilaMas: View {
 
     var body: some View {
         HStack(spacing: 12) {
-            Icono(nombre: icono, tam: 18).foregroundStyle(.white)
-                .frame(width: 32, height: 32).background(color.gradient, in: Circle())
+            // 1.7.0: el círculo teñido de toda la app (antes, ícono blanco sobre círculo sólido)
+            Icono(nombre: icono, tam: 17).foregroundStyle(color)
+                .frame(width: 32, height: 32).background(color.opacity(0.16), in: Circle())
             Text(titulo).foregroundStyle(.primary)
             Spacer()
             if let detalle { Text(detalle).font(.subheadline).foregroundStyle(.secondary) }

@@ -64,6 +64,26 @@ extension Color {
     }
 }
 
+extension Color {
+    /// Color de un ícono de encabezado (1.7.0, un solo lenguaje en toda la app): el tema del ícono decide el tinte, siempre el
+    /// mismo para el mismo tema (energía ámbar, temperatura naranjo, agua turquesa, salud verde, seguridad rojo…)
+    static func deIcono(_ icono: String?) -> Color {
+        guard let i = icono?.lowercased(), !i.isEmpty else { return .hogar("blue") }
+        let reglas: [(String, String)] = [
+            ("alarm|shield-alert|lock|smoke|fire-alert|alert|bell|cctv|camera|security", "red"),
+            ("lightning|bolt|flash|power|plug|ev-|wallbox|meter|currency|cash|transmission|solar", "amber"),
+            ("thermo|fire|radiator|heat|weather|sun|snowflake|air-condition|hvac", "orange"),
+            ("water|humid|drop|wave|pipe|shower|faucet", "teal"),
+            ("battery|heart|leaf|check|shield-check|sprout|recycle|eco", "green"),
+            ("lightbulb|lamp|light|ceiling|led|chandelier", "yellow"),
+            ("music|speaker|sonos|television|tv|play|cast|radio", "purple"),
+            ("server|docker|nas|harddisk|memory|cpu|chip|network|router|wifi|lan|ethernet|cloud|database|chart|gauge", "indigo"),
+        ]
+        for (patron, c) in reglas where i.range(of: patron, options: .regularExpression) != nil { return .hogar(c) }
+        return .hogar("blue")
+    }
+}
+
 /// Paleta semántica de climatización (2026-10-28, pedido del dueño, en toda la app): ventilación (extractores y
 /// purificadores) verde, refrigeración azul, calefacción roja; apagado o en reposo, el gris neutro.
 enum Climatizacion {
@@ -196,6 +216,8 @@ struct Tarjeta<C: View>: View {
     var tinte: Color = .hogar("amber")
     /// siempre encendido en reposo (2026-11-14, pedido del dueño): la tarjeta lleva su color, tenue; activo = el mismo color, fuerte
     var suave = false
+    /// 1.7.0: ficha de dato (no equipo) teñida con el color de su dato, como las fichas aprobadas de Clima/Auto
+    var dato = false
     @ViewBuilder let contenido: C
     @Environment(\.agrupada) private var agrupada
     @Environment(\.colorScheme) private var colorScheme
@@ -220,7 +242,8 @@ struct Tarjeta<C: View>: View {
             // fondo en cada cuadro del scroll, uno por tile) ni `.shadow` con blur.
             let oscuro = colorScheme == .dark
             // tenue (siempre encendido en reposo) vs fuerte (trabajando): la diferencia tiene que verse a simple vista (2026-11-14)
-            let base: Color = encendido == true ? tinte.opacity(suave ? (oscuro ? 0.11 : 0.07) : (oscuro ? 0.30 : 0.20))
+            let base: Color = dato ? tinte.opacity(oscuro ? 0.14 : 0.10)
+                : encendido == true ? tinte.opacity(suave ? (oscuro ? 0.11 : 0.07) : (oscuro ? 0.30 : 0.20))
                 : encendido == false ? Color.fondoApagado.opacity(oscuro ? 0.6 : 0.8)
                 : (oscuro ? Color.white.opacity(0.07) : Color.white.opacity(0.72))
             contenido
@@ -234,7 +257,7 @@ struct Tarjeta<C: View>: View {
             contenido
                 .padding(.horizontal, padding).padding(.vertical, vertical ?? padding)
                 .frame(maxWidth: .infinity, alignment: .leading)
-                .background(encendido == true ? AnyShapeStyle(tinte.opacity(suave ? 0.08 : 0.24))
+                .background(dato ? AnyShapeStyle(tinte.opacity(0.12)) : encendido == true ? AnyShapeStyle(tinte.opacity(suave ? 0.08 : 0.24))
                             : encendido == false ? (agrupada ? neutro : AnyShapeStyle(Color.fondoApagado)) : neutro, in: forma)
                 .overlay { if encendido == false { forma.stroke(Color.primary.opacity(0.06), lineWidth: 0.5) } }
         }
@@ -255,7 +278,7 @@ struct FichaCompacta: View {
     var color: Color = .accentColor
 
     var body: some View {
-        Tarjeta(padding: 8) {
+        Tarjeta(padding: 8, tinte: color, dato: true) {
             HStack(spacing: 8) {
                 Icono(nombre: icono, tam: 15)
                     .foregroundStyle(color)
@@ -295,7 +318,7 @@ struct Ficha: View {
     /// 0.78 (FichaFila): ícono a la izquierda, la cifra grande y el nombre chico; la insignia a la derecha
     private var horizontal: some View {
         Tarjeta(padding: FilaMedidas.margenH, vertical: FilaMedidas.margenV, encendido: equipo ? (reposo ? true : activa) : nil,
-                tinte: color, suave: reposo) {
+                tinte: equipo || activa ? color : .gray, suave: reposo, dato: !equipo) {
             HStack(spacing: FilaMedidas.espacio) {
                 if let alIcono { Button(action: alIcono) { circulo }.buttonStyle(.tocable) } else { circulo }
                 VStack(alignment: .leading, spacing: 1) {
@@ -317,7 +340,7 @@ struct Ficha: View {
     }
 
     private var cuadrada: some View {
-        Tarjeta(padding: 12, encendido: equipo ? (reposo ? true : activa) : nil, tinte: color, suave: reposo) {
+        Tarjeta(padding: 12, encendido: equipo ? (reposo ? true : activa) : nil, tinte: equipo || activa ? color : .gray, suave: reposo, dato: !equipo) {
             VStack(alignment: .leading, spacing: 8) {
                 HStack(alignment: .top) {
                     if let alIcono {
@@ -337,7 +360,7 @@ struct Ficha: View {
                     // sin «Encendido/Apagado» (2026-10-26): solo el nombre, con el peso del valor
                     Text(etiqueta).font(.subheadline.weight(.semibold)).lineLimit(2).minimumScaleFactor(0.8)
                 } else {
-                    Text(valor).font(.headline).lineLimit(1).minimumScaleFactor(0.7)
+                    Text(valor).font(.headline.bold()).monospacedDigit().lineLimit(1).minimumScaleFactor(0.7)
                     // 2026-11-12: «Ventana abie…» / «1 reproducie…» cortados: la etiqueta se reduce un poco antes de truncar
                     Text(etiqueta).font(.caption).foregroundStyle(.secondary).lineLimit(1).minimumScaleFactor(0.78).truncationMode(.tail)
                 }
@@ -383,8 +406,11 @@ struct Seccion<C: View>: View {
     @Environment(\.seccionEnGrupo) private var enGrupo
     var body: some View {
         let v = VStack(alignment: .leading, spacing: 10) {
-            HStack(spacing: 6) {
-                if let icono { Icono(nombre: icono, tam: 17).foregroundStyle(.secondary) }
+            HStack(spacing: 10) {
+                if let icono {
+                    let c = Color.deIcono(icono)
+                    Icono(nombre: icono, tam: 16).foregroundStyle(c).frame(width: 32, height: 32).background(c.opacity(0.16), in: Circle())
+                }
                 Text(titulo).font(enGrupo ? .title3.bold() : .title3.weight(.semibold))
             }
             .padding(.horizontal, 4)
@@ -451,11 +477,12 @@ struct BarraValor: View {
             }
             GeometryReader { g in
                 ZStack(alignment: .leading) {
-                    Capsule().fill(.quaternary)
-                    Capsule().fill(color).frame(width: max(4, g.size.width * min(1, max(0, fraccion))))
+                    Capsule().fill(color.opacity(0.16))
+                    Capsule().fill(LinearGradient(colors: [color.opacity(0.75), color], startPoint: .leading, endPoint: .trailing))
+                        .frame(width: max(8, g.size.width * min(1, max(0, fraccion))))
                 }
             }
-            .frame(height: 6)
+            .frame(height: 8)
             .animation(.easeOut(duration: 0.4), value: fraccion)
         }
     }
@@ -522,8 +549,11 @@ struct EncabezadoSeccion<Derecha: View>: View {
     var icono: String?
     @ViewBuilder var derecha: Derecha
     var body: some View {
-        HStack(spacing: 6) {
-            if let icono { Icono(nombre: icono, tam: 17).foregroundStyle(.secondary) }
+        HStack(spacing: 10) {
+            if let icono {
+                let c = Color.deIcono(icono)
+                Icono(nombre: icono, tam: 16).foregroundStyle(c).frame(width: 32, height: 32).background(c.opacity(0.16), in: Circle())
+            }
             Text(titulo).font(.title3.weight(.semibold)).lineLimit(1).minimumScaleFactor(0.8)
             Spacer(minLength: 8)
             derecha
@@ -551,14 +581,16 @@ struct Heroe<Extra: View>: View {
             VStack(alignment: .leading, spacing: 8) {
                 if etiqueta != nil || icono != nil {
                     HStack(spacing: 6) {
-                        if let icono { Icono(nombre: icono, tam: 15).foregroundStyle(color) }
+                        if let icono {   // 1.7.0: ícono en círculo teñido, como el encabezado aprobado
+                            Icono(nombre: icono, tam: 16).foregroundStyle(color).frame(width: 32, height: 32).background(color.opacity(0.16), in: Circle())
+                        }
                         if let etiqueta { Text(etiqueta).font(.subheadline.weight(.semibold)) }
                         Spacer(minLength: 0)
                         if let delta { delta }
                     }
                 }
                 HStack(alignment: .firstTextBaseline, spacing: 6) {
-                    Text(cifra).font(.system(size: 34, weight: .bold, design: .rounded)).monospacedDigit()
+                    Text(cifra).font(.system(size: 40, weight: .bold, design: .rounded)).monospacedDigit()
                         .lineLimit(1).minimumScaleFactor(0.6)
                     if let detalle, !detalle.isEmpty {
                         Text("· " + detalle).font(.subheadline).foregroundStyle(.secondary).lineLimit(1).minimumScaleFactor(0.7)

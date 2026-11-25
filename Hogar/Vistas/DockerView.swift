@@ -261,7 +261,8 @@ private struct FilaContenedor: View {
     let arcaneOk: Bool
     var body: some View {
         HStack(spacing: 10) {
-            Image(systemName: c.estado.simbolo).font(.system(size: 15)).foregroundStyle(c.estado.color).frame(width: 20)
+            Image(systemName: c.estado.simbolo).font(.system(size: 14)).foregroundStyle(c.estado.color)
+                .frame(width: 30, height: 30).background(c.estado.color.opacity(0.16), in: Circle())
             VStack(alignment: .leading, spacing: 2) {
                 Text(c.id).font(.subheadline.weight(.semibold)).lineLimit(1).foregroundStyle(.primary)
                 Text(c.corriendo ? ["CPU \(Fmt.num(c.cpu, 1)) %", DockerDatos.ram(c.ramMB), c.uptimeTexto].filter { !$0.isEmpty }.joined(separator: " · ")

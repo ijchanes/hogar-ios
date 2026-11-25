@@ -791,7 +791,11 @@ struct Encabezado: View {
     var body: some View {
         let titulo = n.s("st") != "subtitle"
         HStack(spacing: 8) {
-            if let i = n.s("i") { Icono(nombre: i, tam: titulo ? 17 : 15).foregroundStyle(.secondary) }   // 0.82: = Seccion
+            if let i = n.s("i") {   // 1.7.0: = Seccion, ícono en círculo teñido
+                let c = Color.deIcono(i)
+                Icono(nombre: i, tam: titulo ? 16 : 14).foregroundStyle(c).frame(width: titulo ? 32 : 26, height: titulo ? 32 : 26)
+                    .background(c.opacity(0.16), in: Circle())
+            }
             Text(n.s("x") ?? "").font(titulo ? .title3.weight(.semibold) : .headline)
             // «Luces · 2 de 6» (2026-11-14): cuántas están encendidas, como Homey
             if let ids = n["cnt"] as? [String], !ids.isEmpty {

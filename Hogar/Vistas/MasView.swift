@@ -337,7 +337,7 @@ struct ReproductorView: View {
         let e = casa.e(entidad)
         let sonando = e?.estado == "playing"
         let apagado = e == nil || e?.estado == "off" || e?.disponible == false
-        Tarjeta(padding: 12) {
+        Tarjeta(padding: 12, tinte: .hogar("purple"), dato: sonando) {   // 1.7.0: sonando = teñida
             VStack(spacing: 10) {
                 HStack(spacing: 12) {
                     Group {
@@ -775,8 +775,9 @@ struct MovimientoView: View {
                 let on = (x[safe: 2] as? String) == "on"
                 let t = (x[safe: 3] as? Double).map { Date(timeIntervalSince1970: $0) }
                 HStack {
-                    Icono(nombre: on ? "mdi:motion-sensor" : "mdi:motion-sensor-off", tam: 20)
-                        .foregroundStyle(on ? Color.hogar("amber") : .secondary)
+                    Icono(nombre: on ? "mdi:motion-sensor" : "mdi:motion-sensor-off", tam: 17)
+                        .foregroundStyle(on ? Color.hogar("amber") : Color.hogar("blue"))
+                        .frame(width: 32, height: 32).background((on ? Color.hogar("amber") : Color.hogar("blue")).opacity(0.16), in: Circle())
                     Text(x[safe: 1] as? String ?? "–")
                     Spacer()
                     Text(on ? "Ahora" : t.map { Fmt.hace($0) } ?? "–").foregroundStyle(on ? Color.hogar("amber") : .secondary)
@@ -810,8 +811,9 @@ struct BateriasView: View {
                 let x = l[i]
                 let v = (x[safe: 2] as? Int) ?? Int((x[safe: 2] as? Double) ?? 0)
                 HStack {
-                    Icono(nombre: v <= 20 ? "mdi:battery-alert" : v <= 60 ? "mdi:battery-50" : "mdi:battery", tam: 20)
-                        .foregroundStyle(v <= 20 ? Color.hogar("red") : v <= 40 ? Color.hogar("amber") : Color.hogar("green"))
+                    let cb = v <= 20 ? Color.hogar("red") : v <= 40 ? Color.hogar("amber") : Color.hogar("green")
+                    Icono(nombre: v <= 20 ? "mdi:battery-alert" : v <= 60 ? "mdi:battery-50" : "mdi:battery", tam: 17)
+                        .foregroundStyle(cb).frame(width: 32, height: 32).background(cb.opacity(0.16), in: Circle())
                     VStack(alignment: .leading, spacing: 1) {
                         Text(x[safe: 1] as? String ?? "–").lineLimit(1)
                         if let a = x[safe: 3] as? String, !a.isEmpty { Text(a).font(.caption).foregroundStyle(.secondary) }
