@@ -28,6 +28,12 @@ de verdad, no un envoltorio web). Distribución: Apple Developer Program → ins
   y sus controles por dominio; las fichas con `hogar_detalle` abren sus pestañas del web
 - Inicio nativo: saludo, fecha, familia (foto, en casa o fuera y desde cuándo), clima con pronóstico de 5 días
 
+## v1.5.5 (2026-11-24) — Consumo con el diseño de Clima
+- **Consumo** (Q6 y Edge) rediseñado con el lenguaje del panel de Clima: tarjeta con ícono y estado («Mejor que tu
+  promedio», «En tu promedio», «Sobre tu promedio»), cifra de los últimos 200 km con tu promedio al lado, barra de rango
+  verde → naranjo, tendencia en color y cada viaje coloreado según cómo le fue.
+- Fichas de viaje todas del mismo tamaño y teñidas; abajo, viajes, km recorridos y el mejor viaje.
+
 ## v1.5.4 (2026-11-24) — Consumo por viaje y reserva del Edge
 - **Un solo gráfico de consumo** (en «Consumo del viaje» y en «Consumo de larga duración»): cada viaje es un punto (más
   grande y más marcado = más km) y la línea es el consumo de los últimos 150 km; toca un punto para ver el viaje.
