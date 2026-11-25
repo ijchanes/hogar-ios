@@ -45,7 +45,7 @@ case "${1:-compilar}" in
     python3 -c 'import sys; sys.path.insert(0, "/mnt/nas/stacks/ha_automations"); from sismo import ha_creds; print(ha_creds(sys.argv[1])[1])' "$M" \
       | command ssh "$MAC" "T=\$(head -1); cd $DIR && rm -rf build/qa && mkdir -p build/qa && export DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer &&
         D=\$(xcrun simctl list devices available | grep -E 'iPhone [0-9]+ Pro \\(' | tail -1 | grep -oE '[0-9A-F-]{36}') &&
-        TEST_RUNNER_HOGAR_LLAT=\$T TEST_RUNNER_HOGAR_SITIO=$S TEST_RUNNER_HOGAR_QA_DIR=\$PWD/build/qa \
+        TEST_RUNNER_HOGAR_LLAT=\$T TEST_RUNNER_HOGAR_SITIO=$S TEST_RUNNER_HOGAR_QA_DIR=\$PWD/build/qa TEST_RUNNER_HOGAR_SECCIONES=${HOGAR_SECCIONES:-} TEST_RUNNER_HOGAR_ESPERA=${HOGAR_ESPERA:-7} \
         xcodebuild test -project Hogar.xcodeproj -scheme Hogar -destination id=\$D -derivedDataPath build ${3:+-only-testing:HogarUITests/$3} 2>&1 \
         | grep -E 'error:|failed|passed|XCTAssert|Test Case|TEST (SUCCEEDED|FAILED)' | tail -40"
     mkdir -p qa && command scp -q "$MAC:Developer/hogar-ios/build/qa/*.png" qa/ 2>/dev/null; ls qa | tail -20

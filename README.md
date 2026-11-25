@@ -28,6 +28,21 @@ de verdad, no un envoltorio web). Distribución: Apple Developer Program → ins
   y sus controles por dominio; las fichas con `hogar_detalle` abren sus pestañas del web
 - Inicio nativo: saludo, fecha, familia (foto, en casa o fuera y desde cuándo), clima con pronóstico de 5 días
 
+## v1.7.0 (2026-11-25) — Un mismo lenguaje en toda la app
+- **Toda la app con el diseño de Clima y Auto:** las fichas de dato van teñidas con su color (Inicio, Energía, Clima,
+  Homelab, Seguridad, Wallbox, Dispositivos, Docker) y los encabezados de sección llevan el ícono en un círculo teñido.
+  El color depende del tema y es el mismo en todas partes: energía ámbar, temperatura naranjo, agua turquesa, salud
+  verde, seguridad rojo, servidores índigo.
+- Cifra de apertura más grande con su ícono; barras más gruesas con riel teñido (CPU, RAM, temperaturas).
+- Filas con círculos teñidos en Movimiento, Baterías (verde, ámbar o rojo), Docker, Más y Gestión; la música tiñe de
+  morado lo que está sonando; las categorías de Dispositivos van teñidas (rojo si tienen problemas).
+
+## v1.6.0 (2026-11-25) — Auto rediseñado
+- **Sección Auto completa con el lenguaje de Clima:** cabecera con estado y ubicación, cifra grande de batería o
+  bencina con la autonomía al lado y una barra con la marca de la alerta.
+- Fichas del mismo tamaño y teñidas, el gráfico de consumo aprobado dentro de la tarjeta, y el gráfico de nivel y el
+  mapa de recorridos con el mismo estilo.
+
 ## v1.5.5 (2026-11-24) — Consumo con el diseño de Clima
 - **Consumo** (Q6 y Edge) rediseñado con el lenguaje del panel de Clima: tarjeta con ícono y estado («Mejor que tu
   promedio», «En tu promedio», «Sobre tu promedio»), cifra de los últimos 200 km con tu promedio al lado, barra de rango
