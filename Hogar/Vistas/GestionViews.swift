@@ -35,7 +35,7 @@ struct GruposGestion: View {
     var irA: (String) -> Void = { _ in }
     var abrirAjustes: () -> Void
 
-    static let colores = ["camaras": "#5E5CE6", "musica": "purple", "plantas": "green", "actividad": "blue", "auto": "blue",
+    static let colores = ["camaras": "#5E5CE6", "musica": "purple", "actividad": "blue", "auto": "blue",
                           "noc": "indigo", "seguridad": "red", "clima": "teal", "luces": "amber", "energia": "amber",
                           "homelab": "indigo", "habitaciones": "orange", "inicio": "blue"]
 

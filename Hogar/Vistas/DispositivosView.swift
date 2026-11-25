@@ -1,7 +1,7 @@
 import SwiftUI
 
 /// Dispositivos por tipo (2026-11-15, pedido del dueño: «un clasificador por tipo de dispositivo», en Más). La unidad es el
-/// DISPOSITIVO de HA (como Homey), con su entidad principal; lo que no tiene dispositivo y la app conoce (plantas, autos) va
+/// DISPOSITIVO de HA (como Homey), con su entidad principal; lo que no tiene dispositivo y la app conoce (autos) va
 /// como «virtual». Tocar = su tarjeta completa (`DetalleInteligente`); mantener = renombrar, mover de habitación, ficha técnica
 /// (solo administrador). Selección múltiple para mover varios a una habitación.
 struct DispositivosView: View {
@@ -306,7 +306,7 @@ struct FichaDispositivo: View {
 // MARK: clasificación
 
 enum CategoriaDisp: String, CaseIterable, Identifiable {
-    case luces, enchufes, clima, aperturas, presencia, seguridad, ambiente, energia, multimedia, camaras, plantas, autos,
+    case luces, enchufes, clima, aperturas, presencia, seguridad, ambiente, energia, multimedia, camaras, autos,
          aspiradoras, red, otros
     var id: String { rawValue }
     var nombre: String {
@@ -321,7 +321,6 @@ enum CategoriaDisp: String, CaseIterable, Identifiable {
         case .energia: "Medidores"
         case .multimedia: "Música y TV"
         case .camaras: "Cámaras y timbre"
-        case .plantas: "Plantas"
         case .autos: "Autos"
         case .aspiradoras: "Aspiradoras"
         case .red: "Red y servidores"
@@ -340,7 +339,6 @@ enum CategoriaDisp: String, CaseIterable, Identifiable {
         case .energia: "mdi:lightning-bolt"
         case .multimedia: "mdi:speaker"
         case .camaras: "mdi:cctv"
-        case .plantas: "mdi:sprout"
         case .autos: "mdi:car"
         case .aspiradoras: "mdi:robot-vacuum"
         case .red: "mdi:server-network"
@@ -359,7 +357,6 @@ enum CategoriaDisp: String, CaseIterable, Identifiable {
         case .energia: .hogar("#FFB300")
         case .multimedia: .hogar("purple")
         case .camaras: .hogar("#5E5CE6")
-        case .plantas: .hogar("green")
         case .autos: .hogar("blue")
         case .aspiradoras: .hogar("teal")
         case .red: .hogar("indigo")
@@ -402,13 +399,12 @@ struct ItemDispositivo: Identifiable {
         for (id, r) in casa.registro { if let d = r.dispositivo { porDev[d, default: []].append(id) } }
         let areaNom = Dictionary(casa.areasHA.map { ($0.id, $0.nombre) }, uniquingKeysWith: { a, _ in a })
         var out: [ItemDispositivo] = []
-        let plantas = Set((casa.manifiesto?.plantas ?? []).flatMap { [$0.e, $0.suelo, $0.temp, $0.hum, $0.bateria] })
         // fuera: clientes de UniFi (celulares y notebooks de paso: sin modelo; los equipos de red sí lo tienen) y sesiones de
         // Plex (un media_player por cliente que reprodujo alguna vez): no son aparatos de la casa (mismo criterio que
         // sensor.hogar_dispositivos_caidos)
         for d in devs where !d.servicio && !(d.dominio == "unifi" && (d.modelo ?? "").isEmpty) && !(d.dominio == "plex" && d.nombre.hasPrefix("Plex (")) {
             let ents = (porDev[d.id] ?? []).filter { st[$0] != nil }.sorted()
-            guard !ents.isEmpty, !ents.contains(where: plantas.contains) else { continue }
+            guard !ents.isEmpty else { continue }
             let utiles = ents.filter { !(casa.registro[$0]?.categoria ?? false) && !(casa.registro[$0]?.oculta ?? false) }
             let base = utiles.isEmpty ? ents : utiles
             let principal = prioridad.lazy.compactMap { dom in base.first { $0.hasPrefix(dom + ".") } }.first ?? base.first
@@ -423,14 +419,6 @@ struct ItemDispositivo: Identifiable {
                                        caido: caido, bateria: bat,
                                        atencion: cat == .aperturas && estado == "on", virtual: false, dispositivo: d,
                                        entidades: ents.map { ($0, st[$0]?.0 ?? "") }))
-        }
-        for p in casa.manifiesto?.plantas ?? [] {
-            let (e, a) = st[p.e] ?? ("", [:])
-            out.append(ItemDispositivo(id: p.e, nombre: p.nombre, categoria: .plantas, icono: p.icono, principal: p.e,
-                                       area: casa.area(p.e), areaNombre: casa.area(p.e).flatMap { areaNom[$0] },
-                                       estado: a["texto"] as? String ?? e, caido: e == "sin_senal", bateria: Double(st[p.bateria]?.0 ?? ""),
-                                       atencion: e == "regar" || e == "exceso", virtual: true, dispositivo: nil,
-                                       entidades: [p.e, p.suelo, p.temp, p.hum, p.bateria].map { ($0, st[$0]?.0 ?? "") }))
         }
         for a in casa.autos {
             let id = a.ubicacion ?? a.carga ?? ""

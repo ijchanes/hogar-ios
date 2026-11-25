@@ -28,6 +28,20 @@ de verdad, no un envoltorio web). Distribución: Apple Developer Program → ins
   y sus controles por dominio; las fichas con `hogar_detalle` abren sus pestañas del web
 - Inicio nativo: saludo, fecha, familia (foto, en casa o fuera y desde cuándo), clima con pronóstico de 5 días
 
+## v1.5.2 (2026-11-24) — Sin Plantas
+- Se retiró la sección **Plantas** (vista, ficha del Inicio, riegos, botones en los avisos y categoría en Dispositivos): sus
+  sensores vivían en los Homey, que quedaron apagados.
+
+## v1.5.1 (2026-11-24) — Docker: versión fija
+- Los contenedores que Watchtower no actualiza a propósito (versión fija) llevan un **punto gris**: no cuentan como pendientes
+  ni ofrecen «Actualizar».
+
+## v1.5.0 (2026-11-24) — Gestión de Docker
+- Homelab → **Contenedores** abre la gestión de Docker: en marcha, CPU y RAM, filtro, contenedores por stack y un punto por
+  imagen (**verde al día · ámbar con actualización**).
+- Al tocar uno: datos, **Reiniciar · Detener/Iniciar · Actualizar** (administrador, con confirmación) y las últimas líneas del
+  log. Los gráficos de antes siguen al final.
+
 ## v1.4.1 (2026-11-24) — QA de Clima (pedido del dueño: «¿hiciste un QA funcional y visual?»)
 - Tocar la tarjeta entera de un A/C o termostato abre su panel (antes solo el ícono); las filas del gas de la caldera (Marbella)
   abrían con `nav?.entidad` sin navegador en Clima: no hacían nada.

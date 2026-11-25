@@ -46,8 +46,6 @@ struct DetalleInteligente: View {
                     .navigationTitle("Wallbox").navigationBarTitleDisplayMode(.inline)
                     .toolbar { Button("Listo") { cerrar() } }
             }
-        } else if PlantaHoja.planta(casa, entidad) != nil {
-            PlantaHoja(entidad: entidad)
         } else if entidad.hasPrefix("vacuum.") {
             AspiradoraHoja(entidad: entidad)
         } else if CuentaHoja.es(entidad) {

@@ -621,7 +621,7 @@ struct MenuLateralPared: View {
     let ajustes: () -> Void
 
     private var destinos: [Destino] {
-        // 1.0.5 (pedido del dueño: «todas las secciones como iOS»): el catálogo completo (Auto, Plantas, Música, Baterías,
+        // 1.0.5 (pedido del dueño: «todas las secciones como iOS»): el catálogo completo (Auto, Música, Baterías,
         // Dispositivos…), con el orden del cajón primero; antes solo lo elegido en el cajón y el usuario `pared` no veía Auto
         let c = Cajon.shared.efectivo(casa)
         var vistos = Set<String>()

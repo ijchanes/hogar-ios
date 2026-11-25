@@ -45,7 +45,6 @@ final class Cajon {
                    Destino(id: "seguridad", nombre: "Seguridad", icono: "mdi:shield-home"),
                    Destino(id: "clima", nombre: "Clima", icono: "mdi:home-thermometer-outline")]
         if casa.auto != nil || casa.esAdmin { out.append(Destino(id: "auto", nombre: "Auto", icono: AnillosAudi.nombre)) }
-        if !(casa.manifiesto?.plantas ?? []).isEmpty { out.append(Destino(id: "plantas", nombre: "Plantas", icono: "mdi:sprout")) }
         if casa.manifiesto?.ahora?.wallbox != nil { out.append(Destino(id: "wallbox", nombre: "Wallbox", icono: "mdi:ev-station")) }
         out += [Destino(id: "camaras", nombre: "Cámaras", icono: "mdi:cctv"),
                 Destino(id: "noc", nombre: "NOC", icono: "mdi:server-network"),
