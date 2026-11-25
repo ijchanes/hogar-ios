@@ -28,6 +28,15 @@ de verdad, no un envoltorio web). Distribución: Apple Developer Program → ins
   y sus controles por dominio; las fichas con `hogar_detalle` abren sus pestañas del web
 - Inicio nativo: saludo, fecha, familia (foto, en casa o fuera y desde cuándo), clima con pronóstico de 5 días
 
+## v1.8.0 (2026-11-25) — Día · Mes · Año en toda Energía
+- **Selector Día · Mes · Año** bajo las pestañas de Energía, el mismo para las cinco (se recuerda).
+- Cada pestaña abre con la cifra del periodo, la comparación con el anterior a la misma altura (ayer a esta hora, mes
+  anterior a la fecha, año anterior a la fecha), las columnas del periodo y su proyección: **cierre del día, fin de mes y
+  fin de año** (Wallbox ya tiene su proyección anual).
+- Wallbox en Año: mes a mes; Total: «En qué se fue» sigue al periodo; Depto: el gasto del periodo con los W de ahora al lado.
+- Sin historial completo del periodo anterior no se compara (en vez de un % engañoso); fin de año «≈» cuando se proyecta al
+  ritmo de 30 días por falta de historia.
+
 ## v1.7.2 (2026-11-25) — Wallbox con intención
 - **Wallbox** en un violeta con más carácter y degradados; cada carga muestra su **perfil hora a hora** (cuánto duró y a
   qué potencia) en vez de una barra plana.
