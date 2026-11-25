@@ -345,7 +345,7 @@ struct HogarFichasNodo: View {
                         }
                         .chartYAxis {
                             AxisMarks(values: .automatic(desiredCount: 3)) { v in
-                                AxisGridLine().foregroundStyle(.secondary.opacity(0.15))
+                                AxisGridLine(stroke: StrokeStyle(lineWidth: 0.5)).foregroundStyle(.secondary.opacity(0.2))
                                 AxisValueLabel { if let d = v.as(Double.self) { Text(Self.compacto(d, pesos: pesos)).font(.caption2).foregroundStyle(.secondary) } }
                             }
                         }

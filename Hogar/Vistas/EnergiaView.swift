@@ -213,11 +213,11 @@ struct GraficoPotencia: View {
                 }
                 if let puntos, !puntos.isEmpty {
                     Chart(puntos) { p in
-                        AreaMark(x: .value("Hora", p.t), y: .value("W", p.v)).foregroundStyle(Color.hogar("amber").opacity(0.2).gradient)
-                        LineMark(x: .value("Hora", p.t), y: .value("W", p.v)).foregroundStyle(Color.hogar("amber"))
+                        AreaMark(x: .value("Hora", p.t), y: .value("W", p.v)).foregroundStyle(LinearGradient(colors: [Color.hogar("amber").opacity(0.32), Color.hogar("amber").opacity(0.02)], startPoint: .top, endPoint: .bottom)).interpolationMethod(.monotone)
+                        LineMark(x: .value("Hora", p.t), y: .value("W", p.v)).foregroundStyle(Color.hogar("amber")).lineStyle(StrokeStyle(lineWidth: 2.5, lineCap: .round, lineJoin: .round)).interpolationMethod(.monotone)
                             .interpolationMethod(.monotone)
                     }
-                    .chartYAxis { AxisMarks { v in AxisGridLine(); AxisValueLabel { Text(Fmt.watts(v.as(Double.self))) } } }
+                    .chartYAxis { AxisMarks(position: .trailing) { v in AxisGridLine(stroke: StrokeStyle(lineWidth: 0.5)).foregroundStyle(.secondary.opacity(0.2)); AxisValueLabel { Text(Fmt.watts(v.as(Double.self))) } } }
                     .frame(height: 180)
                 } else {
                     ProgressView().frame(maxWidth: .infinity, minHeight: 180)
@@ -291,7 +291,7 @@ struct ConsumoDiario: View {
             VStack(alignment: .leading, spacing: 8) {
                 Text("Consumo por día (14 d)").font(.subheadline.weight(.semibold))
                 if let dias {
-                    Chart(dias) { BarMark(x: .value("Día", $0.t, unit: .day), y: .value("kWh", $0.v)).foregroundStyle(Color.hogar("blue")) }
+                    Chart(dias) { BarMark(x: .value("Día", $0.t, unit: .day), y: .value("kWh", $0.v)).foregroundStyle(Color.hogar("blue").gradient).cornerRadius(4) }
                         .frame(height: 170)
                     let total = dias.map(\.v).reduce(0, +)
                     Text("Total \(Fmt.kwh(total)) · promedio \(Fmt.kwh(total / Double(max(1, dias.count))))/día")

@@ -276,7 +276,7 @@ struct GraficoMulti: View {
                     // id = posición: varias series comparten instantes (el id de Punto es su fecha)
                     Chart(Array(datos.enumerated()), id: \.offset) { _, x in
                         let (n, p) = x
-                        LineMark(x: .value("Hora", p.t), y: .value("°C", p.v)).foregroundStyle(by: .value("Pieza", n))
+                        LineMark(x: .value("Hora", p.t), y: .value("°C", p.v)).foregroundStyle(by: .value("Pieza", n)).lineStyle(StrokeStyle(lineWidth: 2, lineCap: .round)).interpolationMethod(.monotone)
                             .interpolationMethod(.catmullRom)
                     }
                     .chartYScale(domain: ((vs.min() ?? 0).rounded(.down) - 1)...((vs.max() ?? 1).rounded(.up) + 1))
@@ -882,7 +882,7 @@ struct WallboxPanel: View {
                         VStack(alignment: .leading, spacing: 8) {
                             Text("kWh por día (14 d)").font(.subheadline.weight(.semibold))
                             if let dias {
-                                Chart(dias) { BarMark(x: .value("Día", $0.t, unit: .day), y: .value("kWh", $0.v)).foregroundStyle(Color.hogar("green")) }
+                                Chart(dias) { BarMark(x: .value("Día", $0.t, unit: .day), y: .value("kWh", $0.v)).foregroundStyle(Color.hogar("green").gradient).cornerRadius(4) }
                                     .frame(height: 160)
                                 Text("Total: \(Fmt.kwh(dias.map(\.v).reduce(0, +)))").font(.caption).foregroundStyle(.secondary)
                             } else { ProgressView().frame(maxWidth: .infinity, minHeight: 160) }

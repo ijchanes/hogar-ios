@@ -1009,7 +1009,7 @@ struct ConsumoDetalle: View {
         }
         .chartForegroundStyleScale(domain: dominio, range: tipo ? presentes.map { ConsumosDatos.colorTipo[$0] ?? .gray }
                                                                   : dominio.indices.map { Self.paleta[$0 % Self.paleta.count] })
-        .chartXAxis { AxisMarks(values: .automatic(desiredCount: 6)) { _ in AxisGridLine(); AxisValueLabel(format: formato) } }
+        .chartXAxis { AxisMarks(values: .automatic(desiredCount: 6)) { _ in AxisValueLabel(format: formato) } }
         .frame(height: 260)
     }
 

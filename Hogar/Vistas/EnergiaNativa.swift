@@ -401,13 +401,8 @@ struct TotalVista: View {
         let total = puntos.reduce(0) { $0 + $1.v }
         Tarjeta(padding: 14) {
             VStack(alignment: .leading, spacing: 10) {
-                HStack {
-                    VStack(alignment: .leading, spacing: 1) {
-                        Text("Historial").font(.subheadline.weight(.semibold))
-                        Text("\(pesosCL(total)) · $ por \(porHora ? "hora" : "día")").font(.caption).foregroundStyle(.secondary).monospacedDigit()
-                    }
-                    Spacer()
-                    SelectorVidrio(opciones: [("hoy", "Hoy"), ("dias", "30 días")], seleccion: $rango).frame(width: 170)
+                EncabezadoTenido(icono: "mdi:chart-bar", titulo: "Historial", subtitulo: "\(pesosCL(total)) · $ por \(porHora ? "hora" : "día")", color: .hogar("amber")) {
+                    SelectorVidrio(opciones: [("hoy", "Hoy"), ("dias", "30 días")], seleccion: $rango).frame(width: 150)
                 }
                 Chart(puntos) { p in
                     BarMark(x: .value("t", p.t, unit: porHora ? .hour : .day), y: .value("$", p.v))
@@ -415,7 +410,7 @@ struct TotalVista: View {
                 }
                 .chartForegroundStyleScale(domain: nombres, range: colores)
                 .chartLegend(.hidden)
-                .chartYAxis { AxisMarks { v in AxisGridLine(); AxisValueLabel { Text(pesosK(v.as(Double.self) ?? 0)) } } }
+                .chartYAxis { AxisMarks(position: .trailing) { v in AxisGridLine(stroke: StrokeStyle(lineWidth: 0.5)).foregroundStyle(.secondary.opacity(0.2)); AxisValueLabel { Text(pesosK(v.as(Double.self) ?? 0)) } } }
                 .chartXAxis {
                     if porHora { AxisMarks(values: .stride(by: .hour, count: 6)) { _ in AxisValueLabel(format: .dateTime.hour()) } }
                     else { AxisMarks(values: .stride(by: .day, count: 7)) { _ in AxisValueLabel(format: .dateTime.day().month(.abbreviated)) } }
@@ -563,13 +558,13 @@ struct SesionCargaHoja: View {
                 }
                 Tarjeta(padding: 14) {
                     VStack(alignment: .leading, spacing: 10) {
-                        Text("Por hora").font(.subheadline.weight(.semibold))
+                        EncabezadoTenido(icono: "mdi:chart-bar", titulo: "Por hora", color: Idioma.auto)
                         Chart(horas) { h in
                             BarMark(x: .value("Hora", h.id, unit: .hour), y: .value("kWh", h.kwh))
-                                .foregroundStyle(Idioma.auto.gradient)
+                                .foregroundStyle(Idioma.auto.gradient).cornerRadius(4)
                         }
                         .chartXAxis { AxisMarks(values: .stride(by: .hour, count: max(1, horas.count / 6))) { _ in AxisValueLabel(format: .dateTime.hour()) } }
-                        .chartYAxis { AxisMarks { v in AxisGridLine(); AxisValueLabel { Text("\(Fmt.num(v.as(Double.self) ?? 0, 0)) kWh") } } }
+                        .chartYAxis { AxisMarks(position: .trailing) { v in AxisGridLine(stroke: StrokeStyle(lineWidth: 0.5)).foregroundStyle(.secondary.opacity(0.2)); AxisValueLabel { Text("\(Fmt.num(v.as(Double.self) ?? 0, 0)) kWh") } } }
                         .frame(height: 170)
                     }
                 }
@@ -733,13 +728,13 @@ struct InfraVista: View {
         let puntos = e2.infra.flatMap { p in (meses[p.n] ?? [:]).map { Punto(t: $0.key, serie: p.n, v: $0.value) } }
         return Tarjeta(padding: 14) {
             VStack(alignment: .leading, spacing: 10) {
-                Text("Costo por mes").font(.subheadline.weight(.semibold))
+                EncabezadoTenido(icono: "mdi:chart-bar", titulo: "Costo por mes", color: .hogar("green"))
                 Chart(puntos) { p in
                     BarMark(x: .value("Mes", p.t, unit: .month), y: .value("$", p.v)).foregroundStyle(by: .value("Parte", p.serie))
                 }
                 .chartForegroundStyleScale(domain: e2.infra.map(\.n), range: e2.infra.map { Color.hogar($0.c) })
                 .chartLegend(.hidden)
-                .chartYAxis { AxisMarks { v in AxisGridLine(); AxisValueLabel { Text(pesosK(v.as(Double.self) ?? 0)) } } }
+                .chartYAxis { AxisMarks(position: .trailing) { v in AxisGridLine(stroke: StrokeStyle(lineWidth: 0.5)).foregroundStyle(.secondary.opacity(0.2)); AxisValueLabel { Text(pesosK(v.as(Double.self) ?? 0)) } } }
                 .chartXAxis { AxisMarks(values: .stride(by: .month, count: 2)) { _ in AxisValueLabel(format: .dateTime.month(.abbreviated)) } }
                 .frame(height: 180)
                 LeyendaPuntos(items: e2.infra.map { ($0.n, Color.hogar($0.c)) })

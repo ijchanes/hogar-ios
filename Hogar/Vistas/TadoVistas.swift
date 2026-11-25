@@ -143,7 +143,7 @@ struct TadoPiezaTarjeta: View {
                     .chartXScale(domain: Calendar.current.startOfDay(for: Date())...Date())
                     .chartYAxis {
                         AxisMarks(position: .leading) { v in
-                            AxisGridLine()
+                            AxisGridLine(stroke: StrokeStyle(lineWidth: 0.5)).foregroundStyle(.secondary.opacity(0.2))
                             AxisValueLabel { if let d = v.as(Double.self) { Text(principal ? "\(Int(d)) kW" : "\(Int(d)) %") } }
                         }
                     }

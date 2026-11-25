@@ -34,4 +34,32 @@ final class AppQA: XCTestCase {
             app.terminate()
         }
     }
+
+    /// Energía por pestaña (Depto, Consumos, Total, Wallbox, Infra): arriba y dos pantallas más abajo
+    func testEnergiaPestanas() {
+        continueAfterFailure = true
+        XCUIDevice.shared.appearance = .dark
+        let env = ProcessInfo.processInfo.environment
+        let app = XCUIApplication()
+        app.launchEnvironment = ["HOGAR_LLAT": env["HOGAR_LLAT"] ?? "", "HOGAR_TAB": "energia"]
+        app.launchArguments = ["-sitio", sitio]
+        app.launch()
+        sleep(8)
+        for p in ["Depto", "Consumos", "Total", "Wallbox"] {
+            let b = app.buttons[p].firstMatch
+            guard b.waitForExistence(timeout: 10) else { continue }
+            b.tap(); sleep(6)
+            foto("energia-\(p)-0")
+            for i in 1...2 {
+                app.coordinate(withNormalizedOffset: CGVector(dx: 0.025, dy: 0.85))
+                    .press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.025, dy: 0.2)))
+                sleep(3); foto("energia-\(p)-\(i)")
+            }
+            for _ in 0..<4 {
+                app.coordinate(withNormalizedOffset: CGVector(dx: 0.025, dy: 0.25))
+                    .press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.025, dy: 0.9)))
+            }
+            sleep(1)
+        }
+    }
 }

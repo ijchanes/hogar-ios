@@ -93,19 +93,27 @@ struct GrafNodo: View {
         let agrupar = series.filter { $0.s("tipo") == "bar" }.count > 1 && !series.contains { $0.s("stack") != nil }
         Tarjeta(padding: 12) {
             VStack(alignment: .leading, spacing: 8) {
-                HStack(alignment: .firstTextBaseline) {
+                // 1.7.0: encabezado del lenguaje aprobado (ícono en círculo teñido + título; total en cápsula teñida)
+                let tinte = colores.first ?? .hogar("blue")
+                HStack(alignment: .center, spacing: 10) {
                     if !tituloAfuera, let t = n.s("x"), !t.isEmpty {
                         let (titulo, rango) = NombreRango.separar(t)
-                        Text(titulo).font(.subheadline.weight(.semibold))
-                        if let rango { Text(rango).font(.caption).foregroundStyle(.secondary) }
+                        Icono(nombre: n.s("i") ?? (barras ? "mdi:chart-bar" : "mdi:chart-line"), tam: 15).foregroundStyle(tinte)
+                            .frame(width: 30, height: 30).background(tinte.opacity(0.16), in: Circle())
+                        VStack(alignment: .leading, spacing: 0) {
+                            Text(titulo).font(.subheadline.weight(.semibold)).lineLimit(1)
+                            if let rango { Text(rango).font(.caption).foregroundStyle(.secondary).lineLimit(1) }
+                        }
                     }
-                    Spacer()
+                    Spacer(minLength: 6)
                     if barras, let datos, !datos.isEmpty {
                         let u = casa.e(series.first?.s("e"))?.unidad ?? ""
                         let suma = datos.filter { $0.serie == nombres.first }.map(\.v).reduce(0, +)
                         let pesos = u == "CLP" || u == "$" || (series.first?.s("e") ?? "").contains("costo")
                         Text(pesos ? "$\(Fmt.num(suma))" : "\(Fmt.num(suma, suma < 100 ? 1 : 0)) \(u)")
-                            .font(.caption.weight(.semibold)).foregroundStyle(.secondary)
+                            .font(.subheadline.bold()).monospacedDigit().foregroundStyle(tinte)
+                            .padding(.horizontal, 10).padding(.vertical, 4)
+                            .background(tinte.opacity(0.15), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
                     }
                 }
                 if let datos, !datos.isEmpty {
@@ -116,21 +124,23 @@ struct GrafNodo: View {
                                 BarMark(x: .value("t", p.t, unit: Rango.unidad(periodo)), y: .value("v", p.v), width: .ratio(0.9))
                                     .foregroundStyle(by: .value("Serie", p.serie))
                                     .position(by: .value("Serie", p.serie))
-                                    .cornerRadius(3)
+                                    .cornerRadius(4)
                             } else {
                                 BarMark(x: .value("t", p.t, unit: Rango.unidad(periodo)), y: .value("v", p.v))
                                     .foregroundStyle(by: .value("Serie", p.serie))
-                                    .cornerRadius(3)
+                                    .cornerRadius(4)
                             }
                         } else {
-                            if series.first(where: { ($0.s("n") ?? $0.s("e")) == p.serie })?.b("fill") == true, series.count == 1 {
-                                // el área parte del piso del eje (no de 0): si no, se pinta fuera de la tarjeta
+                            if series.count == 1 {
+                                // 1.7.0: una sola línea siempre con área degradada (lenguaje aprobado); el área parte del
+                                // piso del eje (no de 0): si no, se pinta fuera de la tarjeta
                                 AreaMark(x: .value("t", p.t), yStart: .value("v", dom.lowerBound), yEnd: .value("v", p.v))
-                                    .foregroundStyle(colores.first!.opacity(0.18).gradient)
+                                    .foregroundStyle(LinearGradient(colors: [colores.first!.opacity(0.32), colores.first!.opacity(0.02)], startPoint: .top, endPoint: .bottom))
                                     .interpolationMethod(.monotone)
                             }
                             LineMark(x: .value("t", p.t), y: .value("v", p.v))
                                 .foregroundStyle(by: .value("Serie", p.serie))
+                                .lineStyle(StrokeStyle(lineWidth: series.count == 1 ? 2.5 : 2, lineCap: .round, lineJoin: .round))
                                 .interpolationMethod(.monotone)
                         }
                     }
@@ -141,14 +151,14 @@ struct GrafNodo: View {
                     .chartYAxis {
                         if esLog {
                             // escala logarítmica (red, E/S de disco; 2026-11-08): una marca por década dentro del rango
-                            AxisMarks(values: [0.1, 1, 10, 100, 1_000, 10_000].filter { dom.contains($0) }) { v in
-                                AxisGridLine().foregroundStyle(.secondary.opacity(0.15))
+                            AxisMarks(position: .trailing, values: [0.1, 1, 10, 100, 1_000, 10_000].filter { dom.contains($0) }) { v in
+                                AxisGridLine(stroke: StrokeStyle(lineWidth: 0.5)).foregroundStyle(.secondary.opacity(0.2))
                                 AxisValueLabel { Text(Fmt.num(v.as(Double.self), (v.as(Double.self) ?? 1) < 1 ? 1 : 0)).font(.caption2).foregroundStyle(.secondary) }
                             }
                         } else {
                             let paso = (dom.upperBound - dom.lowerBound) / 3
-                            AxisMarks(values: .automatic(desiredCount: 4)) { v in
-                                AxisGridLine().foregroundStyle(.secondary.opacity(0.15))
+                            AxisMarks(position: .trailing, values: .automatic(desiredCount: 4)) { v in
+                                AxisGridLine(stroke: StrokeStyle(lineWidth: 0.5)).foregroundStyle(.secondary.opacity(0.2))
                                 AxisValueLabel {
                                     if let d = v.as(Double.self) {
                                         Text(d.magnitude >= 10_000 ? HogarFichasNodo.compacto(d, pesos: false) : Fmt.num(d, paso < 2 ? 1 : 0))
@@ -168,7 +178,6 @@ struct GrafNodo: View {
                             }
                         } else {
                             AxisMarks(values: .automatic(desiredCount: 4)) { v in
-                                AxisGridLine().foregroundStyle(.secondary.opacity(0.10))
                                 AxisValueLabel {
                                     if let d = v.as(Date.self) {
                                         Text(Self.etiqueta(d, periodo: periodo, desde: Rango.inicio(n.n("span")))).font(.caption2).foregroundStyle(.secondary)

@@ -520,7 +520,7 @@ struct FichaPieza: View {
             AreaMark(x: .value("t", p.t), yStart: .value("v", lo), yEnd: .value("v", p.v))
                 .foregroundStyle(LinearGradient(colors: [color.opacity(0.30), color.opacity(0.0)], startPoint: .top, endPoint: .bottom))
                 .interpolationMethod(.monotone)
-            LineMark(x: .value("t", p.t), y: .value("v", p.v)).foregroundStyle(color).lineStyle(StrokeStyle(lineWidth: 1.6))
+            LineMark(x: .value("t", p.t), y: .value("v", p.v)).foregroundStyle(color).lineStyle(StrokeStyle(lineWidth: 2.5, lineCap: .round, lineJoin: .round))
                 .interpolationMethod(.monotone)
         }
         .chartYScale(domain: lo...max(hi, lo + 0.5))
@@ -1098,11 +1098,19 @@ struct GraficoSensor: View {
                     let hi = max(lo + 1, (puntos.map(\.v).max() ?? 1).rounded(.up) + 1)
                     Chart(puntos) { p in
                         AreaMark(x: .value("Hora", p.t), yStart: .value(unidad, lo), yEnd: .value(unidad, p.v))
-                            .foregroundStyle(color.opacity(0.15).gradient)
+                            .foregroundStyle(LinearGradient(colors: [color.opacity(0.32), color.opacity(0.02)], startPoint: .top, endPoint: .bottom))
+                            .interpolationMethod(.monotone)
                         LineMark(x: .value("Hora", p.t), y: .value(unidad, p.v))
-                            .foregroundStyle(color).interpolationMethod(.catmullRom)
+                            .foregroundStyle(color).lineStyle(StrokeStyle(lineWidth: 2.5, lineCap: .round, lineJoin: .round))
+                            .interpolationMethod(.monotone)
                     }
                     .chartYScale(domain: lo...hi)
+                    .chartYAxis {
+                        AxisMarks(position: .trailing, values: .automatic(desiredCount: 4)) { _ in
+                            AxisGridLine(stroke: StrokeStyle(lineWidth: 0.5)).foregroundStyle(.secondary.opacity(0.2))
+                            AxisValueLabel().foregroundStyle(Color.secondary)
+                        }
+                    }
                     .frame(height: 150)
                 } else if puntos != nil {
                     Text("Sin historial").font(.footnote).foregroundStyle(.secondary).frame(height: 60)
