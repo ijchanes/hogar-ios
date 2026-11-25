@@ -28,6 +28,12 @@ de verdad, no un envoltorio web). Distribución: Apple Developer Program → ins
   y sus controles por dominio; las fichas con `hogar_detalle` abren sus pestañas del web
 - Inicio nativo: saludo, fecha, familia (foto, en casa o fuera y desde cuándo), clima con pronóstico de 5 días
 
+## v1.9.0 (2026-11-25) — «Sin medir» por dentro
+- Energía → Depto → Sin medir muestra qué hay adentro: piso permanente, ráfagas (hervidor, microondas…) y uso difuso, con su perfil por hora.
+- «Qué medir primero»: lo que más pesa en $/mes y con qué medidor se cierra.
+- Pistas: lo que sube el consumo sin medir cuando algo está activo, con su confianza.
+- «Tu base, contra el medidor»: cada estimación de Powercalc comparada con lo que ve el medidor (o con una prueba directa), y las que se corrigieron.
+
 ## v1.8.1 (2026-11-25) — Energía en orden natural
 - Las pestañas de Energía van en orden natural: Depto, Wallbox, Total, Consumos (Infra al final).
 - El selector Día · Mes · Año es más compacto y queda centrado bajo las pestañas.
