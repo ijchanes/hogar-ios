@@ -63,6 +63,24 @@ final class AppQA: XCTestCase {
         }
     }
 
+    /// 1.9.1: el final de Consumos (Cuentas del ciclo, antes en el Depto)
+    func testConsumosFinal() {
+        continueAfterFailure = true
+        XCUIDevice.shared.appearance = .dark
+        let env = ProcessInfo.processInfo.environment
+        let app = XCUIApplication()
+        app.launchEnvironment = ["HOGAR_LLAT": env["HOGAR_LLAT"] ?? "", "HOGAR_TAB": "energia"]
+        app.launchArguments = ["-sitio", sitio]
+        app.launch()
+        sleep(8)
+        let b = app.buttons["Consumos"].firstMatch
+        guard b.waitForExistence(timeout: 10) else { return }
+        b.tap(); sleep(8)
+        for _ in 0..<8 { app.swipeUp(velocity: .fast) }
+        sleep(3); foto("consumos-final-0")
+        app.swipeDown(); sleep(2); foto("consumos-final-1")
+    }
+
     /// 1.8.0: cada pestaña de Energía en Día · Mes · Año (arriba y una pantalla más abajo)
     func testEnergiaLapsos() {
         continueAfterFailure = true

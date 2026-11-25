@@ -278,13 +278,6 @@ struct DeptoVista: View {
                                  valor: Fmt.watts(sin), fraccion: sin / tope, flecha: true)
                     }.buttonStyle(.tocable)
                 }
-                let cuentas = e2.cuentas.filter { casa.e($0)?.numero != nil }
-                if !cuentas.isEmpty {
-                    TituloGrupo(titulo: "Cuentas del ciclo", icono: "mdi:receipt-text-outline")
-                    ForEach(cuentas, id: \.self) { id in
-                        Button { nav.entidad = id } label: { filaCuenta(id) }.buttonStyle(.tocable)
-                    }
-                }
                 GraficoPotencia(entidad: en.total, titulo: "Potencia del depto")
             }
             .sheet(item: $detalle) { cat in
@@ -295,22 +288,8 @@ struct DeptoVista: View {
                 NavigationStack { SinMedirHoja(datos: datos).toolbar { Button("Listo") { sinMedir = false } } }
                     .environment(casa).environment(nav).hojaOpaca()
             }
-            .task { await casa.suscribirExtra([e2.luz_mes, e2.standby, e2.kwh_hoy] + e2.cuentas + c.categorias.flatMap(\.equipos).flatMap(\.p)) }
+            .task { await casa.suscribirExtra([e2.luz_mes, e2.standby, e2.kwh_hoy] + c.categorias.flatMap(\.equipos).flatMap(\.p)) }
         }
-    }
-
-    private func filaCuenta(_ id: String) -> some View {
-        let e = casa.e(id)
-        let svc = String(id.split(separator: "_").last ?? "")
-        let (n, i, col): (String, String, Color) = svc == "luz" ? ("Electricidad", "bolt.fill", Idioma.luz)
-            : svc == "gas" ? ("Gas", "flame.fill", Idioma.gas) : ("Agua", "drop.fill", Idioma.agua)
-        let sobre = e?.num("sobre_anterior")
-        let hasta = e?.texto("ciclo_hasta").flatMap { s -> String? in
-            let p = s.split(separator: "-"); return p.count == 3 ? "\(Int(p[2]) ?? 0)/\(Int(p[1]) ?? 0)" : nil }
-        return FilaDato(icono: i, color: col, titulo: "\(n) · boleta proyectada",
-                        sub: "A la fecha \(pesosCL(e?.num("a_la_fecha") ?? 0))" + (hasta.map { " · cierra \($0)" } ?? ""),
-                        valor: pesosCL(e?.numero ?? 0),
-                        nota: sobre.map { "\($0 > 0 ? "▲" : "▼") \(Int(abs($0))) % vs anterior" }, flecha: true)
     }
 }
 
@@ -870,5 +849,26 @@ struct InfraVista: View {
                 LeyendaPuntos(items: e2.infra.map { ($0.n, Color.hogar($0.c)) })
             }
         }
+    }
+}
+
+/// Una boleta proyectada del ciclo (luz, gas o agua; sensores de cuentas.py). 1.9.1 (pedido del dueño): vive en Consumos,
+/// no en el Depto — trae gas y agua, y la de luz es la del empalme completo.
+struct FilaCuenta: View {
+    @Environment(Casa.self) private var casa
+    let id: String
+    var body: some View {
+        let e = casa.e(id)
+        let svc = String(id.split(separator: "_").last ?? "")
+        let (n, i, col): (String, String, Color) = svc == "luz" ? ("Electricidad", "bolt.fill", Idioma.luz)
+            : svc == "gas" ? ("Gas", "flame.fill", Idioma.gas) : ("Agua", "drop.fill", Idioma.agua)
+        let sobre = e?.num("sobre_anterior")
+        let hasta = e?.texto("ciclo_hasta").flatMap { s -> String? in
+            let p = s.split(separator: "-"); return p.count == 3 ? "\(Int(p[2]) ?? 0)/\(Int(p[1]) ?? 0)" : nil }
+        // título corto (el grupo ya dice «Cuentas del ciclo · proyectadas»); con < 1 % de diferencia, «≈ anterior»
+        FilaDato(icono: i, color: col, titulo: n,
+                 sub: "Van \(pesosCL(e?.num("a_la_fecha") ?? 0))" + (hasta.map { " · cierra \($0)" } ?? ""),
+                 valor: pesosCL(e?.numero ?? 0),
+                 nota: sobre.map { abs($0) < 1 ? "≈ anterior" : "\($0 > 0 ? "▲" : "▼") \(Int(abs($0).rounded())) % vs anterior" }, flecha: true)
     }
 }

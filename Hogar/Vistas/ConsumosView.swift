@@ -318,6 +318,7 @@ func kwhTexto(_ v: Double) -> String { Fmt.num(v, v < 0.1 ? 3 : v < 1 ? 2 : v < 
 
 struct ConsumosView: View {
     @Environment(Casa.self) private var casa
+    @Environment(Navegador.self) private var nav
     /// los datos de toda la pestaña Energía (1.2.0: Depto, Total, Wallbox e Infra usan los mismos); sin ellos, propios
     var compartidos: ConsumosDatos? = nil
     @State private var propios = ConsumosDatos()
@@ -402,6 +403,14 @@ struct ConsumosView: View {
                         if rep.sinMedir > 0.5 {
                             Button { sinMedir = true } label: { filaSinMedir(rep, gran) }.buttonStyle(.tocable)
                         }
+                        // las boletas del ciclo (1.9.1, antes en el Depto): no siguen el Día · Mes · Año, van por su ciclo de facturación
+                        let cuentas = (casa.manifiesto?.energia2?.cuentas ?? []).filter { casa.e($0)?.numero != nil }
+                        if !cuentas.isEmpty {
+                            TituloGrupo(titulo: "Cuentas del ciclo · proyectadas", icono: "mdi:receipt-text-outline")
+                            ForEach(cuentas, id: \.self) { id in
+                                Button { nav.entidad = id } label: { FilaCuenta(id: id) }.buttonStyle(.tocable)
+                            }
+                        }
                     }
                 } else {
                     ProgressView().frame(maxWidth: .infinity, minHeight: 200)
@@ -425,6 +434,7 @@ struct ConsumosView: View {
             }
             .task(id: "\(casa.sitio)|\(casa.fase == .conectada)") {
                 guard casa.fase == .conectada else { return }
+                await casa.suscribirExtra(casa.manifiesto?.energia2?.cuentas ?? [])
                 if !datos.cargado || datos.sitio != "\(casa.sitio)" { await datos.cargar(casa, c) }
                 // DEBUG (capturas): HOGAR_FILTRO=cat:<id> abre esa categoría
                 if let f = ProcessInfo.processInfo.environment["HOGAR_FILTRO"], f.hasPrefix("cat:"), detalle == nil { let k = String(f.dropFirst(4))

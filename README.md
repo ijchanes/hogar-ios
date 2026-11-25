@@ -28,6 +28,9 @@ de verdad, no un envoltorio web). Distribución: Apple Developer Program → ins
   y sus controles por dominio; las fichas con `hogar_detalle` abren sus pestañas del web
 - Inicio nativo: saludo, fecha, familia (foto, en casa o fuera y desde cuándo), clima con pronóstico de 5 días
 
+## v1.9.1
+- **Cuentas del ciclo pasan a Consumos** (al final, después de «Sin medir»): traen gas y agua, y la de luz es la del empalme completo, así que no van en el Depto. Filas más cortas: el servicio, lo que va del ciclo, cuándo cierra y la diferencia con la boleta anterior («≈ anterior» si es menos de 1 %).
+
 ## v1.9.0 (2026-11-25) — «Sin medir» por dentro
 - Energía → Depto → Sin medir muestra qué hay adentro: piso permanente, ráfagas (hervidor, microondas…) y uso difuso, con su perfil por hora.
 - «Qué medir primero»: lo que más pesa en $/mes y con qué medidor se cierra.
