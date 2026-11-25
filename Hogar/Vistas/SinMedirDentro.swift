@@ -110,11 +110,13 @@ struct SinMedirDentro: View {
                 let conf = d(p["confianza"])
                 let n = p["n"] as? String ?? "", pieza = p["pieza"] as? String
                 let nombre = pieza.map { n.localizedCaseInsensitiveContains($0) || $0.localizedCaseInsensitiveContains(n) ? n : "\(n) · \($0)" } ?? n
+                let propia = p["propia_w"].map { d($0) }
                 FilaDato(icono: tipo == "luz" ? "mdi:lightbulb-on-outline" : tipo == "presencia" ? "mdi:account-outline" :
                                 tipo == "ventilador" ? "mdi:fan" : "mdi:television",
-                         color: .hogar("purple"), titulo: nombre,
+                         color: .hogar("purple"), titulo: propia != nil ? "Junto a \(nombre)" : nombre,
                          sub: "+\(Fmt.watts(d(p["alza_w"]))) \(tipo == "presencia" ? "ocupada" : "encendido") · \(String(format: "%.1f", d(p["horas_dia"])).replacingOccurrences(of: ".", with: ",")) h/día",
-                         valor: "\(pesosCL(d(p["clp_mes"])))/mes", nota: conf >= 0.9 ? "confianza alta" : conf >= 0.75 ? "confianza media" : "a confirmar")
+                         valor: "\(pesosCL(d(p["clp_mes"])))/mes",
+                         nota: propia.map { "la luz: \(Fmt.watts($0))" } ?? (conf >= 0.9 ? "confianza alta" : conf >= 0.75 ? "confianza media" : "a confirmar"))
             }
             NotaInfo(texto: "Cuánto sube lo sin medir cuando esto está activo, comparado con la misma hora sin él. Puede ser el equipo mismo (si su estimación quedó baja) o algo que se usa junto con él.")
                 .font(.caption2).foregroundStyle(.secondary).padding(.horizontal, 4)
@@ -127,16 +129,23 @@ struct SinMedirDentro: View {
             TituloGrupo(titulo: "Tu base, contra el medidor", icono: "mdi:check-decagram-outline", color: .hogar("amber"))
             ForEach(Array(validadas.enumerated()), id: \.offset) { _, b in
                 let v = b["veredicto"] as? String ?? ""
+                let pc = d(b["powercalc_w"]), med = d(b["medido_w"]), uso = (b["metodo"] as? String) == "uso"
+                let mas = med > pc
+                let prueba = (b["metodo"] as? String) == "prueba"
                 let (ic, col, txt): (String, Color, String) =
                     v == "ok" ? ("mdi:check-circle", .hogar("green"), "Calza") :
-                    v == "cerca" ? ("mdi:approximately-equal", .hogar("amber"), "Cerca") : ("mdi:alert-circle-outline", .hogar("red"), "Revisar")
+                    v == "cerca" ? ("mdi:approximately-equal", .hogar("amber"), "Cerca") :
+                    v == "reciente" ? ("mdi:history", .secondary, "Recién corregida") :
+                    v == "probable" ? ("mdi:help-circle-outline", .hogar("amber"), mas ? "¿Más?" : "¿Menos?") :
+                                      ("mdi:alert-circle-outline", .hogar("red"), mas ? "Más" : "Menos")
                 FilaDato(icono: ic, color: col, titulo: b["n"] as? String ?? "",
-                         sub: "Estimado \(Fmt.watts(d(b["powercalc_w"]))) · medido \(Fmt.watts(d(b["medido_w"])))",
-                         valor: txt, nota: "\(Int(d(b["veces"]))) veces")
+                         sub: v == "reciente" ? "Ahora \(Fmt.watts(pc)) · se valida en los próximos días"
+                              : "Estimado \(Fmt.watts(pc)) · \(uso ? "el uso sugiere" : "medido") \(Fmt.watts(max(0, med)))",
+                         valor: txt, nota: prueba ? "prueba directa" : uso ? "por uso" : "\(Int(d(b["veces"]))) veces")
             }
             let sinV = base.count - validadas.count
             if sinV > 0 {
-                NotaInfo(texto: "\(sinV) luces quedan con tu estimación: son chicas (bajo el ruido del medidor, ±30 W) o se encienden junto con otras. Se validan solas a medida que haya cambios aislados.")
+                NotaInfo(texto: "\(sinV) luces quedan con tu estimación: son chicas (bajo el ruido del medidor, ±30 W) o se encienden junto con otras. Se validan solas a medida que haya cambios aislados. «Medido» = el salto en el medidor al prender o apagar; «por uso» = lo que sube el consumo mientras está encendida (más débil, a confirmar). Ninguna se corrige sola: dime cuáles.")
                     .font(.caption2).foregroundStyle(.secondary).padding(.horizontal, 4)
             }
         }
