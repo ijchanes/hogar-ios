@@ -315,6 +315,8 @@ struct ConsumoDiario: View {
 struct EnergiaTab: View {
     @Environment(Casa.self) private var casa
     @AppStorage("energia.vista") private var vista = "energia"
+    /// 1.8.0: Día · Mes · Año, el mismo para las cinco pestañas (se recuerda)
+    @AppStorage("energia.lapso") private var lapso = "mes"
     /// los datos de Consumos, una carga para las cinco pestañas (1.2.0)
     @State private var datos = ConsumosDatos()
 
@@ -337,6 +339,7 @@ struct EnergiaTab: View {
                 ScrollView {
                     VStack(alignment: .leading, spacing: 12) {
                         if let selector { selector }
+                        SelectorVidrio(opciones: Lapso.opciones, seleccion: $lapso).padding(.horizontal, 40)
                         switch actual {
                         case "consumos": ConsumosView(compartidos: datos)
                         case "energia-plus": TotalVista(datos: datos)

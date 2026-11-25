@@ -21,19 +21,25 @@ import Charts
     var precioActual = 185.0
     var inicioCarga = Date()
     var cargado = false
+    /// 1.8.0 (pedido del dueño: «separar día, mes y año en toda Energía»): días desde el 1 de enero del año pasado, antes de la
+    /// ventana por hora, en los MISMOS diccionarios (clave = inicio del día). Así `suma`, `reparto`, `wallbox`… valen para un año.
+    var inicioLargo: Date?
+    var cargadoLargo = false
+    /// series acumuladas por rango (EnergiaLapso.swift); fuera de la observación: se llenan al dibujar
+    @ObservationIgnored var cache: [String: Acumulado] = [:]
     /// sitio de los datos cargados (1.2.1): al cambiar de casa se cargan de nuevo (en la 1.2.0 quedaban los del otro sitio)
     var sitio: String?
     static let conCiclos: Set<String> = ["lavado", "secado", "planchado"]
 
     func cargar(_ casa: Casa, _ c: Manifiesto.Consumos) async {
         let clave = "\(casa.sitio)"
-        if sitio != clave { cargado = false; porEquipo = [:]; luzClp = [:]; wallboxClp = [:]; wallboxKwh = [:]; deptoKwh = [:] }
+        if sitio != clave { cargado = false; cargadoLargo = false; porEquipo = [:]; luzClp = [:]; wallboxClp = [:]; wallboxKwh = [:]; deptoKwh = [:] }
         let ahora = Date()
         // 2026-11-22: desde el inicio del mes anterior (o 35 días si es antes): con 35 días fijos «el mes anterior a la misma
         // fecha» quedaba con 5 días de datos y todas las flechas salían ▲ 300-400 %
         let cal = Calendar.current
         let mesAnt = cal.date(byAdding: .month, value: -1, to: cal.dateInterval(of: .month, for: ahora)!.start)!
-        let desde = min(ahora.addingTimeInterval(-86400 * 35), mesAnt)
+        let desde = cal.startOfDay(for: min(ahora.addingTimeInterval(-86400 * 35), mesAnt))   // 1.8.0: al inicio del día (empalma con los días)
         inicioCarga = desde
         let eq = c.categorias.flatMap(\.equipos).filter(\.conSensor)
         let ids = Array(Set(eq.flatMap(\.e)))
@@ -85,8 +91,55 @@ import Charts
         }
         guard "\(casa.sitio)" == clave else { return }   // cambió de casa mientras cargaba: la otra carga manda
         porEquipo = out
+        cache = [:]
         sitio = clave
         cargado = true
+        cargadoLargo = false
+        await cargarLargo(casa, c, eq: eq, hasta: desde)
+    }
+
+    /// Los días desde el 1 de enero del año pasado hasta `hasta` (donde parte la ventana por hora): año en curso, año anterior a
+    /// la misma fecha y los meses que faltan según el año pasado (proyección). Estadísticas diarias de HA (livianas).
+    private func cargarLargo(_ casa: Casa, _ c: Manifiesto.Consumos, eq: [Manifiesto.Consumos.Eq], hasta: Date) async {
+        let clave = "\(casa.sitio)", cal = Calendar.current
+        let anio = cal.component(.year, from: Date())
+        guard let desde = cal.date(from: DateComponents(year: anio - 1, month: 1, day: 1)), desde < hasta else { cargadoLargo = true; return }
+        let ids = Array(Set(eq.flatMap(\.e)))
+        let costos = eq.compactMap(\.costo) + eq.filter(\.esAgua).compactMap(\.volumen)
+        async let a = casa.estadisticas(ids, desde: desde, periodo: "day", tipo: "change", crudo: true)
+        async let b = casa.estadisticas(costos, desde: desde, periodo: "day", tipo: "change", crudo: true)
+        async let p = casa.estadisticas([c.precio], desde: desde, periodo: "day", tipo: "mean", crudo: true)
+        async let d = casa.estadisticas(c.depto?.e ?? [], desde: desde, periodo: "day", tipo: "change", crudo: true)
+        async let wbq = casa.estadisticas(c.wallbox.map { [$0] } ?? [], desde: desde, periodo: "day", tipo: "change", crudo: true)
+        async let lzq = casa.estadisticas(c.luz.map { [$0] } ?? [], desde: desde, periodo: "day", tipo: "change", crudo: true)
+        async let wkq = casa.estadisticas(casa.manifiesto?.energia2?.kwh_wallbox.map { [$0] } ?? [], desde: desde, periodo: "day", tipo: "change", crudo: true)
+        let (en, co, pr, dp, wq, lz, wk) = await (a, b, p, d, wbq, lzq, wkq)
+        guard "\(casa.sitio)" == clave, sitio == clave else { return }
+        for (_, pts) in wk { for pt in pts where pt.t < hasta { wallboxKwh[pt.t, default: 0] += max(0, pt.v) } }
+        for (_, pts) in lz { for pt in pts where pt.t < hasta { luzClp[pt.t, default: 0] += max(0, pt.v) } }
+        for (_, pts) in wq { for pt in pts where pt.t < hasta { wallboxClp[pt.t, default: 0] += max(0, pt.v) } }
+        for (_, pts) in dp { for pt in pts where pt.t < hasta { deptoKwh[pt.t, default: 0] += max(0, pt.v) } }
+        for pt in pr[c.precio] ?? [] where pt.t < hasta { precioHoras[pt.t] = pt.v }
+        let kwhUnidad = c.gas?.kwh_unidad ?? 0
+        for q in eq {
+            var h = porEquipo[q.id] ?? Horas()
+            if q.esAgua {
+                if let vid = q.volumen { for pt in co[vid] ?? [] where pt.t < hasta { h.agua[pt.t, default: 0] += max(0, pt.v) } }
+            } else if q.esGas {
+                if kwhUnidad > 0 { for id in q.e { for pt in en[id] ?? [] where pt.t < hasta { h.m3[pt.t, default: 0] += max(0, pt.v) / kwhUnidad } } }
+            } else {
+                for id in q.e { for pt in en[id] ?? [] where pt.t < hasta { h.kwh[pt.t, default: 0] += max(0, pt.v) } }
+            }
+            if q.esGas || q.esAgua, let cid = q.costo {
+                for pt in co[cid] ?? [] where pt.t < hasta { h.clp[pt.t, default: 0] += max(0, pt.v) }
+            } else {
+                for (t, k) in h.kwh where t < hasta { h.clp[t] = k * (precioHoras[t] ?? precioActual) }
+            }
+            porEquipo[q.id] = h
+        }
+        inicioLargo = desde
+        cache = [:]
+        cargadoLargo = true
     }
 
     /// Suma (kWh, $) de los equipos entre dos instantes.
@@ -273,34 +326,36 @@ struct ConsumosView: View {
     @State private var detalleGas = false
     @State private var sinMedir = false
     @AppStorage("energia.vista") private var vista = "energia"
+    @AppStorage("energia.lapso") private var lapsoRaw = "mes"
 
     var body: some View {
         if let c = casa.manifiesto?.consumos {
             let cats = c.categorias
-            let res = Dictionary(uniqueKeysWithValues: cats.map { ($0.id, datos.resumen($0.equipos)) })
             let todos = cats.flatMap(\.equipos)
-            let total = datos.resumen(todos)
-            let ordenadas = cats.sorted { (res[$0.id]?.mes.clp ?? 0) > (res[$1.id]?.mes.clp ?? 0) }
+            // 1.8.0: todo del periodo elegido (Día · Mes · Año); fuera de la pestaña Energía (sin el selector), el mes
+            let lapso = compartidos == nil ? Lapso.mes : (Lapso(rawValue: lapsoRaw) ?? .mes)
+            let ahoraL = Date()
+            let iniL = lapso.inicio(ahoraL), finL = lapso.fin(ahoraL)
+            let valorCat: (Manifiesto.Consumos.Cat) -> Double = { datos.clpDe($0.equipos.filter(\.conSensor)).suma(iniL, finL) }
+            let ordenadas = cats.sorted { valorCat($0) > valorCat($1) }
             VStack(alignment: .leading, spacing: 12) {
-                if datos.cargado {
+                if datos.cargado && (lapso != .anio || datos.cargadoLargo) {
                     // 2026-11-22 (pedido del dueño: «un idioma» + «ver en una dona la distribución»): el total del mes es la luz
                     // del medidor del depto + gas + agua; la dona lo reparte por rubro (colores de consumos.json, los mismos de
                     // Total y la Distribución) con «Sin medir» incluido. 1.2.3 (pedido del dueño): el auto entra a la dona y al total (en el mes
                     // pesa ~15 %, no la deforma); el título dice «Total del mes»
-                    let cal = Calendar.current, ahora = Date()
-                    let mesIni = cal.dateInterval(of: .month, for: ahora)!.start, fin = ahora.addingTimeInterval(3600)
+                    let ahora = ahoraL, mesIni = iniL, fin = finL
                     let rep = datos.reparto(todos, mesIni, fin)
-                    let mesAnt = cal.date(byAdding: .month, value: -1, to: mesIni)!
-                    let mismaFecha = min(cal.date(byAdding: .month, value: -1, to: ahora) ?? ahora, mesIni)
-                    let repAnt = datos.reparto(todos, mesAnt, mismaFecha.addingTimeInterval(3600))
-                    let dia = max(1.0, ahora.timeIntervalSince(mesIni) / 86400)
-                    let diasMes = Double(cal.range(of: .day, in: .month, for: ahora)?.count ?? 30)
-                    let porCat = ordenadas.map { ($0, res[$0.id]?.mes.clp ?? 0) }.filter { $0.1 > 0.5 }
-                    let auto = c.wallbox != nil ? datos.wallbox(mesIni, fin) : 0
-                    let autoHoy = c.wallbox != nil ? datos.wallbox(cal.startOfDay(for: ahora), fin) : 0
+                    let fT = datos.totalCasa(todos, conAuto: c.wallbox != nil)
+                    let (a0, a1) = lapso.rangoAnterior(ahora)
+                    let porCat = ordenadas.map { ($0, valorCat($0)) }.filter { $0.1 > 0.5 }
+                    let auto = c.wallbox != nil ? datos.autoClp.suma(mesIni, fin) : 0
                     let gran = rep.total + auto
+                    let proy = lapso.proyectar(fT, ahora: ahora)
+                    let serieDe: (Acumulado) -> [Double] = { a in
+                        lapso.columnas(ahora).map { t in t > ahora ? 0 : a.suma(t, Calendar.current.date(byAdding: lapso.columna, value: 1, to: t)!) } }
                     VStack(alignment: .leading, spacing: 12) {
-                        Heroe(etiqueta: "Total del mes", icono: "mdi:cash-multiple", color: .hogar("amber"), cifra: pesosCL(gran),
+                        Heroe(etiqueta: "Total · \(lapso.nombre)", icono: "mdi:cash-multiple", color: .hogar("amber"), cifra: pesosCL(gran),
                               detalle: (auto > 0.5 ? "electricidad, auto" : "electricidad") + (rep.gas > 0.5 ? ", gas" : "") + (rep.agua > 0.5 ? " y agua" : "")) {
                             VStack(alignment: .leading, spacing: 12) {
                                 DonaConsumos(rep: rep, porCat: porCat, auto: auto, abrir: { detalle = $0 }) { id in
@@ -313,16 +368,13 @@ struct ConsumosView: View {
                                     default: if compartidos != nil { vista = "energia" }   // Electricidad → el Depto
                                     }
                                 }
+                                CompararLapso(lapso: lapso, actual: gran, antes: lapso.comparable(datos.luzDe(todos).primera, ahora: ahora) ? fT(a0, a1) : nil)
+                                ColumnasLapso(lapso: lapso, color: .hogar("amber"), f: fT)
                                 HStack(spacing: 8) {
-                                    mini("Promedio/día", pesosCL(gran / dia))
-                                    mini("Fin de mes", pesosCL(gran / dia * diasMes))
-                                    if repAnt.luz > 50 {
-                                        Button { if compartidos != nil { vista = "energia" } } label: { miniDelta("Electricidad vs ant.", rep.luz, repAnt.luz) }
-                                            .buttonStyle(.tocable)
-                                    }
-                                    else { mini("Hoy", pesosCL(datos.reparto(todos, cal.startOfDay(for: ahora), fin).total + autoHoy)) }
+                                    mini(lapso.porColumna, pesosCL(gran / lapso.transcurridas(ahora, desde: datos.luzDe(todos).primera)))
+                                    mini(etiquetaProyeccion(lapso, proy), pesosCL(proy.valor))
                                 }
-                                NotaInfo(texto: "Total = electricidad del medidor del depto (por la tarifa de cada hora) + la carga del auto + gas + agua. «Sin medir» es la electricidad que el medidor ve y ningún equipo registra. Gas estimado por su encendido, en \(datos.unidadGas); agua de las duchas por sus minutos y la boleta. Fin de mes al ritmo del mes.")
+                                NotaInfo(texto: "Total = electricidad del medidor del depto (por la tarifa de cada hora) + la carga del auto + gas + agua. «Sin medir» es la electricidad que el medidor ve y ningún equipo registra. Gas estimado por su encendido, en \(datos.unidadGas); agua de las duchas por sus minutos y la boleta. Cierre del día: cada hora que falta como esa hora en los últimos 7 días. Fin de mes: al ritmo de los últimos 7 días. Fin de año: los meses que faltan como el año pasado; sin ese historial, al ritmo de los últimos 30 días (≈).")
                                     .font(.caption2).foregroundStyle(.secondary)
                             }
                         }
@@ -333,17 +385,17 @@ struct ConsumosView: View {
                             .buttonStyle(.tocable)
                         }
                         ForEach(ordenadas) { cat in
-                            Button { detalle = cat } label: { fila(cat, res[cat.id] ?? .init(), gran, dia) }.buttonStyle(.tocable)
+                            Button { detalle = cat } label: {
+                                fila(cat, clp: valorCat(cat), total: gran, serie: serieDe(datos.clpDe(cat.equipos.filter(\.conSensor))), lapso: lapso)
+                            }.buttonStyle(.tocable)
                         }
                         if auto > 0.5 {
                             // el auto, como un rubro más (1.2.3): abre la pestaña Wallbox
                             Button { if compartidos != nil { vista = "energia-plus-wallbox" } } label: {
                                 FilaDato(icono: "mdi:car-electric", color: Idioma.auto, titulo: "Auto",
-                                         sub: "\(pesosCL(auto / dia))/día · Wallbox", valor: pesosCL(auto),
-                                         nota: "\(Idioma.pct(auto, gran)) del mes", fraccion: auto / max(gran, 1),
-                                         serie: (0..<30).map { i in
-                                             let d0 = cal.startOfDay(for: ahora.addingTimeInterval(Double(i - 29) * 86400))
-                                             return datos.wallbox(d0, d0.addingTimeInterval(86400)) },
+                                         sub: "\(pesosCL(auto / lapso.transcurridas(ahora)))\(lapso.sufijo) · Wallbox", valor: pesosCL(auto),
+                                         nota: "\(Idioma.pct(auto, gran)) del total", fraccion: auto / max(gran, 1),
+                                         serie: serieDe(datos.autoClp),
                                          flecha: compartidos != nil)
                             }.buttonStyle(.tocable)
                         }
@@ -411,12 +463,13 @@ struct ConsumosView: View {
 
     /// Fila de un rubro (2026-11-22, aprobada por el dueño): cuánto pesa en el total del mes (barra y %), su gasto día a día
     /// (30 días, en su color) y lo que cuesta por día. Las proyecciones viven en su detalle.
-    private func fila(_ cat: Manifiesto.Consumos.Cat, _ r: ConsumosDatos.Resumen, _ totalMes: Double, _ dia: Double) -> some View {
+    private func fila(_ cat: Manifiesto.Consumos.Cat, clp: Double, total totalMes: Double, serie: [Double], lapso: Lapso) -> some View {
         let color = Color.hogar(cat.color)
         let sin = cat.equipos.filter { !$0.conSensor }
         let medidos = cat.equipos.filter(\.conSensor)
         let w = ahoraW(cat)
-        let parte = totalMes > 0 ? r.mes.clp / totalMes : 0
+        let parte = totalMes > 0 ? clp / totalMes : 0
+        let dia = lapso.transcurridas()
         return Tarjeta(padding: 14) {
             VStack(alignment: .leading, spacing: 9) {
                 HStack(spacing: 10) {
@@ -424,14 +477,14 @@ struct ConsumosView: View {
                         .background(color.opacity(0.16), in: Circle())
                     VStack(alignment: .leading, spacing: 2) {
                         Text(cat.nombre).font(.subheadline.weight(.semibold))
-                        Text(medidos.isEmpty ? "Sin medir" : "\(pesosCL(r.mes.clp / dia))/día" + (w > 1 ? " · \(Fmt.num(w, 0)) W ahora" : ""))
+                        Text(medidos.isEmpty ? "Sin medir" : "\(pesosCL(clp / dia))\(lapso.sufijo)" + (w > 1 ? " · \(Fmt.num(w, 0)) W ahora" : ""))
                             .font(.caption).foregroundStyle(.secondary).monospacedDigit()
                     }
                     Spacer()
                     VStack(alignment: .trailing, spacing: 2) {
-                        Text(medidos.isEmpty ? "–" : pesosCL(r.mes.clp)).font(.headline.bold()).monospacedDigit()
+                        Text(medidos.isEmpty ? "–" : pesosCL(clp)).font(.headline.bold()).monospacedDigit()
                         if !medidos.isEmpty {
-                            Text("\(Fmt.num(parte * 100, parte < 0.01 ? 1 : 0)) % del mes").font(.caption).foregroundStyle(.secondary).monospacedDigit()
+                            Text("\(Fmt.num(parte * 100, parte < 0.01 ? 1 : 0)) % del total").font(.caption).foregroundStyle(.secondary).monospacedDigit()
                         }
                     }
                 }
@@ -442,7 +495,7 @@ struct ConsumosView: View {
                             Capsule().fill(color).frame(width: max(4, g.size.width * CGFloat(min(1, parte))))
                         }
                     }.frame(height: 6)
-                    SerieDias(valores: datos.porDia(medidos), color: color)
+                    SerieDias(valores: serie, color: color)
                 }
                 ForEach(sin) { q in
                     HStack(spacing: 6) {
@@ -474,7 +527,7 @@ struct ConsumosView: View {
                     Spacer()
                     VStack(alignment: .trailing, spacing: 2) {
                         Text(pesosCL(rep.sinMedir)).font(.headline.bold()).monospacedDigit()
-                        Text("\(Fmt.num(parte * 100, 0)) % del mes").font(.caption).foregroundStyle(.secondary).monospacedDigit()
+                        Text("\(Fmt.num(parte * 100, 0)) % del total").font(.caption).foregroundStyle(.secondary).monospacedDigit()
                     }
                     Image(systemName: "chevron.right").font(.caption2.bold()).foregroundStyle(.tertiary)
                 }

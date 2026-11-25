@@ -62,4 +62,35 @@ final class AppQA: XCTestCase {
             sleep(1)
         }
     }
+
+    /// 1.8.0: cada pestaña de Energía en Día · Mes · Año (arriba y una pantalla más abajo)
+    func testEnergiaLapsos() {
+        continueAfterFailure = true
+        XCUIDevice.shared.appearance = .dark
+        let env = ProcessInfo.processInfo.environment
+        let app = XCUIApplication()
+        app.launchEnvironment = ["HOGAR_LLAT": env["HOGAR_LLAT"] ?? "", "HOGAR_TAB": "energia"]
+        app.launchArguments = ["-sitio", sitio]
+        app.launch()
+        sleep(20)   // la carga larga (días del año pasado)
+        for p in (env["HOGAR_PESTANAS"] ?? "Depto,Consumos,Total,Wallbox,Infra").split(separator: ",").map(String.init) {
+            let b = app.buttons[p].firstMatch
+            guard b.waitForExistence(timeout: 10) else { continue }
+            b.tap(); sleep(3)
+            for l in ["Día", "Mes", "Año"] {
+                let lb = app.buttons[l].firstMatch
+                guard lb.waitForExistence(timeout: 5) else { continue }
+                lb.tap(); sleep(4)
+                foto("lapso-\(p)-\(l)-0")
+                app.coordinate(withNormalizedOffset: CGVector(dx: 0.025, dy: 0.85))
+                    .press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.025, dy: 0.25)))
+                sleep(2); foto("lapso-\(p)-\(l)-1")
+                for _ in 0..<3 {
+                    app.coordinate(withNormalizedOffset: CGVector(dx: 0.025, dy: 0.25))
+                        .press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.025, dy: 0.9)))
+                }
+                sleep(1)
+            }
+        }
+    }
 }
