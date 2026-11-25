@@ -154,7 +154,15 @@ struct Manifiesto: Decodable {
         let secciones: [SeccionAuto]?
     }
 
-    struct AlertaNivel: Decodable { let bajo, rearmar: Double; let titulo: String }
+    /// `por`: nil = % (carga) · "autonomia" = km contra `km_bajo`/`km_rearmar` (1.5.4: el Edge avisa con la reserva del auto,
+    /// ~80 km). `bajo`/`rearmar` quedan en % para las apps anteriores
+    struct AlertaNivel: Decodable {
+        let bajo, rearmar: Double; let titulo: String; let por: String?; let km_bajo, km_rearmar: Double?
+        var porKm: Bool { por == "autonomia" && km_bajo != nil }
+        /// umbrales efectivos (km si va por autonomía; si no, %)
+        var umbralBajo: Double { porKm ? km_bajo! : bajo }
+        var umbralRearmar: Double { porKm ? (km_rearmar ?? km_bajo! * 1.5) : rearmar }
+    }
 
     struct SeccionAuto: Decodable, Identifiable, Hashable {
         let id, titulo, icono: String

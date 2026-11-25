@@ -114,15 +114,17 @@ final class EnVivo {
     func sincronizarNivel(_ autos: [(a: Manifiesto.Auto, nivel: Double?, km: Double?, descartada: Bool)]) async {
         guard nivelAuto, permitida else { return }
         for (a, nivel, km, descartada) in autos {
-            guard let id = a.id, let al = a.alerta, let n = nivel else { continue }
+            guard let id = a.id, let al = a.alerta, let n = nivel, let x = al.porKm ? km : nivel else { continue }
+            let porKm = al.porKm
             let viva = Activity<NivelAutoAtributos>.activities.first { $0.attributes.auto == id }
-            if n >= al.rearmar { if let v = viva { await v.end(nil, dismissalPolicy: .immediate) }; continue }
-            guard n < al.bajo, !descartada else { continue }
+            if x >= al.umbralRearmar { if let v = viva { await v.end(nil, dismissalPolicy: .immediate) }; continue }
+            guard x < al.umbralBajo, !descartada else { continue }
             let c = ActivityContent(state: NivelAutoAtributos.ContentState(nivel: n, km: km, t: Date().timeIntervalSince1970),
                                     staleDate: Date().addingTimeInterval(8 * 3600))
             if let v = viva { await v.update(c); continue }
+            // el widget compara `umbral` con el %: por autonomía va el % con que entró en reserva
             let atr = NivelAutoAtributos(auto: id, nombre: a.nombre, gasolina: a.tipo == "gasolina", titulo: al.titulo,
-                                         umbral: al.bajo, inicio: Date().timeIntervalSince1970)
+                                         umbral: porKm ? n : al.bajo, inicio: Date().timeIntervalSince1970)
             if let nueva = try? Activity.request(attributes: atr, content: c, pushType: .token) { observarNivel(nueva) }
         }
     }

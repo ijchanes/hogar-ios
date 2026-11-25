@@ -28,6 +28,13 @@ de verdad, no un envoltorio web). Distribución: Apple Developer Program → ins
   y sus controles por dominio; las fichas con `hogar_detalle` abren sus pestañas del web
 - Inicio nativo: saludo, fecha, familia (foto, en casa o fuera y desde cuándo), clima con pronóstico de 5 días
 
+## v1.5.4 (2026-11-24) — Consumo por viaje y reserva del Edge
+- **Un solo gráfico de consumo** (en «Consumo del viaje» y en «Consumo de larga duración»): cada viaje es un punto (más
+  grande y más marcado = más km) y la línea es el consumo de los últimos 150 km; toca un punto para ver el viaje.
+  Reemplaza las barras de colores y la nube de la tendencia.
+- **«Bencina en reserva»** del Edge salta con la misma autonomía con que el auto prende su luz de reserva (~80 km), no con
+  un porcentaje; se apaga al cargar (sobre 130 km).
+
 ## v1.5.3 (2026-11-24) — Viajes del Edge
 - El **Ford Edge** ya guarda sus viajes (km/L, verde = mejor que el promedio) en «Consumo del viaje», como el Q6. Se cargaron
   la ida y la vuelta del 24-nov.

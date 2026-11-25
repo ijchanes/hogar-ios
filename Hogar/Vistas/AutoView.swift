@@ -911,13 +911,15 @@ struct AlertasAuto: View {
     @AppStorage("auto.alertas.descartadas") private var descartadas = ""
 
     private func nivel(_ a: Manifiesto.Auto) -> Double? { casa.e(a.carga)?.numero }
-    private var niveles: [Double?] { casa.autos.map(nivel) }
+    /// lo que se compara con el umbral: el % o, si la alerta va por autonomía (Edge, 1.5.4: la reserva del auto), los km
+    private func valor(_ a: Manifiesto.Auto) -> Double? { a.alerta?.porKm == true ? casa.e(a.autonomia)?.numero : nivel(a) }
+    private var niveles: [Double?] { casa.autos.map(valor) }
     private var ids: Set<String> { Set(descartadas.split(separator: ",").map(String.init)) }
 
     var body: some View {
         VStack(spacing: 8) {
             ForEach(casa.autos, id: \.nombre) { a in
-                if let id = a.id, let al = a.alerta, let n = nivel(a), n < al.bajo, !ids.contains(id) { fila(a, id, al, n) }
+                if let id = a.id, let al = a.alerta, let x = valor(a), let n = nivel(a), x < al.umbralBajo, !ids.contains(id) { fila(a, id, al, n, x) }
             }
         }
         .onChange(of: niveles) { _, _ in rearmar(); sincronizar() }
@@ -934,15 +936,15 @@ struct AlertasAuto: View {
     private func rearmar() {
         var d = ids
         for a in casa.autos {
-            if let id = a.id, let al = a.alerta, let n = nivel(a), n >= al.rearmar { d.remove(id) }
+            if let id = a.id, let al = a.alerta, let x = valor(a), x >= al.umbralRearmar { d.remove(id) }
         }
         let nuevo = d.sorted().joined(separator: ",")
         if nuevo != descartadas { descartadas = nuevo }
     }
 
-    private func fila(_ a: Manifiesto.Auto, _ id: String, _ al: Manifiesto.AlertaNivel, _ n: Double) -> some View {
+    private func fila(_ a: Manifiesto.Auto, _ id: String, _ al: Manifiesto.AlertaNivel, _ n: Double, _ x: Double) -> some View {
         let gas = a.tipo == "gasolina"
-        let critico = n < al.bajo / 2
+        let critico = x < al.umbralBajo / 2
         let color: Color = critico ? .red : .orange
         let km = casa.e(a.autonomia)?.numero
         return HStack(spacing: 12) {

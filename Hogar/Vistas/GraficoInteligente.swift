@@ -59,7 +59,7 @@ struct ViajeAuto: Identifiable, Hashable {
     }
 }
 
-/// Últimos recorridos: tarjetas horizontales (el más nuevo primero) y barras de los últimos 20 contra el promedio.
+/// Últimos recorridos: tarjetas horizontales (el más nuevo primero) y el gráfico de consumo por viaje (1.5.4).
 struct ViajesAuto: View {
     @Environment(Casa.self) private var casa
     let auto: Manifiesto.Auto?
@@ -71,7 +71,6 @@ struct ViajesAuto: View {
         let km = ult.reduce(0) { $0 + $1.km }, en = ult.reduce(0) { $0 + $1.energia }
         // eléctrico: kWh/100 km (menos es mejor) · bencina: km/L (más es mejor)
         let prom = bencina ? (en > 0 ? km / en : 0) : (km > 0 ? 100 * en / km : 0)
-        let unidad = bencina ? "km/L" : "kWh/100 km"
         VStack(alignment: .leading, spacing: 12) {
             if vs.isEmpty {
                 Text("Todavía no hay viajes guardados.").font(.footnote).foregroundStyle(.secondary)
@@ -82,30 +81,7 @@ struct ViajesAuto: View {
                         ForEach(vs.reversed().prefix(30)) { v in tarjeta(v, prom) }
                     }
                 }
-                Tarjeta(padding: 12) {
-                    VStack(alignment: .leading, spacing: 8) {
-                        HStack {
-                            Text("Últimos \(ult.count) viajes").font(.subheadline.weight(.semibold))
-                            Spacer()
-                            Text("prom. \(Fmt.num(prom, 1)) \(unidad) · \(Fmt.num(km, 0)) km").font(.caption).foregroundStyle(.secondary)
-                        }
-                        Chart {
-                            // una barra por viaje, todas del mismo ancho (por fecha salían como palitos)
-                            ForEach(Array(ult.enumerated()), id: \.offset) { i, v in
-                                BarMark(x: .value("viaje", String(i)), y: .value(unidad, v.consumo))
-                                    .foregroundStyle(color(v.consumo, prom, bencina: bencina)).cornerRadius(3)
-                            }
-                            RuleMark(y: .value("prom", prom)).foregroundStyle(.secondary)
-                                .lineStyle(StrokeStyle(lineWidth: 1, dash: [4, 3]))
-                        }
-                        .chartXAxis(.hidden)
-                        .frame(height: 150)
-                        NotaInfo(texto: bencina
-                                 ? "Cada barra es un viaje en km por litro (verde: mejor que el promedio · rojo: más de 15 % peor). El consumo es estimado desde el motor: los viajes cortos y con el motor frío rinden menos."
-                                 : "Cada barra es un viaje (verde: mejor que el promedio · rojo: más de 15 % peor). Los viajes muy cortos varían mucho: la batería informa en pasos de 25 Wh.")
-                            .font(.caption2).foregroundStyle(.secondary)
-                    }
-                }
+                ConsumoViajesChart(viajes: vs)
             }
         }
     }
@@ -137,6 +113,110 @@ struct ViajesAuto: View {
     }
 }
 
+// MARK: consumo por viaje (1.5.4, pedido del dueño: «estas dos gráficas son muy malas»)
+
+/// Un punto por viaje (tamaño = km; los extremos quedan pegados al borde) y la tendencia ponderada por km; el promedio como
+/// referencia. Tocar = el viaje. Eléctrico en kWh/100 km (menos es mejor), bencina en km/L (más es mejor).
+struct ConsumoViajesChart: View {
+    let viajes: [ViajeAuto]
+    var enTarjeta = true
+    @State private var sel: Date?
+
+    var body: some View {
+        if enTarjeta { Tarjeta(padding: 12) { contenido } } else { contenido }
+    }
+
+    private var contenido: some View {
+        let vs = Array(viajes.suffix(60))
+        let bencina = vs.last?.bencina ?? false
+        let unidad = bencina ? "km/L" : "kWh/100 km"
+        let km = vs.reduce(0) { $0 + $1.km }, en = vs.reduce(0) { $0 + $1.energia }
+        let prom = bencina ? (en > 0 ? km / en : 0) : (km > 0 ? 100 * en / km : 0)
+        let (lo, hi) = Self.dominio(vs.map(\.consumo), prom)
+        let tendencia = Self.tendenciaKm(vs, bencina: bencina)
+        let maxKm = max(vs.map(\.km).max() ?? 1, 1)
+        let elegido = sel.flatMap { s in vs.min { abs($0.inicio.timeIntervalSince(s)) < abs($1.inicio.timeIntervalSince(s)) } }
+        return VStack(alignment: .leading, spacing: 8) {
+            HStack(alignment: .firstTextBaseline) {
+                Text("Consumo por viaje").font(.subheadline.weight(.semibold))
+                Spacer()
+                Text("prom. \(Fmt.num(prom, 1)) \(unidad)").font(.caption).foregroundStyle(.secondary).monospacedDigit()
+            }
+            if let v = elegido {
+                HStack(spacing: 6) {
+                    Text(v.inicio.formatted(.dateTime.weekday(.abbreviated).day().month(.abbreviated).hour().minute()))
+                    Text("·")
+                    Text("\(Fmt.num(v.consumo, 1)) \(unidad)").fontWeight(.semibold)
+                    Text("· \(Fmt.num(v.km, 1)) km")
+                }
+                .font(.caption).foregroundStyle(.secondary).lineLimit(1).minimumScaleFactor(0.8)
+            } else {
+                Text("\(vs.count) viajes · \(Fmt.num(km, 0)) km").font(.caption).foregroundStyle(.secondary)
+            }
+            if vs.count >= 2 {
+                Chart {
+                    RuleMark(y: .value("prom", prom)).foregroundStyle(.secondary.opacity(0.6))
+                        .lineStyle(StrokeStyle(lineWidth: 1, dash: [4, 3]))
+                    ForEach(vs) { v in
+                        PointMark(x: .value("Fecha", v.inicio), y: .value(unidad, min(max(v.consumo, lo), hi)))
+                            .symbolSize(24 + 260 * sqrt(v.km / maxKm))
+                            // los cortos, tenues: varían mucho y pesan poco en la tendencia
+                            .foregroundStyle(Color.hogar("blue").opacity(elegido == v ? 0.95 : 0.12 + 0.5 * sqrt(v.km / maxKm)))
+                    }
+                    ForEach(tendencia) { p in
+                        LineMark(x: .value("Fecha", p.t), y: .value("Tendencia", p.v))
+                            .foregroundStyle(Color.hogar("blue")).lineStyle(StrokeStyle(lineWidth: 2.5, lineCap: .round))
+                            .interpolationMethod(.monotone)
+                    }
+                }
+                .chartYScale(domain: lo...hi)
+                .chartXAxis {
+                    AxisMarks(values: .stride(by: .day, count: Self.paso(vs))) { _ in
+                        AxisGridLine().foregroundStyle(.clear)
+                        AxisValueLabel(format: .dateTime.day().month(.abbreviated))
+                    }
+                }
+                .chartYAxis { AxisMarks(position: .trailing, values: .automatic(desiredCount: 4)) }
+                .chartXSelection(value: $sel)
+                .frame(height: 190)
+                NotaInfo(texto: bencina
+                         ? "Cada punto es un viaje (más grande y más marcado = más km) y la línea, el consumo de los últimos 150 km. Más km/L es mejor; los viajes cortos y con el motor frío rinden menos. Toca un punto para ver el viaje."
+                         : "Cada punto es un viaje (más grande y más marcado = más km) y la línea, el consumo de los últimos 150 km. Menos kWh/100 km es mejor; los viajes muy cortos varían mucho (la batería informa en pasos de 25 Wh). Toca un punto para ver el viaje.")
+                    .font(.caption2).foregroundStyle(.secondary)
+            }
+        }
+    }
+
+    /// Tendencia por distancia: cada punto es el consumo de los últimos `ventana` km recorridos (energía total ÷ km total), así
+    /// un viaje de 2 km casi no la mueve y uno de 160 km sí. Parte cuando ya se juntó la ventana completa.
+    static func tendenciaKm(_ vs: [ViajeAuto], bencina: Bool, ventana: Double = 150) -> [Casa.Punto] {
+        var out: [Casa.Punto] = []
+        for i in vs.indices {
+            var km = 0.0, en = 0.0, j = i
+            while j >= 0 && km < ventana { km += vs[j].km; en += vs[j].energia; j -= 1 }
+            guard km >= ventana * 0.8, en > 0 else { continue }
+            out.append(Casa.Punto(t: vs[i].inicio, v: bencina ? km / en : 100 * en / km))
+        }
+        return out
+    }
+
+    /// Eje acotado a lo real: percentiles 15–85 con aire, siempre incluyendo el promedio (los extremos se dibujan en el borde)
+    static func dominio(_ xs: [Double], _ prom: Double) -> (Double, Double) {
+        let o = xs.sorted()
+        guard o.count >= 3 else { return (max(0, (o.first ?? prom) * 0.8), (o.last ?? prom) * 1.2 + 1) }
+        let p = { (q: Double) in o[min(o.count - 1, max(0, Int((Double(o.count - 1) * q).rounded())))] }
+        let a = min(p(0.15), prom), b = max(p(0.85), prom)
+        let aire = max((b - a) * 0.2, 2)
+        return (max(0, (a - aire).rounded(.down)), (b + aire).rounded(.up))
+    }
+
+    /// días entre etiquetas del eje (≈ 4 etiquetas)
+    static func paso(_ vs: [ViajeAuto]) -> Int {
+        guard let a = vs.first?.inicio, let b = vs.last?.inicio else { return 7 }
+        return max(1, Int((b.timeIntervalSince(a) / 86400 / 4).rounded()))
+    }
+}
+
 // MARK: tendencia
 
 /// Promedio o acumulado de largo plazo: puntos (por viaje si es el consumo largo del auto; si no, el promedio de cada día)
@@ -160,14 +240,16 @@ struct TendenciaSensor: View {
         Tarjeta(padding: 12) {
             VStack(alignment: .leading, spacing: 8) {
                 HStack(alignment: .firstTextBaseline) {
-                    Text(porViaje ? "Tendencia (promedio de 10 viajes)" : "Tendencia (promedio de 7 días)").font(.subheadline.weight(.semibold))
+                    Text(porViaje ? "Tendencia" : "Tendencia (promedio de 7 días)").font(.subheadline.weight(.semibold))
                     Spacer()
                     if let u = ultimo, let h = hace30, abs(u - h) > 0.05 {
                         Text("\(u > h ? "▲" : "▼") \(Fmt.num(abs(u - h), 1)) en 30 días").font(.caption.weight(.semibold))
                             .foregroundStyle(.secondary)
                     }
                 }
-                if pts.count >= 2 {
+                if porViaje {
+                    ConsumoViajesChart(viajes: viajes, enTarjeta: false)
+                } else if pts.count >= 2 {
                     let vs = pts.map(\.v) + suave.map(\.v)
                     Chart {
                         ForEach(pts) { p in
@@ -180,8 +262,7 @@ struct TendenciaSensor: View {
                     }
                     .chartYScale(domain: DetalleEntidad.rango(vs, barras: false))
                     .frame(height: 200)
-                    NotaInfo(texto: porViaje ? "Cada punto es un viaje; la línea es el promedio de los últimos 10 (ponderado por km)."
-                                             : "Cada punto es el promedio de un día; la línea, el de 7 días.")
+                    NotaInfo(texto: "Cada punto es el promedio de un día; la línea, el de 7 días.")
                 } else if dias == nil && !porViaje {
                     ProgressView().frame(maxWidth: .infinity, minHeight: 200)
                 } else {

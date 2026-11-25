@@ -31,6 +31,7 @@ final class ViajesQA: XCTestCase {
         XCTAssertTrue(app.staticTexts["Últimos recorridos"].waitForExistence(timeout: 15), "\(auto): no abrió los recorridos")
         XCTAssertTrue(app.staticTexts[unidad].firstMatch.waitForExistence(timeout: 5), "\(auto): no muestra \(unidad)")
         sleep(2); foto(auto)
+        app.swipeUp(); sleep(2); foto("\(auto)-grafico")
         let listo = app.buttons["Listo"].firstMatch
         if listo.waitForExistence(timeout: 3) { listo.tap() } else { app.swipeDown(velocity: .fast) }
         sleep(1)
