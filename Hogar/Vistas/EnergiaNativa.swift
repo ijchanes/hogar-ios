@@ -726,6 +726,8 @@ struct SinMedirHoja: View {
                                 .font(.caption2).foregroundStyle(.secondary)
                         }
                     }
+                    // 1.9.0: qué hay adentro (piso, ráfagas, pistas, la base validada, qué medir primero)
+                    SinMedirDentro()
                     if !pendientes.isEmpty {
                         TituloGrupo(titulo: "Equipos sin medidor", icono: "mdi:power-plug-off-outline")
                         ForEach(pendientes, id: \.0.id) { cat, qs in

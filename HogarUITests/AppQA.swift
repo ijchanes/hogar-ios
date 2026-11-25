@@ -93,4 +93,31 @@ final class AppQA: XCTestCase {
             }
         }
     }
+
+    /// 1.9.0: Energía → Depto → «Sin medir» → qué hay adentro (cinco pantallas hacia abajo)
+    func testSinMedir() {
+        continueAfterFailure = true
+        XCUIDevice.shared.appearance = .dark
+        let env = ProcessInfo.processInfo.environment
+        let app = XCUIApplication()
+        app.launchEnvironment = ["HOGAR_LLAT": env["HOGAR_LLAT"] ?? "", "HOGAR_TAB": "energia"]
+        app.launchArguments = ["-sitio", sitio]
+        app.launch()
+        sleep(12)
+        if app.buttons["Depto"].firstMatch.waitForExistence(timeout: 10) { app.buttons["Depto"].firstMatch.tap(); sleep(3) }
+        let fila = app.staticTexts["Sin medir"].firstMatch
+        for _ in 0..<8 where !(fila.exists && fila.isHittable) {
+            app.coordinate(withNormalizedOffset: CGVector(dx: 0.025, dy: 0.8))
+                .press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.025, dy: 0.4)))
+            sleep(1)
+        }
+        guard fila.exists else { foto("sinmedir-no"); return }
+        fila.tap(); sleep(4)
+        for i in 0..<6 {
+            foto("sinmedir-\(i)")
+            app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.85))
+                .press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.2)))
+            sleep(2)
+        }
+    }
 }
