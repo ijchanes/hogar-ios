@@ -43,7 +43,9 @@ struct GraficoInteligente: View {
 
 struct ViajeAuto: Identifiable, Hashable {
     let inicio, fin: Date
-    let km, kwh, consumo: Double
+    /// `energia` = kWh (eléctrico) o litros (bencina, 1.5.3: viajes del Ford Edge); `consumo` = kWh/100 km o km/L
+    let km, energia, consumo: Double
+    let bencina: Bool
     var id: Date { inicio }
 }
 
@@ -51,8 +53,9 @@ struct ViajeAuto: Identifiable, Hashable {
     let n = { (d: [String: Any], k: String) in (d[k] as? NSNumber)?.doubleValue }
     return ((entidad.flatMap { casa.e($0)?.attrs["viajes"] } as? [Any]) ?? []).compactMap { x in
         guard let d = x as? [String: Any], let i = n(d, "inicio"), let f = n(d, "fin"), let km = n(d, "km"),
-              let k = n(d, "kwh"), let c = n(d, "consumo") else { return nil }
-        return ViajeAuto(inicio: Date(timeIntervalSince1970: i), fin: Date(timeIntervalSince1970: f), km: km, kwh: k, consumo: c)
+              let e = n(d, "kwh") ?? n(d, "litros"), let c = n(d, "consumo") else { return nil }
+        return ViajeAuto(inicio: Date(timeIntervalSince1970: i), fin: Date(timeIntervalSince1970: f), km: km, energia: e, consumo: c,
+                         bencina: d["litros"] != nil)
     }
 }
 
@@ -64,8 +67,11 @@ struct ViajesAuto: View {
     var body: some View {
         let vs = viajesDe(casa, auto?.viajes)
         let ult = Array(vs.suffix(20))
-        let km = ult.reduce(0) { $0 + $1.km }, kwh = ult.reduce(0) { $0 + $1.kwh }
-        let prom = km > 0 ? 100 * kwh / km : 0
+        let bencina = vs.last?.bencina ?? false
+        let km = ult.reduce(0) { $0 + $1.km }, en = ult.reduce(0) { $0 + $1.energia }
+        // eléctrico: kWh/100 km (menos es mejor) · bencina: km/L (más es mejor)
+        let prom = bencina ? (en > 0 ? km / en : 0) : (km > 0 ? 100 * en / km : 0)
+        let unidad = bencina ? "km/L" : "kWh/100 km"
         VStack(alignment: .leading, spacing: 12) {
             if vs.isEmpty {
                 Text("Todavía no hay viajes guardados.").font(.footnote).foregroundStyle(.secondary)
@@ -81,20 +87,22 @@ struct ViajesAuto: View {
                         HStack {
                             Text("Últimos \(ult.count) viajes").font(.subheadline.weight(.semibold))
                             Spacer()
-                            Text("prom. \(Fmt.num(prom, 1)) kWh/100 km · \(Fmt.num(km, 0)) km").font(.caption).foregroundStyle(.secondary)
+                            Text("prom. \(Fmt.num(prom, 1)) \(unidad) · \(Fmt.num(km, 0)) km").font(.caption).foregroundStyle(.secondary)
                         }
                         Chart {
                             // una barra por viaje, todas del mismo ancho (por fecha salían como palitos)
                             ForEach(Array(ult.enumerated()), id: \.offset) { i, v in
-                                BarMark(x: .value("viaje", String(i)), y: .value("kWh/100 km", v.consumo))
-                                    .foregroundStyle(color(v.consumo, prom)).cornerRadius(3)
+                                BarMark(x: .value("viaje", String(i)), y: .value(unidad, v.consumo))
+                                    .foregroundStyle(color(v.consumo, prom, bencina: bencina)).cornerRadius(3)
                             }
                             RuleMark(y: .value("prom", prom)).foregroundStyle(.secondary)
                                 .lineStyle(StrokeStyle(lineWidth: 1, dash: [4, 3]))
                         }
                         .chartXAxis(.hidden)
                         .frame(height: 150)
-                        NotaInfo(texto: "Cada barra es un viaje (verde: mejor que el promedio · rojo: más de 15 % peor). Los viajes muy cortos varían mucho: la batería informa en pasos de 25 Wh.")
+                        NotaInfo(texto: bencina
+                                 ? "Cada barra es un viaje en km por litro (verde: mejor que el promedio · rojo: más de 15 % peor). El consumo es estimado desde el motor: los viajes cortos y con el motor frío rinden menos."
+                                 : "Cada barra es un viaje (verde: mejor que el promedio · rojo: más de 15 % peor). Los viajes muy cortos varían mucho: la batería informa en pasos de 25 Wh.")
                             .font(.caption2).foregroundStyle(.secondary)
                     }
                 }
@@ -102,8 +110,9 @@ struct ViajesAuto: View {
         }
     }
 
-    private func color(_ c: Double, _ prom: Double) -> Color {
+    private func color(_ c: Double, _ prom: Double, bencina: Bool = false) -> Color {
         guard prom > 0 else { return .hogar("blue") }
+        if bencina { return c >= prom * 1.05 ? .hogar("green") : c >= prom * 0.85 ? .hogar("amber") : .hogar("red") }
         return c <= prom * 0.95 ? .hogar("green") : c <= prom * 1.15 ? .hogar("amber") : .hogar("red")
     }
 
@@ -111,10 +120,10 @@ struct ViajesAuto: View {
         VStack(alignment: .leading, spacing: 4) {
             Text(v.inicio.formatted(.dateTime.weekday(.abbreviated).day().hour().minute())).font(.caption).foregroundStyle(.secondary)
             HStack(alignment: .firstTextBaseline, spacing: 2) {
-                Text(Fmt.num(v.consumo, 1)).font(.title3.bold()).foregroundStyle(color(v.consumo, prom))
-                Text("kWh/100").font(.caption2).foregroundStyle(.secondary)
+                Text(Fmt.num(v.consumo, 1)).font(.title3.bold()).foregroundStyle(color(v.consumo, prom, bencina: v.bencina))
+                Text(v.bencina ? "km/L" : "kWh/100").font(.caption2).foregroundStyle(.secondary)
             }
-            Text("\(Fmt.num(v.km, 1)) km · \(Fmt.num(v.kwh, 1)) kWh").font(.caption).foregroundStyle(.secondary)
+            Text("\(Fmt.num(v.km, 1)) km · \(Fmt.num(v.energia, v.bencina ? 2 : 1)) \(v.bencina ? "L" : "kWh")").font(.caption).foregroundStyle(.secondary)
             Text(duracion(v)).font(.caption2).foregroundStyle(.tertiary)
         }
         .padding(10).frame(width: 128, alignment: .leading)

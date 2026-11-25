@@ -28,6 +28,11 @@ de verdad, no un envoltorio web). Distribución: Apple Developer Program → ins
   y sus controles por dominio; las fichas con `hogar_detalle` abren sus pestañas del web
 - Inicio nativo: saludo, fecha, familia (foto, en casa o fuera y desde cuándo), clima con pronóstico de 5 días
 
+## v1.5.3 (2026-11-24) — Viajes del Edge
+- El **Ford Edge** ya guarda sus viajes (km/L, verde = mejor que el promedio) en «Consumo del viaje», como el Q6. Se cargaron
+  la ida y la vuelta del 24-nov.
+- Un viaje aparece en la lista cuando el auto lleva 10 min estacionado (antes, recién al empezar el siguiente).
+
 ## v1.5.2 (2026-11-24) — Sin Plantas
 - Se retiró la sección **Plantas** (vista, ficha del Inicio, riegos, botones en los avisos y categoría en Dispositivos): sus
   sensores vivían en los Homey, que quedaron apagados.
