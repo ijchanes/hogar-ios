@@ -414,22 +414,27 @@ struct AutoDetalle: View {
         return bateriaElegidas.isEmpty ? "" : bateriaElegidas + ",odometro,exterior"
     }
 
-    private func seccionAuto(_ s: Manifiesto.SeccionAuto, _ fs: [Manifiesto.FichaBateria]) -> some View {
-        // 1.0.2 (QA del dueño): en su recuadro, con el encabezado de toda la app y fichas de dato (cifra arriba, ícono en
-        // círculo, 2 por fila) en vez de la lista estilo Ajustes
-        VStack(alignment: .leading, spacing: 10) {
-            EncabezadoSeccion(titulo: s.titulo, icono: s.icono)
-            GrillaFichas {
-                ForEach(fs) { f in
-                    let d = datos(f)
-                    Button { nav.entidad = d.id } label: {
-                        Ficha(icono: f.icono, valor: d.valor ?? "–", etiqueta: f.fila ?? f.etiqueta, color: d.color)
+    /// 1.6.0: cada sección en su tarjeta con encabezado teñido y fichas iguales teñidas (hasta 3 por fila; una sola, ancha).
+    /// «Viaje» lleva antes la tarjeta de consumo aprobada en la 1.5.5
+    @ViewBuilder private func seccionAuto(_ s: Manifiesto.SeccionAuto, _ fs: [Manifiesto.FichaBateria]) -> some View {
+        let c = fs.first.map { datos($0).color } ?? .hogar("blue")
+        if s.id == "viaje", case let vs = viajesDe(casa, a.viajes), !vs.isEmpty {
+            ConsumoViajesChart(viajes: vs)
+        }
+        Tarjeta(padding: 14) {
+            VStack(alignment: .leading, spacing: 12) {
+                EncabezadoTenido(icono: s.icono, titulo: s.titulo, color: c)
+                GrillaTenida(cuantas: fs.count) {
+                    ForEach(fs) { f in
+                        let d = datos(f)
+                        Button { nav.entidad = d.id } label: {
+                            FichaTenida(icono: f.icono, valor: d.valor ?? "–", etiqueta: f.fila ?? f.etiqueta, color: d.color, ancha: fs.count == 1)
+                        }
+                        .buttonStyle(.tocable)
                     }
-                    .buttonStyle(.tocable)
                 }
             }
         }
-        .grupo()
     }
 
     /// Fila estilo Ajustes/Salud: ícono en cuadro de color, nombre (+ segunda línea), valor y chevron; tocar = su gráfico
@@ -507,34 +512,56 @@ struct AutoDetalle: View {
         return ficha(f.tipo == "rango" ? (f.ent2 ?? f.ent) : f.ent, f.icono, valor, etiqueta, color)
     }
 
+    /// 1.6.0: lenguaje de Clima sobre la tarjeta oscura del auto — nombre con píldoras de estado y ubicación, la foto, la cifra
+    /// grande del nivel con la autonomía en una cápsula teñida y la barra con la marca de la alerta
     private func cabecera(_ a: Manifiesto.Auto, _ l: LecturaAuto) -> some View {
-        VStack(spacing: 10) {
-            HStack(alignment: .firstTextBaseline) {
-                VStack(alignment: .leading, spacing: 4) {
-                    // 2026-11-01: los anillos sobre el nombre; 2026-11-13: el óvalo de Ford en el Edge, de la misma altura, así al
-                    // cambiar de auto el encabezado no se mueve
+        let gas = a.tipo == "gasolina"
+        let tinte = gas ? Color.hogar("orange") : Color.hogar("green")
+        let ub = casa.e(a.ubicacion).flatMap { $0.disponible ? $0 : nil }
+        return VStack(spacing: 12) {
+            HStack(alignment: .center) {
+                VStack(alignment: .leading, spacing: 7) {
+                    // 2026-11-01: los anillos sobre el nombre; 2026-11-13: el óvalo de Ford en el Edge, de la misma altura
                     NombreAuto(a: a, fuente: .title2)
                     HStack(spacing: 6) {
-                        Circle().fill(l.estado.color).frame(width: 8, height: 8).shadow(color: l.estado.color, radius: 4)
-                        Text(l.estado.texto).font(.subheadline).foregroundStyle(.white.opacity(0.7))
+                        Pildora(texto: l.estado.texto, color: l.estado.color, icono: "bolt.fill", activo: l.cargando)
+                        if let u = ub {
+                            Pildora(texto: u.estado == "home" ? "En casa" : u.estado == "not_home" ? "Fuera de casa" : u.estado,
+                                    color: .hogar(u.estado == "home" ? "blue" : "purple"))
+                        }
                     }
                 }
                 Spacer()
-                if let u = casa.e(a.ubicacion), u.disponible {
-                    Text(u.estado == "home" ? "En casa" : u.estado == "not_home" ? "Fuera de casa" : u.estado)
-                        .font(.subheadline).foregroundStyle(.white.opacity(0.7))
-                }
             }
             FotoAuto(ruta: a.foto).frame(maxWidth: 520).padding(.horizontal, -6)
-            HStack(alignment: .firstTextBaseline, spacing: 28) {
-                Button { nav.entidad = a.carga } label: { grande(l.carga, "%") }.buttonStyle(.tocable)
-                Button { nav.entidad = a.autonomia } label: { grande(l.km, "km") }.buttonStyle(.tocable)
+            HStack(alignment: .bottom) {
+                Button { nav.entidad = a.carga } label: {
+                    VStack(alignment: .leading, spacing: 0) {
+                        Text(gas ? "Combustible" : "Batería").font(.caption).foregroundStyle(.white.opacity(0.6))
+                        HStack(alignment: .firstTextBaseline, spacing: 3) {
+                            Text(l.carga.map { Fmt.num($0) } ?? "–").font(.system(size: 56, weight: .bold, design: .rounded)).monospacedDigit()
+                            Text("%").font(.title3.weight(.semibold)).foregroundStyle(.white.opacity(0.6))
+                        }
+                    }
+                }
+                .buttonStyle(.tocable)
+                Spacer()
+                Button { nav.entidad = a.autonomia } label: {
+                    VStack(alignment: .trailing, spacing: 4) {
+                        Text("Autonomía").font(.caption).foregroundStyle(.white.opacity(0.6))
+                        Text(l.km.map { "\(Fmt.num($0)) km" } ?? "–").font(.title3.bold()).monospacedDigit().foregroundStyle(tinte)
+                            .padding(.horizontal, 14).padding(.vertical, 6)
+                            .background(tinte.opacity(0.18), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                    }
+                    .padding(.bottom, 8)
+                }
+                .buttonStyle(.tocable)
             }
-            BarraCarga(fraccion: (l.carga ?? 0) / 100, color: l.colorCarga, animada: l.cargando).frame(height: 6).padding(.horizontal, 20)
-            Text(a.tipo == "gasolina" ? "% de combustible · autonomía según tu consumo"
+            BarraNivelAuto(fraccion: (l.carga ?? 0) / 100, color: l.colorCarga, umbral: a.alerta.map { $0.bajo / 100 })
+            Text(gas ? "% de combustible · autonomía según tu consumo · la marca es la alerta"
                  : l.estimada ? "Estimado con lo que entregó el wallbox desde la última lectura"
-                            : "% estimado con la energía, calibrado con el MMI")
-                .font(.caption2).foregroundStyle(.white.opacity(0.45))
+                            : "% estimado con la energía, calibrado con el MMI · la marca es la alerta")
+                .font(.caption2).foregroundStyle(.white.opacity(0.45)).frame(maxWidth: .infinity, alignment: .leading)
         }
         .foregroundStyle(.white)
         .padding(18)
@@ -603,9 +630,8 @@ struct MapaRecorridos: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            EncabezadoSeccion(titulo: "Recorridos", icono: "mdi:map-outline") {
-                SelectorVidrio(opciones: rangos.indices.map { ($0, rangos[$0].0) }, seleccion: $rango).fixedSize()
-            }
+            EncabezadoTenido(icono: "mdi:map-outline", titulo: "Recorridos", subtitulo: "Por donde anduvo el auto", color: .hogar("blue"))
+            SelectorVidrio(opciones: rangos.indices.map { ($0, rangos[$0].0) }, seleccion: $rango)
             Map(position: $posicion) {
                 ForEach(tramos.indices, id: \.self) { i in
                     MapPolyline(coordinates: tramos[i]).stroke(.blue.opacity(0.25), lineWidth: 9)
@@ -627,13 +653,13 @@ struct MapaRecorridos: View {
             .environment(\.colorScheme, .dark)
             .frame(height: 300)
             .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
-            HStack(spacing: 22) {
-                VStack(alignment: .leading) { Text("\(Fmt.num(km, km < 10 ? 1 : 0)) km").font(.headline); Text("recorridos").font(.caption).foregroundStyle(.secondary) }
-                VStack(alignment: .leading) { Text("\(viajes)").font(.headline); Text(viajes == 1 ? "viaje" : "viajes").font(.caption).foregroundStyle(.secondary) }
+            HStack(spacing: 8) {
+                FichaTenida(icono: "mdi:road-variant", valor: "\(Fmt.num(km, km < 10 ? 1 : 0)) km", etiqueta: "Recorridos", color: .hogar("purple"), ancha: true)
+                FichaTenida(icono: "mdi:map-marker-path", valor: "\(viajes)", etiqueta: viajes == 1 ? "Viaje" : "Viajes", color: .hogar("blue"), ancha: true)
             }
-            .padding(.horizontal, 4)
         }
-        .grupo()
+        .padding(14)
+        .background(Color(uiColor: .secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 20, style: .continuous))
         .task(id: rango) { await cargar() }
     }
 
@@ -702,37 +728,53 @@ struct GraficoAuto: View {
     private let rangos: [(String, Double)] = [("Hoy", 24), ("Semana", 168), ("Mes", 720)]
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            EncabezadoSeccion(titulo: series.first?.1 == "Combustible" ? "Combustible" : "Batería", icono: "mdi:chart-line") {
-                SelectorVidrio(opciones: rangos.indices.map { ($0, rangos[$0].0) }, seleccion: $rango).fixedSize()
-            }
-            ForEach(series.indices, id: \.self) { i in
-                let s = series[i]
-                VStack(alignment: .leading, spacing: 4) {
-                    HStack(alignment: .firstTextBaseline) {
-                        Text(s.nombre).font(.subheadline).foregroundStyle(.secondary)
-                        Spacer()
-                        Text("\(Fmt.num(casa.e(s.id)?.numero)) \(s.unidad)").font(.title3.weight(.light))
-                    }
+        let gas = series.first?.1 == "Combustible"
+        Tarjeta(padding: 14) {
+            VStack(alignment: .leading, spacing: 14) {
+                EncabezadoTenido(icono: "mdi:chart-line", titulo: gas ? "Combustible" : "Batería", subtitulo: "Nivel y autonomía",
+                                 color: gas ? .hogar("orange") : .hogar("green"))
+                SelectorVidrio(opciones: rangos.indices.map { ($0, rangos[$0].0) }, seleccion: $rango)
+                ForEach(series.indices, id: \.self) { i in
+                    let s = series[i]
                     let pts = datos[s.id ?? ""] ?? []
-                    if pts.count < 2 {
-                        Text("Sin datos en este período todavía").font(.caption).foregroundStyle(.secondary)
-                            .frame(maxWidth: .infinity, minHeight: 90)
-                    } else {
-                        Chart(pts) { p in
-                            AreaMark(x: .value("t", p.t), y: .value(s.nombre, p.v))
-                                .interpolationMethod(.stepEnd)
-                                .foregroundStyle(LinearGradient(colors: [s.color.opacity(0.35), s.color.opacity(0)], startPoint: .top, endPoint: .bottom))
-                            LineMark(x: .value("t", p.t), y: .value(s.nombre, p.v))
-                                .interpolationMethod(.stepEnd).foregroundStyle(s.color)
+                    let tope = s.unidad == "%" ? 100.0 : max((pts.map(\.v).max() ?? 0) * 1.15, 50)
+                    VStack(alignment: .leading, spacing: 6) {
+                        HStack(alignment: .firstTextBaseline, spacing: 4) {
+                            Text(s.nombre).font(.subheadline).foregroundStyle(.secondary)
+                            Spacer()
+                            Text(Fmt.num(casa.e(s.id)?.numero)).font(.title2.bold()).monospacedDigit()
+                            Text(s.unidad).font(.subheadline).foregroundStyle(.secondary)
                         }
-                        .chartYScale(domain: .automatic(includesZero: false))
-                        .frame(height: 110)
+                        if pts.count < 2 {
+                            Text("Sin datos en este período todavía").font(.caption).foregroundStyle(.secondary)
+                                .frame(maxWidth: .infinity, minHeight: 90)
+                        } else {
+                            Chart(pts) { p in
+                                AreaMark(x: .value("t", p.t), yStart: .value("0", 0), yEnd: .value(s.nombre, p.v))
+                                    .interpolationMethod(.stepEnd)
+                                    .foregroundStyle(LinearGradient(colors: [s.color.opacity(0.35), s.color.opacity(0.03)], startPoint: .top, endPoint: .bottom))
+                                LineMark(x: .value("t", p.t), y: .value(s.nombre, p.v))
+                                    .interpolationMethod(.stepEnd).foregroundStyle(s.color)
+                                    .lineStyle(StrokeStyle(lineWidth: 2.5, lineCap: .round, lineJoin: .round))
+                            }
+                            .chartYScale(domain: 0...tope)
+                            .chartYAxis {
+                                AxisMarks(position: .trailing, values: .automatic(desiredCount: 3)) { _ in
+                                    AxisGridLine(stroke: StrokeStyle(lineWidth: 0.5)).foregroundStyle(Color.secondary.opacity(0.2))
+                                    AxisValueLabel().foregroundStyle(Color.secondary)
+                                }
+                            }
+                            .chartXAxis {
+                                AxisMarks(values: .automatic(desiredCount: 4)) { _ in
+                                    AxisValueLabel().foregroundStyle(Color.secondary)
+                                }
+                            }
+                            .frame(height: 110)
+                        }
                     }
                 }
             }
         }
-        .grupo()
         .task(id: rango) { await cargar() }
     }
 
