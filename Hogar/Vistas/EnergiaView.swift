@@ -321,7 +321,10 @@ struct EnergiaTab: View {
     @State private var datos = ConsumosDatos()
 
     var body: some View {
-        let ps = [("energia", "Depto"), ("consumos", "Consumos")] + VistaGenerica.energiaPlus
+        // 1.8.1 (pedido del dueño: «por orden natural Depto, Wallbox, Total, Consumos»), Infra al final
+        let orden = ["energia", "energia-plus-wallbox", "energia-plus", "consumos", "energia-plus-infra"]
+        let ps = ([("energia", "Depto"), ("consumos", "Consumos")] + VistaGenerica.energiaPlus)
+            .sorted { (orden.firstIndex(of: $0.0) ?? 99) < (orden.firstIndex(of: $1.0) ?? 99) }
         let nativo = casa.manifiesto?.energia2 != nil && casa.manifiesto?.consumos != nil
         let hay = ps.filter { p in
             switch p.0 {
@@ -339,7 +342,9 @@ struct EnergiaTab: View {
                 ScrollView {
                     VStack(alignment: .leading, spacing: 12) {
                         if let selector { selector }
-                        SelectorVidrio(opciones: Lapso.opciones, seleccion: $lapso).padding(.horizontal, 40)
+                        // 1.8.1 (pedido del dueño: «quedó algo grande»): compacto y centrado, subordinado a las pestañas
+                        SelectorVidrio(opciones: Lapso.opciones, seleccion: $lapso, compacto: true)
+                            .frame(width: 186).frame(maxWidth: .infinity)
                         switch actual {
                         case "consumos": ConsumosView(compartidos: datos)
                         case "energia-plus": TotalVista(datos: datos)

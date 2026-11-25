@@ -647,6 +647,8 @@ enum NombreRango {
 struct SelectorVidrio<T: Hashable>: View {
     let opciones: [(T, String)]   // (tag, texto)
     @Binding var seleccion: T
+    /// secundario (Día · Mes · Año bajo las pestañas): letra y alto menores
+    var compacto = false
     @Namespace private var ns
 
     var body: some View {
@@ -658,10 +660,10 @@ struct SelectorVidrio<T: Hashable>: View {
                 } label: {
                     // mismo tamaño en todas (con 5 pestañas la letra baja un punto: «Consumos» se achicaba sola)
                     Text(op.1)
-                        .font((opciones.count >= 5 ? Font.footnote : Font.subheadline).weight(.semibold))
+                        .font((compacto ? Font.caption : opciones.count >= 5 ? Font.footnote : Font.subheadline).weight(.semibold))
                         .foregroundStyle(on ? Color.primary : Color.secondary)
                         .lineLimit(1).minimumScaleFactor(opciones.count >= 5 ? 0.8 : 0.9)
-                        .padding(.vertical, 9).padding(.horizontal, opciones.count >= 5 ? 1 : 10)
+                        .padding(.vertical, compacto ? 5 : 9).padding(.horizontal, opciones.count >= 5 || compacto ? 1 : 10)
                         .frame(maxWidth: .infinity)
                         .background {
                             if on { Self.pastilla.matchedGeometryEffect(id: "sel", in: ns) }
@@ -673,7 +675,7 @@ struct SelectorVidrio<T: Hashable>: View {
                 .accessibilityAddTraits(on ? .isSelected : [])
             }
         }
-        .padding(4)
+        .padding(compacto ? 3 : 4)
         Group {
             if #available(iOS 26.0, *) {
                 GlassEffectContainer { fila.glassEffect(.regular, in: Capsule()) }

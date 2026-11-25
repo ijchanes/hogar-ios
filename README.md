@@ -28,6 +28,10 @@ de verdad, no un envoltorio web). Distribución: Apple Developer Program → ins
   y sus controles por dominio; las fichas con `hogar_detalle` abren sus pestañas del web
 - Inicio nativo: saludo, fecha, familia (foto, en casa o fuera y desde cuándo), clima con pronóstico de 5 días
 
+## v1.8.1 (2026-11-25) — Energía en orden natural
+- Las pestañas de Energía van en orden natural: Depto, Wallbox, Total, Consumos (Infra al final).
+- El selector Día · Mes · Año es más compacto y queda centrado bajo las pestañas.
+
 ## v1.8.0 (2026-11-25) — Día · Mes · Año en toda Energía
 - **Selector Día · Mes · Año** bajo las pestañas de Energía, el mismo para las cinco (se recuerda).
 - Cada pestaña abre con la cifra del periodo, la comparación con el anterior a la misma altura (ayer a esta hora, mes
