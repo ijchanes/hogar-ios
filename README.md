@@ -28,6 +28,10 @@ de verdad, no un envoltorio web). Distribución: Apple Developer Program → ins
   y sus controles por dominio; las fichas con `hogar_detalle` abren sus pestañas del web
 - Inicio nativo: saludo, fecha, familia (foto, en casa o fuera y desde cuándo), clima con pronóstico de 5 días
 
+## v1.7.1 (2026-11-25) — Gráficos con el mismo estilo
+- Gráficos de Energía, Homelab, Habitaciones y Wallbox con el estilo aprobado: línea gruesa con área degradada,
+  barras redondeadas, eje a la derecha con grilla tenue y encabezado con ícono teñido (el total en una cápsula).
+
 ## v1.7.0 (2026-11-25) — Un mismo lenguaje en toda la app
 - **Toda la app con el diseño de Clima y Auto:** las fichas de dato van teñidas con su color (Inicio, Energía, Clima,
   Homelab, Seguridad, Wallbox, Dispositivos, Docker) y los encabezados de sección llevan el ícono en un círculo teñido.
