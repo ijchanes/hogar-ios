@@ -10,7 +10,7 @@ enum Idioma {
     static let luz = Color(red: 1, green: 0.84, blue: 0.04)
     static let gas = Color(red: 1, green: 0.48, blue: 0.27)
     static let agua = Color(red: 0.31, green: 0.76, blue: 0.97)
-    static let auto = Color.hogar("#A39BD1")   // 1.2.2: lavanda suave (el rosado #FF2D92 «quema la vista»)
+    static let auto = Color(red: 0.58, green: 0.50, blue: 0.98)   // 1.7.2: violeta con carácter (el lavanda #A39BD1 se veía «un solo lápiz»; el rosado #FF2D92 «quema la vista»)
     static let infra = Color.hogar("#30D158")
     static let sinMedir = Color(red: 0.42, green: 0.42, blue: 0.44)
     static func pct(_ v: Double, _ tot: Double) -> String {
@@ -79,6 +79,9 @@ struct FilaDato: View {
     var nota: String? = nil
     var fraccion: Double? = nil
     var serie: [Double]? = nil
+    /// 1.7.2: perfil de una carga, una columna por hora contra `perfilMax` (kWh por hora del cargador): duración y potencia a la vista
+    var perfil: [Double]? = nil
+    var perfilMax: Double = 7.4
     var flecha = false
     var body: some View {
         Tarjeta(padding: 14) {
@@ -104,11 +107,25 @@ struct FilaDato: View {
                     GeometryReader { g in
                         ZStack(alignment: .leading) {
                             Capsule().fill(color.opacity(0.15))
-                            Capsule().fill(color).frame(width: max(4, g.size.width * CGFloat(min(1, max(0, fraccion)))))
+                            Capsule().fill(LinearGradient(colors: [color.opacity(0.6), color], startPoint: .leading, endPoint: .trailing))
+                                .frame(width: max(4, g.size.width * CGFloat(min(1, max(0, fraccion)))))
                         }
                     }.frame(height: 6)
                 }
                 if let serie { SerieDias(valores: serie, color: color) }
+                if let perfil, !perfil.isEmpty {
+                    HStack(alignment: .bottom, spacing: 3) {
+                        ForEach(perfil.indices, id: \.self) { i in
+                            UnevenRoundedRectangle(topLeadingRadius: 3, topTrailingRadius: 3)
+                                .fill(LinearGradient(colors: [color.opacity(0.45), color], startPoint: .bottom, endPoint: .top))
+                                .frame(width: 14, height: max(3, 30 * CGFloat(min(1, perfil[i] / max(perfilMax, 0.1)))))
+                        }
+                        Spacer(minLength: 0)
+                    }
+                    .frame(height: 30, alignment: .bottom)
+                    .padding(.horizontal, 2)
+                    .background(alignment: .bottom) { Rectangle().fill(color.opacity(0.18)).frame(height: 1) }
+                }
             }
         }
     }
@@ -118,9 +135,14 @@ struct FilaDato: View {
 struct TituloGrupo: View {
     let titulo: String
     var icono: String? = nil
+    /// 1.7.2: con color, el ícono va en su círculo teñido (lenguaje aprobado)
+    var color: Color? = nil
     var body: some View {
-        HStack(spacing: 6) {
-            if let icono { Icono(nombre: icono, tam: 15).foregroundStyle(.secondary) }
+        HStack(spacing: 8) {
+            if let icono {
+                let c = color ?? Color.deIcono(icono)
+                Icono(nombre: icono, tam: 14).foregroundStyle(c).frame(width: 28, height: 28).background(c.opacity(0.16), in: Circle())
+            }
             Text(titulo).font(.title3.weight(.semibold))
             Spacer()
         }
@@ -473,10 +495,10 @@ struct WallboxVista: View {
             .alTocar { if !ses.isEmpty { todas = true } }
             if let wb = casa.manifiesto?.ahora?.wallbox { ControlCarga(wb: wb) }
             if !ses.isEmpty {
-                TituloGrupo(titulo: "Últimas cargas", icono: "mdi:ev-station")
+                TituloGrupo(titulo: "Últimas cargas", icono: "mdi:ev-station", color: Idioma.auto)
                 let mx = ses.prefix(6).map(\.clp).max() ?? 1
                 ForEach(ses.prefix(6)) { s in
-                    Button { sesion = s } label: { Self.fila(s, mx) }.buttonStyle(.tocable)
+                    Button { sesion = s } label: { Self.fila(s, mx, datos) }.buttonStyle(.tocable)
                 }
                 if ses.count > 6 {
                     Button { todas = true } label: {
@@ -485,7 +507,7 @@ struct WallboxVista: View {
                     }.buttonStyle(.tocable)
                 }
             }
-            TituloGrupo(titulo: "Cargador en vivo", icono: "mdi:flash")
+            TituloGrupo(titulo: "Cargador en vivo", icono: "mdi:flash", color: .hogar("amber"))
             WallboxPanel()
         }
         .sheet(item: $sesion) { s in
@@ -498,10 +520,12 @@ struct WallboxVista: View {
         }
     }
 
-    static func fila(_ s: Sesion, _ mx: Double) -> some View {
-        FilaDato(icono: "mdi:ev-station", color: Idioma.auto, titulo: fecha.string(from: s.id),
-                 sub: "\(Fmt.num(s.kwh, 1)) kWh · \(Fmt.num(s.fin.timeIntervalSince(s.id) / 3600, 0)) h",
-                 valor: pesosCL(s.clp), nota: s.kwh > 0 ? "$\(Fmt.num(s.clp / s.kwh, 0))/kWh" : nil, fraccion: s.clp / max(mx, 1), flecha: true)
+    static func fila(_ s: Sesion, _ mx: Double, _ datos: ConsumosDatos) -> some View {
+        let horas = stride(from: s.id, to: s.fin, by: 3600).map { datos.wallboxKwh[$0] ?? 0 }
+        return FilaDato(icono: "mdi:ev-station", color: Idioma.auto, titulo: fecha.string(from: s.id),
+                        sub: "\(Fmt.num(s.kwh, 1)) kWh · \(Fmt.num(s.fin.timeIntervalSince(s.id) / 3600, 0)) h",
+                        valor: pesosCL(s.clp), nota: s.kwh > 0 ? "$\(Fmt.num(s.clp / s.kwh, 0))/kWh" : nil,
+                        perfil: horas, perfilMax: max(7.4, horas.max() ?? 0), flecha: true)
     }
 }
 
@@ -524,7 +548,7 @@ struct TodasCargasHoja: View {
                     }
                 }
                 ForEach(sesiones) { s in
-                    Button { sesion = s } label: { WallboxVista.fila(s, mx) }.buttonStyle(.tocable)
+                    Button { sesion = s } label: { WallboxVista.fila(s, mx, datos) }.buttonStyle(.tocable)
                 }
             }
             .padding(16)

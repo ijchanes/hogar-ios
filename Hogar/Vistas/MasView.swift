@@ -876,15 +876,25 @@ struct WallboxPanel: View {
                 if let est = casa.e(wb.estado) {
                     Text("Estado: \(Self.estados[est.estado] ?? est.estado)").font(.footnote).foregroundStyle(.secondary)
                 }
-                GraficoSensor(titulo: "Potencia 6 h", entidad: wb.p, unidad: "W", color: .hogar("green"), horas: 6, desdeCero: true)
+                GraficoSensor(titulo: "Potencia 6 h", entidad: wb.p, unidad: "W", color: Idioma.auto, horas: 6, desdeCero: true, icono: "mdi:flash")
                 if let k = wb.kwh {
                     Tarjeta {
-                        VStack(alignment: .leading, spacing: 8) {
-                            Text("kWh por día (14 d)").font(.subheadline.weight(.semibold))
+                        VStack(alignment: .leading, spacing: 10) {
+                            // 1.7.2: lenguaje aprobado (encabezado teñido, total en cápsula, eje a la derecha y grilla tenue)
+                            EncabezadoTenido(icono: "mdi:chart-bar", titulo: "kWh por día", subtitulo: "Últimos 14 días", color: Idioma.auto) {
+                                if let dias {
+                                    Text(Fmt.kwh(dias.map(\.v).reduce(0, +))).font(.subheadline.bold()).monospacedDigit().foregroundStyle(Idioma.auto)
+                                        .padding(.horizontal, 10).padding(.vertical, 4)
+                                        .background(Idioma.auto.opacity(0.15), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                                }
+                            }
                             if let dias {
-                                Chart(dias) { BarMark(x: .value("Día", $0.t, unit: .day), y: .value("kWh", $0.v)).foregroundStyle(Color.hogar("green").gradient).cornerRadius(4) }
+                                Chart(dias) { BarMark(x: .value("Día", $0.t, unit: .day), y: .value("kWh", $0.v))
+                                    .foregroundStyle(LinearGradient(colors: [Idioma.auto.opacity(0.55), Idioma.auto], startPoint: .bottom, endPoint: .top)).cornerRadius(4) }
+                                    .chartXAxis { AxisMarks(values: .stride(by: .day, count: 3)) { _ in AxisValueLabel(format: .dateTime.day().month(.abbreviated)).foregroundStyle(Color.secondary) } }
+                                    .chartYAxis { AxisMarks(position: .trailing, values: .automatic(desiredCount: 4)) { _ in
+                                        AxisGridLine(stroke: StrokeStyle(lineWidth: 0.5)).foregroundStyle(.secondary.opacity(0.2)); AxisValueLabel().foregroundStyle(Color.secondary) } }
                                     .frame(height: 160)
-                                Text("Total: \(Fmt.kwh(dias.map(\.v).reduce(0, +)))").font(.caption).foregroundStyle(.secondary)
                             } else { ProgressView().frame(maxWidth: .infinity, minHeight: 160) }
                         }
                     }

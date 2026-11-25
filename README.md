@@ -28,6 +28,12 @@ de verdad, no un envoltorio web). Distribución: Apple Developer Program → ins
   y sus controles por dominio; las fichas con `hogar_detalle` abren sus pestañas del web
 - Inicio nativo: saludo, fecha, familia (foto, en casa o fuera y desde cuándo), clima con pronóstico de 5 días
 
+## v1.7.2 (2026-11-25) — Wallbox con intención
+- **Wallbox** en un violeta con más carácter y degradados; cada carga muestra su **perfil hora a hora** (cuánto duró y a
+  qué potencia) en vez de una barra plana.
+- Potencia y kWh por día del cargador con el estilo aprobado (encabezado teñido, total en cápsula, grilla tenue).
+- Títulos de grupo de Energía con el ícono en su círculo teñido.
+
 ## v1.7.1 (2026-11-25) — Gráficos con el mismo estilo
 - Gráficos de Energía, Homelab, Habitaciones y Wallbox con el estilo aprobado: línea gruesa con área degradada,
   barras redondeadas, eje a la derecha con grilla tenue y encabezado con ícono teñido (el total en una cápsula).

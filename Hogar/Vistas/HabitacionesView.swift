@@ -1082,16 +1082,14 @@ struct GraficoSensor: View {
     let color: Color
     var horas = 24
     var desdeCero = false
+    var icono = "mdi:chart-line"
     @State private var puntos: [Casa.Punto]?
 
     var body: some View {
         Tarjeta {
-            VStack(alignment: .leading, spacing: 8) {
-                // 1.0.2: el rango fuera del título («Potencia 6 h» → «Potencia · 6 horas»), como los gráficos del modelo
-                HStack(alignment: .firstTextBaseline, spacing: 6) {
-                    Text(NombreRango.separar(titulo).0).font(.subheadline.weight(.semibold))
-                    if let r = NombreRango.separar(titulo).1 { Text(r).font(.caption).foregroundStyle(.secondary) }
-                }
+            VStack(alignment: .leading, spacing: 10) {
+                // 1.0.2: el rango fuera del título («Potencia 6 h» → «Potencia · 6 horas»); 1.7.2: encabezado teñido
+                EncabezadoTenido(icono: icono, titulo: NombreRango.separar(titulo).0, subtitulo: NombreRango.separar(titulo).1, color: color)
                 if let puntos, !puntos.isEmpty {
                     // eje al rango real (con margen): una temperatura que va de 20 a 22° no debe verse plana
                     let lo = desdeCero ? min(0, puntos.map(\.v).min() ?? 0) : (puntos.map(\.v).min() ?? 0).rounded(.down) - 1
@@ -1105,6 +1103,7 @@ struct GraficoSensor: View {
                             .interpolationMethod(.monotone)
                     }
                     .chartYScale(domain: lo...hi)
+                    .chartXAxis { AxisMarks(values: .automatic(desiredCount: 4)) { _ in AxisValueLabel(format: .dateTime.hour()).foregroundStyle(Color.secondary) } }
                     .chartYAxis {
                         AxisMarks(position: .trailing, values: .automatic(desiredCount: 4)) { _ in
                             AxisGridLine(stroke: StrokeStyle(lineWidth: 0.5)).foregroundStyle(.secondary.opacity(0.2))
