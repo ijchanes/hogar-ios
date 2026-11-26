@@ -244,6 +244,13 @@ struct Manifiesto: Decodable {
         let wallbox: String?
         /// estadística del costo de la luz del medidor sin el auto (`energia:costo_casa`): el total eléctrico del mes (≥ 1.1.0)
         let luz: String?
+        /// historia por boletas (1.11.0): luz / gas / agua → periodos con cantidad y $ (consumos.boletas de hogar_app)
+        var boletas: [String: Boletas]? = nil
+        struct Boletas: Decodable, Hashable {
+            let unidad, proveedor: String
+            let b: [B]
+            struct B: Decodable, Hashable { let d, h: String; let q, clp: Double }
+        }
         struct Depto: Decodable, Hashable { let nombre: String; let e: [String] }
         struct Cat: Decodable, Identifiable, Hashable {
             let id, nombre, icono, color: String

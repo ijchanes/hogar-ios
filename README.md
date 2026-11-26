@@ -28,6 +28,9 @@ de verdad, no un envoltorio web). Distribución: Apple Developer Program → ins
   y sus controles por dominio; las fichas con `hogar_detalle` abren sus pestañas del web
 - Inicio nativo: saludo, fecha, familia (foto, en casa o fuera y desde cuándo), clima con pronóstico de 5 días
 
+## v1.11.0 (2026-11-26) — Año por boletas
+- **Energía → Consumos → Año** abre con «2026 vs 2025 · boletas»: lo pagado a la fecha en luz, gas y agua (cada boleta repartida por días entre sus lecturas) contra el año anterior a la misma fecha, por servicio (con kWh / m³) y por mes (barras de los dos años; Total · Luz · Gas · Agua). Después de la última boleta, la luz medida y el gas y el agua al ritmo de su última boleta. Las boletas viajan en el manifiesto (`consumos.boletas`, de `ha_dashboards/boletas.json`).
+
 ## v1.10.0 (2026-11-26) — Artefactos de la cocina
 - La ficha «Artefactos» de la Cocina (hervidor, tostador, airfryer y microondas, reconocidos en el medidor) abre Consumos → Cocina completo, con la potencia en vivo del grupo arriba y el detalle por equipo. Una categoría puede declarar qué ficha la abre (`abre`).
 

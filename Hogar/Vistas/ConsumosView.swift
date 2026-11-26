@@ -363,6 +363,11 @@ struct ConsumosView: View {
                     let serieDe: (Acumulado) -> [Double] = { a in
                         lapso.columnas(ahora).map { t in t > ahora ? 0 : a.suma(t, Calendar.current.date(byAdding: lapso.columna, value: 1, to: t)!) } }
                     VStack(alignment: .leading, spacing: 12) {
+                        // 1.11.0: en el Año, primero la historia por boletas (este año vs el anterior, lo que de verdad se pagó)
+                        if lapso == .anio, c.boletas != nil {
+                            let hb = HistoriaBoletas.armar(c, datos)
+                            if !hb.isEmpty { BoletasAnio(servicios: hb) }
+                        }
                         Heroe(etiqueta: "Total · \(lapso.nombre)", icono: "mdi:cash-multiple", color: .hogar("amber"), cifra: pesosCL(gran),
                               detalle: (auto > 0.5 ? "electricidad, auto" : "electricidad") + (rep.gas > 0.5 ? ", gas" : "") + (rep.agua > 0.5 ? " y agua" : "")) {
                             VStack(alignment: .leading, spacing: 12) {
