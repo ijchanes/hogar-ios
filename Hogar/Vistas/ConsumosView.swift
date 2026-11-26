@@ -29,10 +29,16 @@ import Charts
     @ObservationIgnored var cache: [String: Acumulado] = [:]
     /// sitio de los datos cargados (1.2.1): al cambiar de casa se cargan de nuevo (en la 1.2.0 quedaban los del otro sitio)
     var sitio: String?
+    /// 1.9.2 (2026-11-26): cada carga lleva su número y solo la última escribe. Dos cargas a la vez (la tarea de Energía y la de
+    /// Consumos, o tirar para actualizar mientras cargaba) sumaban dos veces los días del año (`+=` en `cargarLargo`): el Año
+    /// del Depto salió en $2,6 M en vez de $1,5 M
+    @ObservationIgnored private var generacion = 0
     static let conCiclos: Set<String> = ["lavado", "secado", "planchado"]
 
     func cargar(_ casa: Casa, _ c: Manifiesto.Consumos) async {
         let clave = "\(casa.sitio)"
+        generacion += 1
+        let gen = generacion
         if sitio != clave { cargado = false; cargadoLargo = false; porEquipo = [:]; luzClp = [:]; wallboxClp = [:]; wallboxKwh = [:]; deptoKwh = [:] }
         let ahora = Date()
         // 2026-11-22: desde el inicio del mes anterior (o 35 días si es antes): con 35 días fijos «el mes anterior a la misma
@@ -56,6 +62,7 @@ import Charts
             .filter { !$0.p.isEmpty && $0.conSensor }
         async let w = casa.estadisticas(ciclosEq.flatMap(\.p), desde: ahora.addingTimeInterval(-86400 * 35), periodo: "hour", tipo: "mean", crudo: true)
         let (en, co, pr, dp, pw, wq, lz, wk) = await (a, b, p, d, w, wbq, lzq, wkq)
+        guard gen == generacion else { return }   // otra carga empezó después: esa manda
         wallboxKwh = [:]
         for (_, pts) in wk { for pt in pts { wallboxKwh[pt.t, default: 0] += max(0, pt.v) } }
         luzClp = [:]
@@ -95,12 +102,12 @@ import Charts
         sitio = clave
         cargado = true
         cargadoLargo = false
-        await cargarLargo(casa, c, eq: eq, hasta: desde)
+        await cargarLargo(casa, c, eq: eq, hasta: desde, gen: gen)
     }
 
     /// Los días desde el 1 de enero del año pasado hasta `hasta` (donde parte la ventana por hora): año en curso, año anterior a
     /// la misma fecha y los meses que faltan según el año pasado (proyección). Estadísticas diarias de HA (livianas).
-    private func cargarLargo(_ casa: Casa, _ c: Manifiesto.Consumos, eq: [Manifiesto.Consumos.Eq], hasta: Date) async {
+    private func cargarLargo(_ casa: Casa, _ c: Manifiesto.Consumos, eq: [Manifiesto.Consumos.Eq], hasta: Date, gen: Int) async {
         let clave = "\(casa.sitio)", cal = Calendar.current
         let anio = cal.component(.year, from: Date())
         guard let desde = cal.date(from: DateComponents(year: anio - 1, month: 1, day: 1)), desde < hasta else { cargadoLargo = true; return }
@@ -114,7 +121,7 @@ import Charts
         async let lzq = casa.estadisticas(c.luz.map { [$0] } ?? [], desde: desde, periodo: "day", tipo: "change", crudo: true)
         async let wkq = casa.estadisticas(casa.manifiesto?.energia2?.kwh_wallbox.map { [$0] } ?? [], desde: desde, periodo: "day", tipo: "change", crudo: true)
         let (en, co, pr, dp, wq, lz, wk) = await (a, b, p, d, wbq, lzq, wkq)
-        guard "\(casa.sitio)" == clave, sitio == clave else { return }
+        guard gen == generacion, "\(casa.sitio)" == clave, sitio == clave else { return }
         for (_, pts) in wk { for pt in pts where pt.t < hasta { wallboxKwh[pt.t, default: 0] += max(0, pt.v) } }
         for (_, pts) in lz { for pt in pts where pt.t < hasta { luzClp[pt.t, default: 0] += max(0, pt.v) } }
         for (_, pts) in wq { for pt in pts where pt.t < hasta { wallboxClp[pt.t, default: 0] += max(0, pt.v) } }

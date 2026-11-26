@@ -28,6 +28,9 @@ de verdad, no un envoltorio web). Distribución: Apple Developer Program → ins
   y sus controles por dominio; las fichas con `hogar_detalle` abren sus pestañas del web
 - Inicio nativo: saludo, fecha, familia (foto, en casa o fuera y desde cuándo), clima con pronóstico de 5 días
 
+## v1.9.2 (2026-11-26) — Totales del año corregidos
+- El Año de Energía (Depto, Total, Consumos) podía salir casi al doble: si la pestaña Energía y la de Consumos cargaban los datos a la vez —o se tiraba para actualizar mientras cargaba— los días de enero del año pasado al mes anterior se sumaban dos veces. Ahora solo escribe la última carga. Los datos de Home Assistant estaban bien.
+
 ## v1.9.1
 - **Cuentas del ciclo pasan a Consumos** (al final, después de «Sin medir»): traen gas y agua, y la de luz es la del empalme completo, así que no van en el Depto. Filas más cortas: el servicio, lo que va del ciclo, cuándo cierra y la diferencia con la boleta anterior («≈ anterior» si es menos de 1 %).
 
