@@ -248,6 +248,8 @@ struct Manifiesto: Decodable {
         struct Cat: Decodable, Identifiable, Hashable {
             let id, nombre, icono, color: String
             let equipos: [Eq]
+            /// entidades que abren la categoría completa (1.10.0: «Electrodomésticos» de la cocina abre Consumos → Cocina)
+            var abre: [String]? = nil
         }
         struct Eq: Decodable, Identifiable, Hashable {
             let id, n, i: String

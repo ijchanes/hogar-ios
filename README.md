@@ -28,6 +28,9 @@ de verdad, no un envoltorio web). Distribución: Apple Developer Program → ins
   y sus controles por dominio; las fichas con `hogar_detalle` abren sus pestañas del web
 - Inicio nativo: saludo, fecha, familia (foto, en casa o fuera y desde cuándo), clima con pronóstico de 5 días
 
+## v1.10.0 (2026-11-26) — Electrodomésticos de la cocina
+- La ficha «Electrodomésticos» de la Cocina (hervidor, tostador, airfryer y microondas, reconocidos en el medidor) abre Consumos → Cocina completo, con la potencia en vivo del grupo arriba y el detalle por equipo. Una categoría puede declarar qué ficha la abre (`abre`).
+
 ## v1.9.2 (2026-11-26) — Totales del año corregidos
 - El Año de Energía (Depto, Total, Consumos) podía salir casi al doble: si la pestaña Energía y la de Consumos cargaban los datos a la vez —o se tiraba para actualizar mientras cargaba— los días de enero del año pasado al mes anterior se sumaban dos veces. Ahora solo escribe la última carga. Los datos de Home Assistant estaban bien.
 

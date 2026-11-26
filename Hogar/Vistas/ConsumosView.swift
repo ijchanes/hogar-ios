@@ -1133,6 +1133,9 @@ struct EquipoConsumoHoja: View {
 
     private var hallado: (Manifiesto.Consumos, Manifiesto.Consumos.Cat)? {
         guard let c = casa.manifiesto?.consumos else { return nil }
+        // 1.10.0 (pedido del dueño): una ficha que agrupa un circuito («Electrodomésticos» de la cocina) abre su categoría entera:
+        // el detalle por equipo vive ahí, donde un error entre ellos no cambia el total
+        if let cat = c.categorias.first(where: { $0.abre?.contains(entidad) ?? false }) { return (c, cat) }
         let pot = casa.manifiesto?.potencias?[entidad]
         for cat in c.categorias {
             if let q = cat.equipos.first(where: { x in x.p.contains(entidad) || x.e.contains(entidad) || x.estado == entidad
@@ -1150,7 +1153,7 @@ struct EquipoConsumoHoja: View {
                     if datos.cargado {
                         let dom = String(entidad.split(separator: ".").first ?? "")
                         let controlable = ["fan", "switch", "light", "climate", "media_player", "humidifier"].contains(dom)
-                        ConsumoDetalle(cat: cat, datos: datos, potencia: cat.equipos.first?.p.first,
+                        ConsumoDetalle(cat: cat, datos: datos, potencia: (cat.abre?.contains(entidad) ?? false) ? entidad : cat.equipos.first?.p.first,
                                        control: controlable ? entidad : nil, estado: cat.equipos.first?.estado)
                     }
                     else { ProgressView().frame(maxWidth: .infinity, minHeight: 300) }
