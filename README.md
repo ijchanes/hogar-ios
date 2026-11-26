@@ -28,6 +28,9 @@ de verdad, no un envoltorio web). Distribución: Apple Developer Program → ins
   y sus controles por dominio; las fichas con `hogar_detalle` abren sus pestañas del web
 - Inicio nativo: saludo, fecha, familia (foto, en casa o fuera y desde cuándo), clima con pronóstico de 5 días
 
+## v1.11.1 (2026-11-26) — Energía más rápida
+- Las sumas de Energía (`suma`, `vol`, `aguaM3`, `deptoClp`, la luz de `reparto`, `porDia`) usan series acumuladas por equipo en caché (`Acumulado`, búsqueda binaria) en vez de recorrer los ~2.100 días+horas de cada equipo en cada llamada; el orden de las categorías calcula un valor por categoría; la historia por boletas se arma una vez al día (`ConsumosDatos.boletas`). Mismas cifras (verificado en el simulador y QA).
+
 ## v1.11.0 (2026-11-26) — Año por boletas
 - **Energía → Consumos → Año** abre con «2026 vs 2025 · boletas»: lo pagado a la fecha en luz, gas y agua (cada boleta repartida por días entre sus lecturas) contra el año anterior a la misma fecha, por servicio (con kWh / m³) y por mes (barras de los dos años; Total · Luz · Gas · Agua). Después de la última boleta, la luz medida y el gas y el agua al ritmo de su última boleta. Las boletas viajan en el manifiesto (`consumos.boletas`, de `ha_dashboards/boletas.json`).
 

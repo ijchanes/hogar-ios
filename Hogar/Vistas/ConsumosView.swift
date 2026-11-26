@@ -26,7 +26,9 @@ import Charts
     var inicioLargo: Date?
     var cargadoLargo = false
     /// series acumuladas por rango (EnergiaLapso.swift); fuera de la observación: se llenan al dibujar
-    @ObservationIgnored var cache: [String: Acumulado] = [:]
+    @ObservationIgnored var cache: [String: Acumulado] = [:] { didSet { if cache.isEmpty { boletas = nil } } }
+    /// la historia por boletas (1.11.1: se arma una vez por carga, no en cada dibujo)
+    @ObservationIgnored var boletas: (dia: Date, s: [HistoriaBoletas.Servicio])?
     /// sitio de los datos cargados (1.2.1): al cambiar de casa se cargan de nuevo (en la 1.2.0 quedaban los del otro sitio)
     var sitio: String?
     /// 1.9.2 (2026-11-26): cada carga lleva su número y solo la última escribe. Dos cargas a la vez (la tarea de Energía y la de
@@ -149,25 +151,30 @@ import Charts
         cargadoLargo = true
     }
 
-    /// Suma (kWh, $) de los equipos entre dos instantes.
+    /// Suma (kWh, $) de los equipos entre dos instantes. 1.11.1 (2026-11-26, «Energía tarda ~3 s»): con sumas acumuladas por
+    /// equipo (búsqueda binaria, en caché hasta la próxima carga); antes recorría los ~2.100 días+horas de cada equipo en cada llamada
     func suma(_ eqs: [Manifiesto.Consumos.Eq], _ desde: Date, _ hasta: Date) -> (kwh: Double, clp: Double) {
         var k = 0.0, c = 0.0
-        for q in eqs {
-            guard let h = porEquipo[q.id] else { continue }
-            for (t, v) in h.kwh where t >= desde && t < hasta { k += v }
-            for (t, v) in h.clp where t >= desde && t < hasta { c += v }
+        for q in eqs where porEquipo[q.id] != nil {
+            k += serie(q.id, "kwh", \.kwh).suma(desde, hasta)
+            c += serie(q.id, "clp", \.clp).suma(desde, hasta)
         }
         return (k, c)
     }
 
+    /// serie acumulada de un campo de un equipo (en caché)
+    func serie(_ id: String, _ campo: String, _ kp: KeyPath<Horas, [Date: Double]>) -> Acumulado {
+        acumulado("eq\(campo):\(id)") { porEquipo[id]?[keyPath: kp] ?? [:] }
+    }
+
     /// Volumen de gas de los equipos entre dos instantes (en `unidadGas`).
     func vol(_ eqs: [Manifiesto.Consumos.Eq], _ desde: Date, _ hasta: Date) -> Double {
-        eqs.reduce(0) { a, q in a + (porEquipo[q.id]?.m3 ?? [:]).filter { $0.key >= desde && $0.key < hasta }.values.reduce(0, +) }
+        eqs.reduce(0) { a, q in a + serie(q.id, "m3", \.m3).suma(desde, hasta) }
     }
 
     /// m³ de agua potable de los equipos entre dos instantes.
     func aguaM3(_ eqs: [Manifiesto.Consumos.Eq], _ desde: Date, _ hasta: Date) -> Double {
-        eqs.reduce(0) { a, q in a + (porEquipo[q.id]?.agua ?? [:]).filter { $0.key >= desde && $0.key < hasta }.values.reduce(0, +) }
+        eqs.reduce(0) { a, q in a + serie(q.id, "agua", \.agua).suma(desde, hasta) }
     }
 
     /// «12 kWh», «0,049 m³s gas», «0,23 m³ agua» o combinados según lo que tengan los equipos.
@@ -226,17 +233,16 @@ import Charts
     /// $ por día de los equipos, los últimos `dias` días (el último = hoy, en curso): la serie de la fila de cada rubro.
     func porDia(_ eqs: [Manifiesto.Consumos.Eq], dias: Int = 30) -> [Double] {
         let cal = Calendar.current, hoy = cal.startOfDay(for: Date())
-        var out = Array(repeating: 0.0, count: dias)
-        for q in eqs { for (t, v) in porEquipo[q.id]?.clp ?? [:] {
-            let d = cal.dateComponents([.day], from: cal.startOfDay(for: t), to: hoy).day ?? 999
-            if d >= 0 && d < dias { out[dias - 1 - d] += v }
-        } }
-        return out
+        let a = clpDe(eqs)
+        return (0..<dias).map { i in
+            let d0 = cal.date(byAdding: .day, value: i - dias + 1, to: hoy)!
+            return a.suma(d0, cal.date(byAdding: .day, value: 1, to: d0)!)
+        }
     }
 
     /// $ de la luz del medidor del depto entre dos instantes (kWh de cada hora × precio de esa hora).
     func deptoClp(_ desde: Date, _ hasta: Date) -> Double {
-        deptoKwh.reduce(0) { a, x in x.key >= desde && x.key < hasta ? a + x.value * (precioHoras[x.key] ?? precioActual) : a }
+        acumulado("deptoClp") { deptoKwh.reduce(into: [:]) { m, x in m[x.key] = x.value * (precioHoras[x.key] ?? precioActual) } }.suma(desde, hasta)
     }
 
     /// $ del auto entre dos instantes.
@@ -254,7 +260,7 @@ import Charts
         let fuera = suma(luzEq.filter { $0.fuera == true }, desde, hasta).clp
         // la luz del medidor: la estadística exacta (empalme − auto, el «Este mes» del Depto); si no, canal del depto + lo de fuera
         let luzMedidor = luzClp.isEmpty ? (deptoKwh.isEmpty ? 0 : deptoClp(desde, hasta) + fuera)
-                                        : luzClp.reduce(0) { a, x in x.key >= desde && x.key < hasta ? a + x.value : a }
+                                        : acumulado("luzClp") { luzClp }.suma(desde, hasta)
         r.luz = max(luzMedidor, medidoLuz)
         r.gas = suma(eqs.filter { $0.esGas && $0.conSensor }, desde, hasta).clp
         r.agua = suma(eqs.filter { $0.esAgua && $0.conSensor }, desde, hasta).clp
@@ -345,7 +351,7 @@ struct ConsumosView: View {
             let ahoraL = Date()
             let iniL = lapso.inicio(ahoraL), finL = lapso.fin(ahoraL)
             let valorCat: (Manifiesto.Consumos.Cat) -> Double = { datos.clpDe($0.equipos.filter(\.conSensor)).suma(iniL, finL) }
-            let ordenadas = cats.sorted { valorCat($0) > valorCat($1) }
+            let ordenadas = cats.map { ($0, valorCat($0)) }.sorted { $0.1 > $1.1 }.map(\.0)   // 1.11.1: un valor por categoría, no por comparación
             VStack(alignment: .leading, spacing: 12) {
                 if datos.cargado && (lapso != .anio || datos.cargadoLargo) {
                     // 2026-11-22 (pedido del dueño: «un idioma» + «ver en una dona la distribución»): el total del mes es la luz

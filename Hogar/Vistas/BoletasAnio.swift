@@ -14,11 +14,8 @@ struct HistoriaBoletas {
         var desde = Date.distantFuture  // primer día con boleta
         var cubierto = Date.distantPast // fin de la última boleta (de ahí en adelante es medido / estimado)
 
-        func suma(_ a: Date, _ b: Date) -> (clp: Double, q: Double) {
-            var c = 0.0, k = 0.0
-            for (t, v) in clp where t >= a && t < b { c += v; k += q[t] ?? 0 }
-            return (c, k)
-        }
+        var acClp = Acumulado([:]), acQ = Acumulado([:])   // 1.11.1: sumas acumuladas (búsqueda binaria), armadas al final
+        func suma(_ a: Date, _ b: Date) -> (clp: Double, q: Double) { (acClp.suma(a, b), acQ.suma(a, b)) }
         /// hay boletas desde el 1 de enero de `anio` (± 3 días): la comparación con ese año vale
         func completo(desde ini: Date) -> Bool { desde <= ini.addingTimeInterval(3 * 86400) }
     }
@@ -33,10 +30,19 @@ struct HistoriaBoletas {
     static func armar(_ c: Manifiesto.Consumos, _ datos: ConsumosDatos) -> [Servicio] {
         guard let bs = c.boletas else { return [] }
         let cal = Calendar.current
+        if let b = datos.boletas, cal.isDateInToday(b.dia) { return b.s }
+        let r = construir(bs, c, datos)
+        datos.boletas = (Date(), r)
+        return r
+    }
+
+    @MainActor
+    private static func construir(_ bs: [String: Manifiesto.Consumos.Boletas], _ c: Manifiesto.Consumos, _ datos: ConsumosDatos) -> [Servicio] {
+        let cal = Calendar.current
         let manana = cal.date(byAdding: .day, value: 1, to: cal.startOfDay(for: Date()))!
         let todos = c.categorias.flatMap(\.equipos)
         let luzMedida = datos.luzDe(todos), autoMedido = datos.autoClp
-        let kwhMedido = Acumulado(datos.deptoKwh), autoKwh = datos.autoKwh
+        let kwhMedido = datos.acumulado("deptoKwh") { datos.deptoKwh }, autoKwh = datos.autoKwh
         let def: [(String, String, String, Color)] = [("luz", "Luz", "mdi:flash", Idioma.luz), ("gas", "Gas", "mdi:fire", Idioma.gas),
                                                       ("agua", "Agua", "mdi:water", Idioma.agua)]
         return def.compactMap { id, nombre, icono, color in
@@ -66,6 +72,7 @@ struct HistoriaBoletas {
                 }
                 t = f
             }
+            s.acClp = Acumulado(s.clp); s.acQ = Acumulado(s.q)
             return s
         }
     }
