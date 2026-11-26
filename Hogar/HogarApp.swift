@@ -19,7 +19,7 @@ struct HogarApp: App {
     var body: some Scene {
         WindowGroup {
             ZStack {
-                Raiz()
+                if let w = ProcessInfo.processInfo.environment["HOGAR_WIDGETS"], !w.isEmpty { WidgetsGaleria(soloAutos: w == "autos") } else { Raiz() }
                 if bloqueada { Bloqueo { bloqueada = false } }
             }
             .environment(casa)

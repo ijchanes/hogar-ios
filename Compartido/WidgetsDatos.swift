@@ -6,6 +6,7 @@ import Foundation
 struct EquipoW: Codable, Hashable {
     let nombre: String
     let w: Double
+    var color: String? = nil   // color del rubro en Consumos (`consumos.json`), para teñir su ficha (1.12.0)
 }
 
 struct EnergiaSitio: Codable {
@@ -14,6 +15,8 @@ struct EnergiaSitio: Codable {
     /// kW medio de cada media hora de las últimas 24 h (48 valores, el último = la media hora recién cerrada)
     let curva: [Double]
     let top: [EquipoW]
+    /// W del Always On (mínimo nocturno real, `sensor.consumo_base_<sitio>_noche`): franja al pie de la curva (1.12.0)
+    var base: Double? = nil
 
     /// Las 49 muestras de kWh acumulados de hoy (`sensor.hogar_curva_24h`, cada 30 min) → kW medio por media hora.
     /// Al pasar la medianoche el contador vuelve a 0: esa media hora se toma como la muestra misma.
@@ -47,6 +50,9 @@ struct HumedadSitio: Codable {
     var control: Double? = nil
     var piezaControl: String? = nil
     var techo: Double? = nil
+    // 1.12.0: ciclos del compresor y litros extraídos hoy (texto de costo/ciclos del widget)
+    var ciclos: Double? = nil
+    var litros: Double? = nil
 
     /// compresor funcionando: > 100 W (al partir pasa ~30 s por ~55 W de ventilador)
     var deshumidificando: Bool { clave.map { $0 == "secando" } ?? ((deshumW ?? 0) > 100) }

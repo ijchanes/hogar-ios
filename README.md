@@ -28,6 +28,15 @@ de verdad, no un envoltorio web). Distribución: Apple Developer Program → ins
   y sus controles por dominio; las fichas con `hogar_detalle` abren sus pestañas del web
 - Inicio nativo: saludo, fecha, familia (foto, en casa o fuera y desde cuándo), clima con pronóstico de 5 días
 
+## v1.12.0 (2026-11-26) — Widgets con el lenguaje de la app
+Propuestas aprobadas por el dueño (lienzo «Widgets Hogar · propuestas»): **Energía** = curva con área (como Clima) y el
+Always On (`sensor.consumo_base_<sitio>_noche`) como franja gris al pie, sin texto; fichas con el color del rubro.
+**Humedad** = pistas con la escala completa (verde → ámbar en el techo → rojo en 75) y la marca del techo; el estado del
+deshumidificador solo si trabaja o pide algo; «Hoy N ciclos · L» y el gasto del mes. **Auto** = ficha teñida: ícono de lo
+que se mide, barra con la marca de la alerta (Q6 40 %, Edge 20 %), fichas km y estado. Vistas en `Compartido/WidgetsVistas.swift`;
+galería de depuración `WIDGETS=1|autos APARIENCIA=dark ./mac.sh simulador`. Manifiesto: `resumen.base`, `deshum_ciclos`,
+`deshum_litros` y el color en `consumos` (caché `resumen8`).
+
 ## v1.11.1 (2026-11-26) — Energía más rápida
 - Las sumas de Energía (`suma`, `vol`, `aguaM3`, `deptoClp`, la luz de `reparto`, `porDia`) usan series acumuladas por equipo en caché (`Acumulado`, búsqueda binaria) en vez de recorrer los ~2.100 días+horas de cada equipo en cada llamada; el orden de las categorías calcula un valor por categoría; la historia por boletas se arma una vez al día (`ConsumosDatos.boletas`). Mismas cifras (verificado en el simulador y QA).
 

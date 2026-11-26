@@ -93,16 +93,18 @@ enum Lector {
             + "{{ {'w': \(num(r.potencia)), 'kwh': \(num(r.kwh_hoy)), 'clp': \(num(r.gasto_hoy)), "
             + "'kwh_mes': \(num(r.kwh_mes)), 'clp_mes': \(num(r.gasto_mes)), 'precio': \(num(r.precio)), "
             + "'curva': \(r.curva.map { "state_attr('\($0)', 'kwh')" } ?? "none"), "
+            + "'base': \(r.base.map { "states('\($0)') | float(none)" } ?? "none"), "
             + "'top': (ns.l | selectattr(1, 'gt', 5) | sort(attribute=1, reverse=true) | list)[:3]} | tojson }}"
         guard let j = await plantilla(c, tpl) else { return nil }
         let n = { (k: String) in j[k] as? Double }
         let top = (j["top"] as? [[Any]] ?? []).compactMap { x -> EquipoW? in
             guard x.count == 2, let nom = x[0] as? String, let w = x[1] as? Double else { return nil }
-            return EquipoW(nombre: nom, w: w)
+            return EquipoW(nombre: nom, w: w, color: r.consumos?.first { $0.n == nom }?.c)
         }
         return EnergiaSitio(id: s.id, nombre: s.nombre, w: n("w"), kwh: n("kwh"), clp: n("clp"), kwhMes: n("kwh_mes"),
                             clpMes: n("clp_mes"), precio: n("precio"),
-                            curva: EnergiaSitio.mediasHoras((j["curva"] as? [Double]) ?? []), top: top)
+                            curva: EnergiaSitio.mediasHoras((j["curva"] as? [Double]) ?? []), top: top,
+                            base: n("base"))
     }
 
     static func leerHumedad(_ s: Sitio) async -> HumedadSitio? {
@@ -119,6 +121,8 @@ enum Lector {
             + "'control': \(r.deshum_control.map { "states('\($0)') | float(none)" } ?? "none"), "
             + "'pieza': \(r.deshum_control.map { "state_attr('\($0)', 'pieza')" } ?? "none"), "
             + "'techo': \(r.deshum_techo.map { "states('\($0)') | float(none)" } ?? "none"), "
+            + "'ciclos': \(r.deshum_ciclos.map { "states('\($0)') | float(none)" } ?? "none"), "
+            + "'litros': \(r.deshum_litros.map { "states('\($0)') | float(none)" } ?? "none"), "
             + "'clp_mes': \(r.deshum_kwh_mes.map { "(states('\($0)')|float(0)) * (\(num(r.precio))|float(0))" } ?? "none")} | tojson }}"
         guard let j = await plantilla(c, tpl) else { return nil }
         let piezas = (j["piezas"] as? [[Any]] ?? []).compactMap { x -> (String, Double)? in
@@ -131,7 +135,8 @@ enum Lector {
                             deshumW: j["w"] as? Double, clpMes: (j["clp_mes"] as? NSNumber)?.doubleValue,
                             motivo: j["motivo"] as? String, clave: j["clave"] as? String,
                             control: (j["control"] as? NSNumber)?.doubleValue, piezaControl: j["pieza"] as? String,
-                            techo: (j["techo"] as? NSNumber)?.doubleValue)
+                            techo: (j["techo"] as? NSNumber)?.doubleValue,
+                            ciclos: (j["ciclos"] as? NSNumber)?.doubleValue, litros: (j["litros"] as? NSNumber)?.doubleValue)
     }
 
     /// El Audi (solo Terralta tiene `auto_*` en el resumen); sin ubicación a propósito (es del dueño).
@@ -215,6 +220,7 @@ enum Lector {
         // widgets de 2026-10-31: energía, humedad, auto y casa
         let kwh_mes, gasto_mes, curva, deshumidificador, deshum_w, deshum_kwh_mes: String?
         let deshum_motivo, deshum_control, deshum_techo: String?   // widget Humedad por programa (1.0.7)
+        let base, deshum_ciclos, deshum_litros: String?   // 1.12.0: Always On al pie de la curva; ciclos y litros de hoy
         let temp, hum, ventanas, luces, puerta: String?
         let auto_carga, auto_autonomia, auto_marcha, auto_lectura, auto_consumo: String?
         let edge_carga, edge_autonomia, edge_marcha, edge_lectura, edge_consumo: String?   // Ford Edge ST (2026-11-15)
@@ -224,14 +230,16 @@ enum Lector {
     /// `[nombre, [sensores de W]]` del manifiesto (la distribución de Energía).
     private struct Consumo: Codable {
         let n: String, e: [String]
+        var c: String? = nil   // color del rubro (1.12.0; los manifiestos viejos traen solo [n, e])
         init(from d: Decoder) throws {
-            var c = try d.unkeyedContainer()
-            n = try c.decode(String.self)
-            e = try c.decode([String].self)
+            var x = try d.unkeyedContainer()
+            n = try x.decode(String.self)
+            e = try x.decode([String].self)
+            c = x.isAtEnd ? nil : try? x.decodeIfPresent(String.self)
         }
         func encode(to enc: Encoder) throws {
-            var c = enc.unkeyedContainer()
-            try c.encode(n); try c.encode(e)
+            var x = enc.unkeyedContainer()
+            try x.encode(n); try x.encode(e); try x.encode(c)
         }
     }
     private struct SoloResumen: Decodable { let resumen: Resumen }
@@ -239,7 +247,7 @@ enum Lector {
     /// `exigir`: la copia guardada no sirve si le falta este dato (2026-11-16: el widget del Edge quedaba «Sin datos» hasta
     /// 24 h porque la copia era anterior a las claves `edge_*`)
     private static func resumen(_ s: Sitio, _ c: Cliente, exigir: KeyPath<Resumen, String?>? = nil) async -> Resumen? {
-        let clave = "resumen7.\(s.id)"   // 7: + deshum_motivo/control/techo (6: + edge_*; 5: + deshum_kwh_mes; 4: widgets)
+        let clave = "resumen8.\(s.id)"   // 8: + base, deshum_ciclos/litros; 7: + deshum_motivo/control/techo (6: + edge_*; 5: + deshum_kwh_mes; 4: widgets)
         if let d = compartidos.data(forKey: clave), let r = try? JSONDecoder().decode(Resumen.self, from: d),
            Date().timeIntervalSince1970 - compartidos.double(forKey: clave + ".t") < 86_400,
            exigir.map({ r[keyPath: $0] != nil }) ?? true { return r }
