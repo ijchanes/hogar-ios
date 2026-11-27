@@ -28,6 +28,12 @@ de verdad, no un envoltorio web). Distribución: Apple Developer Program → ins
   y sus controles por dominio; las fichas con `hogar_detalle` abren sus pestañas del web
 - Inicio nativo: saludo, fecha, familia (foto, en casa o fuera y desde cuándo), clima con pronóstico de 5 días
 
+## v1.13.1 (2026-11-26) — Cielo «horizonte»
+La 1.13.0 le pareció «muy infantil» al dueño (luna de dibujo, estrellas con halo). Entre dos estilos sobrios eligió
+**horizonte**: sin astros, el color del cielo según la elevación del sol (`sun.sun`): noche azul profundo, crepúsculo
+azul → malva → naranjo (−6…6°), día celeste; estrellas diminutas sin halo, nubes como bruma, lluvia fina.
+Depuración: `ELEV=<grados> CIELO=<condición> NOCHE=0|1 ./mac.sh simulador`.
+
 ## v1.13.0 (2026-11-26) — Cielo de la cabecera rehecho
 Pedido del dueño («esto es horrible — quiero uno que haga blend pero que sea hermoso»): `FondoCielo` con velo de color
 del cielo que se funde con el fondo (noche índigo, día azul, nublado pizarra, lluvia acero), luna creciente con halo y
