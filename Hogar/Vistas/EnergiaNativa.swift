@@ -279,6 +279,8 @@ struct DeptoVista: View {
                                  valor: Fmt.watts(sin), fraccion: sin / tope, flecha: true)
                     }.buttonStyle(.tocable)
                 }
+                // 1.13.4 (pedido del dueño): «En qué se fue» también en Depto, sin el auto ni lo de fuera (la bodega)
+                if datos.cargado { EnQueSeFue(c: c, datos: datos, soloDepto: true) }
                 GraficoPotencia(entidad: en.total, titulo: "Potencia del depto")
             }
             .sheet(item: $detalle) { cat in
@@ -303,7 +305,6 @@ struct TotalVista: View {
     @AppStorage("energia.lapso") private var lapsoRaw = "mes"
     @AppStorage("energia.vista") private var vista = "energia"
 
-    struct Punto: Identifiable { let id = UUID(); let t: Date; let serie: String; let v: Double }
 
     var body: some View {
         if let c = casa.manifiesto?.consumos, let e2 = casa.manifiesto?.energia2 {
@@ -399,7 +400,7 @@ struct TotalVista: View {
                                  fraccion: w / suma, flecha: true)
                     }.buttonStyle(.tocable)
                 }
-                if datos.cargado { historial(c) }
+                if datos.cargado { EnQueSeFue(c: c, datos: datos) }
             }
             .task { await casa.suscribirExtra([e2.empalme] + [e2.corriente].compactMap { $0 } + e2.ramas.compactMap(\.p)) }
         }
@@ -421,38 +422,52 @@ struct TotalVista: View {
         .buttonStyle(.tocable)
     }
 
-    /// $ por hora de hoy o por día de 30 días, apilado por rubro + Sin medir + Auto (los colores de Consumos).
-    @ViewBuilder private func historial(_ c: Manifiesto.Consumos) -> some View {
+}
+
+/// «En qué se fue»: $ por hora de hoy, día del mes o mes del año, apilado por rubro + Sin medir (+ Auto en Total).
+/// En Depto (`soloDepto`) sin el auto ni los equipos de fuera (la bodega).
+struct EnQueSeFue: View {
+    let c: Manifiesto.Consumos
+    let datos: ConsumosDatos
+    var soloDepto = false
+    @AppStorage("energia.lapso") private var lapsoRaw = "mes"
+    struct Punto: Identifiable { let id = UUID(); let t: Date; let serie: String; let v: Double }
+
+    var body: some View {
         let cal = Calendar.current
         // 1.8.0: sigue al Día · Mes · Año de arriba (columnas = horas de hoy · días del mes · meses del año)
         let lapso = Lapso(rawValue: lapsoRaw) ?? .mes
         let desde = lapso.inicio()
         let clave: (Date) -> Date = { cal.dateInterval(of: lapso.columna, for: $0)!.start }
-        let cats = c.categorias.filter { cat in cat.equipos.contains { $0.esLuz && $0.conSensor } }
+        let cuenta: (Manifiesto.Consumos.Eq) -> Bool = { $0.esLuz && $0.conSensor && (!soloDepto || $0.fuera != true) }
+        let cats = c.categorias.filter { cat in cat.equipos.contains(where: cuenta) }
         let puntos: [Punto] = {
             var porCat: [String: [Date: Double]] = [:], medido: [Date: Double] = [:]
-            for cat in cats { for q in cat.equipos where q.esLuz && q.conSensor {
+            for cat in c.categorias { for q in cat.equipos where q.esLuz && q.conSensor {
                 for (t, v) in datos.porEquipo[q.id]?.clp ?? [:] where t >= desde {
-                    porCat[cat.nombre, default: [:]][clave(t), default: 0] += v; medido[clave(t), default: 0] += v
+                    // lo de fuera (la bodega) en Depto no se dibuja, pero sí se descuenta del sin medir
+                    if cuenta(q) { porCat[cat.nombre, default: [:]][clave(t), default: 0] += v }
+                    medido[clave(t), default: 0] += v
                 } } }
             var luz: [Date: Double] = [:], auto: [Date: Double] = [:]
             for (t, v) in datos.luzClp where t >= desde { luz[clave(t), default: 0] += v }
-            for (t, v) in datos.wallboxClp where t >= desde { auto[clave(t), default: 0] += v }
+            for (t, v) in datos.wallboxClp where t >= desde && !soloDepto { auto[clave(t), default: 0] += v }
             var out: [Punto] = []
             for cat in cats { for (t, v) in porCat[cat.nombre] ?? [:] { out.append(Punto(t: t, serie: cat.nombre, v: v)) } }
             for (t, v) in luz { out.append(Punto(t: t, serie: "Sin medir", v: max(0, v - (medido[t] ?? 0)))) }
             for (t, v) in auto where v > 0 { out.append(Punto(t: t, serie: "Auto", v: v)) }
             return out
         }()
-        let nombres = cats.map(\.nombre) + ["Sin medir"] + (datos.wallboxClp.isEmpty ? [] : ["Auto"])
-        let colores = cats.map { Color.hogar($0.color) } + [Idioma.sinMedir] + (datos.wallboxClp.isEmpty ? [] : [Idioma.auto])
+        let nombres = cats.map(\.nombre) + ["Sin medir"] + (datos.wallboxClp.isEmpty || soloDepto ? [] : ["Auto"])
+        let colores = cats.map { Color.hogar($0.color) } + [Idioma.sinMedir] + (datos.wallboxClp.isEmpty || soloDepto ? [] : [Idioma.auto])
         let total = puntos.reduce(0) { $0 + $1.v }
+        let tinte = soloDepto ? Idioma.luz : Color.hogar("amber")
         Tarjeta(padding: 14) {
             VStack(alignment: .leading, spacing: 10) {
-                EncabezadoTenido(icono: "mdi:chart-bar", titulo: "En qué se fue", subtitulo: "$ \(lapso.porColumna.lowercased()) por rubro", color: .hogar("amber")) {
-                    Text(pesosCL(total)).font(.subheadline.bold()).monospacedDigit().foregroundStyle(Color.hogar("amber"))
+                EncabezadoTenido(icono: "mdi:chart-bar", titulo: "En qué se fue", subtitulo: "$ \(lapso.porColumna.lowercased()) por rubro", color: tinte) {
+                    Text(pesosCL(total)).font(.subheadline.bold()).monospacedDigit().foregroundStyle(tinte)
                         .padding(.horizontal, 10).padding(.vertical, 4)
-                        .background(Color.hogar("amber").opacity(0.15), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                        .background(tinte.opacity(0.15), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
                 }
                 Chart(puntos) { p in
                     BarMark(x: .value("t", p.t, unit: lapso.columna), y: .value("$", p.v))

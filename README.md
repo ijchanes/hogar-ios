@@ -28,6 +28,11 @@ de verdad, no un envoltorio web). Distribución: Apple Developer Program → ins
   y sus controles por dominio; las fichas con `hogar_detalle` abren sus pestañas del web
 - Inicio nativo: saludo, fecha, familia (foto, en casa o fuera y desde cuándo), clima con pronóstico de 5 días
 
+## v1.13.4 (2026-11-27) — «En qué se fue» también en Depto
+El gráfico apilado por rubro de Total pasa a una vista común (`EnQueSeFue`) y se suma a Energía › Depto, sobre
+«Potencia del depto», **sin el auto ni lo de fuera** (la bodega: se descuenta del sin medir pero no se dibuja); su
+total cuadra con la cifra del Depto. Total queda igual (con Auto).
+
 ## v1.13.3 (2026-11-26) — Mes contra el mismo mes del año anterior
 En Mes, bajo «Mes anterior a la fecha», la fila «nov 2025 a la fecha» con su ▲/▼ (Depto, Total, Wallbox, Infra y
 Consumos; `Lapso.mismoMesAnioAnterior`). Aparece solo si hay datos desde el inicio de ese mes (el Shelly del empalme

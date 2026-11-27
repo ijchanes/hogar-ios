@@ -357,6 +357,8 @@ struct EnergiaTab: View {
                     .animation(.snappy, value: actual)
                 }
                 .background(Color(uiColor: .systemGroupedBackground))
+                // DEBUG (capturas): HOGAR_ABAJO=1 abre la vista desplazada al final
+                .defaultScrollAnchor(ProcessInfo.processInfo.environment["HOGAR_ABAJO"] == "1" ? .bottom : .top)
                 .refreshable {
                     if let c = casa.manifiesto?.consumos { datos.cargado = false; await datos.cargar(casa, c) }
                 }
