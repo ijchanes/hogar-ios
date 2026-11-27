@@ -95,6 +95,30 @@ struct CabeceraWidget: View {
     }
 }
 
+/// Ficha de dato de widget (ronda 2, 2026-11-26: «no me gusta que haya texto suelto, un cuadro le da más sentido»):
+/// ícono, cifra y una etiqueta corta, dentro de un recuadro teñido
+struct FichaWidget: View {
+    let icono: String
+    let color: Color
+    let cifra: String
+    let etiqueta: String
+    var fondo: Color? = nil
+
+    var body: some View {
+        HStack(spacing: 5) {
+            Image(systemName: icono).font(.system(size: 10, weight: .semibold)).foregroundStyle(color).frame(width: 13)
+            VStack(alignment: .leading, spacing: 0) {
+                Text(cifra).font(.system(size: 11, weight: .semibold)).monospacedDigit().lineLimit(1).minimumScaleFactor(0.6)
+                Text(etiqueta).font(.system(size: 8)).foregroundStyle(.secondary).lineLimit(1).minimumScaleFactor(0.8)
+            }
+            Spacer(minLength: 0)
+        }
+        .padding(.horizontal, 6).padding(.vertical, 4)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(fondo ?? Color.primary.opacity(0.08), in: RoundedRectangle(cornerRadius: 9, style: .continuous))
+    }
+}
+
 struct SinDatos: View {
     let icono: String
     let texto: String
@@ -115,35 +139,22 @@ struct VistaEnergia: View {
     var body: some View {
         if let d = e.dato {
             VStack(alignment: .leading, spacing: 6) {
-                CabeceraWidget(icono: "bolt.fill", color: TonoWidget.ambar, titulo: d.nombre, hora: e.date, vieja: e.vieja)
-                HStack(alignment: .top, spacing: 10) {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(Formato.potencia(d.w)).font(.system(size: 26, weight: .semibold, design: .rounded))
-                            .monospacedDigit().minimumScaleFactor(0.6).lineLimit(1)
-                        Spacer(minLength: 0)
-                        fila("Hoy", d.kwh, d.clp)
-                        fila("Mes", d.kwhMes, d.clpMes)
-                    }
-                    .frame(width: 112, alignment: .leading)
+                CabeceraWidget(icono: "bolt.fill", color: TonoWidget.ambar, titulo: d.nombre, vieja: e.vieja)
+                HStack(alignment: .center, spacing: 8) {
+                    cifra(Formato.potencia(d.w)).frame(width: 92, alignment: .leading)
                     curva(d)
                 }
-                let top = d.top.filter { $0.w >= 30 }
-                HStack(spacing: 4) {
-                    if top.isEmpty {
-                        Text("Nada grande encendido\(d.precio.map { " · kWh \(Formato.pesos($0))" } ?? "")")
-                            .font(.system(size: 10)).foregroundStyle(.secondary)
-                    }
-                    ForEach(top.prefix(3), id: \.self) { q in
+                .frame(maxHeight: .infinity)
+                HStack(spacing: 5) {
+                    FichaWidget(icono: "sun.max.fill", color: TonoWidget.ambar, cifra: Formato.pesos(d.clp), etiqueta: Formato.kwh(d.kwh))
+                    FichaWidget(icono: "calendar", color: .secondary, cifra: Formato.pesos(d.clpMes), etiqueta: Formato.kwh(d.kwhMes))
+                    if let q = d.top.first(where: { $0.w >= 30 }) {
                         let c = TonoWidget.de(q.color)
-                        HStack(spacing: 4) {
-                            Circle().fill(c).frame(width: 5, height: 5)
-                            Text("\(q.nombre) \(Formato.potencia(q.w))").lineLimit(1).minimumScaleFactor(0.8)
-                        }
-                        .font(.system(size: 10, weight: .medium))
-                        .padding(.horizontal, 7).padding(.vertical, 3)
-                        .background(c.opacity(0.16), in: Capsule())
+                        FichaWidget(icono: q.nombre.lowercased().hasPrefix("luc") ? "lightbulb.fill" : "powerplug.fill", color: c,
+                                    cifra: Formato.potencia(q.w), etiqueta: q.nombre.lowercased(), fondo: c.opacity(0.16))
+                    } else {
+                        FichaWidget(icono: "dollarsign.circle.fill", color: .secondary, cifra: Formato.pesos(d.precio), etiqueta: "por kWh")
                     }
-                    Spacer(minLength: 0)
                 }
             }
         } else {
@@ -151,61 +162,67 @@ struct VistaEnergia: View {
         }
     }
 
+    /// «963 W»: la cifra grande y la unidad chica
+    private func cifra(_ t: String) -> some View {
+        let partes = t.split(separator: " ", maxSplits: 1).map(String.init)
+        return HStack(alignment: .firstTextBaseline, spacing: 2) {
+            Text(partes.first ?? t).font(.system(size: 28, weight: .semibold, design: .rounded))
+            if partes.count > 1 { Text(partes[1]).font(.system(size: 13, weight: .semibold, design: .rounded)).foregroundStyle(.secondary) }
+        }
+        .monospacedDigit().lineLimit(1).minimumScaleFactor(0.6)
+    }
+
     /// Curva de 24 h por hora (kW medio) con el lenguaje del gráfico de Clima: línea ámbar gruesa, área degradada, grilla
-    /// tenue y el pico marcado. El Always On (mínimo nocturno real) es la franja gris al pie, sin texto (pedido del dueño,
-    /// 2026-11-26: «el always on no lo quiero escrito, lo quiero en la base del gráfico»).
+    /// tenue. El Always On (mínimo nocturno real) es la franja gris al pie con su borde punteado, sin texto; el pico va en
+    /// una cápsula sobre su punto y «ahora» es el punto del final (ronda 2: sin horas ni leyendas sueltas).
     @ViewBuilder private func curva(_ d: EnergiaSitio) -> some View {
         let horas = Self.porHora(d.curva)
-        let fin = Self.ultimaMediaHora(e.date)
         let pico = horas.indices.max { horas[$0] < horas[$1] }
-        let tope = max(0.1, (horas.max() ?? 0) * 1.08)
+        let tope = max(0.1, (horas.max() ?? 0) * 1.25)   // aire arriba para la cápsula del pico
         let base = (d.base ?? 0) / 1000
-        VStack(alignment: .leading, spacing: 2) {
+        Chart {
+            ForEach(Array(horas.enumerated()), id: \.offset) { i, kw in
+                AreaMark(x: .value("Hora", i), y: .value("kW", kw))
+                    .interpolationMethod(.monotone)
+                    .foregroundStyle(LinearGradient(colors: [TonoWidget.ambar.opacity(0.55), TonoWidget.ambar.opacity(0.04)],
+                                                    startPoint: .top, endPoint: .bottom))
+            }
+            if base > 0, horas.count > 1 {
+                RectangleMark(xStart: .value("Desde", 0), xEnd: .value("Hasta", horas.count - 1),
+                              yStart: .value("Cero", 0), yEnd: .value("Base", min(base, tope)))
+                    .foregroundStyle(TonoWidget.base.opacity(0.45))
+                RuleMark(y: .value("Base", min(base, tope)))
+                    .foregroundStyle(Color.primary.opacity(0.55))
+                    .lineStyle(StrokeStyle(lineWidth: 0.8, dash: [2, 2]))
+            }
+            ForEach(Array(horas.enumerated()), id: \.offset) { i, kw in
+                LineMark(x: .value("Hora", i), y: .value("kW", kw))
+                    .interpolationMethod(.monotone)
+                    .foregroundStyle(TonoWidget.ambar)
+                    .lineStyle(StrokeStyle(lineWidth: 2, lineCap: .round, lineJoin: .round))
+            }
             if let p = pico, horas[p] > 0 {
-                Text("pico \(kwTexto(horas[p])) kW · \(Self.hora(fin, menos: horas.count - p))")
-                    .font(.system(size: 9)).foregroundStyle(.secondary).lineLimit(1)
+                PointMark(x: .value("Hora", p), y: .value("kW", horas[p]))
+                    .foregroundStyle(TonoWidget.naranjo).symbolSize(22)
+                    .annotation(position: .top, spacing: 2, overflowResolution: .init(x: .fit(to: .chart), y: .disabled)) {
+                        Text("\(kwTexto(horas[p])) kW").font(.system(size: 8.5, weight: .bold)).foregroundStyle(.black.opacity(0.85))
+                            .padding(.horizontal, 5).padding(.vertical, 1)
+                            .background(TonoWidget.naranjo, in: Capsule())
+                    }
             }
-            Chart {
-                ForEach(Array(horas.enumerated()), id: \.offset) { i, kw in
-                    AreaMark(x: .value("Hora", i), y: .value("kW", kw))
-                        .interpolationMethod(.monotone)
-                        .foregroundStyle(LinearGradient(colors: [TonoWidget.ambar.opacity(0.55), TonoWidget.ambar.opacity(0.04)],
-                                                        startPoint: .top, endPoint: .bottom))
-                }
-                if base > 0, horas.count > 1 {
-                    RectangleMark(xStart: .value("Desde", 0), xEnd: .value("Hasta", horas.count - 1),
-                                  yStart: .value("Cero", 0), yEnd: .value("Base", min(base, tope)))
-                        .foregroundStyle(TonoWidget.base.opacity(0.45))
-                }
-                ForEach(Array(horas.enumerated()), id: \.offset) { i, kw in
-                    LineMark(x: .value("Hora", i), y: .value("kW", kw))
-                        .interpolationMethod(.monotone)
-                        .foregroundStyle(TonoWidget.ambar)
-                        .lineStyle(StrokeStyle(lineWidth: 2, lineCap: .round, lineJoin: .round))
-                }
-                if let p = pico, horas[p] > 0 {
-                    PointMark(x: .value("Hora", p), y: .value("kW", horas[p]))
-                        .foregroundStyle(TonoWidget.naranjo).symbolSize(26)
-                }
+            if let ultimo = horas.last, horas.count > 1 {
+                PointMark(x: .value("Hora", horas.count - 1), y: .value("kW", ultimo))
+                    .foregroundStyle(TonoWidget.ambar).symbolSize(30)
             }
-            .chartXAxis(.hidden)
-            .chartYAxis {
-                AxisMarks(values: .automatic(desiredCount: 3)) { _ in
-                    AxisGridLine(stroke: StrokeStyle(lineWidth: 0.5)).foregroundStyle(Color.primary.opacity(0.08))
-                }
-            }
-            .chartXScale(domain: 0...max(1, horas.count - 1))
-            .chartYScale(domain: 0...tope)
-            .chartPlotStyle { $0.clipped() }
-            HStack {
-                Text(Self.hora(fin, menos: horas.count))
-                Spacer()
-                Text(Self.hora(fin, menos: horas.count / 2))
-                Spacer()
-                Text("ahora")
-            }
-            .font(.system(size: 8)).foregroundStyle(.secondary)
         }
+        .chartXAxis(.hidden)
+        .chartYAxis {
+            AxisMarks(values: .automatic(desiredCount: 3)) { _ in
+                AxisGridLine(stroke: StrokeStyle(lineWidth: 0.5)).foregroundStyle(Color.primary.opacity(0.08))
+            }
+        }
+        .chartXScale(domain: 0...max(1, horas.count - 1))
+        .chartYScale(domain: 0...tope)
         .frame(maxWidth: .infinity)
     }
 
@@ -225,14 +242,6 @@ struct VistaEnergia: View {
 
     static func hora(_ fin: Date, menos h: Int) -> String {
         fin.addingTimeInterval(-Double(h) * 3600).formatted(.dateTime.hour(.twoDigits(amPM: .omitted)).minute())
-    }
-
-    private func fila(_ t: String, _ kwh: Double?, _ clp: Double?) -> some View {
-        VStack(alignment: .leading, spacing: 0) {
-            Text(t).font(.system(size: 9)).foregroundStyle(.secondary)
-            Text("\(Formato.kwh(kwh)) · \(Formato.pesos(clp))").font(.caption2.weight(.medium)).monospacedDigit()
-                .lineLimit(1).minimumScaleFactor(0.7)
-        }
     }
 
     private func kwTexto(_ kw: Double) -> String {
@@ -279,19 +288,23 @@ struct VistaHumedad: View {
                     if let st = Self.estadoVisible(d) { Label(st.1, systemImage: st.0).font(.caption2).lineLimit(1) }
                 }
             case .systemMedium:
-                HStack(alignment: .top, spacing: 12) {
-                    resumen(d, max).frame(width: 122, alignment: .leading)
+                HStack(alignment: .top, spacing: 10) {
+                    resumen(d, max).frame(width: 108, alignment: .leading)
                     VStack(alignment: .leading, spacing: 0) {
                         ForEach(d.piezas.prefix(6), id: \.self) { p in
                             HStack(spacing: 6) {
-                                Text(p.nombre).font(.caption2).lineLimit(1).frame(width: 46, alignment: .leading)
+                                Text(p.nombre).font(.caption2).lineLimit(1).minimumScaleFactor(0.75)
+                                    .frame(width: 50, alignment: .leading)
                                 PistaHumedad(valor: p.valor, techo: d.techo, escala: escala)
-                                Text(pct(p.valor)).font(.caption2.weight(.semibold)).monospacedDigit()
-                                    .foregroundStyle(escala.color(p.valor)).frame(width: 32, alignment: .trailing)
+                                Text("\(Int(p.valor.rounded()))").font(.caption2.weight(.semibold)).monospacedDigit()
+                                    .foregroundStyle(escala.color(p.valor)).lineLimit(1).minimumScaleFactor(0.75)
+                                    .frame(width: 22, alignment: .trailing)
                             }
                             .frame(maxHeight: .infinity)
                         }
                     }
+                    .padding(.horizontal, 7).padding(.vertical, 3)
+                    .background(Color.primary.opacity(0.05), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
                 }
             default:
                 resumen(d, max)
@@ -303,38 +316,39 @@ struct VistaHumedad: View {
 
     private var escala: EscalaHumedad { EscalaHumedad(techo: e.dato?.techo ?? 65) }
 
+    /// Ronda 2: la cifra con su pieza dentro de una ficha teñida por la escala, y el deshumidificador en su ficha (gasto
+    /// del mes; debajo su estado si trabaja o pide algo, o lo que hizo hoy). Sin hora: reloj naranjo si es vieja.
     private func resumen(_ d: HumedadSitio, _ max: PiezaValor) -> some View {
-        VStack(alignment: .leading, spacing: 2) {
-            CabeceraWidget(icono: "drop.fill", color: TonoWidget.celeste, titulo: d.nombre)
-            Text(pct(max.valor)).font(.system(size: 32, weight: .semibold, design: .rounded)).monospacedDigit()
-                .foregroundStyle(escala.color(max.valor)).minimumScaleFactor(0.7).padding(.top, 2)
-            Text(max.nombre).font(.caption2).foregroundStyle(.secondary).lineLimit(1)
+        let c = escala.color(max.valor)
+        return VStack(alignment: .leading, spacing: 5) {
+            CabeceraWidget(icono: "drop.fill", color: TonoWidget.celeste, titulo: d.nombre, vieja: e.vieja)
+            HStack(alignment: .center, spacing: 6) {
+                HStack(alignment: .firstTextBaseline, spacing: 1) {
+                    Text("\(Int(max.valor.rounded()))").font(.system(size: 26, weight: .semibold, design: .rounded))
+                    Text("%").font(.system(size: 12, weight: .semibold, design: .rounded))
+                }
+                .monospacedDigit().foregroundStyle(c)
+                Text(max.nombre).font(.system(size: 9)).foregroundStyle(.primary.opacity(0.8)).lineLimit(2).minimumScaleFactor(0.8)
+                Spacer(minLength: 0)
+            }
+            .padding(.horizontal, 7).padding(.vertical, 5)
+            .background(c.opacity(0.15), in: RoundedRectangle(cornerRadius: 11, style: .continuous))
             Spacer(minLength: 0)
-            // el estado del equipo solo cuando hace algo o pide algo (2026-11-26: «sobra el parte en 68 %»)
-            if let st = Self.estadoVisible(d) {
-                let tono = st.2
-                Label(st.1, systemImage: st.0).font(.system(size: 10, weight: .semibold)).lineLimit(1).minimumScaleFactor(0.8)
-                    .foregroundStyle(tono)
-                    .padding(.horizontal, 7).padding(.vertical, 3)
-                    .background(tono.opacity(0.16), in: Capsule())
-                    .padding(.bottom, 3)
+            if d.deshum != nil {
+                let st = Self.estadoVisible(d)
+                FichaWidget(icono: st?.0 ?? "dehumidifier", color: st?.2 ?? .secondary,
+                            cifra: d.clpMes.map { Formato.pesos($0) } ?? "—",
+                            etiqueta: st?.1 ?? Self.hoy(d) ?? "este mes",
+                            fondo: st.map { $0.2.opacity(0.16) })
             }
-            if d.deshum != nil, let hoy = Self.hoy(d) {
-                Text(hoy).font(.system(size: 10, weight: .medium)).lineLimit(1).minimumScaleFactor(0.8)
-            }
-            HStack(spacing: 0) {
-                if d.deshum != nil, let c = d.clpMes { Text("\(Formato.pesos(c)) en el mes · ") }
-                Text(e.date, style: .time).foregroundStyle(e.vieja ? .orange : .secondary)
-            }
-            .font(.system(size: 9.5)).foregroundStyle(.secondary).monospacedDigit().lineLimit(1).minimumScaleFactor(0.8)
         }
     }
 
-    /// «Hoy 2 ciclos · 0,8 L» (lo que el deshumidificador hizo hoy)
+    /// «2 ciclos · 0,8 L» (lo que el deshumidificador hizo hoy)
     static func hoy(_ d: HumedadSitio) -> String? {
         guard let c = d.ciclos else { return nil }
         let n = Int(c.rounded())
-        var t = "Hoy \(n) \(n == 1 ? "ciclo" : "ciclos")"
+        var t = "\(n) \(n == 1 ? "ciclo" : "ciclos")"
         if let l = d.litros, l > 0 { t += " · " + String(format: "%.1f L", l).replacingOccurrences(of: ".", with: ",") }
         return t
     }

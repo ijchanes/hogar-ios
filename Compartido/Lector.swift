@@ -250,6 +250,7 @@ enum Lector {
         let clave = "resumen8.\(s.id)"   // 8: + base, deshum_ciclos/litros; 7: + deshum_motivo/control/techo (6: + edge_*; 5: + deshum_kwh_mes; 4: widgets)
         if let d = compartidos.data(forKey: clave), let r = try? JSONDecoder().decode(Resumen.self, from: d),
            Date().timeIntervalSince1970 - compartidos.double(forKey: clave + ".t") < 86_400,
+           r.base != nil,   // 1.12.1: una copia anterior a la base (manifiesto viejo) no sirve: el widget 1.12.0 guardó una
            exigir.map({ r[keyPath: $0] != nil }) ?? true { return r }
         // sin caché de URLSession: HA sirve /local con max-age de 31 días (los widgets de la 0.19.0 leían uno viejo sin
         // las claves nuevas); la app hace lo mismo en Casa.swift

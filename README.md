@@ -28,6 +28,13 @@ de verdad, no un envoltorio web). Distribución: Apple Developer Program → ins
   y sus controles por dominio; las fichas con `hogar_detalle` abren sus pestañas del web
 - Inicio nativo: saludo, fecha, familia (foto, en casa o fuera y desde cuándo), clima con pronóstico de 5 días
 
+## v1.12.1 (2026-11-26) — Widgets sin texto suelto
+Ronda 2 aprobada (lienzo, tablero «Ronda 2»): todo dato secundario en una ficha (`FichaWidget`): Energía con Hoy · Mes ·
+lo que más consume, el pico en una cápsula sobre su punto, «ahora» como punto final, sin horas ni leyendas, y la franja
+del Always On con borde punteado; Humedad con la cifra y la pieza en una ficha teñida y el deshumidificador en su ficha
+(gasto del mes + estado o ciclos/litros de hoy); sin hora a la vista (reloj naranjo si es vieja). Arreglo: la copia del
+resumen sin `base` ya no sirve (el widget 1.12.0 guardó el manifiesto viejo por 24 h).
+
 ## v1.12.0 (2026-11-26) — Widgets con el lenguaje de la app
 Propuestas aprobadas por el dueño (lienzo «Widgets Hogar · propuestas»): **Energía** = curva con área (como Clima) y el
 Always On (`sensor.consumo_base_<sitio>_noche`) como franja gris al pie, sin texto; fichas con el color del rubro.
