@@ -28,6 +28,12 @@ de verdad, no un envoltorio web). Distribución: Apple Developer Program → ins
   y sus controles por dominio; las fichas con `hogar_detalle` abren sus pestañas del web
 - Inicio nativo: saludo, fecha, familia (foto, en casa o fuera y desde cuándo), clima con pronóstico de 5 días
 
+## v1.13.2 (2026-11-26) — Total compara con las boletas
+Pedido del dueño («¿no habíamos cargado los datos de Enel?»): en Energía › Total, si HA no tiene el periodo anterior
+completo (la luz tiene historia desde mediados de 2025), «Año anterior a la fecha» sale de las boletas (`HistoriaBoletas`,
+luz = el empalme entero) con «· boletas», y el % compara boletas contra boletas. Depto sigue «sin historial completo»:
+la boleta no separa el departamento.
+
 ## v1.13.1 (2026-11-26) — Cielo «horizonte»
 La 1.13.0 le pareció «muy infantil» al dueño (luna de dibujo, estrellas con halo). Entre dos estilos sobrios eligió
 **horizonte**: sin astros, el color del cielo según la elevación del sol (`sun.sun`): noche azul profundo, crepúsculo

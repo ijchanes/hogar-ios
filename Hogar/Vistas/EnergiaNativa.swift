@@ -333,7 +333,18 @@ struct TotalVista: View {
                       cifra: listo ? pesosCL(mesTot) : "–", detalle: "electricidad", delta: chevronHeroe) {
                     VStack(alignment: .leading, spacing: 12) {
                         if listo {
-                            CompararLapso(lapso: lapso, actual: mesTot, antes: lapso.comparable(luzA.primera, ahora: ahora) ? f(a0, a1) : nil)
+                            // 1.13.2 (pedido del dueño: «¿no habíamos cargado los datos de Enel?»): sin historia de HA del periodo
+                            // anterior, la luz por boletas (Enel = el empalme entero: depto + bodega + auto), como Consumos › Año
+                            if lapso.comparable(luzA.primera, ahora: ahora) {
+                                CompararLapso(lapso: lapso, actual: mesTot, antes: f(a0, a1))
+                            } else if let luzB = HistoriaBoletas.armar(c, datos).first(where: { $0.id == "luz" }), luzB.completo(desde: a0) {
+                                let manana = Calendar.current.date(byAdding: .day, value: 1, to: Calendar.current.startOfDay(for: ahora))!
+                                let finAnt = Calendar.current.date(byAdding: .year, value: -1, to: manana)!
+                                CompararLapso(lapso: lapso, actual: mesTot, antes: luzB.suma(a0, finAnt).clp, fuente: "boletas",
+                                              actualFuente: luzB.suma(ini, manana).clp)
+                            } else {
+                                CompararLapso(lapso: lapso, actual: mesTot, antes: nil)
+                            }
                             ColumnasLapso(lapso: lapso, color: .hogar("amber"), f: f)
                         } else if datos.cargado { ProgressView().frame(maxWidth: .infinity, minHeight: 90) }
                         if listo {

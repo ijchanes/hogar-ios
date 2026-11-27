@@ -103,11 +103,17 @@ struct CompararLapso: View {
     /// nil = no hay historia del periodo anterior completo
     let antes: Double?
     var formato: (Double) -> String = pesosCL
+    /// 1.13.2: «boletas» cuando el periodo anterior sale de las boletas (HA no tiene esa historia); el % se calcula entonces
+    /// con `actualFuente` (este periodo también por boletas) para comparar lo mismo con lo mismo
+    var fuente: String? = nil
+    var actualFuente: Double? = nil
     var body: some View {
+        let actual = actualFuente ?? actual
         HStack(spacing: 6) {
             Text(lapso.anterior).font(.caption).foregroundStyle(.secondary)
             if let antes {
                 Text(formato(antes)).font(.caption.weight(.semibold)).monospacedDigit()
+                if let fuente { Text("· \(fuente)").font(.caption).foregroundStyle(.secondary) }
             } else {
                 Text("sin historial completo").font(.caption).foregroundStyle(.tertiary)
             }
