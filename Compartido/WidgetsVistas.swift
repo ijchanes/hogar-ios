@@ -636,7 +636,7 @@ struct VistaAire: View {
                         Text(d.nombre).font(.caption.weight(.semibold)).lineLimit(1).fixedSize()
                         Spacer(minLength: 0)
                         if e.vieja { Image(systemName: "clock").font(.caption2).foregroundStyle(.orange) }
-                        else { Self.chip(d.smart) }
+                        else { Self.chip(d.smart, pausa: d.pausaHasta) }
                     }
                     HStack(alignment: .center, spacing: 2) {
                         (Text(d.temp.map { Self.uno($0) } ?? "—").font(.system(size: 34, weight: .semibold, design: .rounded))
@@ -669,15 +669,22 @@ struct VistaAire: View {
         }
     }
 
-    static func chip(_ smart: Bool) -> some View {
-        HStack(spacing: 2) {
-            Image(systemName: smart ? "sparkles" : "hand.raised.fill").font(.system(size: 6.5, weight: .bold))
-            Text(smart ? "Smart" : "Manual").font(.system(size: 8.5, weight: .semibold))
+    /// Smart · Manual · o Smart en pausa por un ajuste a mano (1.16.0: «⏸ 42 min», cuenta sola hasta que vuelve)
+    static func chip(_ smart: Bool, pausa: Date? = nil) -> some View {
+        let enPausa = smart && (pausa.map { $0 > .now } ?? false)
+        return HStack(spacing: 2) {
+            Image(systemName: enPausa ? "pause.fill" : smart ? "sparkles" : "hand.raised.fill").font(.system(size: 6.5, weight: .bold))
+            if enPausa, let p = pausa {
+                Text(timerInterval: Date.now...p, countsDown: true, showsHours: false)
+                    .font(.system(size: 8.5, weight: .semibold)).monospacedDigit().frame(maxWidth: 28)
+            } else {
+                Text(smart ? "Smart" : "Manual").font(.system(size: 8.5, weight: .semibold))
+            }
         }
-        .foregroundStyle(smart ? TonoWidget.celeste : .secondary)
+        .foregroundStyle(enPausa ? TonoWidget.ambar : smart ? TonoWidget.celeste : .secondary)
         .lineLimit(1).fixedSize()
         .padding(.horizontal, 4).padding(.vertical, 2)
-        .background((smart ? TonoWidget.celeste : Color.primary).opacity(smart ? 0.18 : 0.10), in: Capsule())
+        .background((enPausa ? TonoWidget.ambar : smart ? TonoWidget.celeste : Color.primary).opacity(smart ? 0.18 : 0.10), in: Capsule())
     }
 
     /// prendido: W del compresor (su parte de la unidad exterior); apagado: la temperatura de afuera
@@ -813,6 +820,10 @@ extension AireEstado {
     static let ejemploMaster = AireEstado(id: "master", nombre: "Master", climate: "climate.aire_acondicionado_dormitorio",
                                           clave: "enfriando", temp: 22.4, consigna: 21, umbral: 23, smart: true, sp: 19,
                                           ventilador: "auto", preset: "none", w: 410, exterior: 27.5)
+    static let ejemploPausaManual = AireEstado(id: "master", nombre: "Master", climate: "climate.aire_acondicionado_dormitorio",
+                                               clave: "enfriando", temp: 22.3, consigna: 21, umbral: 22, smart: true, sp: 18,
+                                               ventilador: "high", preset: "none", w: 690, exterior: 25.7,
+                                               pausaHasta: .now.addingTimeInterval(42 * 60))
     static let ejemploEspera = AireEstado(id: "master", nombre: "Master", climate: "climate.aire_acondicionado_dormitorio",
                                           clave: "espera", temp: 21.2, consigna: 21, umbral: 23, smart: true, sp: 21,
                                           ventilador: "auto", preset: "wind_free", w: 12, exterior: 19.0)
@@ -886,7 +897,7 @@ struct VistaAires: View {
                     .frame(width: 16, height: 16).background(a.color.opacity(0.20), in: Circle())
                 Text(q.nombre).font(.system(size: 12, weight: .semibold)).lineLimit(1).fixedSize()
                 Spacer(minLength: 2)
-                VistaAire.chip(q.smart)
+                VistaAire.chip(q.smart, pausa: q.pausaHasta)
             }
             HStack(alignment: .center, spacing: 2) {
                 (Text(q.temp.map { VistaAire.uno($0) } ?? "—").font(.system(size: 26, weight: .semibold, design: .rounded))

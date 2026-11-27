@@ -55,7 +55,7 @@ struct WidgetsGaleria: View {
     @ViewBuilder private var aires: some View {
         mediano(TonoWidget.celeste) { VistaAires(e: EntradaDe(date: .now, dato: .ejemplo, vieja: false)) }
         mediano(TonoWidget.base) { VistaAires(e: EntradaDe(date: .now, dato: .ejemploReposo, vieja: false)) }
-        let ej: [AireEstado] = [.ejemploLiving, .ejemploMaster, .ejemploEspera, .ejemploApagado, .ejemploPausa, .ejemploManual,
+        let ej: [AireEstado] = [.ejemploLiving, .ejemploPausaManual, .ejemploEspera, .ejemploApagado, .ejemploPausa, .ejemploManual,
                                 .ejemploExterior]
         ForEach(0..<4, id: \.self) { fila in
             HStack(spacing: 22) {

@@ -78,10 +78,13 @@ struct AireEstado: Codable {
     let sp: Double?          // a cuánto está el equipo
     let ventilador, preset: String?
     let w, exterior: Double?
+    /// hasta cuándo su programa está en pausa por un ajuste a mano (escalonado del Master; 1.16.0)
+    var pausaHasta: Date? = nil
 
     /// el equipo está prendido (en cualquier modo)
     var prendido: Bool { ["enfriando", "espera", "ventilando", "secando", "calentando", "funcionando"].contains(clave ?? "") }
     var windFree: Bool { preset == "wind_free" }
+    var enPausa: Bool { smart && (pausaHasta.map { $0 > .now } ?? false) }
 }
 
 /// Widget mediano «Aire acondicionado» (1.15.0): los dos A/C + la única unidad exterior (un compresor para los dos)

@@ -28,6 +28,11 @@ de verdad, no un envoltorio web). Distribución: Apple Developer Program → ins
   y sus controles por dominio; las fichas con `hogar_detalle` abren sus pestañas del web
 - Inicio nativo: saludo, fecha, familia (foto, en casa o fuera y desde cuándo), clima con pronóstico de 5 días
 
+## v1.16.0 (2026-11-27) — El widget avisa la pausa del escalonado
+Si alguien cambia a mano el ventilador, la temperatura o el preset del Master, el escalonado se pausa 60 min: el chip
+«Smart» pasa a **«⏸ 41:56»** en ámbar (cuenta sola hasta que vuelve), en el widget chico y en el mediano
+(`resumen.aires[i][5]` = `input_datetime.clima_escalonado_pausa`). El motivo del Master en la app también lo dice.
+
 ## v1.15.0 (2026-11-27) — Widget mediano de los dos A/C
 **«Aire acondicionado · casa»** (mediano): Master y Living lado a lado (temperatura, cápsula, barra y estado; tocar cada mitad
 abre su detalle) y arriba **la única unidad exterior** (un compresor para los dos: W y «compresor»/«en reposo») con la

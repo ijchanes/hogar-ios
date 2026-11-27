@@ -170,13 +170,15 @@ enum Lector {
             + "'consigna': state_attr('\(est)', 'consigna') | float(none), 'umbral': state_attr('\(est)', 'umbral') | float(none), "
             + "'modo': state_attr('\(est)', 'modo'), 'sp': state_attr('\(ac)', 'temperature') | float(none), "
             + "'fan': state_attr('\(ac)', 'fan_mode'), 'preset': state_attr('\(ac)', 'preset_mode'), "
-            + "'w': \(num(f[4])), 'ext': \(num(r.exterior))} | tojson }}"
+            + "'w': \(num(f[4])), 'ext': \(num(r.exterior)), "
+            + "'pausa': \(f.count > 5 && !f[5].isEmpty ? "state_attr('\(f[5])', 'timestamp') | float(none)" : "none")} | tojson }}"
         guard let j = await plantilla(c, tpl) else { return nil }
         let n = { (k: String) in (j[k] as? NSNumber)?.doubleValue }
         return AireEstado(id: id, nombre: f[1], climate: ac, clave: j["clave"] as? String, temp: n("temp"),
                           consigna: n("consigna"), umbral: n("umbral"), smart: (j["modo"] as? String) != "Manual",
                           sp: n("sp"), ventilador: j["fan"] as? String, preset: j["preset"] as? String,
-                          w: n("w"), exterior: n("ext"))
+                          w: n("w"), exterior: n("ext"),
+                          pausaHasta: n("pausa").map { Date(timeIntervalSince1970: $0) })
     }
 
     /// Los dos A/C y la unidad exterior en una sola lectura (widget mediano, 1.15.0)
@@ -189,7 +191,8 @@ enum Lector {
             return "{'clave': state_attr('\(est)', 'clave'), 'temp': state_attr('\(est)', 'temperatura') | float(none), "
                 + "'consigna': state_attr('\(est)', 'consigna') | float(none), 'umbral': state_attr('\(est)', 'umbral') | float(none), "
                 + "'modo': state_attr('\(est)', 'modo'), 'sp': state_attr('\(ac)', 'temperature') | float(none), "
-                + "'fan': state_attr('\(ac)', 'fan_mode'), 'preset': state_attr('\(ac)', 'preset_mode'), 'w': \(num(f[4]))}"
+                + "'fan': state_attr('\(ac)', 'fan_mode'), 'preset': state_attr('\(ac)', 'preset_mode'), 'w': \(num(f[4])), "
+                + "'pausa': \(f.count > 5 && !f[5].isEmpty ? "state_attr('\(f[5])', 'timestamp') | float(none)" : "none")}"
         }
         let tpl = "{{ {'w': \(num(r.aire_unidad_w)), 'ext': \(num(r.exterior)), 'eq': [" + partes.joined(separator: ", ") + "]} | tojson }}"
         guard let j = await plantilla(c, tpl), let eq = j["eq"] as? [[String: Any]] else { return nil }
@@ -198,7 +201,8 @@ enum Lector {
         let equipos = zip(filas.filter { $0.count >= 5 }, eq).map { f, d in
             AireEstado(id: f[0], nombre: f[1], climate: f[3], clave: d["clave"] as? String, temp: n(d, "temp"),
                        consigna: n(d, "consigna"), umbral: n(d, "umbral"), smart: (d["modo"] as? String) != "Manual",
-                       sp: n(d, "sp"), ventilador: d["fan"] as? String, preset: d["preset"] as? String, w: n(d, "w"), exterior: ext)
+                       sp: n(d, "sp"), ventilador: d["fan"] as? String, preset: d["preset"] as? String, w: n(d, "w"), exterior: ext,
+                       pausaHasta: n(d, "pausa").map { Date(timeIntervalSince1970: $0) })
         }
         return AiresEstado(equipos: equipos, unidadW: (j["w"] as? NSNumber)?.doubleValue, exterior: ext)
     }
