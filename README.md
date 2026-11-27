@@ -28,6 +28,12 @@ de verdad, no un envoltorio web). Distribución: Apple Developer Program → ins
   y sus controles por dominio; las fichas con `hogar_detalle` abren sus pestañas del web
 - Inicio nativo: saludo, fecha, familia (foto, en casa o fuera y desde cuándo), clima con pronóstico de 5 días
 
+## v1.13.0 (2026-11-26) — Cielo de la cabecera rehecho
+Pedido del dueño («esto es horrible — quiero uno que haga blend pero que sea hermoso»): `FondoCielo` con velo de color
+del cielo que se funde con el fondo (noche índigo, día azul, nublado pizarra, lluvia acero), luna creciente con halo y
+estrellas que titilan (+ estrella fugaz cada 25 s), sol con bloom y rayos lentos, nubes con volumen en dos capas, lluvia.
+La temperatura sigue suelta a la derecha (decisión del dueño). Depuración: `CIELO=<condición> NOCHE=0|1 ./mac.sh simulador`.
+
 ## v1.12.1 (2026-11-26) — Widgets sin texto suelto
 Ronda 2 aprobada (lienzo, tablero «Ronda 2»): todo dato secundario en una ficha (`FichaWidget`): Energía con Hoy · Mes ·
 lo que más consume, el pico en una cápsula sobre su punto, «ahora» como punto final, sin horas ni leyendas, y la franja
