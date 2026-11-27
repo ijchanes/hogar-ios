@@ -28,6 +28,11 @@ de verdad, no un envoltorio web). Distribución: Apple Developer Program → ins
   y sus controles por dominio; las fichas con `hogar_detalle` abren sus pestañas del web
 - Inicio nativo: saludo, fecha, familia (foto, en casa o fuera y desde cuándo), clima con pronóstico de 5 días
 
+## v1.13.3 (2026-11-26) — Mes contra el mismo mes del año anterior
+En Mes, bajo «Mes anterior a la fecha», la fila «nov 2025 a la fecha» con su ▲/▼ (Depto, Total, Wallbox, Infra y
+Consumos; `Lapso.mismoMesAnioAnterior`). Aparece solo si hay datos desde el inicio de ese mes (el Shelly del empalme
+tiene historia completa desde oct-2025).
+
 ## v1.13.2 (2026-11-26) — Total compara con las boletas
 Pedido del dueño («¿no habíamos cargado los datos de Enel?»): en Energía › Total, si HA no tiene el periodo anterior
 completo (la luz tiene historia desde mediados de 2025), «Año anterior a la fecha» sale de las boletas (`HistoriaBoletas`,

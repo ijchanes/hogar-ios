@@ -58,6 +58,15 @@ enum Lapso: String, CaseIterable {
         return primera <= rangoAnterior(ahora).0.addingTimeInterval(2 * 86400)
     }
 
+    /// Mes: el mismo mes del año anterior hasta la misma altura (nil fuera de Mes o si no hay datos desde el inicio de ese mes)
+    func mismoMesAnioAnterior(_ primera: Date?, _ f: (Date, Date) -> Double, ahora: Date = Date()) -> Double? {
+        guard self == .mes, let primera else { return nil }
+        let cal = Calendar.current
+        let a = cal.date(byAdding: .year, value: -1, to: inicio(ahora))!
+        guard primera <= a.addingTimeInterval(2 * 86400) else { return nil }
+        return f(a, cal.date(byAdding: .year, value: -1, to: ahora)!.addingTimeInterval(3600))
+    }
+
     /// Proyección al cierre del periodo con `f(desde, hasta)`:
     /// · día: lo de hoy + cada hora que falta como el promedio de esa misma hora en los últimos 7 días;
     /// · mes: lo del mes + los días que faltan al ritmo de los últimos 7 días (la regla de Consumos);
@@ -107,15 +116,32 @@ struct CompararLapso: View {
     /// con `actualFuente` (este periodo también por boletas) para comparar lo mismo con lo mismo
     var fuente: String? = nil
     var actualFuente: Double? = nil
+    /// 1.13.3 (pedido del dueño: «añade el mes contra mes»): en Mes, el mismo mes del año anterior a la misma altura
+    var antesAnio: Double? = nil
+
     var body: some View {
-        let actual = actualFuente ?? actual
+        VStack(alignment: .leading, spacing: 4) {
+            fila(lapso.anterior, actualFuente ?? actual, antes, fuente: fuente, vacio: "sin historial completo")
+            if lapso == .mes, let antesAnio {
+                fila(Self.mesAnterior() + " a la fecha", actual, antesAnio, fuente: nil, vacio: nil)
+            }
+        }
+    }
+
+    /// «nov 2025»
+    static func mesAnterior(_ ahora: Date = Date()) -> String {
+        let d = Calendar.current.date(byAdding: .year, value: -1, to: ahora)!
+        return d.formatted(.dateTime.month(.abbreviated).year()).replacingOccurrences(of: ".", with: "")
+    }
+
+    @ViewBuilder private func fila(_ etiqueta: String, _ actual: Double, _ antes: Double?, fuente: String?, vacio: String?) -> some View {
         HStack(spacing: 6) {
-            Text(lapso.anterior).font(.caption).foregroundStyle(.secondary)
+            Text(etiqueta).font(.caption).foregroundStyle(.secondary)
             if let antes {
                 Text(formato(antes)).font(.caption.weight(.semibold)).monospacedDigit()
                 if let fuente { Text("· \(fuente)").font(.caption).foregroundStyle(.secondary) }
-            } else {
-                Text("sin historial completo").font(.caption).foregroundStyle(.tertiary)
+            } else if let vacio {
+                Text(vacio).font(.caption).foregroundStyle(.tertiary)
             }
             Spacer(minLength: 4)
             if let antes, antes > 0.5 {

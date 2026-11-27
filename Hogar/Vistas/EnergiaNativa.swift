@@ -237,7 +237,8 @@ struct DeptoVista: View {
                       cifra: listo ? pesosCL(cifra) : "–", detalle: "\(Fmt.watts(total)) ahora", delta: chevronHeroe) {
                     VStack(alignment: .leading, spacing: 12) {
                         if listo {
-                            CompararLapso(lapso: lapso, actual: cifra, antes: lapso.comparable(luzA.primera, ahora: ahora) ? f(a0, a1) : nil)
+                            CompararLapso(lapso: lapso, actual: cifra, antes: lapso.comparable(luzA.primera, ahora: ahora) ? f(a0, a1) : nil,
+                                          antesAnio: lapso.mismoMesAnioAnterior(luzA.primera, f, ahora: ahora))
                             ColumnasLapso(lapso: lapso, color: Idioma.luz, f: f)
                         } else if datos.cargado { ProgressView().frame(maxWidth: .infinity, minHeight: 90) }
                         HStack(spacing: 8) {
@@ -336,7 +337,7 @@ struct TotalVista: View {
                             // 1.13.2 (pedido del dueño: «¿no habíamos cargado los datos de Enel?»): sin historia de HA del periodo
                             // anterior, la luz por boletas (Enel = el empalme entero: depto + bodega + auto), como Consumos › Año
                             if lapso.comparable(luzA.primera, ahora: ahora) {
-                                CompararLapso(lapso: lapso, actual: mesTot, antes: f(a0, a1))
+                                CompararLapso(lapso: lapso, actual: mesTot, antes: f(a0, a1), antesAnio: lapso.mismoMesAnioAnterior(luzA.primera, f, ahora: ahora))
                             } else if let luzB = HistoriaBoletas.armar(c, datos).first(where: { $0.id == "luz" }), luzB.completo(desde: a0) {
                                 let manana = Calendar.current.date(byAdding: .day, value: 1, to: Calendar.current.startOfDay(for: ahora))!
                                 let finAnt = Calendar.current.date(byAdding: .year, value: -1, to: manana)!
@@ -519,7 +520,8 @@ struct WallboxVista: View {
                   delta: ses.isEmpty ? nil : chevronHeroe) {
                 VStack(alignment: .leading, spacing: 12) {
                     if listo {
-                        CompararLapso(lapso: lapso, actual: clp, antes: lapso.comparable(acc.primera, ahora: ahora) ? f(a0, a1) : nil)
+                        CompararLapso(lapso: lapso, actual: clp, antes: lapso.comparable(acc.primera, ahora: ahora) ? f(a0, a1) : nil,
+                                      antesAnio: lapso.mismoMesAnioAnterior(acc.primera, f, ahora: ahora))
                         ColumnasLapso(lapso: lapso, color: Idioma.auto, f: f)
                     } else { ProgressView().frame(maxWidth: .infinity, minHeight: 90) }
                     HStack(spacing: 8) {
@@ -786,7 +788,8 @@ struct InfraVista: View {
                     VStack(alignment: .leading, spacing: 12) {
                         BarraPartes(partes: partes.map { (Color.hogar($0.0.c), $0.1) })
                         if listo {
-                            CompararLapso(lapso: lapso, actual: cifra, antes: lapso.comparable(acc?.primera, ahora: ahora) ? f(a0, a1) : nil)
+                            CompararLapso(lapso: lapso, actual: cifra, antes: lapso.comparable(acc?.primera, ahora: ahora) ? f(a0, a1) : nil,
+                                          antesAnio: lapso.mismoMesAnioAnterior(acc?.primera, f, ahora: ahora))
                             ColumnasLapso(lapso: lapso, color: Idioma.infra, f: f)
                         } else if datos.cargado && lapso == .anio { ProgressView().frame(maxWidth: .infinity, minHeight: 90) }
                         HStack(spacing: 8) {

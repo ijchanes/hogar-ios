@@ -387,7 +387,8 @@ struct ConsumosView: View {
                                     default: if compartidos != nil { vista = "energia" }   // Electricidad → el Depto
                                     }
                                 }
-                                CompararLapso(lapso: lapso, actual: gran, antes: lapso.comparable(datos.luzDe(todos).primera, ahora: ahora) ? fT(a0, a1) : nil)
+                                CompararLapso(lapso: lapso, actual: gran, antes: lapso.comparable(datos.luzDe(todos).primera, ahora: ahora) ? fT(a0, a1) : nil,
+                                              antesAnio: lapso.mismoMesAnioAnterior(datos.luzDe(todos).primera, fT, ahora: ahora))
                                 ColumnasLapso(lapso: lapso, color: .hogar("amber"), f: fT)
                                 HStack(spacing: 8) {
                                     mini(lapso.porColumna, pesosCL(gran / lapso.transcurridas(ahora, desde: datos.luzDe(todos).primera)))
