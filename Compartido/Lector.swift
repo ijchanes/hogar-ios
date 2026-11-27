@@ -179,6 +179,30 @@ enum Lector {
                           w: n("w"), exterior: n("ext"))
     }
 
+    /// Los dos A/C y la unidad exterior en una sola lectura (widget mediano, 1.15.0)
+    static func leerAires() async -> AiresEstado? {
+        let s = Sitio.terralta
+        guard let c = await conectar(s), let r = await resumen(s, c, exigir: { $0.aire_unidad_w != nil }),
+              let filas = r.aires, !filas.isEmpty else { return nil }
+        let partes = filas.filter { $0.count >= 5 }.map { f -> String in
+            let (est, ac) = (f[2], f[3])
+            return "{'clave': state_attr('\(est)', 'clave'), 'temp': state_attr('\(est)', 'temperatura') | float(none), "
+                + "'consigna': state_attr('\(est)', 'consigna') | float(none), 'umbral': state_attr('\(est)', 'umbral') | float(none), "
+                + "'modo': state_attr('\(est)', 'modo'), 'sp': state_attr('\(ac)', 'temperature') | float(none), "
+                + "'fan': state_attr('\(ac)', 'fan_mode'), 'preset': state_attr('\(ac)', 'preset_mode'), 'w': \(num(f[4]))}"
+        }
+        let tpl = "{{ {'w': \(num(r.aire_unidad_w)), 'ext': \(num(r.exterior)), 'eq': [" + partes.joined(separator: ", ") + "]} | tojson }}"
+        guard let j = await plantilla(c, tpl), let eq = j["eq"] as? [[String: Any]] else { return nil }
+        let n = { (d: [String: Any], k: String) in (d[k] as? NSNumber)?.doubleValue }
+        let ext = (j["ext"] as? NSNumber)?.doubleValue
+        let equipos = zip(filas.filter { $0.count >= 5 }, eq).map { f, d in
+            AireEstado(id: f[0], nombre: f[1], climate: f[3], clave: d["clave"] as? String, temp: n(d, "temp"),
+                       consigna: n(d, "consigna"), umbral: n(d, "umbral"), smart: (d["modo"] as? String) != "Manual",
+                       sp: n(d, "sp"), ventilador: d["fan"] as? String, preset: d["preset"] as? String, w: n(d, "w"), exterior: ext)
+        }
+        return AiresEstado(equipos: equipos, unidadW: (j["w"] as? NSNumber)?.doubleValue, exterior: ext)
+    }
+
     static func leerCasa(_ s: Sitio) async -> CasaEstado? {
         guard let c = await conectar(s), let r = await resumen(s, c) else { return nil }
         let tpl = "{{ {'alarma': \(r.alarma.map { "states('\($0)')" } ?? "none"), "
@@ -246,6 +270,7 @@ enum Lector {
         let edge_carga, edge_autonomia, edge_marcha, edge_lectura, edge_consumo: String?   // Ford Edge ST (2026-11-15)
         let aires: [[String]]?          // widgets A/C (1.14.0): [clave, nombre, estado, climate, W]
         let exterior: String?
+        let aire_unidad_w: String?      // widget mediano A/C (1.15.0): W de la unidad exterior (una para los dos)
         let humedades: [[String]]?
         let consumos: [Consumo]?
     }

@@ -190,6 +190,35 @@ struct AireWidget: Widget {
     }
 }
 
+/// Mediano (1.15.0): los dos A/C juntos con la única unidad exterior
+struct ProveedorAires: TimelineProvider {
+    func placeholder(in context: Context) -> EntradaDe<AiresEstado> { EntradaDe(date: .now, dato: .ejemplo, vieja: false) }
+    func getSnapshot(in context: Context, completion: @escaping (EntradaDe<AiresEstado>) -> Void) {
+        if context.isPreview { completion(placeholder(in: context)); return }
+        Task { completion(await entrada("aires") { await Lector.leerAires() }) }
+    }
+    func getTimeline(in context: Context, completion: @escaping (Timeline<EntradaDe<AiresEstado>>) -> Void) {
+        Task {
+            let e = await entrada("aires") { await Lector.leerAires() }
+            let prox = Date.now.addingTimeInterval(e.dato?.compresor == true ? 10 * 60 : 15 * 60)
+            completion(Timeline(entries: [e], policy: .after(prox)))
+        }
+    }
+}
+
+struct AiresWidget: Widget {
+    var body: some WidgetConfiguration {
+        StaticConfiguration(kind: "aires", provider: ProveedorAires()) { e in
+            VistaAires(e: e).containerBackground(for: .widget) {
+                FondoWidgetLiquidGlass(tinte: e.dato?.compresor == true ? TonoWidget.celeste : TonoWidget.base)
+            }
+        }
+        .configurationDisplayName("Aire acondicionado · casa")
+        .description("Los dos A/C juntos y la unidad exterior (un solo compresor): temperatura, hacia dónde va y qué hace cada uno.")
+        .supportedFamilies([.systemMedium])
+    }
+}
+
 // MARK: - Estado de la casa
 
 struct ProveedorCasa: AppIntentTimelineProvider {

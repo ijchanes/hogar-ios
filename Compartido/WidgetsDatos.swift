@@ -84,6 +84,14 @@ struct AireEstado: Codable {
     var windFree: Bool { preset == "wind_free" }
 }
 
+/// Widget mediano «Aire acondicionado» (1.15.0): los dos A/C + la única unidad exterior (un compresor para los dos)
+struct AiresEstado: Codable {
+    let equipos: [AireEstado]
+    let unidadW: Double?
+    let exterior: Double?
+    var compresor: Bool { (unidadW ?? 0) > 60 }
+}
+
 struct CasaEstado: Codable {
     let id, nombre: String
     let alarma: String?

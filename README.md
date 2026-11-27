@@ -28,6 +28,13 @@ de verdad, no un envoltorio web). Distribución: Apple Developer Program → ins
   y sus controles por dominio; las fichas con `hogar_detalle` abren sus pestañas del web
 - Inicio nativo: saludo, fecha, familia (foto, en casa o fuera y desde cuándo), clima con pronóstico de 5 días
 
+## v1.15.0 (2026-11-27) — Widget mediano de los dos A/C
+**«Aire acondicionado · casa»** (mediano): Master y Living lado a lado (temperatura, cápsula, barra y estado; tocar cada mitad
+abre su detalle) y arriba **la única unidad exterior** (un compresor para los dos: W y «compresor»/«en reposo») con la
+temperatura de afuera (`resumen.aire_unidad_w`). En los chicos la ficha de W pasa a decir «consumo» (es su parte de la unidad
+exterior, no un compresor propio). Widget Energía: el rubro que más consume lleva su ícono (A/C, calefacción, cocina, frío…)
+en vez del enchufe.
+
 ## v1.14.0 (2026-11-27) — Widgets de los A/C
 Un widget pequeño por equipo (**A/C Living** y **A/C Master**, se elige al editarlo), pensado para el lugar de los autos:
 ícono teñido por lo que hace (frío, wind free, ventilador, pausa, apagado) y chip **Smart/Manual**; la temperatura de la

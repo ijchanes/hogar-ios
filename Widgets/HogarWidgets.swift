@@ -14,6 +14,7 @@ struct HogarWidgets: WidgetBundle {
         AutoWidget()
         FordEdgeWidget()   // 2026-11-15
         AireWidget()   // 2026-11-27: uno por A/C
+        AiresWidget()   // 2026-11-27 (1.15.0): los dos juntos, mediano
         EstadoCasaWidget()
         ConsumoEnVivoWidget()
         WallboxEnVivoWidget()

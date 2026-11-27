@@ -53,6 +53,8 @@ struct WidgetsGaleria: View {
 
     /// A/C (1.14.0): los dos en el lugar de los autos + los estados
     @ViewBuilder private var aires: some View {
+        mediano(TonoWidget.celeste) { VistaAires(e: EntradaDe(date: .now, dato: .ejemplo, vieja: false)) }
+        mediano(TonoWidget.base) { VistaAires(e: EntradaDe(date: .now, dato: .ejemploReposo, vieja: false)) }
         let ej: [AireEstado] = [.ejemploLiving, .ejemploMaster, .ejemploEspera, .ejemploApagado, .ejemploPausa, .ejemploManual,
                                 .ejemploExterior]
         ForEach(0..<4, id: \.self) { fila in
