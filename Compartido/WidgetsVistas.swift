@@ -727,7 +727,11 @@ struct VistaAire: View {
 
     static func uno(_ v: Double) -> String { String(format: "%.1f", v).replacingOccurrences(of: ".", with: ",") }
     static func grados(_ v: Double?) -> String { v.map { uno($0) + "°" } ?? "—" }
-    private static func entero(_ v: Double?) -> String { v.map { "\(Int($0.rounded()))°" } ?? "—" }
+    /// consigna/umbral/setpoint: entero si lo es, con un decimal si no (1.16.1: la consigna pasó a 21,5 y se veía «22°»)
+    private static func entero(_ v: Double?) -> String {
+        guard let v else { return "—" }
+        return v.truncatingRemainder(dividingBy: 1) == 0 ? "\(Int(v))°" : uno(v) + "°"
+    }
 
     static func aspecto(_ d: AireEstado) -> Aspecto {
         let haciaConsigna = Capsula(texto: "→ " + entero(d.consigna), color: TonoWidget.celeste)
@@ -815,13 +819,13 @@ struct BarraClimaWidget: View {
 
 extension AireEstado {
     static let ejemploLiving = AireEstado(id: "living", nombre: "Living", climate: "climate.aire_acondicionado_living",
-                                          clave: "enfriando", temp: 23.8, consigna: 21, umbral: 23, smart: true, sp: 21,
+                                          clave: "enfriando", temp: 23.8, consigna: 21.5, umbral: 22, smart: true, sp: 21.5,
                                           ventilador: "auto", preset: "none", w: 640, exterior: 27.5)
     static let ejemploMaster = AireEstado(id: "master", nombre: "Master", climate: "climate.aire_acondicionado_dormitorio",
                                           clave: "enfriando", temp: 22.4, consigna: 21, umbral: 23, smart: true, sp: 19,
                                           ventilador: "auto", preset: "none", w: 410, exterior: 27.5)
     static let ejemploPausaManual = AireEstado(id: "master", nombre: "Master", climate: "climate.aire_acondicionado_dormitorio",
-                                               clave: "enfriando", temp: 22.3, consigna: 21, umbral: 22, smart: true, sp: 18,
+                                               clave: "enfriando", temp: 22.3, consigna: 21.5, umbral: 22, smart: true, sp: 18,
                                                ventilador: "high", preset: "none", w: 690, exterior: 25.7,
                                                pausaHasta: .now.addingTimeInterval(42 * 60))
     static let ejemploEspera = AireEstado(id: "master", nombre: "Master", climate: "climate.aire_acondicionado_dormitorio",

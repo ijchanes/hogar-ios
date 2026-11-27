@@ -28,6 +28,9 @@ de verdad, no un envoltorio web). Distribución: Apple Developer Program → ins
   y sus controles por dominio; las fichas con `hogar_detalle` abren sus pestañas del web
 - Inicio nativo: saludo, fecha, familia (foto, en casa o fuera y desde cuándo), clima con pronóstico de 5 días
 
+## v1.16.1 (2026-11-27) — Consigna con decimal en los widgets A/C
+La cápsula «→ 21,5°» (y el umbral y el «equipo a …») muestran el decimal cuando lo hay; antes se redondeaba a entero.
+
 ## v1.16.0 (2026-11-27) — El widget avisa la pausa del escalonado
 Si alguien cambia a mano el ventilador, la temperatura o el preset del Master, el escalonado se pausa 60 min: el chip
 «Smart» pasa a **«⏸ 41:56»** en ámbar (cuenta sola hasta que vuelve), en el widget chico y en el mediano
