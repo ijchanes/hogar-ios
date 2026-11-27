@@ -68,6 +68,22 @@ struct AutoEstado: Codable {
     var cargando: Bool { (wallboxW ?? 0) > 50 }
 }
 
+/// Widget de cada A/C de Terralta (2026-11-27, app 1.14.0): `sensor.clima_ac_<k>_estado` (clave, temperatura que decide,
+/// consigna, umbral, Smart/Manual) + el climate (consigna del equipo, ventilador, preset) + W y la temperatura de afuera.
+struct AireEstado: Codable {
+    let id, nombre, climate: String
+    let clave: String?       // enfriando · espera · apagado · ventilando · secando · calentando · funcionando · pausa · exterior · senal
+    let temp, consigna, umbral: Double?
+    let smart: Bool
+    let sp: Double?          // a cuánto está el equipo
+    let ventilador, preset: String?
+    let w, exterior: Double?
+
+    /// el equipo está prendido (en cualquier modo)
+    var prendido: Bool { ["enfriando", "espera", "ventilando", "secando", "calentando", "funcionando"].contains(clave ?? "") }
+    var windFree: Bool { preset == "wind_free" }
+}
+
 struct CasaEstado: Codable {
     let id, nombre: String
     let alarma: String?

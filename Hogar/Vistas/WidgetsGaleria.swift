@@ -6,12 +6,14 @@ import WidgetKit
 /// captura, sin ponerlos en la pantalla de inicio.
 struct WidgetsGaleria: View {
     var soloAutos = false
+    var soloAires = false   // HOGAR_WIDGETS=aire
 
     var body: some View {
         ScrollView {
             VStack(spacing: 14) {
-                if !soloAutos { medianos }
-                autos
+                if !soloAutos && !soloAires { medianos }
+                if !soloAires { autos }
+                aires
             }
             .padding(.vertical, 60)
             .frame(maxWidth: .infinity)
@@ -47,6 +49,21 @@ struct WidgetsGaleria: View {
                         VistaAuto(e: EntradaDe(date: .now, dato: .ejemploEdgeBajo, vieja: true), edge: true, familiaForzada: .systemSmall)
                     }
                 }
+    }
+
+    /// A/C (1.14.0): los dos en el lugar de los autos + los estados
+    @ViewBuilder private var aires: some View {
+        let ej: [AireEstado] = [.ejemploLiving, .ejemploMaster, .ejemploEspera, .ejemploApagado, .ejemploPausa, .ejemploManual,
+                                .ejemploExterior]
+        ForEach(0..<4, id: \.self) { fila in
+            HStack(spacing: 22) {
+                ForEach(Array(ej.enumerated()).filter { $0.offset / 2 == fila }, id: \.offset) { i, d in
+                    chico(VistaAire.aspecto(d).color) {
+                        VistaAire(e: EntradaDe(date: .now, dato: d, vieja: false), familiaForzada: .systemSmall)
+                    }
+                }
+            }
+        }
     }
 
     private func mediano<V: View>(_ tinte: Color, @ViewBuilder _ v: () -> V) -> some View {

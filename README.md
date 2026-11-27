@@ -28,6 +28,14 @@ de verdad, no un envoltorio web). Distribución: Apple Developer Program → ins
   y sus controles por dominio; las fichas con `hogar_detalle` abren sus pestañas del web
 - Inicio nativo: saludo, fecha, familia (foto, en casa o fuera y desde cuándo), clima con pronóstico de 5 días
 
+## v1.14.0 (2026-11-27) — Widgets de los A/C
+Un widget pequeño por equipo (**A/C Living** y **A/C Master**, se elige al editarlo), pensado para el lugar de los autos:
+ícono teñido por lo que hace (frío, wind free, ventilador, pausa, apagado) y chip **Smart/Manual**; la temperatura de la
+pieza con la cápsula de hacia dónde va (**→ 21°** enfriando, **⚡23°** = umbral al que el programa lo prende si está
+apagado); barra 18–28 °C dibujada (consigna azul, umbral naranja, tramo que falta); fichas de estado y W del compresor
+(apagado: la temperatura de afuera). También en la pantalla bloqueada. Tocarlo abre su `ClimaDetalle` (`hogar://clima/…`).
+Datos: `sensor.clima_ac_<k>_estado` + el climate (manifiesto `resumen.aires` / `exterior`).
+
 ## v1.13.4 (2026-11-27) — «En qué se fue» también en Depto
 El gráfico apilado por rubro de Total pasa a una vista común (`EnQueSeFue`) y se suma a Energía › Depto, sobre
 «Potencia del depto», **sin el auto ni lo de fuera** (la bodega: se descuenta del sin medir pero no se dibuja); su

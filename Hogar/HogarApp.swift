@@ -19,7 +19,7 @@ struct HogarApp: App {
     var body: some Scene {
         WindowGroup {
             ZStack {
-                if let w = ProcessInfo.processInfo.environment["HOGAR_WIDGETS"], !w.isEmpty { WidgetsGaleria(soloAutos: w == "autos") } else { Raiz() }
+                if let w = ProcessInfo.processInfo.environment["HOGAR_WIDGETS"], !w.isEmpty { WidgetsGaleria(soloAutos: w == "autos", soloAires: w == "aire") } else { Raiz() }
                 if bloqueada { Bloqueo { bloqueada = false } }
             }
             .environment(casa)
@@ -65,8 +65,34 @@ struct Bloqueo: View {
 
 struct Raiz: View {
     @Environment(Casa.self) private var casa
+    @State private var climaWidget: EnlaceClima?
 
     var body: some View {
+        contenido
+            // widget A/C (1.14.0): hogar://clima/<climate> abre su ClimaDetalle (los A/C son de Terralta)
+            .onOpenURL { url in
+                guard url.scheme == "hogar", url.host == "clima" else { return }
+                let id = url.lastPathComponent
+                Task {
+                    if casa.sitio.id != Sitio.terralta.id { await casa.cambiarSitio(.terralta) }
+                    for _ in 0..<40 where casa.manifiesto?.clima?.equipos?.contains(where: { $0.abre(id) }) != true {
+                        try? await Task.sleep(for: .milliseconds(250))
+                    }
+                    if let q = casa.manifiesto?.clima?.equipos?.first(where: { $0.abre(id) }) {
+                        climaWidget = EnlaceClima(equipo: q, entidad: id)
+                    }
+                }
+            }
+            .sheet(item: $climaWidget) { c in ClimaDetalleHoja(equipo: c.equipo, entidad: c.entidad).environment(casa).hojaOpaca() }
+    }
+
+    struct EnlaceClima: Identifiable {
+        let equipo: Manifiesto.Clima.Equipo
+        let entidad: String
+        var id: String { entidad }
+    }
+
+    @ViewBuilder private var contenido: some View {
         switch casa.fase {
         case .sinSesion:
             Login()

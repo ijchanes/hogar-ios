@@ -143,6 +143,53 @@ struct FordEdgeWidget: Widget {
     }
 }
 
+// MARK: - A/C (2026-11-27, app 1.14.0: uno por equipo, en el lugar de los autos)
+
+enum EquipoAire: String, AppEnum {
+    case living, master
+
+    static var typeDisplayRepresentation: TypeDisplayRepresentation = "Equipo"
+    static var caseDisplayRepresentations: [EquipoAire: DisplayRepresentation] = [
+        .living: "A/C Living", .master: "A/C Master",
+    ]
+    var ejemplo: AireEstado { self == .living ? .ejemploLiving : .ejemploMaster }
+}
+
+struct ElegirAire: WidgetConfigurationIntent {
+    static var title: LocalizedStringResource = "Aire acondicionado"
+    static var description = IntentDescription("Qué A/C muestra el widget.")
+    @Parameter(title: "Equipo", default: .living) var equipo: EquipoAire
+}
+
+struct ProveedorAire: AppIntentTimelineProvider {
+    func placeholder(in context: Context) -> EntradaDe<AireEstado> { EntradaDe(date: .now, dato: .ejemploLiving, vieja: false) }
+    func snapshot(for c: ElegirAire, in context: Context) async -> EntradaDe<AireEstado> {
+        context.isPreview ? EntradaDe(date: .now, dato: c.equipo.ejemplo, vieja: false)
+            : await entrada("aire.\(c.equipo.rawValue)") { await Lector.leerAire(c.equipo.rawValue) }
+    }
+    func timeline(for c: ElegirAire, in context: Context) async -> Timeline<EntradaDe<AireEstado>> {
+        let e = await snapshot(for: c, in: context)
+        // prendido: más seguido (iOS igual decide)
+        let prox = Date.now.addingTimeInterval(e.dato?.prendido == true ? 10 * 60 : 15 * 60)
+        return Timeline(entries: [e], policy: .after(prox))
+    }
+}
+
+struct AireWidget: Widget {
+    var body: some WidgetConfiguration {
+        AppIntentConfiguration(kind: "aire", intent: ElegirAire.self, provider: ProveedorAire()) { e in
+            VistaAire(e: e)
+                .widgetURL(URL(string: "hogar://clima/\(e.dato?.climate ?? "")"))
+                .containerBackground(for: .widget) {
+                    FondoWidgetLiquidGlass(tinte: e.dato.map { VistaAire.aspecto($0).color } ?? TonoWidget.celeste)
+                }
+        }
+        .configurationDisplayName("Aire acondicionado")
+        .description("Cómo está operando cada A/C: temperatura de la pieza, hacia dónde va, Smart o Manual y el compresor. Uno por equipo.")
+        .supportedFamilies([.systemSmall, .accessoryRectangular, .accessoryCircular])
+    }
+}
+
 // MARK: - Estado de la casa
 
 struct ProveedorCasa: AppIntentTimelineProvider {

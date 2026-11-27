@@ -580,3 +580,235 @@ extension AutoEstado {
     static let ejemploEdgeBajo = AutoEstado(carga: 14, autonomia: 72, enMarcha: false, wallboxW: nil,
                                             lectura: .now.addingTimeInterval(-5 * 3600), consumo: 8.4)
 }
+
+// MARK: - A/C (2026-11-27, app 1.14.0: uno por equipo, en el lugar de los autos; propuesta aprobada por el dueño)
+
+/// Un A/C: ícono teñido por lo que hace + chip Smart/Manual, temperatura de la pieza con la cápsula de hacia dónde va
+/// (→ consigna; ⚡ umbral si está apagado en Smart), barra 18–28 °C dibujada (punto = pieza, marca azul = consigna,
+/// naranja = umbral, tramo teñido = lo que falta enfriar) y dos fichas: estado y W del compresor (apagado: afuera).
+struct VistaAire: View {
+    let e: EntradaDe<AireEstado>
+    var familiaForzada: WidgetFamily? = nil
+    @Environment(\.widgetFamily) private var familiaWidget
+    @Environment(\.colorScheme) private var esquema   // en claro el texto de la ficha va en primario (el celeste no se lee)
+    private var familia: WidgetFamily { familiaForzada ?? familiaWidget }
+
+    static let azul = Color(red: 0.04, green: 0.52, blue: 1)
+    static let menta = Color(red: 0.39, green: 0.90, blue: 0.75)
+
+    var body: some View {
+        if let d = e.dato {
+            let a = Self.aspecto(d)
+            switch familia {
+            case .accessoryCircular:
+                Gauge(value: min(28, max(18, d.temp ?? 18)), in: 18...28) {
+                    Image(systemName: a.icono)
+                } currentValueLabel: { Text(d.temp.map { "\(Int($0.rounded()))°" } ?? "—") }
+                .gaugeStyle(.accessoryCircular)
+            case .accessoryRectangular:
+                VStack(alignment: .leading, spacing: 1) {
+                    Label("\(d.nombre) · \(d.smart ? "Smart" : "Manual")", systemImage: a.icono).font(.caption)
+                    Text(Self.grados(d.temp) + (a.capsula.map { " · " + $0.texto } ?? ""))
+                        .font(.system(.body, design: .rounded).weight(.semibold)).monospacedDigit()
+                    Text(a.estado + " · " + a.detalle).font(.caption2).foregroundStyle(.secondary).lineLimit(1)
+                }
+            default:
+                VStack(alignment: .leading, spacing: 0) {
+                    HStack(spacing: 4) {
+                        Image(systemName: a.icono).font(.system(size: 10, weight: .semibold)).foregroundStyle(a.color)
+                            .frame(width: 20, height: 20).background(a.color.opacity(0.20), in: Circle())
+                        Text(d.nombre).font(.caption.weight(.semibold)).lineLimit(1).fixedSize()
+                        Spacer(minLength: 0)
+                        if e.vieja { Image(systemName: "clock").font(.caption2).foregroundStyle(.orange) }
+                        else { chip(d.smart) }
+                    }
+                    HStack(alignment: .center, spacing: 2) {
+                        (Text(d.temp.map { Self.uno($0) } ?? "—").font(.system(size: 34, weight: .semibold, design: .rounded))
+                            + Text("°").font(.system(size: 26, weight: .medium, design: .rounded)).foregroundColor(.secondary))
+                            .lineLimit(1).minimumScaleFactor(0.7)
+                        Spacer(minLength: 2)
+                        if let c = a.capsula {
+                            HStack(spacing: 2) {
+                                if c.rayo { Image(systemName: "bolt.fill").font(.system(size: 8, weight: .bold)) }
+                                Text(c.texto).font(.system(size: 11, weight: .semibold, design: .rounded))
+                            }
+                            .foregroundStyle(c.color).lineLimit(1).fixedSize()
+                            .padding(.horizontal, 6).padding(.vertical, 2)
+                            .background(c.color.opacity(0.2), in: Capsule())
+                        }
+                    }
+                    .monospacedDigit().padding(.top, 4)
+                    BarraClimaWidget(temp: d.temp, consigna: d.consigna ?? 21, umbral: d.umbral ?? 23, color: a.color,
+                                     tramo: a.enfria)
+                    Spacer(minLength: 0)
+                    HStack(spacing: 5) {
+                        ficha(a.estado, a.detalle, a.gris || esquema == .light ? .primary : a.color,
+                              a.gris ? Color.primary.opacity(0.08) : a.color.opacity(0.16))
+                        segunda(d).frame(width: 57)
+                    }
+                }
+            }
+        } else {
+            SinDatos(icono: "air.conditioner.horizontal", texto: "Sin datos del A/C")
+        }
+    }
+
+    private func chip(_ smart: Bool) -> some View {
+        HStack(spacing: 2) {
+            Image(systemName: smart ? "sparkles" : "hand.raised.fill").font(.system(size: 6.5, weight: .bold))
+            Text(smart ? "Smart" : "Manual").font(.system(size: 8.5, weight: .semibold))
+        }
+        .foregroundStyle(smart ? TonoWidget.celeste : .secondary)
+        .lineLimit(1).fixedSize()
+        .padding(.horizontal, 4).padding(.vertical, 2)
+        .background((smart ? TonoWidget.celeste : Color.primary).opacity(smart ? 0.18 : 0.10), in: Capsule())
+    }
+
+    /// prendido: W del compresor (su parte de la unidad exterior); apagado: la temperatura de afuera
+    @ViewBuilder private func segunda(_ d: AireEstado) -> some View {
+        if d.prendido, let w = d.w {
+            ficha(Formato.potencia(w), w > 60 ? "compresor" : "reposo", .primary, Color.primary.opacity(0.08),
+                  icono: "bolt.fill", tinteIcono: w > 60 ? TonoWidget.ambar : .secondary)
+        } else {
+            ficha(Self.grados(d.exterior), "afuera", .primary, Color.primary.opacity(0.08),
+                  icono: "sun.max.fill", tinteIcono: TonoWidget.naranjo)
+        }
+    }
+
+    /// ficha como las del auto: cifra (con ícono chico delante) y etiqueta, en un recuadro teñido
+    private func ficha(_ cifra: String, _ etiqueta: String, _ color: Color, _ fondo: Color,
+                       icono: String? = nil, tinteIcono: Color = .secondary) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
+            HStack(spacing: 2) {
+                if let icono { Image(systemName: icono).font(.system(size: 8, weight: .bold)).foregroundStyle(tinteIcono) }
+                Text(cifra).font(.system(size: 12, weight: .semibold)).foregroundStyle(color).monospacedDigit()
+                    .lineLimit(1).minimumScaleFactor(0.6)
+            }
+            Text(etiqueta).font(.system(size: 8.5)).foregroundStyle(.secondary).lineLimit(1).minimumScaleFactor(0.85)
+        }
+        .padding(.horizontal, 6).padding(.vertical, 4)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(fondo, in: RoundedRectangle(cornerRadius: 9, style: .continuous))
+    }
+
+    struct Capsula { let texto: String; let color: Color; var rayo = false }
+    struct Aspecto {
+        let icono, iconoFicha: String
+        let color: Color
+        let estado, detalle: String
+        var capsula: Capsula? = nil
+        var enfria = false
+        var gris = false
+    }
+
+    static func uno(_ v: Double) -> String { String(format: "%.1f", v).replacingOccurrences(of: ".", with: ",") }
+    static func grados(_ v: Double?) -> String { v.map { uno($0) + "°" } ?? "—" }
+    private static func entero(_ v: Double?) -> String { v.map { "\(Int($0.rounded()))°" } ?? "—" }
+
+    static func aspecto(_ d: AireEstado) -> Aspecto {
+        let haciaConsigna = Capsula(texto: "→ " + entero(d.consigna), color: TonoWidget.celeste)
+        let equipo = d.sp.map { "equipo a \(entero($0))" } ?? "—"
+        let ventilador = d.ventilador.map { "vent. \($0 == "auto" ? "auto" : $0)" } ?? equipo
+        let falta = (d.temp ?? 0) > (d.consigna ?? 99)
+        switch d.clave {
+        case "enfriando":
+            let escalonado = d.id == "master" && d.smart
+            return Aspecto(icono: d.windFree ? "leaf.fill" : "snowflake", iconoFicha: d.windFree ? "leaf.fill" : "snowflake",
+                           color: d.windFree ? menta : TonoWidget.celeste,
+                           estado: escalonado ? "Escalonado" : "Enfriando",
+                           detalle: d.windFree ? "wind free" : escalonado ? equipo : ventilador,
+                           capsula: haciaConsigna, enfria: falta)
+        case "espera":
+            return Aspecto(icono: d.windFree ? "leaf.fill" : "snowflake", iconoFicha: "pause.circle",
+                           color: d.windFree ? menta : TonoWidget.celeste, estado: "En espera",
+                           detalle: d.windFree ? "wind free" : falta ? equipo : "en la consigna",
+                           capsula: Capsula(texto: entero(d.consigna), color: TonoWidget.celeste), enfria: falta)
+        case "calentando":
+            return Aspecto(icono: "flame.fill", iconoFicha: "flame.fill", color: TonoWidget.naranjo, estado: "Calentando",
+                           detalle: ventilador, capsula: Capsula(texto: "→ " + entero(d.sp), color: TonoWidget.naranjo))
+        case "ventilando":
+            return Aspecto(icono: "fan.fill", iconoFicha: "fan.fill", color: TonoWidget.verde, estado: "Ventilando",
+                           detalle: "sin frío")
+        case "secando":
+            return Aspecto(icono: "humidity.fill", iconoFicha: "humidity.fill", color: TonoWidget.celeste, estado: "Secando",
+                           detalle: "modo seco")
+        case "funcionando":
+            return Aspecto(icono: "air.conditioner.horizontal.fill", iconoFicha: "air.conditioner.horizontal.fill",
+                           color: TonoWidget.celeste, estado: "Funcionando", detalle: equipo)
+        case "pausa":
+            return Aspecto(icono: "pause.fill", iconoFicha: "window.vertical.open", color: TonoWidget.ambar, estado: "Pausado",
+                           detalle: "ventana", capsula: Capsula(texto: "→ " + entero(d.consigna), color: TonoWidget.ambar))
+        case "exterior":
+            return Aspecto(icono: "powerplug.fill", iconoFicha: "powerplug.fill", color: TonoWidget.rojo, estado: "Sin ext.",
+                           detalle: "terraza")
+        case "senal":
+            return Aspecto(icono: "wifi.slash", iconoFicha: "wifi.slash", color: TonoWidget.rojo, estado: "Sin señal",
+                           detalle: "SmartThings")
+        default:   // apagado
+            return Aspecto(icono: "power", iconoFicha: "power", color: .secondary, estado: "Apagado",
+                           detalle: d.smart ? "prende a \(entero(d.umbral))" : "a mano",
+                           capsula: d.smart ? Capsula(texto: entero(d.umbral), color: TonoWidget.naranjo, rayo: true) : nil,
+                           gris: true)
+        }
+    }
+}
+
+/// Barra 18–28 °C sin texto: punto = temperatura de la pieza, marca azul = consigna, marca naranja = umbral y, si enfría,
+/// el tramo desde la consigna hasta la pieza teñido (lo que falta)
+struct BarraClimaWidget: View {
+    let temp: Double?
+    let consigna, umbral: Double
+    let color: Color
+    var tramo = false
+    private static let rango = 18.0...28.0
+
+    private func x(_ v: Double, _ w: CGFloat) -> CGFloat {
+        let f = (min(max(v, Self.rango.lowerBound), Self.rango.upperBound) - Self.rango.lowerBound) / (Self.rango.upperBound - Self.rango.lowerBound)
+        return CGFloat(f) * w
+    }
+
+    var body: some View {
+        GeometryReader { g in
+            let w = g.size.width
+            ZStack(alignment: .leading) {
+                Capsule().fill(Color.primary.opacity(0.12)).frame(height: 6)
+                if tramo, let t = temp, t > consigna {
+                    Capsule().fill(color.opacity(0.55)).frame(width: max(6, x(t, w) - x(consigna, w)), height: 6)
+                        .offset(x: x(consigna, w))
+                }
+                RoundedRectangle(cornerRadius: 1).fill(VistaAire.azul).frame(width: 2.5, height: 13).offset(x: x(consigna, w) - 1.25)
+                RoundedRectangle(cornerRadius: 1).fill(TonoWidget.naranjo).frame(width: 2.5, height: 13).offset(x: x(umbral, w) - 1.25)
+                if let t = temp {
+                    Circle().fill(.white).overlay(Circle().stroke(color, lineWidth: 3)).frame(width: 11, height: 11)
+                        .offset(x: x(t, w) - 5.5)
+                }
+            }
+            .frame(maxHeight: .infinity)
+        }
+        .frame(height: 16).padding(.top, 6)
+    }
+}
+
+extension AireEstado {
+    static let ejemploLiving = AireEstado(id: "living", nombre: "Living", climate: "climate.aire_acondicionado_living",
+                                          clave: "enfriando", temp: 23.8, consigna: 21, umbral: 23, smart: true, sp: 21,
+                                          ventilador: "auto", preset: "none", w: 640, exterior: 27.5)
+    static let ejemploMaster = AireEstado(id: "master", nombre: "Master", climate: "climate.aire_acondicionado_dormitorio",
+                                          clave: "enfriando", temp: 22.4, consigna: 21, umbral: 23, smart: true, sp: 19,
+                                          ventilador: "auto", preset: "none", w: 410, exterior: 27.5)
+    static let ejemploEspera = AireEstado(id: "master", nombre: "Master", climate: "climate.aire_acondicionado_dormitorio",
+                                          clave: "espera", temp: 21.2, consigna: 21, umbral: 23, smart: true, sp: 21,
+                                          ventilador: "auto", preset: "wind_free", w: 12, exterior: 19.0)
+    static let ejemploApagado = AireEstado(id: "living", nombre: "Living", climate: "climate.aire_acondicionado_living",
+                                           clave: "apagado", temp: 22.1, consigna: 21, umbral: 23, smart: true, sp: 21,
+                                           ventilador: "auto", preset: "none", w: 0, exterior: 24.5)
+    static let ejemploPausa = AireEstado(id: "master", nombre: "Master", climate: "climate.aire_acondicionado_dormitorio",
+                                         clave: "pausa", temp: 23.9, consigna: 21, umbral: 23, smart: true, sp: 21,
+                                         ventilador: "auto", preset: "none", w: 0, exterior: 26)
+    static let ejemploManual = AireEstado(id: "living", nombre: "Living", climate: "climate.aire_acondicionado_living",
+                                          clave: "ventilando", temp: 23.8, consigna: 21, umbral: 23, smart: false, sp: 16,
+                                          ventilador: "turbo", preset: "none", w: 7, exterior: 23.5)
+    static let ejemploExterior = AireEstado(id: "master", nombre: "Master", climate: "climate.aire_acondicionado_dormitorio",
+                                            clave: "exterior", temp: 24.6, consigna: 21, umbral: 23, smart: true, sp: 21,
+                                            ventilador: nil, preset: nil, w: nil, exterior: 28)
+}

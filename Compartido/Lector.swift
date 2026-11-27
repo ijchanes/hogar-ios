@@ -144,7 +144,8 @@ enum Lector {
     static func leerAuto(_ cual: String = "q6") async -> AutoEstado? {
         let s = Sitio.terralta
         let edge = cual == "edge"
-        guard let c = await conectar(s), let r = await resumen(s, c, exigir: edge ? \.edge_carga : \.auto_carga) else { return nil }
+        guard let c = await conectar(s), let r = await resumen(s, c, exigir: { (edge ? $0.edge_carga : $0.auto_carga) != nil })
+        else { return nil }
         let (carga, autonomia, marcha, lect, consumo) = edge
             ? (r.edge_carga, r.edge_autonomia, r.edge_marcha, r.edge_lectura, r.edge_consumo)
             : (r.auto_carga, r.auto_autonomia, r.auto_marcha, r.auto_lectura, r.auto_consumo)
@@ -157,6 +158,25 @@ enum Lector {
         return AutoEstado(carga: j["carga"] as? Double, autonomia: j["autonomia"] as? Double,
                           enMarcha: j["marcha"] as? Bool ?? false, wallboxW: j["wb"] as? Double,
                           lectura: lectura, consumo: j["consumo"] as? Double)
+    }
+
+    /// Un A/C de Terralta (`resumen.aires`: [clave, nombre, estado, climate, W]; 2026-11-27, app 1.14.0)
+    static func leerAire(_ id: String) async -> AireEstado? {
+        let s = Sitio.terralta
+        guard let c = await conectar(s), let r = await resumen(s, c, exigir: { $0.aires != nil }),
+              let f = r.aires?.first(where: { $0.first == id }), f.count >= 5 else { return nil }
+        let (est, ac) = (f[2], f[3])
+        let tpl = "{{ {'clave': state_attr('\(est)', 'clave'), 'temp': state_attr('\(est)', 'temperatura') | float(none), "
+            + "'consigna': state_attr('\(est)', 'consigna') | float(none), 'umbral': state_attr('\(est)', 'umbral') | float(none), "
+            + "'modo': state_attr('\(est)', 'modo'), 'sp': state_attr('\(ac)', 'temperature') | float(none), "
+            + "'fan': state_attr('\(ac)', 'fan_mode'), 'preset': state_attr('\(ac)', 'preset_mode'), "
+            + "'w': \(num(f[4])), 'ext': \(num(r.exterior))} | tojson }}"
+        guard let j = await plantilla(c, tpl) else { return nil }
+        let n = { (k: String) in (j[k] as? NSNumber)?.doubleValue }
+        return AireEstado(id: id, nombre: f[1], climate: ac, clave: j["clave"] as? String, temp: n("temp"),
+                          consigna: n("consigna"), umbral: n("umbral"), smart: (j["modo"] as? String) != "Manual",
+                          sp: n("sp"), ventilador: j["fan"] as? String, preset: j["preset"] as? String,
+                          w: n("w"), exterior: n("ext"))
     }
 
     static func leerCasa(_ s: Sitio) async -> CasaEstado? {
@@ -224,6 +244,8 @@ enum Lector {
         let temp, hum, ventanas, luces, puerta: String?
         let auto_carga, auto_autonomia, auto_marcha, auto_lectura, auto_consumo: String?
         let edge_carga, edge_autonomia, edge_marcha, edge_lectura, edge_consumo: String?   // Ford Edge ST (2026-11-15)
+        let aires: [[String]]?          // widgets A/C (1.14.0): [clave, nombre, estado, climate, W]
+        let exterior: String?
         let humedades: [[String]]?
         let consumos: [Consumo]?
     }
@@ -246,12 +268,12 @@ enum Lector {
 
     /// `exigir`: la copia guardada no sirve si le falta este dato (2026-11-16: el widget del Edge quedaba «Sin datos» hasta
     /// 24 h porque la copia era anterior a las claves `edge_*`)
-    private static func resumen(_ s: Sitio, _ c: Cliente, exigir: KeyPath<Resumen, String?>? = nil) async -> Resumen? {
+    private static func resumen(_ s: Sitio, _ c: Cliente, exigir: ((Resumen) -> Bool)? = nil) async -> Resumen? {
         let clave = "resumen8.\(s.id)"   // 8: + base, deshum_ciclos/litros; 7: + deshum_motivo/control/techo (6: + edge_*; 5: + deshum_kwh_mes; 4: widgets)
         if let d = compartidos.data(forKey: clave), let r = try? JSONDecoder().decode(Resumen.self, from: d),
            Date().timeIntervalSince1970 - compartidos.double(forKey: clave + ".t") < 86_400,
            r.base != nil,   // 1.12.1: una copia anterior a la base (manifiesto viejo) no sirve: el widget 1.12.0 guardó una
-           exigir.map({ r[keyPath: $0] != nil }) ?? true { return r }
+           exigir.map({ $0(r) }) ?? true { return r }
         // sin caché de URLSession: HA sirve /local con max-age de 31 días (los widgets de la 0.19.0 leían uno viejo sin
         // las claves nuevas); la app hace lo mismo en Casa.swift
         var pedido = URLRequest(url: c.base.appendingPathComponent("local/hogar-app/manifest.json"))

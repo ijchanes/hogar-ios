@@ -13,6 +13,7 @@ struct HogarWidgets: WidgetBundle {
         HumedadWidget()
         AutoWidget()
         FordEdgeWidget()   // 2026-11-15
+        AireWidget()   // 2026-11-27: uno por A/C
         EstadoCasaWidget()
         ConsumoEnVivoWidget()
         WallboxEnVivoWidget()
