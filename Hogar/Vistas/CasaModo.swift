@@ -20,9 +20,9 @@ struct CasaModoTitulo: View {
                     Image(systemName: llega != nil ? "car.fill" : cerrada ? "lock.fill" : "house.fill").font(.system(size: 9, weight: .bold))
                     Text(llega.map { "Llega \(Llegada.hora($0))" } ?? (cerrada ? "Cerrada" : "Habitada")).font(.caption2.weight(.semibold))
                 }
-                .foregroundStyle(color)
+                .foregroundStyle(.white)   // 1.18.1: sólida, legible sobre el cielo (índigo al 15 % no se leía en oscuro)
                 .padding(.horizontal, 10).padding(.vertical, 4)
-                .background(color.opacity(0.15), in: Capsule())
+                .background(color.opacity(0.9), in: Capsule())
             }
         }
         .buttonStyle(.plain)

@@ -21,6 +21,12 @@ struct InicioView: View {
                                     ("flujos", "Flujos"), ("habitaciones", "Habitaciones"), ("actividad", "Actividad")]
         .map { Unidad(id: $0.0, titulo: $0.1, nodos: []) }
 
+    /// alto del cielo bajo el contenido: la cabecera (~250) + lo que va arriba de ella + lo que sube bajo la barra
+    private var alturaCielo: CGFloat {
+        let c = casa.manifiesto?.casa_modo
+        return 380 + (c != nil && casa.e(c?.e)?.estado == "Cerrada" ? 76 : 0)
+    }
+
     var body: some View {
         let p = Diseno.shared.de("inicio")
         ScrollView {
@@ -38,6 +44,14 @@ struct InicioView: View {
                 ForEach(Unidades.ordenar(Self.bloques, p, catalogo: PersonalizarView.catalogo(casa))
                     .filter { b in ProcessInfo.processInfo.environment["HOGAR_BLOQUE"].map { $0.isEmpty || $0 == b.id } ?? true }) { u in
                     bloque(u, p).layoutValue(key: AnchoCompletoPublico.self, value: u.id == "cabecera")
+                }
+            }
+            // 1.18.1 (2026-11-28, «al entrar a Marbella se ve horrible»): el cielo iba pegado a la cabecera con un −110 fijo; con la
+            // casa cerrada la ficha del vigilante queda arriba, el cielo bajaba (franja negra bajo la barra) y la tapaba. Ahora
+            // cubre desde la barra de navegación todo el encabezado (vigilante, alertas y cabecera) y queda detrás de ellos.
+            .background(alignment: .top) {
+                if let w = casa.manifiesto?.resumen.clima {
+                    TiempoAmbiente(entidad: w, capa: .fondo).frame(height: alturaCielo).padding(.horizontal, -16).padding(.top, -110)
                 }
             }
             .padding(.horizontal)
@@ -94,7 +108,7 @@ struct InicioView: View {
             BloqueNodos(nodos: Unidades.conTiles(u.nodos, unidad: u.id, p))
         } else if let m = casa.manifiesto {
             switch u.id {
-            case "cabecera": Cabecera(cfg: cabeceraWeb)
+            case "cabecera": Cabecera(cfg: cabeceraWeb, cielo: false)
             case "atencion": Atencion { hoja = .atencion }
             case "ahora":
                     VStack(alignment: .leading, spacing: 10) {

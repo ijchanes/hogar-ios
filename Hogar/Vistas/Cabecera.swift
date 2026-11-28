@@ -6,6 +6,8 @@ struct Cabecera: View {
     @Environment(Casa.self) private var casa
     @Environment(Navegador.self) private var nav
     var cfg: Nodo = [:]
+    /// 1.18.1: el Inicio dibuja el cielo detrás de todo su encabezado (con la casa cerrada, la ficha del vigilante va arriba)
+    var cielo = true
 
     var body: some View {
         let personas = cfg.ns("personas").isEmpty ? Self.familia : cfg.ns("personas")
@@ -29,7 +31,7 @@ struct Cabecera: View {
         }
         // el cielo de ahora detrás de toda la cabecera (sube bajo la barra de navegación y se desvanece hacia abajo)
         .background(alignment: .top) {
-            if let w = casa.manifiesto?.resumen.clima {
+            if cielo, let w = casa.manifiesto?.resumen.clima {
                 TiempoAmbiente(entidad: w, capa: .fondo).padding(.horizontal, -16).padding(.top, -110).padding(.bottom, -20)
             }
         }
