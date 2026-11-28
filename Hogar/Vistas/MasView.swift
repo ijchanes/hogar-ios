@@ -920,6 +920,20 @@ struct ControlCarga: View {
     var siempre = false
     @State private var confirmar = false
     @State private var pedido: (accion: String, t: Date)?
+    @State private var programando = false
+    @State private var inicio = Date()
+
+    /// 1.19.0 (2026-11-28, Wallbox local por OCPP): el horario lo lleva HA. Hora de todos los días («22:00») y la carga
+    /// especial pendiente, si hay (una sola vez; manda sobre la diaria).
+    private var horaDiaria: String? { wb.hora_prog.flatMap { casa.e($0)?.estado }.map { String($0.prefix(5)) } }
+    private var especial: Date? {
+        guard let ts = wb.especial.flatMap({ casa.e($0)?.attrs["timestamp"] as? NSNumber })?.doubleValue, ts > Date().timeIntervalSince1970 else { return nil }
+        return Date(timeIntervalSince1970: ts)
+    }
+    private var textoPrograma: String? {
+        if let e = especial { return "Programado " + Llegada.hora(e) }
+        return horaDiaria.map { "Parte a las \($0)" }
+    }
 
     static let sinAuto: Set<String> = ["Ready", "Disconnected", "Error", "Updating", "unknown", "unavailable"]
 
@@ -933,6 +947,7 @@ struct ControlCarga: View {
                 guard Date().timeIntervalSince(p.t) < 180 else { return nil }
                 if p.accion == "cargar" && cargando { return nil }
                 if p.accion == "pausar" && !cargando { return nil }
+                if p.accion == "programar" && especial != nil { return nil }
                 return p.accion
             }
             if enchufado || siempre {
@@ -945,7 +960,8 @@ struct ControlCarga: View {
                     VStack(alignment: .leading, spacing: 1) {
                         Text(enchufado ? "Enchufado" : "Sin auto enchufado").font(.subheadline.weight(.semibold)).lineLimit(1).minimumScaleFactor(0.8)
                         Text(enCurso == "cargar" ? "Iniciando la carga…" : enCurso == "pausar" ? "Pausando…" : enCurso == "horario" ? "Volviendo al horario…"
-                             : WallboxPanel.estados[estado] ?? estado)
+                             : enCurso == "programar" ? "Programando…"
+                             : (enchufado && !cargando ? textoPrograma : nil) ?? WallboxPanel.estados[estado] ?? estado)
                             .font(.caption).foregroundStyle(.secondary).lineLimit(1)
                     }
                     .layoutPriority(1)
@@ -957,6 +973,11 @@ struct ControlCarga: View {
                             }
                         } else {
                             boton("Cargar ahora", "bolt.fill", .hogar("green"), ocupado: enCurso != nil) { confirmar = true }
+                            if wb.programar != nil {
+                                boton(especial != nil ? "Cambiar" : "Programar", "calendar.badge.clock", .hogar("blue"), ocupado: enCurso != nil) {
+                                    inicio = especial ?? Self.sugerida(horaDiaria); programando = true
+                                }
+                            }
                         }
                         if let horario = wb.horario, cargando || estado == "Paused by user" {
                             boton("Horario", "calendar.badge.clock", .hogar("blue"), ocupado: enCurso != nil) { pedir("horario", horario) }
@@ -969,10 +990,52 @@ struct ControlCarga: View {
                     Button("Cargar ahora") { pedir("cargar", cargar) }
                     Button("Cancelar", role: .cancel) {}
                 } message: {
-                    Text(textoTarifa + "No espera el horario del Wallbox; la programación sigue para las próximas cargas.")
+                    Text(textoTarifa + (horaDiaria.map { "No espera las \($0); el horario sigue para las próximas cargas." }
+                                        ?? "No espera el horario del Wallbox; la programación sigue para las próximas cargas."))
+                }
+                .sheet(isPresented: $programando) { hojaPrograma.presentationDetents([.medium]).hojaOpaca() }
+            }
+        }
+    }
+
+    /// Carga especial: elegir fecha y hora (una vez). «Quitar» vuelve al horario de todos los días.
+    private var hojaPrograma: some View {
+        NavigationStack {
+            Form {
+                Section {
+                    DatePicker("Empezar a cargar", selection: $inicio, in: Date()..., displayedComponents: [.date, .hourAndMinute])
+                } footer: {
+                    Text("Una sola vez. Después vuelve al horario de todos los días" + (horaDiaria.map { " (\($0))" } ?? "") + ".")
+                }
+                if especial != nil, let horario = wb.horario {
+                    Section {
+                        Button("Quitar la carga especial", role: .destructive) { programando = false; pedir("horario", horario) }
+                    }
+                }
+            }
+            .navigationTitle("Programar carga").navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("Cancelar") { programando = false } }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Programar") {
+                        programando = false
+                        guard let s = wb.programar else { return }
+                        let f = DateFormatter(); f.locale = Locale(identifier: "en_US_POSIX"); f.dateFormat = "yyyy-MM-dd HH:mm:00"
+                        pedido = ("programar", Date())
+                        casa.servicio("script", "turn_on", entidad: s, datos: ["variables": ["inicio": f.string(from: inicio)]])
+                    }
                 }
             }
         }
+    }
+
+    /// la próxima vez que toca la hora de todos los días (o en 1 h)
+    static func sugerida(_ hora: String?) -> Date {
+        let p = (hora ?? "").split(separator: ":").compactMap { Int($0) }
+        guard p.count >= 2, let hoy = Calendar.current.date(bySettingHour: p[0], minute: p[1], second: 0, of: Date()) else {
+            return Date().addingTimeInterval(3600)
+        }
+        return hoy > Date() ? hoy : hoy.addingTimeInterval(86400)
     }
 
     /// «Tarifa ahora: Punta · $210/kWh. » (el tramo «Valle» se muestra «Día», como en la boleta)

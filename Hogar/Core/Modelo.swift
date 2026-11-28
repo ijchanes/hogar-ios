@@ -363,6 +363,8 @@ struct Manifiesto: Decodable {
             /// control de la carga (2026-11-15, ≥ 0.60.0): auto enchufado (binary_sensor), interruptor de la integración,
             /// scripts cargar / pausar / volver al horario y la tarifa del momento (para confirmar)
             let enchufado, carga, cargar, pausar, horario, tarifa: String?
+            /// horario de HA (1.19.0, Wallbox por OCPP): hora de todos los días, carga especial (una vez) y su script
+            let hora_prog, especial, programar: String?
         }
     }
 
