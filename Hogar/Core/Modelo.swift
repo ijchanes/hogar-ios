@@ -373,6 +373,8 @@ struct Manifiesto: Decodable {
         struct Equipo: Decodable, Identifiable, Hashable {
             let id, tipo, n, estado, potencia: String
             let e, temp, consigna, energia, costo, precio, exterior, modo, enchufe, enchufe_w, llama, anticipo: String?
+            /// bitácora de cambios del A/C (sensor.clima_ac_bitacora, ≥ 1.17.0)
+            let bitacora: String?
             let on_w: Double
             let llama_w, bomba_w: Double?
             let nube: [String]?

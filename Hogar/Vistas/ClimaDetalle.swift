@@ -159,7 +159,8 @@ struct ClimaDetalleHoja: View {
         NavigationStack {
             ScrollView { ClimaDetalle(equipo: equipo, inicial: entidad).padding().environment(Navegador()) }
                 .defaultScrollAnchor(ProcessInfo.processInfo.environment["HOGAR_ABAJO"] == "1" ? .bottom
-                                     : ProcessInfo.processInfo.environment["HOGAR_ABAJO"] == "2" ? .center : nil)   // DEBUG (capturas)
+                                     : ProcessInfo.processInfo.environment["HOGAR_ABAJO"] == "2" ? .center
+                                     : ProcessInfo.processInfo.environment["HOGAR_ABAJO"] == "3" ? UnitPoint(x: 0.5, y: 0.78) : nil)   // DEBUG (capturas)
                 .background(Color(uiColor: .systemGroupedBackground))
                 .navigationTitle(equipo.esAC ? equipo.n : "Calefacción").navigationBarTitleDisplayMode(.inline)
                 .toolbar { Button("Listo") { cerrar() } }
@@ -762,10 +763,26 @@ struct CorrelacionClima: View {
     @State private var exterior: [Casa.Punto] = []
     @State private var bandas: [(Date, Date)] = []
     @State private var seleccion: Date?
+    // A/C (1.17.0): setpoint del equipo por tramos encendidos (tramo, t, °C) y los cambios (ClimaCambios.swift)
+    @State private var setpoint: [(Int, Date, Double)] = []
+    @State private var cambiosHist: [CambioAC] = []
+
+    private var cambios: [CambioAC] {
+        guard let b = equipo.bitacora, let ev = casa.e(b)?.attrs["eventos"] as? [[String: Any]] else { return cambiosHist }
+        return CambioAC.conOrigen(cambiosHist, eventos: ev, clave: String(equipo.id.dropFirst(3)))
+    }
 
     private var climate: String? { equipo.esAC ? equipo.e : circuito?.e }
 
     var body: some View {
+        VStack(spacing: 16) {
+            tarjeta
+            if equipo.esAC, temp != nil { CambiosAC(cambios: cambios, dias: dias) }
+        }
+        .task { if let b = equipo.bitacora { await casa.suscribirExtra([b]) } }
+    }
+
+    private var tarjeta: some View {
         Tarjeta(padding: 16) {
             VStack(alignment: .leading, spacing: 12) {
                 HStack {
@@ -794,8 +811,12 @@ struct CorrelacionClima: View {
         let v = temp.min { abs($0.t.timeIntervalSince(s)) < abs($1.t.timeIntervalSince(s)) }?.v
         let c = consigna.last { $0.t <= s }?.v
         let on = bandas.contains { $0.0 <= s && s <= $0.1 }
+        let sp = setpoint.last { $0.1 <= s }.flatMap { p in setpoint.contains { $0.0 == p.0 && $0.1 >= s } ? p.2 : nil }
+        let cerca = cambios.filter { abs($0.t.timeIntervalSince(s)) <= (dias == 1 ? 600 : 3600) }
+            .min { abs($0.t.timeIntervalSince(s)) < abs($1.t.timeIntervalSince(s)) }
         return "\(s.formatted(.dateTime.weekday(.abbreviated).hour().minute())) · \(Fmt.grados(v))" + (c.map { " · consigna \(Fmt.grados($0))" } ?? "")
-            + (on ? " · encendido" : "")
+            + (sp.map { " · equipo \(Fmt.grados($0))" } ?? "") + (on ? " · encendido" : "")
+            + (cerca.map { " · \($0.texto) (\($0.quien ?? "—"))" } ?? "")
     }
 
     private func cargar() async {
@@ -806,6 +827,19 @@ struct CorrelacionClima: View {
         async let st = casa.estadisticas(ids, desde: desde, periodo: periodo, tipo: "mean")
         var h: [String: [(Date, String)]] = [:]
         if let c = climate { h = await casa.historialAtributos(c, ["current_temperature", "temperature"], horas: horas) }
+        if equipo.esAC, let c = climate {
+            let filas = await casa.historialClima(c, horas: horas)
+            cambiosHist = CambioAC.desde(filas).filter { $0.t >= desde }
+            // setpoint mientras el equipo enfría/calienta (no apagado ni solo ventilador): un tramo por encendido
+            var out: [(Int, Date, Double)] = [], tramo = 0, ult: Double?
+            for f in filas where !["unavailable", "unknown"].contains(f.estado) {
+                let on = ["cool", "heat", "dry", "auto", "heat_cool"].contains(f.estado)
+                if on, let v = f.sp { out.append((tramo, max(f.t, desde), v)); ult = v }
+                else if !on, let u = ult { out.append((tramo, f.t, u)); tramo += 1; ult = nil }
+            }
+            if let u = ult { out.append((tramo, Date(), u)) }
+            setpoint = out.filter { $0.1 >= desde }
+        }
         let s = await st
         func pts(_ xs: [(Date, String)]?) -> [Casa.Punto] { (xs ?? []).compactMap { x in Double(x.1).map { Casa.Punto(t: x.0, v: $0) } } }
         var t = tempSensor.flatMap { s[$0] } ?? []
@@ -852,6 +886,16 @@ struct CorrelacionClima: View {
                     .foregroundStyle(LinearGradient(colors: [color.opacity(0.10), color.opacity(0.0)], startPoint: .top, endPoint: .bottom))
                     .interpolationMethod(.monotone)
             }
+            // setpoint del equipo (1.17.0), recortado al rango del gráfico (16 °C del escalonado quedaría fuera de escala)
+            ForEach(Array(setpoint.enumerated()), id: \.offset) { _, p in
+                LineMark(x: .value("Hora", p.1), y: .value("°C", min(max(p.2, lo), hi)), series: .value("s", "Equipo \(p.0)"))
+                    .foregroundStyle(Color.primary.opacity(0.45)).lineStyle(StrokeStyle(lineWidth: 1.3))
+                    .interpolationMethod(.stepEnd)
+            }
+            ForEach(cambios.filter { $0.t >= desde }) { c in
+                PointMark(x: .value("Hora", c.t), y: .value("°C", hi - (hi - lo) * 0.04))
+                    .foregroundStyle(c.color).symbolSize(16)
+            }
             ForEach(temp) { p in
                 LineMark(x: .value("Hora", p.t), y: .value("°C", p.v), series: .value("s", "Pieza"))
                     .foregroundStyle(color).lineStyle(StrokeStyle(lineWidth: 2.5, lineCap: .round))
@@ -878,9 +922,14 @@ struct CorrelacionClima: View {
 
     private var leyenda: some View {
         let color = equipo.esAC ? Climatizacion.frio : Climatizacion.calor
-        return HStack(spacing: 14) {
+        return ViewThatFits(in: .horizontal) { leyendaFila(color, 11).font(.caption); leyendaFila(color, 6).font(.caption2) }
+    }
+
+    private func leyendaFila(_ color: Color, _ esp: CGFloat) -> some View {
+        HStack(spacing: esp) {
             item(Capsule().fill(color).frame(width: 14, height: 4), "Pieza")
             item(Rectangle().fill(Color.green).frame(width: 14, height: 2), equipo.esAC ? "Confort" : "Consigna")
+            if equipo.esAC, !setpoint.isEmpty { item(Rectangle().fill(Color.primary.opacity(0.45)).frame(width: 14, height: 1.5), "Equipo") }
             if !exterior.isEmpty { item(Rectangle().fill(Color.secondary).frame(width: 14, height: 1.5), "Exterior") }
             item(RoundedRectangle(cornerRadius: 2).fill(Color.purple.opacity(0.4)).frame(width: 14, height: 10), equipo.esAC ? "Compresor" : "Caldera")
         }
@@ -888,7 +937,7 @@ struct CorrelacionClima: View {
     }
 
     private func item<V: View>(_ v: V, _ t: String) -> some View {
-        HStack(spacing: 5) { v; Text(t).font(.caption).foregroundStyle(.secondary) }
+        HStack(spacing: 4) { v; Text(t).foregroundStyle(.secondary).lineLimit(1).fixedSize() }
     }
 }
 
