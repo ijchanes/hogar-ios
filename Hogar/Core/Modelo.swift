@@ -96,6 +96,23 @@ struct Manifiesto: Decodable {
         }
     }
     struct LucesAparte: Decodable { let modo: String; let valor: String?; let luces: [String] }
+    /// Respaldo con baterías (2026-11-28, app ≥ 1.18.0, Marbella): Apex 300 + B500K, ATS y plan de cargas
+    /// (ha_automations/respaldo_marbella.py). Sus entidades no vienen en `entidades`: la vista las suscribe.
+    let respaldo: Respaldo?
+    struct Respaldo: Decodable {
+        let estado, plan, desde, soc, entrada, salida, solar, a_lleno, salida_ac, modo_carga, estado_apex: String
+        let casa, presencia, info: String?
+        let packs: [Pack]
+        let util, propio_w, tope_w: Double
+        let plan_items: [Item]
+        let siempre: [String]?
+        let panel_w, generador_kva: Double?
+        struct Pack: Decodable, Hashable { let n: String; let kwh: Double }
+        struct Item: Decodable, Hashable { let n, e: String; let inv: Bool?; let i: String? }
+        var capacidad: Double { packs.reduce(0) { $0 + $1.kwh } }
+        var entidades: [String] { [estado, plan, desde, soc, entrada, salida, solar, a_lleno, salida_ac, modo_carga, estado_apex]
+                                  + [casa, presencia].compactMap { $0 } + plan_items.map(\.e) }
+    }
     /// proyectos-futuros (2026-11-18): termostato → sensor.termico_* (modelo térmico), persona → sensor.ubicacion_* (AP), sueño
     let termico: [String: String]?
     /// tado X por la nube (Marbella, 2026-11-22, app ≥ 1.0.21): por termostato Matter, los datos de su pieza en tado

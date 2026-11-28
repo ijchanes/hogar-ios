@@ -17,6 +17,8 @@ struct Cabecera: View {
                 Text(saludo).font(.largeTitle.bold()).lineLimit(1).minimumScaleFactor(0.7)
                 Text(enCasa == 0 ? "La casa está vacía" : enCasa == personas.count ? "Todos en casa" : "\(enCasa) de \(personas.count) en casa")
                     .font(.subheadline).foregroundStyle(.secondary)
+                // 1.18.0: en un corte (o con el generador), la cápsula del respaldo con la batería y lo que queda
+                RespaldoPildora().padding(.top, 4)
             }
             // el clima a la derecha de la familia (2026-10-31, pedido del dueño)
             HStack(spacing: 14) {

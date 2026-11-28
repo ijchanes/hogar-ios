@@ -28,6 +28,13 @@ de verdad, no un envoltorio web). Distribución: Apple Developer Program → ins
   y sus controles por dominio; las fichas con `hogar_detalle` abren sus pestañas del web
 - Inicio nativo: saludo, fecha, familia (foto, en casa o fuera y desde cuándo), clima con pronóstico de 5 días
 
+## v1.18.0 (2026-11-28) — Respaldo con baterías (Marbella)
+Energía suma la pestaña **Respaldo**: el Apex 300 + B500K con la batería por módulo, el flujo red → Apex → red del closet y
+cuánto alcanza si se corta la luz. En un corte muestra **hasta cuándo alcanza** sobre la noche y el día y lo que el plan de
+cargas cortó; con el generador, cuánto va a la casa y cuánto a la batería, y qué se puede usar. El detalle del Apex tiene la
+salida AC, el modo de carga y el plan automático. En el Inicio, una cápsula avisa el corte con la batería y las horas que
+quedan. Hasta que llegue el Apex es una vista previa con datos de ejemplo.
+
 ## v1.16.1 (2026-11-27) — Consigna con decimal en los widgets A/C
 La cápsula «→ 21,5°» (y el umbral y el «equipo a …») muestran el decimal cuando lo hay; antes se redondeaba a entero.
 

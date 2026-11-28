@@ -322,13 +322,16 @@ struct EnergiaTab: View {
 
     var body: some View {
         // 1.8.1 (pedido del dueño: «por orden natural Depto, Wallbox, Total, Consumos»), Infra al final
-        let orden = ["energia", "energia-plus-wallbox", "energia-plus", "consumos", "energia-plus-infra"]
-        let ps = ([("energia", "Depto"), ("consumos", "Consumos")] + VistaGenerica.energiaPlus)
+        let orden = ["energia", "energia-plus-wallbox", "energia-plus", "consumos", "respaldo", "energia-plus-infra"]
+        // 1.18.0: Respaldo (Apex 300 + B500K, solo donde el manifiesto lo trae: Marbella)
+        let ps = ([("energia", "Depto"), ("consumos", "Consumos")] + (casa.manifiesto?.respaldo != nil ? [("respaldo", "Respaldo")] : [])
+                  + VistaGenerica.energiaPlus)
             .sorted { (orden.firstIndex(of: $0.0) ?? 99) < (orden.firstIndex(of: $1.0) ?? 99) }
         let nativo = casa.manifiesto?.energia2 != nil && casa.manifiesto?.consumos != nil
         let hay = ps.filter { p in
             switch p.0 {
             case "consumos": return casa.manifiesto?.consumos != nil
+            case "respaldo": return casa.manifiesto?.respaldo != nil
             case "energia": return true
             case "energia-plus-wallbox": return nativo ? casa.manifiesto?.energia2?.costo_wallbox != nil : casa.vistas[p.0] != nil
             default: return nativo || casa.vistas[p.0] != nil
@@ -337,16 +340,19 @@ struct EnergiaTab: View {
         let actual = hay.contains { $0.0 == vista } ? vista : (hay.first?.0 ?? "energia")
         let selector = hay.count > 1 ? AnyView(SelectorVidrio(opciones: hay, seleccion: $vista)) : nil
         Group {
-            if nativo || actual == "consumos" {
+            if nativo || actual == "consumos" || actual == "respaldo" {
                 // 1.2.0 (pedido del dueño: «toda la sección Energía en el idioma de Consumos»): las cinco pestañas nativas
                 ScrollView {
                     VStack(alignment: .leading, spacing: 12) {
                         if let selector { selector }
                         // 1.8.1 (pedido del dueño: «quedó algo grande»): compacto y centrado, subordinado a las pestañas
-                        SelectorVidrio(opciones: Lapso.opciones, seleccion: $lapso, compacto: true)
-                            .frame(width: 186).frame(maxWidth: .infinity)
+                        if actual != "respaldo" {   // el respaldo es «ahora», no un periodo
+                            SelectorVidrio(opciones: Lapso.opciones, seleccion: $lapso, compacto: true)
+                                .frame(width: 186).frame(maxWidth: .infinity)
+                        }
                         switch actual {
                         case "consumos": ConsumosView(compartidos: datos)
+                        case "respaldo": RespaldoVista()
                         case "energia-plus": TotalVista(datos: datos)
                         case "energia-plus-wallbox": WallboxVista(datos: datos)
                         case "energia-plus-infra": InfraVista(datos: datos)
