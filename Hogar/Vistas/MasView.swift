@@ -951,6 +951,9 @@ struct ControlCarga: View {
                 return p.accion
             }
             if enchufado || siempre {
+                // 1.20.1 (2026-11-29, «se ve con zoom y el texto está cortado»): con 3 botones la fila pasaba del ancho de la
+                // pantalla y empujaba todo el Inicio. Estado arriba a todo el ancho; botones abajo, repartidos y que se achican
+                VStack(alignment: .leading, spacing: 8) {
                 HStack(spacing: 10) {
                     Image(systemName: enchufado ? "powerplug.fill" : "powerplug")
                         .font(.system(size: 16, weight: .semibold))
@@ -965,8 +968,10 @@ struct ControlCarga: View {
                             .font(.caption).foregroundStyle(.secondary).lineLimit(1)
                     }
                     .layoutPriority(1)
-                    Spacer(minLength: 6)
-                    if enchufado {
+                    Spacer(minLength: 0)
+                }
+                if enchufado {
+                    HStack(spacing: 8) {
                         if cargando {
                             if let pausar = wb.pausar {
                                 boton("Pausar", "pause.fill", .hogar("amber"), ocupado: enCurso != nil) { pedir("pausar", pausar) }
@@ -980,9 +985,10 @@ struct ControlCarga: View {
                             }
                         }
                         if let horario = wb.horario, cargando || estado == "Paused by user" {
-                            boton("Horario", "calendar.badge.clock", .hogar("blue"), ocupado: enCurso != nil) { pedir("horario", horario) }
+                            boton("Horario", "clock.arrow.circlepath", .hogar("blue"), ocupado: enCurso != nil) { pedir("horario", horario) }
                         }
                     }
+                }
                 }
                 .padding(10)
                 .background(Color.hogar("green").opacity(enchufado && !cargando ? 0.08 : 0), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
@@ -1054,7 +1060,8 @@ struct ControlCarga: View {
     private func boton(_ titulo: String, _ simbolo: String, _ color: Color, ocupado: Bool, _ accion: @escaping () -> Void) -> some View {
         // 1.0.2: el botón de acción de toda la app (bordeado y teñido, como «Apagar todas»), no una píldora rellena
         Button(action: accion) {
-            Label(titulo, systemImage: simbolo).font(.footnote.weight(.semibold)).lineLimit(1).fixedSize()
+            Label(titulo, systemImage: simbolo).font(.footnote.weight(.semibold)).lineLimit(1).minimumScaleFactor(0.75)
+                .frame(maxWidth: .infinity)
         }
         .botonVidrio().tint(color).controlSize(.small)
         .disabled(ocupado)
