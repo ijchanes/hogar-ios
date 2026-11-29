@@ -862,10 +862,12 @@ struct WallboxPanel: View {
                     Ficha(icono: "mdi:battery-charging", valor: Fmt.kwh(casa.e(wb.sesion_kwh)?.numero),
                           etiqueta: casa.e(wb.sesion_km)?.numero.map { "Sesión · \(Fmt.num($0)) km" } ?? "Sesión", color: .hogar("teal"))
                 }
+                // 1.21.0 (2026-11-29, pedido del dueño): lo nuevo de la integración local (OCPP)
+                WallboxLocal(wb: wb)
                 if let mx = wb.max, let e = casa.e(mx), let v = e.numero {
                     Tarjeta(padding: 12) {
                         HStack {
-                            Label { Text("Límite de carga") } icon: { Icono(nombre: "mdi:speedometer", tam: 18) }
+                            Label { Text(wb.limite != nil ? "Máximo del cargador" : "Límite de carga") } icon: { Icono(nombre: "mdi:speedometer", tam: 18) }
                             Spacer()
                             Paso(valor: v, paso: e.num("step") ?? 1, unidad: " A", minimo: e.num("min"), maximo: e.num("max")) { nv in
                                 casa.servicio("number", "set_value", entidad: mx, datos: ["value": nv])
@@ -909,6 +911,64 @@ struct WallboxPanel: View {
     }
 }
 
+
+/// Datos del Wallbox por OCPP (1.21.0): límite que le deja la casa (balanceo), tiempo de la sesión, conexión con el cargador y
+/// por qué terminó la última carga. Cada fila en el lenguaje de la app (ícono, cifra, texto corto).
+struct WallboxLocal: View {
+    @Environment(Casa.self) private var casa
+    let wb: Manifiesto.Ahora.Wallbox
+
+    static let motivos = ["EVDisconnected": "Auto desenchufado", "Local": "Detenida en el cargador", "Remote": "Detenida desde la app",
+                          "PowerLoss": "Corte de luz", "Reboot": "Reinicio del cargador", "HardReset": "Reinicio del cargador",
+                          "SoftReset": "Reinicio del cargador", "EmergencyStop": "Parada de emergencia", "DeAuthorized": "No autorizada",
+                          "UnlockCommand": "Desbloqueo", "Other": "El auto terminó (lleno o pausa del auto)"]
+
+    var body: some View {
+        let cargando = casa.e(wb.estado)?.estado == "Charging"
+        let lim = wb.limite.flatMap { casa.e($0)?.numero }
+        let emp = wb.empalme_a.flatMap { casa.e($0)?.numero }
+        let aut = wb.auto_a.flatMap { casa.e($0)?.numero }
+        let casaA = emp.map { max(0, $0 - (aut ?? 0)) }
+        let conectado = wb.conexion.flatMap { casa.e($0) }.map { !["unavailable", "unknown"].contains($0.estado) }
+        let min = wb.tiempo.flatMap { casa.e($0)?.numero }
+        let fin = wb.fin.flatMap { casa.e($0)?.estado }.flatMap { $0.isEmpty || $0 == "unknown" ? nil : $0 }
+        let latido = wb.latido.flatMap { casa.e($0)?.estado }.flatMap { ISO8601DateFormatter().date(from: $0) }
+        VStack(spacing: 8) {
+            if let lim {
+                fila("mdi:scale-balance", "\(Int(lim)) A",
+                     casaA.map { "Límite ahora · la casa usa \(Int($0.rounded())) A de \(Int(wb.limite_a ?? 58))" } ?? "Límite ahora",
+                     lim < 32 ? .hogar("amber") : .hogar("green"))
+            }
+            if cargando, let min, min > 0 {
+                fila("mdi:timer-outline", min >= 60 ? "\(Int(min) / 60) h \(Int(min) % 60) min" : "\(Int(min)) min", "Tiempo de la sesión", .hogar("teal"))
+            }
+            if let conectado {
+                fila(conectado ? "mdi:lan-connect" : "mdi:lan-disconnect", conectado ? "Conectado" : "Sin conexión",
+                     latido.map { "Cargador local (OCPP) · último contacto \(Fmt.hace($0))" } ?? "Cargador local (OCPP)",
+                     conectado ? .hogar("green") : .hogar("red"))
+            }
+            if !cargando, let fin {
+                fila("mdi:flag-checkered", Self.motivos[fin] ?? fin, "Cómo terminó la última carga", .secondary)
+            }
+        }
+        .task { await casa.suscribirExtra([wb.limite, wb.empalme_a, wb.auto_a, wb.tiempo, wb.conexion, wb.latido, wb.fin,
+                                            wb.hora_prog, wb.especial].compactMap { $0 }) }
+    }
+
+    private func fila(_ icono: String, _ valor: String, _ etiqueta: String, _ color: Color) -> some View {
+        Tarjeta(padding: 12) {
+            HStack(spacing: 12) {
+                Icono(nombre: icono, tam: 18).foregroundStyle(color).frame(width: 34, height: 34)
+                    .background(color.opacity(0.14), in: Circle())
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(valor).font(.subheadline.weight(.semibold)).lineLimit(1).minimumScaleFactor(0.8)
+                    Text(etiqueta).font(.caption).foregroundStyle(.secondary).lineLimit(1).minimumScaleFactor(0.8)
+                }
+                Spacer(minLength: 0)
+            }
+        }
+    }
+}
 
 /// Cargar el auto desde la app (2026-11-15, pedido del dueño: «quiero cargar el auto que está enchufado y no puedo desde la
 /// app»). Con el auto enchufado y sin cargar: «Cargar ahora» (confirma con la tarifa del momento; el horario del Wallbox
@@ -1000,6 +1060,7 @@ struct ControlCarga: View {
                                         ?? "No espera el horario del Wallbox; la programación sigue para las próximas cargas."))
                 }
                 .sheet(isPresented: $programando) { hojaPrograma.presentationDetents([.medium]).hojaOpaca() }
+                .task { await casa.suscribirExtra([wb.hora_prog, wb.especial].compactMap { $0 }) }
             }
         }
     }

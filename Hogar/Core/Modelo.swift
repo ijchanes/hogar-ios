@@ -365,6 +365,10 @@ struct Manifiesto: Decodable {
             let enchufado, carga, cargar, pausar, horario, tarifa: String?
             /// horario de HA (1.19.0, Wallbox por OCPP): hora de todos los días, carga especial (una vez) y su script
             let hora_prog, especial, programar: String?
+            /// 1.21.0 (OCPP): límite según la casa (input_number), corrientes del empalme y del cargador (Pro 3EM) y su tope,
+            /// tiempo de la sesión, conexión (estado OCPP), último latido y motivo de término
+            let limite, empalme_a, auto_a, tiempo, conexion, latido, fin: String?
+            let limite_a: Double?
         }
     }
 
