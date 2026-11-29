@@ -76,6 +76,7 @@ extension HabitacionesView {
 struct TodaLaCasa: View {
     @Environment(Casa.self) private var casa
     @Environment(Navegador.self) private var nav
+    @State private var voyEstado: String?
 
     var body: some View {
         let cc = casa.manifiesto?.clima?.casa
@@ -96,9 +97,20 @@ struct TodaLaCasa: View {
                               resaltar: false, destino: "#popup_clima")
                     }
                 }
+                // 1.20.0: con la casa vacía, «Voy a casa» prende el A/C según lo que falte para llegar (lo mismo que Siri)
+                if ac != nil, casa.e("sensor.personas_en_casa")?.estado == "0" {
+                    Button {
+                        voyEstado = "Avisando…"
+                        Task { voyEstado = await Geocerca.compartida.voyACasa() }
+                    } label: {
+                        Label(voyEstado ?? "Voy a casa", systemImage: "car.side.arrowtriangle.up.fill")
+                            .font(.subheadline.weight(.semibold)).frame(maxWidth: .infinity)
+                    }
+                    .botonVidrio().tint(.hogar("light-blue")).disabled(voyEstado == "Avisando…")
+                }
             }
             .grupo()
-            .task { await casa.suscribirExtra([cc?.modo, ac?.auto].compactMap { $0 }) }
+            .task { await casa.suscribirExtra([cc?.modo, ac?.auto, "sensor.personas_en_casa"].compactMap { $0 }) }
         }
     }
 

@@ -61,7 +61,10 @@ final class Geocerca: NSObject, CLLocationManagerDelegate {
     /// Anillos de llegada (2026-11-24, pedido del dueño): 80 y 25 km alrededor de cada casa, solo para quien programa la
     /// llegada (decisión del dueño: Ignacio). Al entrar, la app calcula la hora de llegada con Apple Maps y HA pregunta
     /// «¿Abro la casa?» (casa_modo.py → llegada()). iOS monitorea hasta 20 regiones: 3 por sitio.
-    static let anillosKm: [Double] = [80, 25]
+    /// 1.20.0 (2026-11-29, pedido del dueño: «geocercas de distinto tamaño para prender el aire según cómo me voy acercando»):
+    /// + 10, 5 y 2 km. Cada cruce hacia adentro manda la llegada estimada (Apple Maps) y HA prende cada A/C cuando la llegada
+    /// es menor que lo que esa pieza tarda en enfriarse (clima_terralta.py → preenfriar_eta). 6 regiones por sitio (≤ 20).
+    static let anillosKm: [Double] = [80, 25, 10, 5, 2]
     static let personaAnillos = "ignacio"
 
     private func monitorear() {
@@ -82,6 +85,9 @@ final class Geocerca: NSObject, CLLocationManagerDelegate {
                 }
             }
         }
+        // Partida desde cerca (1.20.0, «estoy en el colegio, cerca, quieto»): dentro de un anillo no se cruza ninguno;
+        // las visitas de iOS (llegada/salida de un lugar, bajo consumo) avisan cuándo parte
+        if zonas.values.contains(where: { $0.persona == Self.personaAnillos }) { lm.startMonitoringVisits() }
         let ids = Set(regiones.map(\.identifier))
         lm.monitoredRegions.filter { !ids.contains($0.identifier) }.forEach { lm.stopMonitoring(for: $0) }
         for r in regiones {
@@ -107,14 +113,55 @@ final class Geocerca: NSObject, CLLocationManagerDelegate {
         }
     }
 
+    nonisolated func locationManager(_ manager: CLLocationManager, didVisit visit: CLVisit) {
+        guard visit.departureDate != .distantFuture else { return }   // solo las salidas
+        let lugar = CLLocation(latitude: visit.coordinate.latitude, longitude: visit.coordinate.longitude)
+        Task { @MainActor in await self.partida(desde: manager.location ?? lugar) }
+    }
+
+    /// Salió de un lugar a menos de 25 km de una casa (y no es la casa): avisa a HA con la llegada estimada.
+    func partida(desde u: CLLocation) async {
+        for z in zonas.values where z.persona == Self.personaAnillos {
+            let d = u.distance(from: CLLocation(latitude: z.lat, longitude: z.lon))
+            guard d > max(z.radio, 150) + 150, d < 25_000 else { continue }
+            await enviar(z, tipo: "partida", km: Int((d / 1000).rounded(.up)), dentro: true, ubicacion: u)
+        }
+    }
+
+    /// «Voy a casa» (botón, Siri o Atajos): la casa más cercana con la ubicación de ahora → HA prende lo que haga falta ya.
+    func voyACasa() async -> String {
+        var u = lm.location
+        if u == nil || Date().timeIntervalSince(u!.timestamp) > 300 {
+            u = try? await withThrowingTaskGroup(of: CLLocation?.self) { g in
+                g.addTask { for try await a in CLLocationUpdate.liveUpdates() { if let l = a.location { return l } }; return nil }
+                g.addTask { try await Task.sleep(for: .seconds(10)); return nil }
+                let r = try await g.next() ?? nil
+                g.cancelAll()
+                return r
+            } ?? u
+        }
+        guard let u else { return "No tengo tu ubicación" }
+        guard let z = zonas.values.filter({ $0.persona == Self.personaAnillos })
+            .min(by: { u.distance(from: CLLocation(latitude: $0.lat, longitude: $0.lon)) < u.distance(from: CLLocation(latitude: $1.lat, longitude: $1.lon)) })
+        else { return "La geocerca no está configurada" }
+        let km = Int((u.distance(from: CLLocation(latitude: z.lat, longitude: z.lon)) / 1000).rounded(.up))
+        let ok = await enviar(z, tipo: "voy", km: km, dentro: true, ubicacion: u)
+        return ok ? "Avisé a \(Sitio.porId(z.sitio).nombre): voy a casa" : "No pude avisar a la casa"
+    }
+
     /// Cruce de un anillo de llegada («anillo80.marbella»): minutos a la casa por Apple Maps (con tráfico) o, si no responde,
     /// por la distancia en línea recta × 1,3 a 70 km/h; HA decide si pregunta o adelanta la llegada (script hogar_app_anillo).
     func anillo(_ id: String, dentro: Bool, ubicacion: CLLocation?) async {
         let partes = id.dropFirst("anillo".count).split(separator: ".", maxSplits: 1)
         guard partes.count == 2, let km = Int(partes[0]), let z = zonas[String(partes[1])] else { return }
+        await enviar(z, tipo: "anillo", km: km, dentro: dentro, ubicacion: ubicacion)
+    }
+
+    @discardableResult
+    func enviar(_ z: Zona, tipo: String, km: Int, dentro: Bool, ubicacion: CLLocation?) async -> Bool {
         let tarea = UIApplication.shared.beginBackgroundTask(withName: "anillo")
         defer { UIApplication.shared.endBackgroundTask(tarea) }
-        var datos: [String: Any] = ["persona": z.persona, "anillo": km, "dentro": dentro]
+        var datos: [String: Any] = ["persona": z.persona, "anillo": km, "dentro": dentro, "tipo": tipo]
         if let u = ubicacion {
             datos["lat"] = u.coordinate.latitude
             datos["lon"] = u.coordinate.longitude
@@ -123,9 +170,10 @@ final class Geocerca: NSObject, CLLocationManagerDelegate {
             datos["eta"] = Double(km) * 1.3 / 70 * 60
         }
         let sitio = Sitio.porId(z.sitio)
-        if await llamar(sitio, "hogar_app_anillo", datos, bases: [sitio.remota, sitio.local]) {
-            ultimo = "\(dentro ? "Entró a" : "Salió de") \(km) km de \(sitio.nombre) · \(Date().formatted(date: .omitted, time: .shortened))"
-        }
+        guard await llamar(sitio, "hogar_app_anillo", datos, bases: [sitio.remota, sitio.local]) else { return false }
+        let que = tipo == "voy" ? "Voy a casa" : tipo == "partida" ? "Partió a \(km) km" : "\(dentro ? "Entró a" : "Salió de") \(km) km"
+        ultimo = "\(que) de \(sitio.nombre) · \(Date().formatted(date: .omitted, time: .shortened))"
+        return true
     }
 
     static func minutosA(_ z: Zona, desde u: CLLocation) async -> Double {

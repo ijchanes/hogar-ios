@@ -31,8 +31,22 @@ struct AutoCarPlay: AppIntent {
     }
 }
 
+/// «Voy a casa» (1.20.0, 2026-11-29): avisa a la casa más cercana con la llegada estimada; HA prende el A/C que haga falta.
+struct VoyACasa: AppIntent {
+    static var title: LocalizedStringResource = "Voy a casa"
+    static var description = IntentDescription("Avisa a la casa que vas en camino para que prenda el aire acondicionado a tiempo.")
+    static var openAppWhenRun = false
+
+    @MainActor
+    func perform() async throws -> some IntentResult & ProvidesDialog {
+        .result(dialog: IntentDialog(stringLiteral: await Geocerca.compartida.voyACasa()))
+    }
+}
+
 struct AtajosHogar: AppShortcutsProvider {
     static var appShortcuts: [AppShortcut] {
+        AppShortcut(intent: VoyACasa(), phrases: ["Voy a casa en \(.applicationName)", "Voy a la casa con \(.applicationName)"],
+                    shortTitle: "Voy a casa", systemImageName: "car.side.arrowtriangle.up")
         AppShortcut(intent: AutoCarPlay(), phrases: ["CarPlay del auto en \(.applicationName)"],
                     shortTitle: "CarPlay del auto", systemImageName: "car.side")
         // «Pregúntale a Hogar» (HA por /api/conversation/process) retirado el 2026-10-31: el dueño se queda con Siri
