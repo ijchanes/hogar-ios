@@ -10,6 +10,9 @@ final class Avisos: NSObject, UNUserNotificationCenterDelegate {
     static let shared = Avisos()
 
     func arrancar() {
+        #if targetEnvironment(simulator)
+        return
+        #else
         let c = UNUserNotificationCenter.current()
         c.delegate = self
         // capturas del simulador (mac.sh simulador, token por HOGAR_LLAT): sin el diálogo de permisos tapando la vista
@@ -20,6 +23,7 @@ final class Avisos: NSObject, UNUserNotificationCenterDelegate {
                 UIApplication.shared.registerForRemoteNotifications()
             }
         }
+        #endif
     }
 
     /// La persona del usuario (la arma Casa al conectarse, la misma de la geocerca): hogar-push solo manda a las de

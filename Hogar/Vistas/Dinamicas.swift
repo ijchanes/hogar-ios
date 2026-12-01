@@ -6,7 +6,8 @@ import AVKit
 enum Dinamica {
     static let baterias = """
     {% set ns = namespace(l=[]) %}{% for s in states.sensor | selectattr('attributes.device_class', 'defined') \
-    | selectattr('attributes.device_class', 'eq', 'battery') | rejectattr('state', 'in', ['unknown', 'unavailable']) %}\
+    | selectattr('attributes.device_class', 'eq', 'battery') | rejectattr('state', 'in', ['unknown', 'unavailable']) \
+    | rejectattr('entity_id', 'search', 'audi_q6|wallbox|charger|ups|pared') %}\
     {% set ns.l = ns.l + [[s.entity_id, s.name | replace(' Battery', '') | replace(' Batería', ''), s.state | int(0), \
     area_name(s.entity_id) | default('', true)]] %}\
     {% endfor %}{{ ns.l | sort(attribute=2) | tojson }}

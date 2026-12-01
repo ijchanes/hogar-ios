@@ -209,7 +209,7 @@ struct GraficoPotencia: View {
                 HStack {
                     Text(titulo).font(.subheadline.weight(.semibold))
                     Spacer()
-                    SelectorVidrio(opciones: [(1, "Hora"), (24, "Hoy"), (168, "Semana")], seleccion: $horas).frame(width: 160)
+                    SelectorVidrio(opciones: [(1, "Hora"), (24, "Hoy"), (168, "Semana")], seleccion: $horas, compacto: true).frame(width: 195)
                 }
                 if let puntos, !puntos.isEmpty {
                     Chart(puntos) { p in

@@ -652,18 +652,18 @@ struct SelectorVidrio<T: Hashable>: View {
     @Namespace private var ns
 
     var body: some View {
-        let fila = HStack(spacing: opciones.count >= 5 ? 0 : 2) {
+        let fila = HStack(spacing: opciones.count >= 4 ? 1 : 2) {
             ForEach(opciones, id: \.0) { op in
                 let on = op.0 == seleccion
                 Button {
                     withAnimation(.spring(response: 0.32, dampingFraction: 0.82)) { seleccion = op.0 }
                 } label: {
-                    // mismo tamaño en todas (con 5 pestañas la letra baja un punto: «Consumos» se achicaba sola)
                     Text(op.1)
-                        .font((compacto ? Font.caption : opciones.count >= 5 ? Font.footnote : Font.subheadline).weight(.semibold))
+                        .font((compacto ? Font.caption2 : opciones.count >= 4 ? Font.caption : Font.footnote).weight(.semibold))
                         .foregroundStyle(on ? Color.primary : Color.secondary)
-                        .lineLimit(1).minimumScaleFactor(opciones.count >= 5 ? 0.8 : 0.9)
-                        .padding(.vertical, compacto ? 5 : 9).padding(.horizontal, opciones.count >= 5 || compacto ? 1 : 10)
+                        .lineLimit(1).minimumScaleFactor(0.7)
+                        .padding(.vertical, compacto ? 4 : 6)
+                        .padding(.horizontal, compacto ? 3 : (opciones.count >= 4 ? 4 : 8))
                         .frame(maxWidth: .infinity)
                         .background {
                             if on { Self.pastilla.matchedGeometryEffect(id: "sel", in: ns) }
@@ -675,7 +675,7 @@ struct SelectorVidrio<T: Hashable>: View {
                 .accessibilityAddTraits(on ? .isSelected : [])
             }
         }
-        .padding(compacto ? 3 : 4)
+        .padding(compacto ? 2.5 : 3.5)
         Group {
             if #available(iOS 26.0, *) {
                 GlassEffectContainer { fila.glassEffect(.regular, in: Capsule()) }

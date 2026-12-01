@@ -122,7 +122,7 @@ struct TadoPiezaTarjeta: View {
             HStack {
                 Text(rango == "hoy" ? (principal ? "Gas de la caldera" : "Válvula y gas") : "Gas por día").font(.footnote.weight(.semibold))
                 Spacer()
-                SelectorVidrio(opciones: [("hoy", "Hoy"), ("semana", "Semana")], seleccion: $rango).frame(width: 150)
+                SelectorVidrio(opciones: [("hoy", "Hoy"), ("semana", "Semana")], seleccion: $rango, compacto: true).frame(width: 150)
             }
             if rango == "hoy" {
                 if let gas {

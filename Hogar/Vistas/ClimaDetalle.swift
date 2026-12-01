@@ -791,7 +791,7 @@ struct CorrelacionClima: View {
                         Text(subtitulo).font(.caption).foregroundStyle(.secondary).monospacedDigit()
                     }
                     Spacer()
-                    SelectorVidrio(opciones: [(1, "Hoy"), (7, "Semana")], seleccion: $dias).frame(width: 170)
+                    SelectorVidrio(opciones: [(1, "Hoy"), (7, "Semana")], seleccion: $dias, compacto: true).frame(width: 160)
                 }
                 if let temp {
                     if temp.isEmpty { Text("Sin datos de temperatura.").font(.footnote).foregroundStyle(.secondary).frame(height: 60) }

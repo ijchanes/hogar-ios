@@ -69,9 +69,11 @@ final class Geocerca: NSObject, CLLocationManagerDelegate {
 
     private func monitorear() {
         // permiso para la bienvenida al llegar (iOS lo pregunta una sola vez)
+        #if !targetEnvironment(simulator)
         if ProcessInfo.processInfo.environment["HOGAR_LLAT"] == nil {   // no en las capturas del simulador
             UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound]) { _, _ in }
         }
+        #endif
         guard CLLocationManager.isMonitoringAvailable(for: CLCircularRegion.self) else { return }
         var regiones: [CLCircularRegion] = []
         for z in zonas.values {

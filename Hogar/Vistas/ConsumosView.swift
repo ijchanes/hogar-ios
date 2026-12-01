@@ -613,22 +613,29 @@ struct DonaConsumos: View {
     /// trozos sin rubro: "sin" · "luz" · "gas" · "agua" (1.2.2)
     var otro: (String) -> Void = { _ in }
     @AppStorage("consumos.dona") private var vista = "uso"
+    @AppStorage("consumos.dona.auto") private var conAuto = true
     @State private var angulo: Double?
     static let gris = Color(red: 0.42, green: 0.42, blue: 0.44)
     struct Trozo: Identifiable { let id: String; let n: String; let v: Double; let color: Color; let cat: Manifiesto.Consumos.Cat? }
 
     var body: some View {
+        let aVal = (auto > 0.5 && conAuto) ? auto : 0.0
         let trozos: [Trozo] = vista == "uso"
             ? porCat.map { Trozo(id: $0.0.id, n: $0.0.nombre, v: $0.1, color: .hogar($0.0.color), cat: $0.0) }
-                + (auto > 0.5 ? [Trozo(id: "auto", n: "Auto", v: auto, color: Idioma.auto, cat: nil)] : [])
+                + (aVal > 0.5 ? [Trozo(id: "auto", n: "Auto (EV)", v: aVal, color: Idioma.auto, cat: nil)] : [])
                 + (rep.sinMedir > 0.5 ? [Trozo(id: "sin", n: "Sin medir", v: rep.sinMedir, color: Self.gris, cat: nil)] : [])
-            : [Trozo(id: "luz", n: "Electricidad", v: rep.luz + auto, color: Color(red: 1, green: 0.84, blue: 0.04), cat: nil),
+            : [Trozo(id: "luz", n: "Electricidad", v: rep.luz + aVal, color: Color(red: 1, green: 0.84, blue: 0.04), cat: nil),
                Trozo(id: "gas", n: "Gas", v: rep.gas, color: Color(red: 1, green: 0.48, blue: 0.27), cat: nil),
                Trozo(id: "agua", n: "Agua", v: rep.agua, color: Color(red: 0.31, green: 0.76, blue: 0.97), cat: nil)].filter { $0.v > 0.5 }
         let tot = max(1, trozos.reduce(0) { $0 + $1.v })
         let leyenda = trozos.sorted { $0.v > $1.v }
         VStack(alignment: .leading, spacing: 10) {
-            SelectorVidrio(opciones: [("uso", "Por uso"), ("servicio", "Por servicio")], seleccion: $vista).frame(width: 230)
+            HStack(spacing: 8) {
+                SelectorVidrio(opciones: [("uso", "Por uso"), ("servicio", "Por servicio")], seleccion: $vista, compacto: true)
+                if auto > 0.5 {
+                    SelectorVidrio(opciones: [(true, "Con auto (EV)"), (false, "Sin auto")], seleccion: $conAuto, compacto: true)
+                }
+            }
             HStack(alignment: .center, spacing: 14) {
                 Chart(trozos) { x in
                     SectorMark(angle: .value("$", x.v), innerRadius: .ratio(0.62), angularInset: 1.2)
@@ -645,7 +652,9 @@ struct DonaConsumos: View {
                 }
                 .chartBackground { _ in
                     VStack(spacing: 1) {
-                        Text("\(Fmt.num((rep.total + auto > 0 ? (rep.medido + auto) / (rep.total + auto) : 1) * 100, 0)) %").font(.headline.bold()).monospacedDigit()
+                        let totMed = rep.medido + aVal
+                        let totGen = rep.total + aVal
+                        Text("\(Fmt.num((totGen > 0 ? totMed / totGen : 1) * 100, 0)) %").font(.headline.bold()).monospacedDigit()
                         Text("medido").font(.caption2).foregroundStyle(.secondary)
                     }
                 }
@@ -963,14 +972,14 @@ struct ConsumoDetalle: View {
                 }
                 Tarjeta(padding: 16) {
                     VStack(alignment: .leading, spacing: 12) {
-                        SelectorVidrio(opciones: Rango.allCases.map { ($0, $0.rawValue) }, seleccion: $rango)
+                        SelectorVidrio(opciones: Rango.allCases.map { ($0, $0.rawValue) }, seleccion: $rango, compacto: true)
                         HStack {
                             if !soloGas {
-                                SelectorVidrio(opciones: [(true, "$"), (false, mixta ? "kWh eléctricos" : "kWh")], seleccion: $pesos).frame(width: mixta ? 210 : 150)
+                                SelectorVidrio(opciones: [(true, "$"), (false, mixta ? "kWh eléctricos" : "kWh")], seleccion: $pesos, compacto: true).frame(width: mixta ? 210 : 150)
                             }
                             Spacer()
                             if mixta && (pesos || soloGas) {
-                                SelectorVidrio(opciones: [(true, "Tipo"), (false, "Equipo")], seleccion: $porTipo).frame(width: 150)
+                                SelectorVidrio(opciones: [(true, "Tipo"), (false, "Equipo")], seleccion: $porTipo, compacto: true).frame(width: 150)
                             }
                         }
                         grafico(medidos)

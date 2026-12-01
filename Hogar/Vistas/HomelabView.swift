@@ -1,4 +1,5 @@
 import SwiftUI
+import Charts
 
 /// Los servidores (HA y el ORICO; hasta el plan D del 2026-11-05 también el MS-01) + la fila del UPS, desde el manifiesto: barras = entidades en vivo, fichas =
 /// plantillas Jinja que HA renderiza (las mismas del resumen del dashboard Homelab).
@@ -116,24 +117,256 @@ struct HeroeHomelab: View {
     }
 }
 
-/// Cifra de apertura del NOC (1.0.1): Internet (el binario «sin falsos rojos» del paquete) y lo que pasa por la WAN ahora
+/// Cifra de apertura del NOC: Internet con cápsula moderna de tráfico (diseño idea.png)
 struct HeroeNOC: View {
     @Environment(Casa.self) private var casa
+    @State private var puntosRx: [Casa.Punto] = []
+    @State private var puntosTx: [Casa.Punto] = []
+
     var body: some View {
         let s = casa.sitio == .marbella ? "marbella" : "terralta"
         let wan = casa.sitio == .marbella ? "sensor.datacenter_bahia_bonita_port_9" : "sensor.networking_terralta_port_9"
         let net = casa.e("binary_sensor.internet_\(s)")
         let ok = net?.estado != "off"
-        let rx = casa.e(wan + "_rx")?.numero, tx = casa.e(wan + "_tx")?.numero
-        Heroe(etiqueta: "Internet", icono: ok ? "mdi:web-check" : "mdi:web-off", color: ok ? .hogar("green") : .hogar("red"),
-              cifra: ok ? "En línea" : "Sin Internet",
-              detalle: rx.map { "↓ \(Self.vel($0)) · ↑ \(Self.vel(tx ?? 0))" })
-            .task { await casa.suscribirExtra(["binary_sensor.internet_\(s)", wan + "_rx", wan + "_tx"]) }
+        let rxVivo = casa.e(wan + "_rx")?.numero ?? 0
+        let txVivo = casa.e(wan + "_tx")?.numero ?? 0
+
+        Tarjeta(padding: 14) {
+            VStack(alignment: .leading, spacing: 12) {
+                // Fila superior: Ícono, "Internet", estado "En línea", sitio
+                HStack(spacing: 8) {
+                    Icono(nombre: ok ? "mdi:web-check" : "mdi:web-off", tam: 15)
+                        .foregroundStyle(ok ? Color.hogar("green") : Color.hogar("red"))
+                        .frame(width: 28, height: 28)
+                        .background((ok ? Color.hogar("green") : Color.hogar("red")).opacity(0.16), in: Circle())
+
+                    Text("Internet")
+                        .font(.subheadline.weight(.semibold))
+
+                    Text(ok ? "En línea" : "Sin Internet")
+                        .font(.system(size: 10, weight: .bold))
+                        .foregroundStyle(ok ? Color.hogar("green") : Color.hogar("red"))
+                        .padding(.horizontal, 6).padding(.vertical, 2)
+                        .background((ok ? Color.hogar("green") : Color.hogar("red")).opacity(0.12), in: Capsule())
+
+                    Spacer()
+
+                    Text(casa.sitio == .marbella ? "UDM-SE Bahía Bonita" : "UDM-SE Terralta")
+                        .font(.caption2).foregroundStyle(.secondary)
+                }
+
+                // Cápsula de tráfico moderna (diseño exacto idea.png)
+                CapsulaTrafico(rx: rxVivo, tx: txVivo, puntosRx: puntosRx, puntosTx: puntosTx)
+            }
+        }
+        .task(id: wan) {
+            await casa.suscribirExtra(["binary_sensor.internet_\(s)", wan + "_rx", wan + "_tx"])
+            let r = await casa.estadisticas([wan + "_rx", wan + "_tx"],
+                                            desde: Date().addingTimeInterval(-4 * 3600),
+                                            periodo: "5minute", tipo: "mean")
+            puntosRx = r[wan + "_rx"] ?? []
+            puntosTx = r[wan + "_tx"] ?? []
+        }
     }
 
-    /// Mbit/s → «32 kbit/s» bajo 1 Mbit/s (de noche la WAN mueve centésimas y salía «0,0»)
+    /// Formato corto para la cápsula de tráfico: «428 Mbps», «84 Mbps», «245 kbps»
+    static func velCorta(_ v: Double) -> String {
+        if v < 1 {
+            return "\(Int((v * 1000).rounded())) kbps"
+        } else if v < 10 {
+            return "\(Fmt.num(v, 1)) Mbps"
+        } else {
+            return "\(Int(v.rounded())) Mbps"
+        }
+    }
+
+    /// Formato estándar con unidades completas
     static func vel(_ v: Double) -> String {
         v < 1 ? "\(Int((v * 1000).rounded())) kbit/s" : "\(Fmt.num(v, v < 10 ? 1 : 0)) Mbit/s"
+    }
+}
+
+/// Cápsula moderna de tráfico (idea.png): ↓ Bajada en cian, ondas orgánicas al centro, ↑ Subida en púrpura
+struct CapsulaTrafico: View {
+    let rx: Double
+    let tx: Double
+    let puntosRx: [Casa.Punto]
+    let puntosTx: [Casa.Punto]
+
+    static let cian = Color(red: 0.12, green: 0.78, blue: 0.96)
+    static let purpura = Color(red: 0.74, green: 0.38, blue: 0.94)
+
+    var body: some View {
+        HStack(alignment: .center, spacing: 10) {
+            // Bajada: ↓ 428 Mbps
+            HStack(spacing: 3) {
+                Image(systemName: "arrow.down")
+                    .font(.system(size: 16, weight: .bold))
+                    .foregroundStyle(Self.cian)
+                Text(HeroeNOC.velCorta(rx))
+                    .font(.system(size: 20, weight: .bold, design: .rounded))
+                    .monospacedDigit()
+                    .foregroundStyle(Self.cian)
+            }
+            .lineLimit(1)
+            .minimumScaleFactor(0.7)
+
+            Spacer(minLength: 2)
+
+            // Ondas centrales (cyan hacia arriba, púrpura hacia abajo)
+            DobleOndaTrafico(
+                datosRx: puntosRx.suffix(16).map(\.v),
+                datosTx: puntosTx.suffix(16).map(\.v),
+                rxActual: rx,
+                txActual: tx
+            )
+            .frame(width: 90, height: 38)
+
+            Spacer(minLength: 2)
+
+            // Subida: ↑ 84 Mbps
+            HStack(spacing: 3) {
+                Image(systemName: "arrow.up")
+                    .font(.system(size: 16, weight: .bold))
+                    .foregroundStyle(Self.purpura)
+                Text(HeroeNOC.velCorta(tx))
+                    .font(.system(size: 20, weight: .bold, design: .rounded))
+                    .monospacedDigit()
+                    .foregroundStyle(Self.purpura)
+            }
+            .lineLimit(1)
+            .minimumScaleFactor(0.7)
+        }
+        .padding(.horizontal, 16)
+        .padding(.vertical, 12)
+        .background {
+            Capsule()
+                .fill(Color(uiColor: .tertiarySystemFill).opacity(0.85))
+                .overlay(Capsule().strokeBorder(Color.white.opacity(0.12), lineWidth: 0.8))
+        }
+    }
+}
+
+/// Dibujo de doble onda suave: bajada hacia arriba en cian, subida hacia abajo en púrpura
+struct DobleOndaTrafico: View {
+    let datosRx: [Double]
+    let datosTx: [Double]
+    let rxActual: Double
+    let txActual: Double
+
+    var body: some View {
+        GeometryReader { geo in
+            let w = geo.size.width
+            let h = geo.size.height
+            let mitadH = (h / 2) - 1
+
+            let curvaturaRx = normalizar(datos: datosRx, actual: rxActual, semilla: [0.35, 0.70, 0.45, 0.95, 0.55, 0.40])
+            let curvaturaTx = normalizar(datos: datosTx, actual: txActual, semilla: [0.40, 0.55, 0.85, 0.50, 0.75, 0.35])
+
+            VStack(spacing: 2) {
+                // Onda de bajada (cian)
+                ZStack(alignment: .bottom) {
+                    OndaCurvaRelleno(valores: curvaturaRx, invertida: false)
+                        .fill(LinearGradient(
+                            colors: [CapsulaTrafico.cian.opacity(0.35), CapsulaTrafico.cian.opacity(0.01)],
+                            startPoint: .top, endPoint: .bottom))
+                    OndaCurvaTrazo(valores: curvaturaRx, invertida: false)
+                        .stroke(CapsulaTrafico.cian, style: StrokeStyle(lineWidth: 2.2, lineCap: .round, lineJoin: .round))
+                }
+                .frame(width: w, height: mitadH)
+
+                // Onda de subida (púrpura)
+                ZStack(alignment: .top) {
+                    OndaCurvaRelleno(valores: curvaturaTx, invertida: true)
+                        .fill(LinearGradient(
+                            colors: [CapsulaTrafico.purpura.opacity(0.35), CapsulaTrafico.purpura.opacity(0.01)],
+                            startPoint: .bottom, endPoint: .top))
+                    OndaCurvaTrazo(valores: curvaturaTx, invertida: true)
+                        .stroke(CapsulaTrafico.purpura, style: StrokeStyle(lineWidth: 2.2, lineCap: .round, lineJoin: .round))
+                }
+                .frame(width: w, height: mitadH)
+            }
+        }
+    }
+
+    private func normalizar(datos: [Double], actual: Double, semilla: [Double]) -> [Double] {
+        var base = datos.isEmpty ? semilla : datos
+        if base.count < 6 { base = semilla.map { $0 * max(0.5, actual) } }
+        let maxV = max(0.05, base.max() ?? 1)
+        return base.map { v in
+            let r = max(0.12, min(1.0, v / maxV))
+            return pow(r, 0.65)
+        }
+    }
+}
+
+/// Trazo de la curva Catmull-Rom para ondas continuas y orgánicas
+struct OndaCurvaTrazo: Shape {
+    let valores: [Double]
+    let invertida: Bool
+
+    func path(in rect: CGRect) -> Path {
+        var path = Path()
+        guard valores.count > 1 else { return path }
+        let n = valores.count
+        let dx = rect.width / CGFloat(n - 1)
+
+        let pts: [CGPoint] = valores.indices.map { i in
+            let x = CGFloat(i) * dx
+            let fracc = CGFloat(min(1.0, max(0.1, valores[i])))
+            let y = invertida ? (fracc * (rect.height - 2) + 2) : (rect.height - fracc * (rect.height - 2) - 2)
+            return CGPoint(x: x, y: y)
+        }
+
+        path.move(to: pts[0])
+        for i in 0..<(n - 1) {
+            let p0 = i > 0 ? pts[i - 1] : pts[i]
+            let p1 = pts[i]
+            let p2 = pts[i + 1]
+            let p3 = i + 2 < n ? pts[i + 2] : p2
+
+            let cp1 = CGPoint(x: p1.x + (p2.x - p0.x) / 6, y: p1.y + (p2.y - p0.y) / 6)
+            let cp2 = CGPoint(x: p2.x - (p3.x - p1.x) / 6, y: p2.y - (p3.y - p1.y) / 6)
+            path.addCurve(to: p2, control1: cp1, control2: cp2)
+        }
+        return path
+    }
+}
+
+/// Relleno degradado de la curva hacia la línea base central
+struct OndaCurvaRelleno: Shape {
+    let valores: [Double]
+    let invertida: Bool
+
+    func path(in rect: CGRect) -> Path {
+        var path = Path()
+        guard valores.count > 1 else { return path }
+        let n = valores.count
+        let dx = rect.width / CGFloat(n - 1)
+        let baseline = invertida ? 0.0 : rect.height
+
+        let pts: [CGPoint] = valores.indices.map { i in
+            let x = CGFloat(i) * dx
+            let fracc = CGFloat(min(1.0, max(0.1, valores[i])))
+            let y = invertida ? (fracc * (rect.height - 2) + 2) : (rect.height - fracc * (rect.height - 2) - 2)
+            return CGPoint(x: x, y: y)
+        }
+
+        path.move(to: CGPoint(x: 0, y: baseline))
+        path.addLine(to: pts[0])
+        for i in 0..<(n - 1) {
+            let p0 = i > 0 ? pts[i - 1] : pts[i]
+            let p1 = pts[i]
+            let p2 = pts[i + 1]
+            let p3 = i + 2 < n ? pts[i + 2] : p2
+
+            let cp1 = CGPoint(x: p1.x + (p2.x - p0.x) / 6, y: p1.y + (p2.y - p0.y) / 6)
+            let cp2 = CGPoint(x: p2.x - (p3.x - p1.x) / 6, y: p2.y - (p3.y - p1.y) / 6)
+            path.addCurve(to: p2, control1: cp1, control2: cp2)
+        }
+        path.addLine(to: CGPoint(x: rect.width, y: baseline))
+        path.closeSubpath()
+        return path
     }
 }
 

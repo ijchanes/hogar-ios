@@ -66,6 +66,10 @@ struct DetalleInteligente: View {
                     .navigationTitle("Deshumidificador").navigationBarTitleDisplayMode(.inline)
                     .toolbar { Button("Listo") { cerrar() } }
             }
+        } else if entidad == "sensor.siem_red" || entidad == "input_boolean.avisos_push_red" {
+            NavigationStack {
+                SiemDetalleHoja().toolbar { Button("Listo") { cerrar() } }
+            }
         } else {
             EquipoConsumoHoja(entidad: entidad).environment(Navegador())
         }

@@ -245,7 +245,7 @@ struct GraficoClima: View {
                              ?? ["Temperatura", "Humedad", "CO₂"][magnitud])
                             .font(.subheadline.weight(.semibold)).monospacedDigit()
                         Spacer()
-                        SelectorVidrio(opciones: [(1, "Hoy"), (7, "Semana")], seleccion: $dias).frame(width: 140)
+                        SelectorVidrio(opciones: [(1, "Hoy"), (7, "Semana")], seleccion: $dias, compacto: true).frame(width: 150)
                     }
                     grafico.frame(height: 240)
                     leyenda
