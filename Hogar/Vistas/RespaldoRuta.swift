@@ -136,7 +136,7 @@ struct RutaEnergia: View {
                 nodo("fuelpump.fill", "Generador", l.estado == .generador ? l.entrada : nil, l.estado == .generador,
                      EstadoRespaldo.generador.color, w: cw, h: ch).position(x: c0, y: y2)
                 nodo("arrow.triangle.branch", "ATS", nil, true, enRed ? .yellow : EstadoRespaldo.red.color, w: cw, h: ch,
-                     sub: enRed ? "desde la red" : "desde el Apex").position(x: c1, y: y1)
+                     sub: enRed ? "red" : "Apex").position(x: c1, y: y1)
                 nodo("battery.75percent", "Apex", enRed ? (l.entrada > 20 ? l.entrada : nil) : l.salida,
                      !enRed || l.entrada > 20, EstadoRespaldo.red.color, w: cw, h: ch,
                      sub: "\(Fmt.num(l.soc)) %").position(x: c1, y: y2)
@@ -192,20 +192,20 @@ struct RutaEnergia: View {
     /// nodo opaco (las líneas terminan en su borde): ícono en una pastilla de color, nombre y valor
     private func nodo(_ sf: String, _ nombre: String, _ valor: Double?, _ activo: Bool, _ color: Color,
                       w: CGFloat, h: CGFloat, sub: String? = nil) -> some View {
-        HStack(spacing: 7) {
+        HStack(spacing: 6) {
             Image(systemName: sf).font(.system(size: compacta ? 12 : 13, weight: .semibold))
                 .foregroundStyle(activo ? Color.black.opacity(0.85) : Color.secondary)
-                .frame(width: h - 14, height: h - 14)
+                .frame(width: h - 16, height: h - 16)
                 .background(activo ? color : Color.secondary.opacity(0.15), in: RoundedRectangle(cornerRadius: 7, style: .continuous))
             VStack(alignment: .leading, spacing: 0) {
                 Text(nombre).font(.caption2.weight(.semibold)).foregroundStyle(activo ? .primary : .secondary)
                 if let valor { Text(Fmt.watts(valor)).font(.caption2.weight(.medium)).monospacedDigit().foregroundStyle(.secondary) }
                 else if let sub { Text(sub).font(.caption2).foregroundStyle(.secondary) }
             }
-            .lineLimit(1).minimumScaleFactor(0.7)
+            .lineLimit(1).minimumScaleFactor(0.6)
             Spacer(minLength: 0)
         }
-        .padding(.horizontal, 7)
+        .padding(.horizontal, 6)
         .frame(width: w, height: h)
         .background(Color(uiColor: .tertiarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
         .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous)
