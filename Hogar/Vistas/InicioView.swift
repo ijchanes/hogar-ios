@@ -120,7 +120,7 @@ struct InicioView: View {
                 if let a = casa.autos.first(where: { $0.id == nil || $0.id == "q6" }) { AutoResumen(a: a).grupo() }
             case "auto_edge":
                 if let a = casa.autos.first(where: { $0.id == "edge" }) { AutoResumen(a: a).grupo() }
-            case "humedad": if m.ahora?.deshum_control != nil { HumedadBanda().grupo() }
+            case "humedad": if m.ahora?.deshum_control != nil { HumedadBanda().grupo(alerta: HumedadBanda.falla(casa)) }
             case "aire": if m.ahora?.co2_noche != nil { AireBanda().grupo() }
             case "resumen": ResumenCasa()
             case "energia":

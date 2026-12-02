@@ -439,13 +439,17 @@ extension EnvironmentValues {
 
 struct Agrupado: ViewModifier {
     var activo = true
+    /// grupo en falla (2026-12-02: humedad con el deshumidificador sin conexión): fondo teñido y borde rojos
+    var alerta = false
     func body(content: Content) -> some View {
         if activo {
             content
                 .padding(12)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .background(Color(uiColor: .secondarySystemGroupedBackground))
+                .background(alerta ? Color.red.opacity(0.16) : .clear)
                 .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+                .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(alerta ? Color.red.opacity(0.7) : .clear, lineWidth: 1.5))
         } else {
             content
         }
@@ -454,8 +458,8 @@ struct Agrupado: ViewModifier {
 
 extension View {
     /// Grupo del Inicio: el contenedor y, para lo de adentro, las tarjetas en el tono del grupo.
-    func grupo() -> some View {
-        environment(\.agrupada, true).environment(\.seccionEnGrupo, false).modifier(Agrupado())
+    func grupo(alerta: Bool = false) -> some View {
+        environment(\.agrupada, true).environment(\.seccionEnGrupo, false).modifier(Agrupado(alerta: alerta))
     }
 }
 

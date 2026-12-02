@@ -16,11 +16,18 @@ struct HogarApp: App {
         if !Pared.esIPad { EnVivo.shared.arrancar() }  // tokens de push de la Live Activity (y push-to-start) → HA; el iPad no tiene
     }
 
+    static let enQA = !(ProcessInfo.processInfo.environment["HOGAR_LLAT"] ?? "").isEmpty
     var body: some Scene {
         WindowGroup {
             ZStack {
                 if let w = ProcessInfo.processInfo.environment["HOGAR_WIDGETS"], !w.isEmpty { WidgetsGaleria(soloAutos: w == "autos", soloAires: w == "aire") } else { Raiz() }
                 if bloqueada { Bloqueo { bloqueada = false } }
+                // QA (2026-12-02, «los QA se demoran mucho»): marca invisible cuando la app conectó y tiene el manifiesto, para
+                // que las pruebas esperen esto y no 7 s fijos por pantalla. Solo con la sesión de pruebas (HOGAR_LLAT)
+                if Self.enQA, casa.fase == .conectada, casa.manifiesto != nil {
+                    Color.clear.frame(width: 1, height: 1).allowsHitTesting(false).accessibilityElement()
+                        .accessibilityIdentifier("hogar-listo")
+                }
             }
             .environment(casa)
             .task { await casa.arrancar() }

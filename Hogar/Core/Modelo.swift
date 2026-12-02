@@ -350,6 +350,9 @@ struct Manifiesto: Decodable {
         let cocina: [ConIcono]
         let lavavajillas, aspiradora, plex, parlante_activo, parlantes_activos, depto, red, gasto_mes: String?
         let wallbox: Wallbox?
+        /// cargador comprado y aún sin conectar a HA (Marbella: VIARIS, 2026-12-02): la sección sale en vista previa
+        let cargador_previo: CargadorPrevio?
+        struct CargadorPrevio: Decodable, Hashable { let modelo: String; let kw, max_a, limite_a: Double; let hora, ocpp: String }
         let deshumidificador: String?
         let deshum_secando: String?   // binary_sensor del compresor funcionando (2026-11-14)
         let deshum_bloqueo: String?   // input_boolean del bloqueo por fuga (2026-11-21, botón Rearmar)

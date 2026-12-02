@@ -53,6 +53,17 @@ struct HumedadBanda: View {
         }
     }
 
+    /// Falla del deshumidificador = la tarjeta del Inicio en rojo (2026-12-02, pedido del dueño: «si la humedad no está
+    /// funcionando, o hay un fallo, la tarjeta del landing debe estar en rojo; hoy me di cuenta de casualidad»): enchufe sin
+    /// conexión, bloqueo por fuga, depósito lleno/desagüe, o el sensor del motivo caído (HA no sabe qué pasa)
+    static let claves_falla: Set<String> = ["sin_conexion", "bloqueo", "deposito"]
+    @MainActor static func falla(_ casa: Casa) -> Bool {
+        guard let a = casa.manifiesto?.ahora, let id = a.deshum_motivo else { return false }
+        guard let mot = casa.e(id) else { return false }
+        if ["unavailable", "unknown"].contains(mot.estado) { return true }
+        return claves_falla.contains(mot.texto("clave") ?? "")
+    }
+
     /// Estado corto por la clave de sensor.deshumificador_motivo (lo mismo que el widget): ícono, texto y color
     static func estado(_ clave: String?, parte: Double, programa: String?) -> (String, String, Color) {
         switch clave {
@@ -63,10 +74,11 @@ struct HumedadBanda: View {
         case "pausa": return ("mdi:window-open-variant", "En pausa · ventana abierta", .teal)
         case "deposito":
             return ("mdi:cup-water", (programa ?? "").hasPrefix("Depósito") ? "Vaciar el depósito" : "Revisar el desagüe",
-                    Color(red: 1, green: 0.7, blue: 0))
+                    .red)
         case "deshabilitado": return ("mdi:air-humidifier-off", "Deshabilitado", .secondary)
         case "noche": return ("mdi:weather-night", "De noche · no parte", .secondary)
         case "bloqueo": return ("mdi:water-alert", "Bloqueado por fuga · rearmar", .red)
+        case "sin_conexion": return ("mdi:wifi-off", "Sin conexión · revisar enchufe", .red)
         case "apagado": return ("mdi:power", "Apagado", .secondary)
         default: return ("mdi:air-humidifier", "Deshumidificador", .secondary)
         }

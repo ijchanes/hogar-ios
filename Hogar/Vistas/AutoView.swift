@@ -333,8 +333,13 @@ struct AutoDetalle: View {
                                 if let c = a.cargas { CargasAuto(c: c) }
                             case BloqueAuto.wallbox:
                                 VStack(alignment: .leading, spacing: 10) {
-                                    EncabezadoSeccion(titulo: "Wallbox", icono: "mdi:ev-station")
-                                    WallboxPanel()
+                                    if let p = casa.manifiesto?.ahora?.cargador_previo, casa.manifiesto?.ahora?.wallbox == nil {
+                                        EncabezadoSeccion(titulo: "Cargador", icono: "mdi:ev-station")
+                                        CargadorPrevioVista(c: p)
+                                    } else {
+                                        EncabezadoSeccion(titulo: "Wallbox", icono: "mdi:ev-station")
+                                        WallboxPanel()
+                                    }
                                 }
                                 .grupo()
                             default:
@@ -407,7 +412,8 @@ struct AutoDetalle: View {
     /// v0.22: orden de los bloques de la pantalla; un «-» delante = oculto (p. ej. «viaje,-recorridos,hv,…»)
     @AppStorage("auto.bloques") private var bloquesRaw = ""
     private func bloques(_ secs: [Manifiesto.SeccionAuto]) -> [BloqueAuto] {
-        BloqueAuto.todos(secs, wallbox: a.tipo != "gasolina" && casa.manifiesto?.ahora?.wallbox != nil, cargas: a.cargas != nil)
+        BloqueAuto.todos(secs, wallbox: a.tipo != "gasolina" && (casa.manifiesto?.ahora?.wallbox != nil || casa.manifiesto?.ahora?.cargador_previo != nil),
+                         cargas: a.cargas != nil)
     }
     private var rawEfectivo: String {
         if !fichasRaw.isEmpty { return fichasRaw }

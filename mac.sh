@@ -19,6 +19,7 @@ ASC_ISSUER=69a6de88-87b9-47e3-e053-5b8c7c11a4d1
 AQUI=$(cd "$(dirname "$0")" && pwd)
 
 sincronizar() {
+  [ -n "${SIN_SYNC:-}" ] && return   # publicar: el QA anidado no regenera el proyecto mientras se archiva
   ssh "$MAC" "mkdir -p $DIR"
   rsync -a --delete --exclude .git --exclude '*.xcodeproj' --exclude build "$AQUI/" "$MAC:Developer/hogar-ios/"
   ssh "$MAC" "cd $DIR && /opt/homebrew/bin/xcodegen generate --quiet"
@@ -45,8 +46,9 @@ case "${1:-compilar}" in
     python3 -c 'import sys; sys.path.insert(0, "/mnt/nas/stacks/ha_automations"); from sismo import ha_creds; print(ha_creds(sys.argv[1])[1])' "$M" \
       | command ssh "$MAC" "T=\$(head -1); cd $DIR && rm -rf build/qa && mkdir -p build/qa && export DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer &&
         D=\$(xcrun simctl list devices available | grep -E 'iPhone [0-9]+ Pro \\(' | tail -1 | grep -oE '[0-9A-F-]{36}') &&
-        TEST_RUNNER_HOGAR_LLAT=\$T TEST_RUNNER_HOGAR_SITIO=$S TEST_RUNNER_HOGAR_QA_DIR=\$PWD/build/qa TEST_RUNNER_HOGAR_SECCIONES=${HOGAR_SECCIONES:-} TEST_RUNNER_HOGAR_ESPERA=${HOGAR_ESPERA:-7} \
-        xcodebuild test -project Hogar.xcodeproj -scheme Hogar -destination id=\$D -derivedDataPath build ${3:+-only-testing:HogarUITests/$3} 2>&1 \
+        TEST_RUNNER_HOGAR_LLAT=\$T TEST_RUNNER_HOGAR_SITIO=$S TEST_RUNNER_HOGAR_QA_DIR=\$PWD/build/qa TEST_RUNNER_HOGAR_SECCIONES=${HOGAR_SECCIONES:-} TEST_RUNNER_HOGAR_ESPERA=${HOGAR_ESPERA:-} \
+        xcodebuild test -project Hogar.xcodeproj -scheme Hogar -destination id=\$D -derivedDataPath build ${3:+-only-testing:HogarUITests/$3} \
+          -parallel-testing-enabled YES -parallel-testing-worker-count ${QA_SIMULADORES:-4} 2>&1 \
         | grep -E 'error:|failed|passed|XCTAssert|Test Case|TEST (SUCCEEDED|FAILED)' | tail -40"
     mkdir -p qa && command scp -q "$MAC:Developer/hogar-ios/build/qa/*.png" qa/ 2>/dev/null; ls qa | tail -20
     ;;
@@ -77,5 +79,23 @@ case "${1:-compilar}" in
       xcodebuild -exportArchive -archivePath build/Hogar.xcarchive -exportOptionsPlist ExportOptions.plist \
         -exportPath build/export $AUTH 2>&1 | grep -E 'error|Upload|EXPORT (SUCCEEDED|FAILED)|Progress' | tail -20"
     ;;
-  *) echo "uso: $0 preparar|compilar|iphone|testflight"; exit 2 ;;
+  publicar)    # mac.sh publicar [sitio]: QA y archivo A LA VEZ (2026-12-02, «los QA se demoran mucho»); sube a TestFlight solo si el QA pasó
+    sincronizar
+    AUTH="-allowProvisioningUpdates -authenticationKeyPath ~/.config/hogar-build/AuthKey_$ASC_KEY.p8 -authenticationKeyID $ASC_KEY -authenticationKeyIssuerID $ASC_ISSUER"
+    # el archivo usa su propio DerivedData (build/archivo) para no pisarse con el del QA (build)
+    ssh "$MAC" "cd $DIR && security unlock-keychain -p \$(cat ~/.config/hogar-build/clave) ~/Library/Keychains/hogar-build.keychain-db &&
+      xcodebuild -project Hogar.xcodeproj -scheme Hogar -configuration Release -destination 'generic/platform=iOS' -derivedDataPath build/archivo \
+        OTHER_CODE_SIGN_FLAGS='--keychain \$HOME/Library/Keychains/hogar-build.keychain-db' CURRENT_PROJECT_VERSION=\$(date +%y%m%d%H%M) \
+        -archivePath build/Hogar.xcarchive $AUTH archive > build/archivo.log 2>&1; echo \$? > build/archivo.rc" &
+    ARCH=$!
+    T0=$(date +%s)
+    QA=$(SIN_SYNC=1 "$0" qa "${2:-terralta}" 2>&1); echo "$QA" | grep -E "error:|failed|TEST (SUCCEEDED|FAILED)|Executed" | tail -15
+    wait $ARCH
+    echo "QA + archivo: $(( $(date +%s) - T0 )) s"
+    echo "$QA" | grep -q "TEST SUCCEEDED\|All tests' passed" || { echo "QA FALLÓ: no se sube"; exit 1; }
+    ssh "$MAC" "cd $DIR && test \"\$(cat build/archivo.rc)\" = 0" || { ssh "$MAC" "grep -E 'error:' $DIR/build/archivo.log | sort -u | head"; echo "ARCHIVO FALLÓ"; exit 1; }
+    ssh "$MAC" "cd $DIR && xcodebuild -exportArchive -archivePath build/Hogar.xcarchive -exportOptionsPlist ExportOptions.plist \
+        -exportPath build/export $AUTH 2>&1 | grep -E 'error|Upload|EXPORT (SUCCEEDED|FAILED)' | tail -8"
+    ;;
+  *) echo "uso: $0 preparar|compilar|iphone|qa|publicar|testflight|estado"; exit 2 ;;
 esac
