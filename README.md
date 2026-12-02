@@ -28,6 +28,10 @@ de verdad, no un envoltorio web). Distribución: Apple Developer Program → ins
   y sus controles por dominio; las fichas con `hogar_detalle` abren sus pestañas del web
 - Inicio nativo: saludo, fecha, familia (foto, en casa o fuera y desde cuándo), clima con pronóstico de 5 días
 
+## v1.26.1 (2026-12-02) — Navegador de periodos en Uso de luces; Empalme igual en los dos sitios
+- Uso de luces con ◀ periodo ▶ (meses, días y años anteriores), como el resto de Energía.
+- Marbella: «Red» pasa a «Empalme» con anillo de A de 40; escala común verde < 50 % · amarillo < 80 % · naranjo (Idioma.colorEmpalme).
+
 ## v1.26.0 (2026-12-02) — Flujo en los dos sitios, «Ahora» y uso de luces
 - Tarjeta **«Ahora»** arriba del Depto en los dos sitios (U1): flujo en una línea con la fuente al centro; Marbella abre Respaldo,
   Terralta abre **Flujo** (empalme con anillo de A usados, Depto, Bodega y el auto con su carga, animado al cargar).

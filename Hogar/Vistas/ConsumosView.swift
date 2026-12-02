@@ -965,7 +965,7 @@ struct ConsumoDetalle: View {
                     }
                 }
                 // 1.26.0 (pedido del dueño): uso de luces agregado por habitación (horas de luz, kWh, costo)
-                if cat.id == "iluminacion", casa.manifiesto?.luces_uso != nil { IluminacionUso() }
+                if cat.id == "iluminacion", casa.manifiesto?.luces_uso != nil { IluminacionUso(datos: datos) }
                 if let potencia { GraficoPotencia(entidad: potencia, titulo: "Potencia") }
                 Tarjeta(padding: 16) {
                     VStack(alignment: .leading, spacing: 10) {

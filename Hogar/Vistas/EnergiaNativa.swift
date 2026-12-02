@@ -7,6 +7,11 @@ import Charts
 // % y barra). Los datos son los mismos `ConsumosDatos` de Consumos (una sola carga para toda la pestaña).
 
 enum Idioma {
+    /// Uso del empalme (A ÷ capacidad), la misma escala en los dos sitios (1.26.1, pedido del dueño: «verde, amarillo, naranjo;
+    /// usa la misma nomenclatura en ambos sitios»): < 50 % verde · < 80 % amarillo · ≥ 80 % naranjo
+    static func colorEmpalme(_ u: Double) -> Color {
+        u >= 0.8 ? Color(red: 1, green: 0.54, blue: 0.24) : u >= 0.5 ? Color(red: 1, green: 0.84, blue: 0.04) : Color(red: 0.19, green: 0.82, blue: 0.35)
+    }
     static let luz = Color(red: 1, green: 0.84, blue: 0.04)
     static let gas = Color(red: 1, green: 0.48, blue: 0.27)
     static let agua = Color(red: 0.31, green: 0.76, blue: 0.97)
@@ -398,7 +403,7 @@ struct TotalVista: View {
                                 Text("Uso del empalme").font(.caption).foregroundStyle(.secondary)
                                 Spacer()
                                 Text("\(Idioma.pct(amp, cap)) de \(Fmt.num(cap)) A").font(.caption.weight(.semibold)).monospacedDigit()
-                                    .foregroundStyle(u >= 0.9 ? Color.hogar("red") : u >= 0.7 ? Color.hogar("amber") : Color.primary)
+                                    .foregroundStyle(Idioma.colorEmpalme(u))
                             }
                         }
                     }

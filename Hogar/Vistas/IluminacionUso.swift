@@ -5,7 +5,12 @@ import SwiftUI
 /// Powercalc de cada luz; horas de los contadores `sensor.horas_luz_*` (ha_automations/luces_uso.py, desde el 2-dic-2026).
 struct IluminacionUso: View {
     @Environment(Casa.self) private var casa
+    /// los datos de Consumos (para saber hasta dónde hay historia y no ir más atrás con el navegador)
+    let datos: ConsumosDatos
     @State private var periodo = "mes"
+    /// 1.26.1 (pedido del dueño: «faltó el selector que armé ayer para cambiar de mes»): 0 = periodo actual, −1 = el anterior…
+    @State private var desfase = 0
+    private var lapso: Lapso { Lapso(rawValue: periodo) ?? .mes }
     @State private var kwh: [String: [Casa.Punto]] = [:]
     @State private var horas: [String: [Casa.Punto]] = [:]
     @State private var abierta: String?
@@ -15,14 +20,12 @@ struct IluminacionUso: View {
                                   Color(red: 1, green: 0.27, blue: 0.23), Color(red: 0.18, green: 0.83, blue: 0.75), Color(red: 1, green: 0.84, blue: 0.04),
                                   Color(red: 0.64, green: 0.61, blue: 0.82), Color(red: 0.55, green: 0.55, blue: 0.58)]
 
-    private var inicio: Date {
-        let cal = Calendar.current
-        return cal.dateInterval(of: periodo == "dia" ? .day : periodo == "mes" ? .month : .year, for: Date())?.start ?? Date()
-    }
+    private var inicio: Date { lapso.inicio(Date(), desfase: desfase) }
+    private var fin: Date { lapso.fin(Date(), desfase: desfase) }
 
     struct Fila { let p: Manifiesto.PiezaLuces; let c: Color; let h: Double; let k: Double }
 
-    private func suma(_ pts: [Casa.Punto]?) -> Double { (pts ?? []).filter { $0.t >= inicio }.reduce(0) { $0 + max(0, $1.v) } }
+    private func suma(_ pts: [Casa.Punto]?) -> Double { (pts ?? []).filter { $0.t >= inicio && $0.t < fin }.reduce(0) { $0 + max(0, $1.v) } }
     private func horasDe(_ l: Manifiesto.PiezaLuces.Luz) -> Double { suma(horas[l.h ?? ""]) }
     private func kwhDe(_ l: Manifiesto.PiezaLuces.Luz) -> Double { suma(kwh[l.e]) }
 
@@ -42,7 +45,8 @@ struct IluminacionUso: View {
         if let piezas = casa.manifiesto?.luces_uso {
             contenido(piezas, filas(piezas))
                 .redacted(reason: kwh.isEmpty ? .placeholder : [])   // mientras llegan las estadísticas (~2 s), no «$0»
-                .task(id: "\(periodo)|\(casa.fase == .conectada)") { await cargar(piezas) }
+                .task(id: "\(periodo)|\(desfase)|\(casa.fase == .conectada)") { await cargar(piezas) }
+                .onChange(of: periodo) { desfase = 0 }
         }
     }
 
@@ -62,13 +66,15 @@ struct IluminacionUso: View {
         // mientras los contadores de horas no acumulan (parten el 2-dic, la estadística es por hora), el gráfico y las barras van en kWh
         let usaH = totH > 0
         let maxH = max(fs.map { usaH ? $0.h : $0.k }.max() ?? 0, 0.0001)
-        let series: [(Color, [Casa.Punto])] = fs.map { f in (f.c, f.p.luces.flatMap { usaH ? (horas[$0.h ?? ""] ?? []) : (kwh[$0.e] ?? []) }) }
+        let series: [(Color, [Casa.Punto])] = fs.map { f in (f.c, f.p.luces.flatMap { usaH ? (horas[$0.h ?? ""] ?? []) : (kwh[$0.e] ?? []) }.filter { $0.t < fin }) }
         let ley: [(Color, String)] = fs.filter { $0.h > 0 || $0.k > 0 }.map { ($0.c, $0.p.n) }
         return VStack(alignment: .leading, spacing: 12) {
-            HStack {
-                TituloGrupo(titulo: "Uso de luces", icono: "mdi:lightbulb-group-outline", color: Self.paleta[0])
-                SelectorVidrio(opciones: [("dia", "Día"), ("mes", "Mes"), ("anio", "Año")], seleccion: $periodo, compacto: true).frame(width: 170)
+            TituloGrupo(titulo: "Uso de luces", icono: "mdi:lightbulb-group-outline", color: Self.paleta[0])
+            VStack(spacing: 8) {
+                SelectorVidrio(opciones: Lapso.opciones, seleccion: $periodo, compacto: true).frame(width: 186)
+                NavegadorPeriodo(lapso: lapso, desfase: $desfase, minDesfase: lapso.minDesfase(datos))
             }
+            .frame(maxWidth: .infinity)
             LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: 3), spacing: 8) {
                 MiniCifra(valor: Fmt.pesos(totK * precio), etiqueta: "costo", color: Self.paleta[0])
                 MiniCifra(valor: Fmt.kwh(totK), etiqueta: "energía")
@@ -93,7 +99,7 @@ struct IluminacionUso: View {
                     }
                 }
             }
-            Text("Horas de luz = suma de las horas de cada luz encendida (dos luces una hora = 2 h), contadas desde el 2 de diciembre de 2026. Energía y costo, de los medidores de cada luz a la tarifa actual.")
+            Text("Horas de luz = suma de las horas de cada luz encendida (dos luces una hora = 2 h), contadas desde el 2 de diciembre de 2026; antes, el gráfico y las barras van en kWh. Energía y costo, de los medidores de cada luz a la tarifa actual.")
                 .font(.caption2).foregroundStyle(.secondary).padding(.horizontal, 4)
         }
     }

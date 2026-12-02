@@ -165,8 +165,12 @@ struct FlujoRespaldo: View {
         let soc = casa.e(casa.autoElectrico?.carga)?.numero
         let casaW = l.casa ?? l.salida
         let a = Self.ambar
+        let e2 = casa.manifiesto?.energia2
+        let amp = casa.e(e2?.corriente)?.numero, cap = e2?.capacidad_a ?? 40
         DiagramaFlujo(nodos: [
-            .init(id: "red", x: 170, y: 52, icono: IconoLinea.torre, on: red, color: a, nombre: "Red",
+            .init(id: "red", x: 170, y: 52, icono: IconoLinea.torre, on: red, color: a,
+                  anillo: (red && !l.previa) ? amp.map { ($0 / cap * 100, Idioma.colorEmpalme($0 / cap)) } : nil,
+                  nombre: red ? "Empalme · \(amp.map { Fmt.num($0) } ?? "–") A de \(Fmt.num(cap))" : "Empalme",
                   cifra: red ? Fmt.watts(casaW + (l.entrada > 20 ? l.entrada : 0) + (carga ? autoW : 0)) : "sin red", lado: .arriba),
             .init(id: "gen", x: 284, y: 52, icono: IconoLinea.generador, on: gen, color: genC, nombre: "Generador",
                   cifra: gen ? Fmt.watts(l.entrada) : "apagado", lado: .arriba),
@@ -202,7 +206,7 @@ struct FlujoTerralta: View {
             let soc = casa.e(casa.autoElectrico?.carga)?.numero
             let a = FlujoRespaldo.ambar, carga = auto > 50
             DiagramaFlujo(nodos: [
-                .init(id: "emp", x: 170, y: 52, icono: IconoLinea.torre, on: true, color: a, anillo: (amp / cap * 100, amp > cap * 0.8 ? EstadoRespaldo.generador.color : a),
+                .init(id: "emp", x: 170, y: 52, icono: IconoLinea.torre, on: true, color: a, anillo: (amp / cap * 100, Idioma.colorEmpalme(amp / cap)),
                       nombre: "Empalme · \(Fmt.num(amp)) A de \(Fmt.num(cap))", cifra: Fmt.watts(emp), lado: .arriba),
                 .init(id: "depto", x: 70, y: 190, icono: IconoLinea.edificio, on: depto > 20, color: a, nombre: "Depto", cifra: Fmt.watts(depto)),
                 .init(id: "bodega", x: 270, y: 172, icono: IconoLinea.bodega, on: bodega > 20, color: a, nombre: "Bodega", cifra: Fmt.watts(bodega), lado: .izquierda),
@@ -258,11 +262,13 @@ struct AhoraTarjeta: View {
         let red = l.estado == .red, a = FlujoRespaldo.ambar, bat = EstadoRespaldo.red.color
         let autoW = r.auto_p.flatMap { casa.e($0)?.numero } ?? 0
         let c = l.estado.color
+        let e2 = casa.manifiesto?.energia2
+        let ampTexto = "\(Fmt.num(casa.e(e2?.corriente)?.numero)) A de \(Fmt.num(e2?.capacidad_a ?? 40))"
         return tarjeta(titulo: "Ahora", pildora: (l.previa ? "Vista previa" : red ? "Con red" : l.estado == .bateria ? "En batería" : "Generador", l.previa ? .secondary : c),
-                       detalle: "Apex \(Fmt.num(l.soc)) % · " + (red ? "~\(Fmt.num(l.horas(r, carga: 145))) h si se corta" : "~\(Fmt.num(l.horas(r, carga: l.salida))) h de batería"),
+                       detalle: (red ? ampTexto + " · " : "") + "Apex \(Fmt.num(l.soc)) %" + (red ? "" : " · ~\(Fmt.num(l.horas(r, carga: l.salida))) h"),
                        corte: !red && !l.previa, color: c,
                        nodos: [Mini(icono: nil, foto: FotoQ6Flujo.q6, nombre: "Auto", on: red && autoW > 50, color: Idioma.auto),
-                               Mini(icono: IconoLinea.torre, foto: nil, nombre: "Red", on: red, color: a),
+                               Mini(icono: IconoLinea.torre, foto: nil, nombre: "Empalme", on: red, color: a),
                                Mini(icono: IconoLinea.casa, foto: nil, nombre: "Casa", on: true, color: red ? a : bat),
                                Mini(icono: IconoLinea.bateria, foto: nil, nombre: "Apex", on: !red || l.entrada > 20, color: bat)],
                        segs: [Seg(a: 1, b: 0, on: red && autoW > 50, w: autoW, color: Idioma.auto),

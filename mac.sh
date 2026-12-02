@@ -104,7 +104,7 @@ case "${1:-compilar}" in
     { tok haos-bunker; tok haos-marbella; } | command ssh "$MAC" "read T; read TM; cd $DIR && rm -rf build/qa && mkdir -p build/qa &&
         export DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer &&
         D=\$(xcrun simctl list devices available | grep -E 'iPhone [0-9]+ Pro \\(' | tail -1 | grep -oE '[0-9A-F-]{36}') &&
-        TEST_RUNNER_HOGAR_LLAT=\$T TEST_RUNNER_HOGAR_LLAT_MARBELLA=\$TM TEST_RUNNER_HOGAR_QA_DIR=\$PWD/build/qa TEST_RUNNER_HOGAR_RAPIDO='$P' \
+        TEST_RUNNER_HOGAR_LLAT=\$T TEST_RUNNER_HOGAR_LLAT_MARBELLA=\$TM TEST_RUNNER_HOGAR_QA_DIR=\$PWD/build/qa TEST_RUNNER_HOGAR_RAPIDO='$P' TEST_RUNNER_HOGAR_ESPERA=${HOGAR_ESPERA:-} \
         xcodebuild test -project Hogar.xcodeproj -scheme Hogar -destination id=\$D -derivedDataPath build -only-testing:HogarUITests/RapidoQA 2>&1 \
         | grep -E 'error:|XCTAssert|Test Case .*(passed|failed)|TEST (SUCCEEDED|FAILED)' | tail -20"
     mkdir -p qa && rm -f qa/*.png && command scp -q "$MAC:Developer/hogar-ios/build/qa/*.png" qa/ 2>/dev/null; ls qa | tail -20
