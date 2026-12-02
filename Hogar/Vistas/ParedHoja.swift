@@ -28,9 +28,11 @@ struct ParedHoja: View {
                         Spacer()
                         Pildora(texto: enLinea ? "En línea" : "Sin conexión", color: enLinea ? .hogar("green") : .hogar("red"))
                     }
-                    BarraConTope(soc: nivel ?? 0, tope: 80, color: (nivel ?? 50) < 25 ? .hogar("amber") : .hogar("green"))
+                    BarraConTope(soc: nivel ?? 0, tope: 60, color: (nivel ?? 50) < 25 ? .hogar("amber") : .hogar("green"))
                         .padding(.vertical, 4)
-                    Text("HA lo carga entre 30 y 80 % con el enchufe (cuida la batería de un iPad siempre encendido); si deja de reportar 10 min, carga por si acaso.")
+                    // 2026-12-02: el programa es ha_automations/ipad_carga.py (Antigravity, 1-dic): banda diaria 45–60 %, sin cargar en Punta,
+                    // silencio nocturno, almacenamiento 45–55 % con la casa cerrada y calibración mensual
+                    Text("HA lo mantiene entre 45 y 60 % (lo que menos desgasta una batería siempre enchufada), evita cargar en horario Punta y de noche, y lo calibra una vez al mes.")
                         .font(.caption).foregroundStyle(.secondary)
                 }
                 Section("Carga") {
