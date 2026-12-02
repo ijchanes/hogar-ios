@@ -28,6 +28,9 @@ de verdad, no un envoltorio web). Distribución: Apple Developer Program → ins
   y sus controles por dominio; las fichas con `hogar_detalle` abren sus pestañas del web
 - Inicio nativo: saludo, fecha, familia (foto, en casa o fuera y desde cuándo), clima con pronóstico de 5 días
 
+## v1.25.1 (2026-12-02) — Flujo sin la foto del Apex
+- El Apex en el flujo es un nodo redondo como los demás (ícono de batería + anillo de carga); la foto queda en Equipo.
+
 ## v1.25.0 (2026-12-02) — Respaldo con su pantalla (Flujo · Uso · Equipo)
 - Energía vuelve a las mismas cinco pestañas en los dos sitios; en Marbella, tarjeta viva del respaldo arriba del Depto (ámbar en
   un corte) que abre **Respaldo**: Flujo, **Uso** (disponibilidad con barra de días, cortes, carga, salud; Mes · Año) y Equipo.

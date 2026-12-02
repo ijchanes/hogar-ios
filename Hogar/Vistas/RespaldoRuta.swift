@@ -134,9 +134,9 @@ struct FlujoRespaldo: View {
     private static func P(_ x: CGFloat, _ y: CGFloat) -> CGPoint { CGPoint(x: x, y: y) }
     static let redCasa = Curva(P(110, 82), P(112, 150), P(112, 200), P(110, 246))
     static let redAuto = Curva(P(88, 72), P(68, 92), P(54, 112), P(48, 138))
-    static let redApex = Curva(P(136, 64), P(186, 84), P(222, 112), P(236, 142))
-    static let genApex = Curva(P(262, 82), P(262, 100), P(262, 116), P(262, 134))
-    static let apexCasa = Curva(P(230, 206), P(198, 238), P(170, 260), P(146, 272))
+    static let redApex = Curva(P(136, 64), P(186, 84), P(226, 114), P(240, 149))
+    static let genApex = Curva(P(262, 82), P(262, 102), P(262, 122), P(262, 142))
+    static let apexCasa = Curva(P(235, 202), P(200, 238), P(170, 260), P(146, 272))
 
     private struct Tramo { let c: Curva; let on: Bool; let w: Double; let color: Color }
     private var enRed: Bool { l.estado == .red }
@@ -201,25 +201,18 @@ struct FlujoRespaldo: View {
             etiqueta(genOn ? Fmt.watts(l.entrada) : "Generador", fuerte: genOn).posicion(262, 14, k)
             circulo(28, autoOn, Idioma.auto) { foto(Self.fotoAuto, 28 * 2 * 0.92 * k) }.posicion(44, 168, k)
             etiqueta(autoOn ? Fmt.watts(autoW) : "Auto", fuerte: autoOn).posicion(44, 214, k)
-            // 1.25.0 (pedido del dueño: «los Apex cortados por el círculo»; propuesta B): ficha vertical con la forma del equipo,
-            // la foto entera y la barra de carga abajo
-            VStack(spacing: 5 * k) {
-                foto(Self.fotoApex, 0).frame(width: 58 * k, height: 70 * k)
-                ZStack(alignment: .leading) {
-                    Capsule().fill(Color.secondary.opacity(0.25))
-                    Capsule().fill(bat).frame(width: 50 * k * CGFloat(min(1, max(0.04, l.soc / 100))))
-                }
-                .frame(width: 50 * k, height: 5 * k)
+            // 1.25.1 (pedido del dueño: «no usemos las imágenes del Apex en el flujo, queda desproporcionado»): nodo redondo del
+            // tamaño de los demás, ícono de batería de línea y el anillo de carga alrededor (la foto vive en Equipo)
+            ZStack {
+                circulo(30, apexOn, bat) { IconoLinea(trazos: IconoLinea.bateria).stroke(apexOn ? bat : .secondary, style: Self.trazo(k)).frame(width: 26 * k, height: 26 * k) }
+                Circle().stroke(Color.secondary.opacity(0.25), lineWidth: 3 * k).frame(width: 72 * k, height: 72 * k)
+                Circle().trim(from: 0, to: CGFloat(min(1, max(0, l.soc / 100))))
+                    .stroke(bat, style: StrokeStyle(lineWidth: 3 * k, lineCap: .round)).rotationEffect(.degrees(-90))
+                    .frame(width: 72 * k, height: 72 * k)
             }
-            .frame(width: 72 * k, height: 98 * k)
-            .background(Color(red: 0.08, green: 0.08, blue: 0.09), in: RoundedRectangle(cornerRadius: 16 * k, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: 16 * k, style: .continuous)
-                .strokeBorder(apexOn ? bat.opacity(0.9) : Color.secondary.opacity(0.35), lineWidth: (apexOn ? 1.6 : 1) * k))
-            .background(apexOn ? RoundedRectangle(cornerRadius: 20 * k, style: .continuous).stroke(bat.opacity(0.14), lineWidth: 6 * k)
-                .padding(-5 * k) : nil)
-            .posicion(262, 176, k)
-            etiqueta("\(Fmt.num(l.soc)) % · " + (red ? (l.entrada > 20 ? "carga \(Fmt.watts(l.entrada))" : "en espera") : "entrega \(Fmt.watts(l.salida))"),
-                     fuerte: true).posicion(262, 240, k)
+            .posicion(262, 178, k)
+            etiqueta("Apex \(Fmt.num(l.soc)) % · " + (red ? (l.entrada > 20 ? "carga \(Fmt.watts(l.entrada))" : "en espera") : "entrega \(Fmt.watts(l.salida))"),
+                     fuerte: true).posicion(262, 228, k)
             circulo(34, true, casaColor) { IconoLinea(trazos: IconoLinea.casa).stroke(Color.primary, style: Self.trazo(k)).frame(width: 28 * k, height: 28 * k) }
                 .posicion(110, 282, k)
             etiqueta(Fmt.watts(l.casa ?? l.salida), fuerte: true).posicion(110, 326, k)
@@ -296,6 +289,7 @@ struct IconoLinea: Shape {
                         L(9, 7, 15, 11.5), L(15, 7, 9, 11.5)]
     static let generador = [L(4, 8, 20, 8, 20, 18, 4, 18, 4, 8), L(7, 18, 7, 20), L(17, 18, 17, 20), L(8, 8, 8, 5, 12, 5, 12, 8),
                             L(13.5, 10.5, 11, 13.5, 14, 13.5, 11.5, 16.5)]
+    static let bateria = [L(7, 5, 17, 5, 17, 21, 7, 21, 7, 5), L(10, 3, 14, 3), L(12.8, 8.5, 10.5, 13, 13.5, 13, 11.2, 17.5)]
     static let casa = [L(3.5, 11, 12, 4, 20.5, 11), L(5.5, 9.5, 5.5, 20, 18.5, 20, 18.5, 9.5), L(10, 20, 10, 15, 14, 15, 14, 20)]
 }
 
