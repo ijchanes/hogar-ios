@@ -28,6 +28,11 @@ de verdad, no un envoltorio web). Distribución: Apple Developer Program → ins
   y sus controles por dominio; las fichas con `hogar_detalle` abren sus pestañas del web
 - Inicio nativo: saludo, fecha, familia (foto, en casa o fuera y desde cuándo), clima con pronóstico de 5 días
 
+## v1.25.0 (2026-12-02) — Respaldo con su pantalla (Flujo · Uso · Equipo)
+- Energía vuelve a las mismas cinco pestañas en los dos sitios; en Marbella, tarjeta viva del respaldo arriba del Depto (ámbar en
+  un corte) que abre **Respaldo**: Flujo, **Uso** (disponibilidad con barra de días, cortes, carga, salud; Mes · Año) y Equipo.
+- Flujo: el Apex como ficha vertical (foto entera + barra de carga), ya no recortado por el círculo.
+
 ## v1.24.5 (2026-12-02) — Flujo en su pestaña, ícono Anillo
 - Energía › **Flujo** (Marbella): ruta de la energía estilo Homey (propuesta A elegida): nodos con foto del Apex + B500K (anillo de
   carga) y del Q6, íconos de línea propios, tubos curvos y cometas en el sentido de la energía. Sale de Respaldo y del Depto.

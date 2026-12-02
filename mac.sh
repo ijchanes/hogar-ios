@@ -30,7 +30,7 @@ pantallas_cambiadas() {
   local base; base=$(cat "$AQUI/.ultimo-publicado" 2>/dev/null || git -C "$AQUI" rev-parse HEAD~1)
   { git -C "$AQUI" diff --name-only "$base" -- Hogar; git -C "$AQUI" status --porcelain -- Hogar | awk '{print $2}'; } | sort -u | python3 -c '
 import sys, re
-M = [(r"Energia|Consumos|Lapso", ["energia"]), (r"Respaldo", ["energia+DET=energia:respaldo", "energia+DET=energia:flujo"]),
+M = [(r"Energia|Consumos|Lapso", ["energia"]), (r"Respaldo", ["energia+DET=respaldo:flujo", "energia+DET=respaldo:uso", "energia+DET=respaldo:equipo"]),
      (r"Auto|Cargador|Viaje|Wallbox", ["auto"]), (r"Clima|Humedad|Aire", ["clima"]), (r"Homelab|Docker|Noc|Siem", ["homelab"]),
      (r"Gestion", ["gestion-servidor"]), (r"Habitacion|Pieza|Tile", ["habitaciones"]), (r"Luces", ["luces"]),
      (r"Seguridad|Alarma", ["seguridad"]), (r"Camara", ["camaras"]), (r"Musica|Parlante", ["musica"]),

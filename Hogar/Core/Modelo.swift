@@ -111,6 +111,8 @@ struct Manifiesto: Decodable {
         /// input_datetime del último ciclo, cada mant_dias, descarga hasta mant_piso), entrada AC del Apex y potencia del auto
         let limite, carga_max, mantencion, ultimo_ciclo, entrada_ac, auto_p: String?
         let mant_dias, mant_piso: Double?
+        /// 1.25.0: entidades de Respaldo › Uso (en línea, cortes, carga; respaldo_marbella.py USO)
+        let uso: [String: String]?
         struct Pack: Decodable, Hashable { let n: String; let kwh: Double }
         struct Item: Decodable, Hashable { let n, e: String; let inv: Bool?; let i: String? }
         var capacidad: Double { packs.reduce(0) { $0 + $1.kwh } }

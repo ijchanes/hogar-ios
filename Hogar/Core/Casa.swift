@@ -772,6 +772,18 @@ final class Casa {
         }
     }
 
+    /// Cambio de cada estadística en el mes o el año en curso (periodo «month» | «year»), 1.25.0 (Respaldo › Uso).
+    func cambioPeriodo(_ ids: [String], periodo: String) async -> [String: Double] {
+        guard let c = await conexionLista() else { return [:] }
+        var out: [String: Double] = [:]
+        for id in ids {
+            let r = try? await c.comando(["type": "recorder/statistic_during_period", "statistic_id": id,
+                                          "calendar": ["period": periodo], "types": ["change"]])
+            out[id] = max(0, ((r as? [String: Any])?["change"] as? Double) ?? 0)
+        }
+        return out
+    }
+
     /// kWh de hoy de cada estadística (cambio desde la medianoche).
     func cambioDeHoy(_ ids: [String]) async -> [String: Double] {
         guard let c = await conexionLista() else { return [:] }

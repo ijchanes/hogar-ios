@@ -201,14 +201,23 @@ struct FlujoRespaldo: View {
             etiqueta(genOn ? Fmt.watts(l.entrada) : "Generador", fuerte: genOn).posicion(262, 14, k)
             circulo(28, autoOn, Idioma.auto) { foto(Self.fotoAuto, 28 * 2 * 0.92 * k) }.posicion(44, 168, k)
             etiqueta(autoOn ? Fmt.watts(autoW) : "Auto", fuerte: autoOn).posicion(44, 214, k)
-            ZStack {
-                circulo(40, apexOn, bat) { foto(Self.fotoApex, 40 * 2 * 0.82 * k) }
-                Circle().stroke(Color.secondary.opacity(0.25), lineWidth: 3 * k).frame(width: 90 * k, height: 90 * k)
-                Circle().trim(from: 0, to: CGFloat(min(1, max(0, l.soc / 100))))
-                    .stroke(bat, style: StrokeStyle(lineWidth: 3 * k, lineCap: .round)).rotationEffect(.degrees(-90))
-                    .frame(width: 90 * k, height: 90 * k)
+            // 1.25.0 (pedido del dueño: «los Apex cortados por el círculo»; propuesta B): ficha vertical con la forma del equipo,
+            // la foto entera y la barra de carga abajo
+            VStack(spacing: 5 * k) {
+                foto(Self.fotoApex, 0).frame(width: 58 * k, height: 70 * k)
+                ZStack(alignment: .leading) {
+                    Capsule().fill(Color.secondary.opacity(0.25))
+                    Capsule().fill(bat).frame(width: 50 * k * CGFloat(min(1, max(0.04, l.soc / 100))))
+                }
+                .frame(width: 50 * k, height: 5 * k)
             }
-            .posicion(262, 178, k)
+            .frame(width: 72 * k, height: 98 * k)
+            .background(Color(red: 0.08, green: 0.08, blue: 0.09), in: RoundedRectangle(cornerRadius: 16 * k, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: 16 * k, style: .continuous)
+                .strokeBorder(apexOn ? bat.opacity(0.9) : Color.secondary.opacity(0.35), lineWidth: (apexOn ? 1.6 : 1) * k))
+            .background(apexOn ? RoundedRectangle(cornerRadius: 20 * k, style: .continuous).stroke(bat.opacity(0.14), lineWidth: 6 * k)
+                .padding(-5 * k) : nil)
+            .posicion(262, 176, k)
             etiqueta("\(Fmt.num(l.soc)) % · " + (red ? (l.entrada > 20 ? "carga \(Fmt.watts(l.entrada))" : "en espera") : "entrega \(Fmt.watts(l.salida))"),
                      fuerte: true).posicion(262, 240, k)
             circulo(34, true, casaColor) { IconoLinea(trazos: IconoLinea.casa).stroke(Color.primary, style: Self.trazo(k)).frame(width: 28 * k, height: 28 * k) }
@@ -225,7 +234,7 @@ struct FlujoRespaldo: View {
 
     private func foto(_ i: UIImage?, _ lado: CGFloat) -> some View {
         Group { if let i { Image(uiImage: i).resizable().scaledToFit() } else { Color.clear } }
-            .frame(width: lado, height: lado)
+            .frame(width: lado > 0 ? lado : nil, height: lado > 0 ? lado : nil)
     }
 
     private func etiqueta(_ t: String, fuerte: Bool) -> some View {

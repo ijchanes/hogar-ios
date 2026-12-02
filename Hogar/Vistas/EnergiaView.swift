@@ -321,19 +321,20 @@ struct EnergiaTab: View {
     @AppStorage("energia.desfase") private var desfase = 0
     /// los datos de Consumos, una carga para las cinco pestañas (1.2.0)
     @State private var datos = ConsumosDatos()
+    /// DEBUG (capturas/QA): HOGAR_DET=respaldo:<flujo|uso|equipo> abre la pantalla del respaldo
+    @State private var abrirRespaldo = (ProcessInfo.processInfo.environment["HOGAR_DET"] ?? "").hasPrefix("respaldo")
 
     var body: some View {
         // 1.8.1 (pedido del dueño: «por orden natural Depto, Wallbox, Total, Consumos»), Infra al final
-        let orden = ["energia", "flujo", "energia-plus-wallbox", "energia-plus", "consumos", "respaldo", "energia-plus-infra"]
-        // 1.18.0: Respaldo (Apex 300 + B500K, solo donde el manifiesto lo trae: Marbella)
-        let ps = ([("energia", "Depto"), ("consumos", "Consumos")] + (casa.manifiesto?.respaldo != nil ? [("flujo", "Flujo"), ("respaldo", "Respaldo")] : [])
-                  + VistaGenerica.energiaPlus)
+        let orden = ["energia", "energia-plus-wallbox", "energia-plus", "consumos", "energia-plus-infra"]
+        // 1.25.0 (pedido del dueño: «no me gusta el layout de los tabs… mantener un layout común»): las mismas cinco pestañas en
+        // los dos sitios; el respaldo (Marbella) entra por su tarjeta arriba del Depto y abre su pantalla (Flujo · Uso · Equipo)
+        let ps = ([("energia", "Depto"), ("consumos", "Consumos")] + VistaGenerica.energiaPlus)
             .sorted { (orden.firstIndex(of: $0.0) ?? 99) < (orden.firstIndex(of: $1.0) ?? 99) }
         let nativo = casa.manifiesto?.energia2 != nil && casa.manifiesto?.consumos != nil
         let hay = ps.filter { p in
             switch p.0 {
             case "consumos": return casa.manifiesto?.consumos != nil
-            case "respaldo", "flujo": return casa.manifiesto?.respaldo != nil
             case "energia": return true
             case "energia-plus-wallbox": return nativo ? casa.manifiesto?.energia2?.costo_wallbox != nil : casa.vistas[p.0] != nil
             default: return nativo || casa.vistas[p.0] != nil
@@ -342,14 +343,14 @@ struct EnergiaTab: View {
         let actual = hay.contains { $0.0 == vista } ? vista : (hay.first?.0 ?? "energia")
         let selector = hay.count > 1 ? AnyView(SelectorVidrio(opciones: hay, seleccion: $vista)) : nil
         Group {
-            if nativo || actual == "consumos" || actual == "respaldo" || actual == "flujo" {
+            if nativo || actual == "consumos" {
                 // 1.2.0 (pedido del dueño: «toda la sección Energía en el idioma de Consumos»): las cinco pestañas nativas
                 ScrollView {
                     VStack(alignment: .leading, spacing: 12) {
                         if let selector { selector }
                         // 1.8.1 (pedido del dueño: «quedó algo grande»): compacto y centrado, subordinado a las pestañas
                         // 1.24.0: navegador de periodos anteriores (◀ Noviembre 2026 ▶) para todas las vistas de Energía
-                        if actual != "respaldo" && actual != "flujo" {   // el respaldo y el flujo son «ahora», no un periodo
+                        if true {   // (antes: sin selector de periodo en Respaldo; 1.25.0 el respaldo salió de las pestañas)
                             let l = Lapso(rawValue: lapso) ?? .mes
                             VStack(spacing: 8) {
                                 SelectorVidrio(opciones: Lapso.opciones, seleccion: $lapso, compacto: true)
@@ -360,13 +361,14 @@ struct EnergiaTab: View {
                         }
                         switch actual {
                         case "consumos": ConsumosView(compartidos: datos)
-                        case "respaldo": RespaldoVista()
-                        case "flujo": FlujoVista()
                         case "energia-plus": TotalVista(datos: datos)
                         case "energia-plus-wallbox": WallboxVista(datos: datos)
                         case "energia-plus-infra": InfraVista(datos: datos)
                         default:
-                            // 1.24.5: la ruta compacta salió del Depto; vive en la pestaña Flujo
+                            // 1.25.0: el respaldo (Marbella) entra por aquí: tarjeta viva → pantalla Respaldo (Flujo · Uso · Equipo)
+                            if casa.manifiesto?.respaldo != nil {
+                                NavigationLink { RespaldoPantalla() } label: { RespaldoTarjeta() }.buttonStyle(.tocable)
+                            }
                             DeptoVista(datos: datos)
                         }
                     }
@@ -380,6 +382,7 @@ struct EnergiaTab: View {
                     if let c = casa.manifiesto?.consumos { datos.cargado = false; await datos.cargar(casa, c) }
                 }
                 .navigationTitle("Energía")
+                .navigationDestination(isPresented: $abrirRespaldo) { RespaldoPantalla() }
                 .task(id: "\(casa.sitio)|\(casa.fase == .conectada)") {
                     guard casa.fase == .conectada, let c = casa.manifiesto?.consumos,
                           !datos.cargado || datos.sitio != "\(casa.sitio)" else { return }
