@@ -28,6 +28,13 @@ de verdad, no un envoltorio web). Distribución: Apple Developer Program → ins
   y sus controles por dominio; las fichas con `hogar_detalle` abren sus pestañas del web
 - Inicio nativo: saludo, fecha, familia (foto, en casa o fuera y desde cuándo), clima con pronóstico de 5 días
 
+## v1.22.0 (2026-12-02) — Respaldo con foto y ruta animada, iPad de la pared
+- Respaldo (Marbella): tarjeta del Apex 300 + B500K con su foto, carga, kWh y la marca del tope; **ruta animada** de la energía (red, Apex o generador → ATS → casa, y el auto en la bodega); también en Energía → Depto cuando el Apex esté conectado.
+- Cuidar la batería: tope de carga (80 % por defecto, también con el generador), **«Carga máxima (100 %)»** y la **mantención** cada 90 días (100 % → 30 % → tope), con iniciar o cancelar.
+- iPad de la pared: batería en el inicio, hoja completa del iPad (batería, carga, pantalla, entorno, equipo) y animaciones más livianas en el iPad Pro 2019.
+
+## v1.21.0 (2026-11-29) — Wallbox local: límite según la casa, tiempo, conexión y fin de carga
+
 ## v1.18.0 (2026-11-28) — Respaldo con baterías (Marbella)
 Energía suma la pestaña **Respaldo**: el Apex 300 + B500K con la batería por módulo, el flujo red → Apex → red del closet y
 cuánto alcanza si se corta la luz. En un corte muestra **hasta cuándo alcanza** sobre la noche y el día y lo que el plan de

@@ -91,6 +91,7 @@ struct RaizPared: View {
         Destino(id: "casa", nombre: "Casa", icono: "mdi:home-outline"),
         Destino(id: "luces", nombre: "Luces", icono: "mdi:lightbulb-group-outline"),
         Destino(id: "clima", nombre: "Clima", icono: "mdi:thermostat"),
+        Destino(id: "energia", nombre: "Energía", icono: "mdi:lightning-bolt-outline"),
         Destino(id: "camaras", nombre: "Cámaras", icono: "mdi:cctv"),
         Destino(id: "seguridad", nombre: "Seguridad", icono: "mdi:shield-home-outline"),
     ]
@@ -180,6 +181,7 @@ struct CabezalPared: View {
                 VStack(alignment: .leading, spacing: 0) {
                     Text(Fmt.hora24(t.date)).font(.system(size: 80, weight: .thin, design: .rounded)).monospacedDigit()
                     Text(t.date, format: .dateTime.weekday(.wide).day().month(.wide)).font(.title3).foregroundStyle(.secondary)
+                    BateriaPared().padding(.top, 6)   // 1.22.0 (pedido del dueño: «la batería del iPad en el landing, sutil pero visible»)
                 }
             }
             Spacer(minLength: 0)
@@ -215,13 +217,17 @@ struct CabezalPared: View {
     }
 }
 
-/// Casa: las piezas como botones grandes (5 por fila) y, a la derecha, la alarma y los flujos.
+/// Casa (1.24.0, pedido del dueño: «experiencia similar a iOS: Ahora con más protagonismo que Luces, el auto en el landing
+/// y acceso a Energía en el dock»):
+///   izquierda (principal)   Avisos · Ahora (priorizado, idéntico a iOS) · franja de datos (Energía · Clima · Homelab) · Habitaciones
+///   derecha (360 pt)        Auto (tarjeta completa con foto, %, km y Wallbox) · Alarma · Flujos
 struct CasaPared: View {
     @Environment(Casa.self) private var casa
     @Environment(Navegador.self) private var nav
     @State private var pieza: Manifiesto.Pieza?
     @State private var avisos = false
-    /// ir a una sección (la franja de datos lleva a Energía y Homelab)
+    @State private var hoja: Hoja?
+    /// ir a una sección (la franja de datos lleva a Energía, Clima y Homelab)
     var ir: (String) -> Void = { _ in }
 
     /// Las piezas principales con algo que controlar (luces, clima, parlante o TV), en el orden del dueño
@@ -231,15 +237,50 @@ struct CasaPared: View {
         }
     }
 
+    private var autoPrincipal: Manifiesto.Auto? {
+        casa.autos.first(where: { $0.id == nil || $0.id == "q6" }) ?? casa.autos.first
+    }
+
     var body: some View {
         HStack(alignment: .top, spacing: 20) {
             ScrollView {
-                VStack(alignment: .leading, spacing: 16) {
-                    DatosPared(ir: ir)
+                VStack(alignment: .leading, spacing: 18) {
                     AvisosPared { abrirAvisos() }
-                    // 0.80: la fila de toda la app x1,3 (FilaMedidas.pared), 3 por fila
-                    LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 14), count: 3), spacing: 14) {
-                        ForEach(piezas) { p in TarjetaPiezaPared(p: p) { abrir(p) } }
+                    AlertasAuto()
+                    if let m = casa.manifiesto {
+                        VStack(alignment: .leading, spacing: 12) {
+                            HStack(spacing: 8) {
+                                Icono(nombre: "mdi:clock-outline", tam: 20).foregroundStyle(.secondary)
+                                Text("Ahora").font(.title2.bold())
+                                Spacer()
+                            }
+                            .padding(.horizontal, 4)
+                            GrillaPrioridad(columnas: 3, espacio: 12) {
+                                FichasAhora(m: m, hoja: $hoja)
+                            }
+                            .environment(\.fichaFila, FichaFila.activa)
+                        }
+                        .grupo()
+                    }
+                    DatosPared(ir: ir)
+                    VStack(alignment: .leading, spacing: 12) {
+                        HStack(spacing: 8) {
+                            Icono(nombre: "mdi:floor-plan", tam: 20).foregroundStyle(.secondary)
+                            Text("Habitaciones").font(.title2.bold())
+                            Spacer()
+                            Button { ir("luces") } label: {
+                                HStack(spacing: 4) {
+                                    Text("Luces").font(.subheadline.weight(.medium))
+                                    Image(systemName: "chevron.right").font(.caption.weight(.semibold))
+                                }
+                                .foregroundStyle(.secondary)
+                            }
+                            .buttonStyle(.tocable)
+                        }
+                        .padding(.horizontal, 4)
+                        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 12), count: 3), spacing: 12) {
+                            ForEach(piezas) { p in TarjetaPiezaPared(p: p) { abrir(p) } }
+                        }
                     }
                 }
                 .padding(.vertical, 6)
@@ -249,16 +290,24 @@ struct CasaPared: View {
             .frame(maxWidth: .infinity)
             ScrollView {
                 VStack(spacing: 14) {
+                    if let a = autoPrincipal {
+                        AutoResumen(a: a).grupo()
+                    }
                     AlarmaPared()
                     FlujosPared()
                 }
                 .padding(.vertical, 6)
             }
             .scrollIndicators(.hidden)
-            .frame(width: 300)
+            .frame(width: 360)
         }
         .padding(.horizontal, 24)
         .padding(.top, 4)
+        .onChange(of: hoja) { _, h in
+            guard let h else { return }
+            abrirHoja(h)
+            hoja = nil
+        }
         .sheet(item: $pieza) { p in
             NavigationStack { PiezaView(pieza: p).toolbar { Button("Listo") { pieza = nil } } }
                 .environment(nav)
@@ -266,6 +315,29 @@ struct CasaPared: View {
         }
         .sheet(isPresented: $avisos) {
             NavigationStack { ListaAtencion().toolbar { Button("Listo") { avisos = false } } }.environment(nav)
+        }
+    }
+
+    /// Abre cualquier ficha de «Ahora» en su destino completo (sección del dock o panel lateral derecho).
+    private func abrirHoja(_ h: Hoja) {
+        switch h {
+        case .luces: ir("luces")
+        case .clima: ir("clima")
+        case .seguridad: ir("seguridad")
+        case .ventanas:
+            Presentador.hoja(casa) { NavigationStack { VentanasAbiertas().environment(Navegador()) } }
+        case .alarma:
+            Presentador.hoja(casa) { NavigationStack { ScrollView { PanelAlarma().padding() }.background(Color(uiColor: .systemGroupedBackground)).navigationTitle("Alarma") } }
+        case .musica:
+            Presentador.hoja(casa) { NavigationStack { MusicaView().environment(Navegador()) } }
+        case .estacion:
+            Presentador.hoja(casa) { NavigationStack { EstacionView().environment(Navegador()) } }
+        case .wallbox:
+            Presentador.hoja(casa) { NavigationStack { ScrollView { WallboxPanel().padding() }.background(Color(uiColor: .systemGroupedBackground)).navigationTitle("Wallbox") } }
+        case .atencion:
+            abrirAvisos()
+        case .presencia:
+            Presentador.hoja(casa) { NavigationStack { PresenciaView().environment(Navegador()) } }
         }
     }
 
@@ -520,6 +592,17 @@ struct AjustesPared: View {
             } footer: {
                 NotaInfo(texto: "La cámara detecta movimiento o una cara para encender la pantalla. Las imágenes no se guardan ni salen del iPad.")
             }
+            Section("Sensores del iPad → HAOS") {
+                let c = ControlPared.shared
+                let d = UIDevice.current
+                let bat = d.batteryLevel < 0 ? "–" : "\(Int((d.batteryLevel * 100).rounded())) %"
+                let carga = d.batteryState == .charging ? "Cargando" : d.batteryState == .full ? "Llena" : d.batteryState == .unplugged ? "En batería" : "–"
+                LabeledContent("Batería", value: "\(bat) · \(carga)")
+                LabeledContent("Luz ambiente", value: c.luzLux.map { "\(Fmt.num($0, $0 < 10 ? 1 : 0)) lx" } ?? "–")
+                LabeledContent("Movimiento", value: c.movimientoActivo ? (c.caraActiva ? "Cara detectada" : "Detectado") : "Quieto")
+                LabeledContent("Cámara frontal", value: c.camaraActiva ? "Activa" : "Inactiva")
+                LabeledContent("Temperatura", value: c.estadoTermico.capitalized)
+            }
         }
         .navigationTitle("Pared")
         .onChange(of: [dia, noche, reposo]) { _, _ in ControlPared.shared.preferenciasCambiaron() }
@@ -534,8 +617,8 @@ struct AjustesPared: View {
     }
 }
 
-/// Franja de datos de Casa (0.77, pedido del dueño): consumo ahora, el auto (o el wallbox cargando) y la salud del homelab.
-/// Cada una lleva a lo completo: Energía, el detalle del auto o del wallbox, Homelab.
+/// Franja de datos de Casa (0.77, actualizada 1.24.0): consumo ahora, clima interior / CO₂ y la salud del homelab.
+/// El auto tiene su tarjeta completa en la columna derecha. Cada tarjeta lleva a su vista completa.
 struct DatosPared: View {
     @Environment(Casa.self) private var casa
     let ir: (String) -> Void
@@ -550,32 +633,25 @@ struct DatosPared: View {
         HStack(spacing: 14) {
             if let pid = m?.resumen.potencia, let w = casa.e(pid)?.numero {
                 let hoy = casa.e(m?.resumen.kwh_hoy)?.numero
-                dato("mdi:flash", Fmt.watts(w), hoy.map { "Ahora · \(Fmt.kwh($0)) hoy" } ?? "Consumo ahora",
-                     color: .hogar("amber")) { ir("energia") }
+                let mes = casa.e(m?.ahora?.gasto_mes)?.numero
+                let sub = [hoy.map { "\(Fmt.kwh($0)) hoy" }, mes.map { Fmt.pesos($0) + " mes" }].compactMap { $0 }.joined(separator: " · ")
+                dato("mdi:flash", Fmt.watts(w), sub.isEmpty ? "Consumo ahora" : sub, color: .hogar("amber")) { ir("energia") }
             }
-            auto
+            clima
             homelab
         }
         .task { await casa.suscribirPlantilla(Dinamica.atencion) }
     }
 
-    @ViewBuilder private var auto: some View {
-        let wb = casa.manifiesto?.ahora?.wallbox
-        let wbW = wb.flatMap { casa.e($0.p)?.numero } ?? 0
-        let a = casa.autos.first { $0.tipo == "ev" || $0.id == "q6" } ?? casa.autos.first
-        let pct = casa.e(a?.carga)?.numero
-        let nombre = a?.corto ?? a?.nombre ?? "Auto"
-        if let wb, wbW > 200 {
-            dato("mdi:ev-station", Fmt.watts(wbW),
-                 "Cargando · \(WallboxPanel.amperes(casa, wb))" + (pct.map { " · \(nombre) \(Int($0.rounded())) %" } ?? ""),
-                 color: .hogar("green")) {
-                Presentador.hoja(casa) { DetalleInteligente(entidad: wb.p) }
-            }
-        } else if let a, let pct {
-            dato("mdi:car-electric", "\(Int(pct.rounded())) %", nombre + (wb != nil ? " · Wallbox libre" : ""),
-                 color: pct < 20 ? .hogar("red") : .hogar("teal")) {
-                if let e = a.ubicacion ?? a.en_linea ?? a.lectura { Presentador.hoja(casa) { DetalleInteligente(entidad: e) } }
-                else { ir("auto") }
+    @ViewBuilder private var clima: some View {
+        if let m = casa.manifiesto {
+            let t = casa.e(m.resumen.temp)?.numero
+            let h = casa.e(m.resumen.hum)?.numero
+            let co2 = m.piezas.compactMap { $0.co2.flatMap { casa.e($0)?.numero } }.max()
+            let sub = [h.map { "\(Fmt.num($0)) % hum." }, co2.map { "CO₂ \(Fmt.num($0)) ppm" }].compactMap { $0 }.joined(separator: " · ")
+            let col: Color = co2.map { FichaPieza.colorCO2($0) } ?? .hogar("teal")
+            if let t {
+                dato("mdi:home-thermometer-outline", Fmt.grados(t), sub.isEmpty ? "Clima interior" : sub, color: col) { ir("clima") }
             }
         }
     }
@@ -686,5 +762,28 @@ struct MenuLateralPared: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.tocable)
+    }
+}
+
+
+/// Batería de este iPad (1.22.0): ícono y % en gris; ámbar bajo 20 %, verde con el rayo cargando. Se refresca con el reloj.
+struct BateriaPared: View {
+    var body: some View {
+        let d = UIDevice.current
+        let nivel = d.batteryLevel < 0 ? nil : Int((d.batteryLevel * 100).rounded())
+        let cargando = d.batteryState == .charging || d.batteryState == .full
+        let color: Color = cargando ? .hogar("green") : (nivel ?? 100) < 20 ? .hogar("amber") : .secondary
+        HStack(spacing: 6) {
+            Image(systemName: cargando ? "battery.100percent.bolt" : simbolo(nivel)).symbolRenderingMode(.hierarchical)
+            Text(nivel.map { "\($0) %" } ?? "–").monospacedDigit()
+            if cargando { Text(d.batteryState == .full ? "llena" : "cargando").foregroundStyle(.tertiary) }
+        }
+        .font(.callout).foregroundStyle(color)
+        .onAppear { d.isBatteryMonitoringEnabled = true }
+        .accessibilityLabel("Batería del iPad \(nivel.map { "\($0) por ciento" } ?? "sin dato")\(cargando ? ", cargando" : "")")
+    }
+    private func simbolo(_ n: Int?) -> String {
+        guard let n else { return "battery.0percent" }
+        return n >= 88 ? "battery.100percent" : n >= 63 ? "battery.75percent" : n >= 38 ? "battery.50percent" : n >= 13 ? "battery.25percent" : "battery.0percent"
     }
 }

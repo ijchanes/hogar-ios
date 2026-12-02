@@ -65,7 +65,7 @@ final class Casa {
     /// Cambios de `sensor.*` en espera: se aplican juntos cada `esperaSensores` s (2026-10-23, pedido del dueño: el
     /// empalme y los medidores cambian cada segundo y cada cambio redibujaba fichas y gráficos mientras se desplazaba).
     /// Luces, interruptores y binary_sensor siguen al instante.
-    static let esperaSensores: Double = 15
+    static let esperaSensores: Double = Rendimiento.liviano ? 30 : 15   // 1.22.0: el iPad 2019 de la pared redibuja la mitad
     @ObservationIgnored private var pendientes: [String: [[String: Any]]] = [:]
     @ObservationIgnored private var descarga: Task<Void, Never>?
     /// ¿Hay Wi-Fi, cable o VPN? En datos móviles la IP local no responde: no esperar sus 2,5 s
@@ -477,14 +477,45 @@ final class Casa {
         }
     }
 
+    @ObservationIgnored private var refrescandoToken: Task<String?, Never>?
+
+    /// Devuelve un access token vigente; si venció (los OAuth de HA duran 30 min) o `forzar` tras un 401, lo renueva una sola
+    /// vez aunque varias cámaras pidan a la vez (1.24.1: evita ráfagas de 401 / http.ban en /api/camera_proxy).
+    private func accessTokenValido(forzar: Bool = false) async -> String? {
+        if !forzar, let t = tokens, t.vence > Date() { return t.access }
+        if let tarea = refrescandoToken { return await tarea.value }
+        guard let refresh = Llavero.texto(cuentaToken), !refresh.isEmpty else { return tokens?.access }
+        let tarea = Task<String?, Never> { @MainActor [weak self] in
+            guard let self else { return nil }
+            defer { self.refrescandoToken = nil }
+            if let nuevos = try? await Auth.refrescar(base: self.base, refresh: refresh, sesion: self.sesion) {
+                self.tokens = nuevos
+                return nuevos.access
+            }
+            return self.tokens?.access
+        }
+        refrescandoToken = tarea
+        return await tarea.value
+    }
+
     /// GET autenticado contra HA (imágenes de cámaras, carátulas): pasa por la misma sesión (mTLS fuera de casa).
     func datos(_ ruta: String) async -> Data? {
-        guard let t = tokens?.access, let url = URL(string: ruta, relativeTo: base) else { return nil }
-        var r = URLRequest(url: url)
-        r.setValue("Bearer \(t)", forHTTPHeaderField: "Authorization")
-        r.timeoutInterval = 10
-        guard let (d, resp) = try? await sesion.data(for: r), (resp as? HTTPURLResponse)?.statusCode == 200 else { return nil }
-        return d
+        guard let url = URL(string: ruta, relativeTo: base),
+              let t = await accessTokenValido() else { return nil }
+        func pedir(_ tok: String) async -> (Data, Int)? {
+            var r = URLRequest(url: url)
+            r.setValue("Bearer \(tok)", forHTTPHeaderField: "Authorization")
+            r.timeoutInterval = 10
+            guard let (d, resp) = try? await sesion.data(for: r), let code = (resp as? HTTPURLResponse)?.statusCode else { return nil }
+            return (d, code)
+        }
+        guard let (d, code) = await pedir(t) else { return nil }
+        if code == 200 { return d }
+        if code == 401, let nuevo = await accessTokenValido(forzar: true), nuevo != t,
+           let (d2, code2) = await pedir(nuevo), code2 == 200 {
+            return d2
+        }
+        return nil
     }
 
     /// Video en vivo (HLS) de una cámara. Solo en la red local: AVPlayer no presenta el certificado de cliente de Cloudflare.

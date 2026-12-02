@@ -107,11 +107,16 @@ struct Manifiesto: Decodable {
         let plan_items: [Item]
         let siempre: [String]?
         let panel_w, generador_kva: Double?
+        /// 1.22.0: tope de carga (input_number, 80 % por defecto), carga máxima (input_boolean), mantención (input_select +
+        /// input_datetime del último ciclo, cada mant_dias, descarga hasta mant_piso), entrada AC del Apex y potencia del auto
+        let limite, carga_max, mantencion, ultimo_ciclo, entrada_ac, auto_p: String?
+        let mant_dias, mant_piso: Double?
         struct Pack: Decodable, Hashable { let n: String; let kwh: Double }
         struct Item: Decodable, Hashable { let n, e: String; let inv: Bool?; let i: String? }
         var capacidad: Double { packs.reduce(0) { $0 + $1.kwh } }
         var entidades: [String] { [estado, plan, desde, soc, entrada, salida, solar, a_lleno, salida_ac, modo_carga, estado_apex]
-                                  + [casa, presencia].compactMap { $0 } + plan_items.map(\.e) }
+                                  + [casa, presencia, limite, carga_max, mantencion, ultimo_ciclo, entrada_ac, auto_p].compactMap { $0 }
+                                  + plan_items.map(\.e) }
     }
     /// proyectos-futuros (2026-11-18): termostato → sensor.termico_* (modelo térmico), persona → sensor.ubicacion_* (AP), sueño
     let termico: [String: String]?

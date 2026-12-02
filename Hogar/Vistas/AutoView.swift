@@ -15,7 +15,7 @@ extension Casa {
         guard let u = usuario?.lowercased() else { return todos }   // si el usuario de HA aún no carga, permitir para no vaciar en el arranque
         return todos.filter { a in
             guard let us = a.usuarios, !us.isEmpty else { return true }
-            return us.contains { u.hasPrefix($0.lowercased()) }
+            return Pared.activo || us.contains { u.hasPrefix($0.lowercased()) }
         }
     }
 

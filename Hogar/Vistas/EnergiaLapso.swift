@@ -23,25 +23,37 @@ enum Lapso: String, CaseIterable {
     /// «/día» del promedio en las filas
     var sufijo: String { switch self { case .dia: "/h"; case .mes: "/día"; case .anio: "/mes" } }
 
-    func inicio(_ ahora: Date = Date()) -> Date { Calendar.current.dateInterval(of: abarca, for: ahora)!.start }
-    /// fin del rango «a la fecha» (la hora en curso cuenta: las claves son el inicio de cada hora)
-    func fin(_ ahora: Date = Date()) -> Date { ahora.addingTimeInterval(3600) }
-    /// el mismo tramo del periodo anterior (ayer hasta esta hora, el mes anterior hasta este día, el año pasado hasta hoy)
-    func rangoAnterior(_ ahora: Date = Date()) -> (Date, Date) {
-        let cal = Calendar.current
-        return (cal.date(byAdding: abarca, value: -1, to: inicio(ahora))!, cal.date(byAdding: abarca, value: -1, to: ahora)!.addingTimeInterval(3600))
+    func inicio(_ ahora: Date = Date(), desfase: Int = 0) -> Date {
+        let base = Calendar.current.dateInterval(of: abarca, for: ahora)!.start
+        return desfase == 0 ? base : Calendar.current.date(byAdding: abarca, value: desfase, to: base)!
     }
-    /// inicio de cada columna del periodo completo (24 horas · días del mes · 12 meses)
-    func columnas(_ ahora: Date = Date()) -> [Date] {
-        let cal = Calendar.current, ini = inicio(ahora)
+    /// fin del rango: en el periodo actual (desfase == 0), hasta la hora en curso; en un periodo pasado (cerrado), el fin completo
+    func fin(_ ahora: Date = Date(), desfase: Int = 0) -> Date {
+        if desfase == 0 { return ahora.addingTimeInterval(3600) }
+        return Calendar.current.date(byAdding: abarca, value: 1, to: inicio(ahora, desfase: desfase))!
+    }
+    /// el mismo tramo del periodo anterior: si actual, a la misma altura; si pasado, el periodo anterior completo
+    func rangoAnterior(_ ahora: Date = Date(), desfase: Int = 0) -> (Date, Date) {
+        let cal = Calendar.current
+        if desfase == 0 {
+            return (cal.date(byAdding: abarca, value: -1, to: inicio(ahora))!, cal.date(byAdding: abarca, value: -1, to: ahora)!.addingTimeInterval(3600))
+        }
+        let p0 = inicio(ahora, desfase: desfase - 1)
+        return (p0, cal.date(byAdding: abarca, value: 1, to: p0)!)
+    }
+    /// inicio de cada columna del periodo elegido (24 horas · días del mes · 12 meses)
+    func columnas(_ ahora: Date = Date(), desfase: Int = 0) -> [Date] {
+        let cal = Calendar.current, ini = inicio(ahora, desfase: desfase)
         let finP = cal.date(byAdding: abarca, value: 1, to: ini)!
         var out: [Date] = [], t = ini
         while t < finP { out.append(t); t = cal.date(byAdding: columna, value: 1, to: t)! }
         return out
     }
-    /// cuántas columnas van transcurridas (para el promedio por hora/día/mes); desde el primer dato si la serie partió después
-    func transcurridas(_ ahora: Date = Date(), desde primera: Date? = nil) -> Double {
-        let s = ahora.timeIntervalSince(max(inicio(ahora), primera ?? .distantPast))
+    /// cuántas columnas van transcurridas (para el promedio por hora/día/mes); en un periodo pasado, todas sus columnas
+    func transcurridas(_ ahora: Date = Date(), desde primera: Date? = nil, desfase: Int = 0) -> Double {
+        let ini = inicio(ahora, desfase: desfase)
+        let tope = desfase == 0 ? ahora : fin(ahora, desfase: desfase)
+        let s = max(0, tope.timeIntervalSince(max(ini, primera ?? .distantPast)))
         switch self {
         case .dia: return max(1, s / 3600)
         case .mes: return max(1, s / 86400)
@@ -49,22 +61,104 @@ enum Lapso: String, CaseIterable {
         }
     }
 
+    /// «hoy» / «este mes» / «este año» cuando desfase == 0; «ayer» / «nov 2026» / «2025» en periodos pasados
+    func titulo(_ desfase: Int, ahora: Date = Date()) -> String {
+        guard desfase < 0 else { return nombre }
+        let ini = inicio(ahora, desfase: desfase)
+        let f = DateFormatter(); f.locale = Locale(identifier: "es_CL")
+        switch self {
+        case .dia:
+            if desfase == -1 { return "ayer" }
+            f.dateFormat = "d MMM"
+            return f.string(from: ini).replacingOccurrences(of: ".", with: "")
+        case .mes:
+            f.dateFormat = "MMM yyyy"
+            return f.string(from: ini).replacingOccurrences(of: ".", with: "")
+        case .anio:
+            return "\(Calendar.current.component(.year, from: ini))"
+        }
+    }
+
+    /// Etiqueta del navegador de periodo («Hoy» · «Diciembre 2026» · «Noviembre 2026» · «2025»)
+    func etiquetaSelector(_ desfase: Int, ahora: Date = Date()) -> String {
+        let ini = inicio(ahora, desfase: desfase)
+        let f = DateFormatter(); f.locale = Locale(identifier: "es_CL")
+        switch self {
+        case .dia:
+            if desfase == 0 { return "Hoy" }
+            if desfase == -1 { return "Ayer" }
+            f.dateFormat = "EEE d MMM"
+            return f.string(from: ini).replacingOccurrences(of: ".", with: "").capitalized
+        case .mes:
+            f.dateFormat = "LLLL yyyy"
+            return f.string(from: ini).capitalized
+        case .anio:
+            return "\(Calendar.current.component(.year, from: ini))"
+        }
+    }
+
+    /// Etiqueta del periodo anterior en CompararLapso
+    func etiquetaAnterior(_ desfase: Int, ahora: Date = Date()) -> String {
+        guard desfase < 0 else { return anterior }
+        let prev = inicio(ahora, desfase: desfase - 1)
+        let f = DateFormatter(); f.locale = Locale(identifier: "es_CL")
+        switch self {
+        case .dia:
+            f.dateFormat = "EEE d MMM"
+            return f.string(from: prev).replacingOccurrences(of: ".", with: "").capitalized
+        case .mes:
+            f.dateFormat = "LLLL yyyy"
+            return f.string(from: prev).capitalized
+        case .anio:
+            return "\(Calendar.current.component(.year, from: prev))"
+        }
+    }
+
+    /// ¿Tenemos cargados los datos necesarios para este lapso + desfase?
+    @MainActor func listo(_ datos: ConsumosDatos, desfase: Int, ahora: Date = Date()) -> Bool {
+        guard datos.cargado else { return false }
+        if self == .anio { return datos.cargadoLargo }
+        if inicio(ahora, desfase: desfase) < datos.inicioCarga { return datos.cargadoLargo }
+        return true
+    }
+
+    /// Límite hacia atrás navegable (días: ventana por hora; meses/años: desde 1-ene del año anterior)
+    @MainActor func minDesfase(_ datos: ConsumosDatos, ahora: Date = Date()) -> Int {
+        let cal = Calendar.current
+        switch self {
+        case .dia:
+            let d = cal.dateComponents([.day], from: cal.startOfDay(for: datos.inicioCarga), to: cal.startOfDay(for: ahora)).day ?? 30
+            return -max(1, min(d, 60))
+        case .mes:
+            let limite = datos.inicioLargo ?? cal.date(from: DateComponents(year: cal.component(.year, from: ahora) - 1, month: 1, day: 1))!
+            let m = cal.dateComponents([.month], from: cal.dateInterval(of: .month, for: limite)!.start,
+                                       to: cal.dateInterval(of: .month, for: ahora)!.start).month ?? 12
+            return -max(1, m)
+        case .anio:
+            return -1
+        }
+    }
+
     struct Proyeccion { let valor: Double; let estimada: Bool }
 
     /// ¿Hay datos desde el inicio del periodo anterior? Sin eso, «▲ 300 %» contra un año a medias engaña (la luz tiene historia
     /// desde mediados de 2025): la comparación dice «sin historial completo».
-    func comparable(_ primera: Date?, ahora: Date = Date()) -> Bool {
+    func comparable(_ primera: Date?, ahora: Date = Date(), desfase: Int = 0) -> Bool {
         guard let primera else { return false }
-        return primera <= rangoAnterior(ahora).0.addingTimeInterval(2 * 86400)
+        return primera <= rangoAnterior(ahora, desfase: desfase).0.addingTimeInterval(2 * 86400)
     }
 
-    /// Mes: el mismo mes del año anterior hasta la misma altura (nil fuera de Mes o si no hay datos desde el inicio de ese mes)
-    func mismoMesAnioAnterior(_ primera: Date?, _ f: (Date, Date) -> Double, ahora: Date = Date()) -> Double? {
+    /// Mes: el mismo mes del año anterior (a la misma altura si actual, completo si pasado)
+    func mismoMesAnioAnterior(_ primera: Date?, _ f: (Date, Date) -> Double, ahora: Date = Date(), desfase: Int = 0) -> Double? {
         guard self == .mes, let primera else { return nil }
         let cal = Calendar.current
-        let a = cal.date(byAdding: .year, value: -1, to: inicio(ahora))!
+        let ini = inicio(ahora, desfase: desfase)
+        let a = cal.date(byAdding: .year, value: -1, to: ini)!
         guard primera <= a.addingTimeInterval(2 * 86400) else { return nil }
-        return f(a, cal.date(byAdding: .year, value: -1, to: ahora)!.addingTimeInterval(3600))
+        let hasta = desfase == 0
+            ? cal.date(byAdding: .year, value: -1, to: ahora)!.addingTimeInterval(3600)
+            : cal.date(byAdding: .month, value: 1, to: a)!
+        return f(a, hasta)
     }
 
     /// Proyección al cierre del periodo con `f(desde, hasta)`:
@@ -118,12 +212,15 @@ struct CompararLapso: View {
     var actualFuente: Double? = nil
     /// 1.13.3 (pedido del dueño: «añade el mes contra mes»): en Mes, el mismo mes del año anterior a la misma altura
     var antesAnio: Double? = nil
+    /// 1.24.0: 0 = periodo en curso, < 0 = periodo pasado cerrado
+    var desfase: Int = 0
 
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
-            fila(lapso.anterior, actualFuente ?? actual, antes, fuente: fuente, vacio: "sin historial completo")
+            fila(lapso.etiquetaAnterior(desfase), actualFuente ?? actual, antes, fuente: fuente, vacio: "sin historial completo")
             if lapso == .mes, let antesAnio {
-                fila(Self.mesAnterior() + " a la fecha", actual, antesAnio, fuente: nil, vacio: nil)
+                let ref = lapso.inicio(desfase: desfase)
+                fila(Self.mesAnterior(ref) + (desfase == 0 ? " a la fecha" : ""), actual, antesAnio, fuente: nil, vacio: nil)
             }
         }
     }
@@ -160,14 +257,17 @@ struct ColumnasLapso: View {
     let color: Color
     let f: (Date, Date) -> Double
     var alto: CGFloat = 64
+    var desfase: Int = 0
 
     struct Col: Identifiable { let id: Date; let v: Double; let actual: Bool; let futura: Bool }
 
     var body: some View {
         let cal = Calendar.current, ahora = Date()
-        let cols: [Col] = lapso.columnas(ahora).map { t in
+        let cols: [Col] = lapso.columnas(ahora, desfase: desfase).map { t in
             let t1 = cal.date(byAdding: lapso.columna, value: 1, to: t)!
-            return Col(id: t, v: t > ahora ? 0 : max(0, f(t, t1)), actual: t <= ahora && ahora < t1, futura: t > ahora)
+            let esFut = desfase == 0 && t > ahora
+            let esAct = desfase == 0 && t <= ahora && ahora < t1
+            return Col(id: t, v: esFut ? 0 : max(0, f(t, t1)), actual: esAct, futura: esFut)
         }
         let maxV = cols.map(\.v).max() ?? 0
         let mx = maxV > 0 ? maxV : 1
@@ -198,6 +298,54 @@ struct ColumnasLapso: View {
 
 /// Etiqueta de la proyección («Fin de año» o «Fin de año ≈» si salió del ritmo de 30 días por falta de historia).
 func etiquetaProyeccion(_ l: Lapso, _ p: Lapso.Proyeccion) -> String { l.proyeccion + (p.estimada ? " ≈" : "") }
+
+/// Navegador de periodos anteriores (1.24.0, pedido del dueño: «poder ver los meses anteriores en todas las vistas de Energía»):
+/// ◀ Noviembre 2026 ▶ (tocar la etiqueta vuelve al periodo actual).
+struct NavegadorPeriodo: View {
+    let lapso: Lapso
+    @Binding var desfase: Int
+    let minDesfase: Int
+
+    var body: some View {
+        HStack(spacing: 6) {
+            Button { if desfase > minDesfase { desfase -= 1 } } label: {
+                Image(systemName: "chevron.left").font(.caption.bold())
+                    .frame(width: 30, height: 28).contentShape(Rectangle())
+            }
+            .buttonStyle(.tocable)
+            .disabled(desfase <= minDesfase)
+            .opacity(desfase <= minDesfase ? 0.3 : 1)
+            .accessibilityLabel("Periodo anterior")
+
+            Button { if desfase != 0 { desfase = 0 } } label: {
+                HStack(spacing: 5) {
+                    Text(lapso.etiquetaSelector(desfase))
+                        .font(.subheadline.weight(.semibold))
+                        .monospacedDigit()
+                        .lineLimit(1)
+                    if desfase < 0 {
+                        Image(systemName: "arrow.uturn.right").font(.caption2.bold()).foregroundStyle(Color.accentColor)
+                    }
+                }
+                .padding(.horizontal, 10).frame(height: 28).contentShape(Rectangle())
+            }
+            .buttonStyle(.tocable)
+            .accessibilityLabel(desfase < 0 ? "Volver al periodo actual" : lapso.etiquetaSelector(desfase))
+
+            Button { if desfase < 0 { desfase += 1 } } label: {
+                Image(systemName: "chevron.right").font(.caption.bold())
+                    .frame(width: 30, height: 28).contentShape(Rectangle())
+            }
+            .buttonStyle(.tocable)
+            .disabled(desfase >= 0)
+            .opacity(desfase >= 0 ? 0.3 : 1)
+            .accessibilityLabel("Periodo siguiente")
+        }
+        .padding(.horizontal, 4)
+        .background(Color.secondary.opacity(0.09), in: Capsule())
+        .sensoryFeedback(.selection, trigger: desfase)
+    }
+}
 
 /// Serie acumulada (1.8.0): claves ordenadas + sumas prefijas; la suma de cualquier rango sale con dos búsquedas binarias. Las
 /// columnas y proyecciones de Día · Mes · Año piden cientos de rangos por dibujo.

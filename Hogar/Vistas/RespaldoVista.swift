@@ -103,11 +103,21 @@ struct RespaldoVista: View {
                                        seleccion: $previa, compacto: true)
                     }
                 }
+                // 1.22.0: el equipo (foto, estilo auto) y por dónde se alimenta la casa ahora (animado)
+                let tope = r.limite.flatMap { casa.e($0)?.numero } ?? 80
+                let maxima = r.carga_max.flatMap { casa.e($0)?.estado } == "on"
+                EquipoRespaldo(r: r, l: l, tope: tope, maxima: maxima)
+                Tarjeta(padding: 10) {
+                    RutaEnergia(l: l, autoW: r.auto_p.flatMap { casa.e($0)?.numero } ?? 0)
+                }
                 switch l.estado {
                 case .red: ConRed(r: r, l: l)
                 case .bateria: EnBateria(r: r, l: l)
                 case .generador: ConGenerador(r: r, l: l)
                 }
+                TituloGrupo(titulo: "Cuidar la batería", icono: "mdi:battery-heart-variant", color: EstadoRespaldo.red.color)
+                CargaRespaldo(r: r, previa: l.previa)
+                MantencionRespaldo(r: r, previa: l.previa)
                 Button { Presentador.hoja(casa) { ApexHoja(r: r, previa: l.previa ? l : nil) } } label: {
                     FilaDato(icono: "mdi:home-battery-outline", color: l.estado.color, titulo: "Apex 300 + B500K",
                              sub: l.estado == .red ? "Salida \(Fmt.watts(l.salida)) · la red del closet" : "Salida \(Fmt.watts(l.salida))",
@@ -195,27 +205,6 @@ private struct ConRed: View {
                 MiniCifra(valor: Fmt.kwh(r.capacidad), etiqueta: "batería")
                 MiniCifra(valor: "~\(Fmt.num(l.horas(r, carga: 145))) h", etiqueta: "si se corta", color: c)
                 MiniCifra(valor: RespaldoTexto.modo(l.modoCarga), etiqueta: "modo de carga")
-            }
-        }
-        Tarjeta {
-            VStack(alignment: .leading, spacing: 10) {
-                Text("Ahora").font(.subheadline.weight(.semibold)).foregroundStyle(.secondary)
-                HStack(spacing: 0) {
-                    NodoFlujo(sf: "bolt.fill", color: .yellow, nombre: "Red")
-                    FlechaFlujo(w: l.entrada, color: .yellow)
-                    NodoFlujo(sf: "battery.100percent", color: c, nombre: "Apex")
-                    FlechaFlujo(w: l.salida, color: c)
-                    NodoFlujo(sf: "server.rack", color: .cyan, nombre: "Red del closet")
-                }
-                if let w = l.casa {
-                    HStack {
-                        Text("El resto de la casa va directo a la red").font(.caption).foregroundStyle(.secondary)
-                        Spacer()
-                        Text(Fmt.watts(w)).font(.caption.weight(.bold)).monospacedDigit()
-                    }
-                    .padding(.horizontal, 10).padding(.vertical, 7)
-                    .background(Color.secondary.opacity(0.08), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
-                }
             }
         }
         TituloGrupo(titulo: "Si se corta la luz", icono: "mdi:transmission-tower-off", color: EstadoRespaldo.bateria.color)

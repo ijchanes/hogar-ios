@@ -26,9 +26,17 @@ final class ControlPared {
     private(set) var camaraActiva = false
     private(set) var ultimaPresencia = Date()
     private(set) var ultimoToque = Date()
+    /// 1.24.0: sensores del iPad montado en el velador Master → HAOS (luz ambiente, movimiento/cara, estado térmico)
+    private(set) var luzLux: Double?
+    private(set) var movimientoActivo = false
+    private(set) var caraActiva = false
     @ObservationIgnored private var volvioAlInicio = true
     @ObservationIgnored private var reloj: Task<Void, Never>?
     @ObservationIgnored private var ultimoReporte = Date.distantPast
+    @ObservationIgnored private var ultimoNivelBateria = -1
+    @ObservationIgnored private var ultimaLuzReportada: Double?
+    @ObservationIgnored private var ultimoReporteLuz = Date.distantPast
+    @ObservationIgnored private var arrancandoCamara = false
     @ObservationIgnored private weak var casa: Casa?
     @ObservationIgnored private let detector = DetectorPresencia()
 
@@ -52,16 +60,78 @@ final class ControlPared {
         return h >= 21 || h < 7
     }
 
+    /// 1.24.2: pausa la cámara frontal (Vision 3 fps) mientras la casa duerme, está vacía o en modo Cerrada
+    /// para bajar ~40 % el consumo en reposo y reducir los ciclos de batería. La pantalla sigue despertando al tocarla.
+    var debePausarCamara: Bool {
+        guard let casa, casa.sitio == .terralta else { return false }
+        if casa.e("binary_sensor.casa_durmiendo")?.estado == "on" { return true }
+        if casa.e("input_select.casa_modo")?.estado == "Cerrada" { return true }
+        if let s = casa.e("sensor.personas_en_casa")?.estado, let n = Int(s), n == 0 { return true }
+        return false
+    }
+
+    private func sincronizarCamara() {
+        let quiere = usarCamara && !debePausarCamara
+        if quiere {
+            guard !camaraActiva, !arrancandoCamara else { return }
+            arrancandoCamara = true
+            Task {
+                let ok = await detector.arrancar()
+                arrancandoCamara = false
+                if usarCamara && !debePausarCamara {
+                    camaraActiva = ok
+                } else if ok {
+                    detector.detener()
+                    camaraActiva = false
+                }
+            }
+        } else if camaraActiva {
+            detector.detener()
+            camaraActiva = false
+            movimientoActivo = false
+            caraActiva = false
+        }
+    }
+
     func arrancar(_ casa: Casa) {
         self.casa = casa
         UIDevice.current.isBatteryMonitoringEnabled = true
         NotificationCenter.default.addObserver(forName: UIDevice.batteryStateDidChangeNotification, object: nil, queue: .main) { _ in
             Task { @MainActor in ControlPared.shared.reportar(forzar: true) }
         }
+        NotificationCenter.default.addObserver(forName: UIDevice.batteryLevelDidChangeNotification, object: nil, queue: .main) { _ in
+            Task { @MainActor in ControlPared.shared.cambioBateria() }
+        }
         detector.alDetectar = { motivo in
             Task { @MainActor in ControlPared.shared.presencia(motivo) }
         }
+        detector.alMedirLuz = { lx in
+            Task { @MainActor in ControlPared.shared.actualizarLuz(lx) }
+        }
         primerPlano(true)
+    }
+
+    private func cambioBateria() {
+        let lvl = UIDevice.current.batteryLevel
+        guard lvl >= 0 else { return }
+        let pct = Int((lvl * 100).rounded())
+        // reportar de inmediato en cada paso real (UIDevice reporta en saltos de 5 %) o al cruzar pisos/techos críticos
+        if ultimoNivelBateria < 0 || abs(pct - ultimoNivelBateria) >= 2 || pct <= 25 || pct >= 95 {
+            reportar(forzar: true)
+        }
+    }
+
+    private func actualizarLuz(_ lx: Double) {
+        luzLux = lx
+        let ahora = Date.now
+        guard ahora.timeIntervalSince(ultimoReporteLuz) >= 30 else { return }
+        let prev = ultimaLuzReportada ?? -1
+        let cambioGrande = prev < 0 || (abs(lx - prev) >= 5 && abs(lx - prev) / max(prev, 1) >= 0.25)
+            || (prev >= 5 && lx < 3) || (prev < 3 && lx >= 5)
+        if cambioGrande {
+            ultimoReporteLuz = ahora
+            reportar(forzar: true)
+        }
     }
 
     /// La app vuelve o sale del primer plano: la cámara y el reloj solo corren con la app a la vista.
@@ -70,7 +140,7 @@ final class ControlPared {
         guard si, casa != nil else { detector.detener(); camaraActiva = false; return }
         UIApplication.shared.isIdleTimerDisabled = true
         despertar()
-        if usarCamara { Task { camaraActiva = await detector.arrancar() } }
+        sincronizarCamara()
         reloj = Task { [weak self] in
             while !Task.isCancelled {
                 try? await Task.sleep(for: .seconds(5))
@@ -84,7 +154,7 @@ final class ControlPared {
 
     func cambiarCamara(_ si: Bool) {
         usarCamara = si
-        if si { Task { camaraActiva = await detector.arrancar() } } else { detector.detener(); camaraActiva = false }
+        sincronizarCamara()
     }
 
     /// Un toque en cualquier parte (reconocedor en la ventana, no le quita el toque a nadie).
@@ -96,7 +166,16 @@ final class ControlPared {
 
     func presencia(_ motivo: String) {
         ultimaPresencia = .now
-        if estado == .reposo { despertar() }
+        let eraActivo = movimientoActivo
+        if motivo == "movimiento" || motivo == "cara" || motivo == "toque" {
+            movimientoActivo = true
+            if motivo == "cara" { caraActiva = true }
+        }
+        if estado == .reposo {
+            despertar()
+        } else if !eraActivo && movimientoActivo {
+            reportar(forzar: true)
+        }
     }
 
     func despertar() {
@@ -116,12 +195,18 @@ final class ControlPared {
     private func tic() {
         UIApplication.shared.isIdleTimerDisabled = true   // por si algo (video de una cámara) lo devolvió a false
         let ahora = Date.now
+        if movimientoActivo, ahora.timeIntervalSince(ultimaPresencia) > 60 {
+            movimientoActivo = false
+            caraActiva = false
+            reportar(forzar: true)
+        }
         if estado == .despierta, ahora.timeIntervalSince(max(ultimaPresencia, ultimoToque)) > minutosReposo * 60 { dormir() }
         if !volvioAlInicio, ahora.timeIntervalSince(ultimoToque) > minutosInicio * 60 {
             volvioAlInicio = true
             reinicio += 1
         }
         if estado == .despierta { aplicarBrillo() }   // de día a noche sin tocar nada
+        sincronizarCamara()
         reportar(forzar: false)
     }
 
@@ -131,42 +216,64 @@ final class ControlPared {
         if abs(pantalla.brightness - b) > 0.01 { pantalla.brightness = b }
     }
 
-    /// Batería, carga y pantalla → HA cada 5 min (o al cambiar algo): script hogar_pared_estado → sensor.pared_bateria.
+    var estadoTermico: String {
+        switch ProcessInfo.processInfo.thermalState {
+        case .nominal: "normal"
+        case .fair: "tibio"
+        case .serious: "caliente"
+        case .critical: "critico"
+        @unknown default: "normal"
+        }
+    }
+
+    /// Batería, carga, luz, movimiento y pantalla → HA cada 5 min (o al cambiar algo): script hogar_pared_estado.
     func reportar(forzar: Bool) {
         // el estado del iPad vive en Terralta (script y sensores solo allá): mirando Marbella no se reporta
         guard let casa, casa.fase == .conectada, casa.sitio == .terralta else { return }
         guard forzar || Date.now.timeIntervalSince(ultimoReporte) > 300 else { return }
         ultimoReporte = .now
         let d = UIDevice.current
+        if !d.isBatteryMonitoringEnabled { d.isBatteryMonitoringEnabled = true }
         let carga: String = switch d.batteryState {
         case .charging: "cargando"
         case .full: "llena"
         case .unplugged: "desenchufado"
         default: "desconocido"
         }
+        let bat = d.batteryLevel < 0 || d.batteryState == .unknown ? -1 : Int((d.batteryLevel * 100).rounded())
+        if bat >= 0 { ultimoNivelBateria = bat }
+        if let lx = luzLux { ultimaLuzReportada = lx }
         let pantalla = (UIApplication.shared.connectedScenes.first as? UIWindowScene)?.screen.brightness ?? 0
-        casa.servicio("script", "hogar_pared_estado", datos: [
+        var datos: [String: Any] = [
             // 1.0.4: sin lectura (iOS da −1 / «unknown» con la app en segundo plano) = −1, y HA conserva la última real; antes
             // salía 0 % y la atención avisaba «Pila baja · Pared (0 %)» sin serlo
-            "bateria": d.batteryLevel < 0 || d.batteryState == .unknown ? -1 : Int((d.batteryLevel * 100).rounded()),
+            "bateria": bat,
             "carga": carga, "pantalla": estado.rawValue,
             "brillo": Int((pantalla * 100).rounded()), "camara": camaraActiva,
             "presencia_hace": Int(Date.now.timeIntervalSince(ultimaPresencia)),
-            "version": Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "?"])
+            "movimiento": movimientoActivo, "cara": caraActiva, "termico": estadoTermico,
+            "version": Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "?"
+        ]
+        if let lx = luzLux { datos["luz"] = (lx * 10).rounded() / 10 }
+        casa.servicio("script", "hogar_pared_estado", datos: datos)
     }
 }
 
-/// Presencia por la cámara frontal (pedido del dueño: despertar al acercarse). 3 cuadros/s en baja resolución (0.25: menos carga en el A12X):
-/// movimiento = celdas de una grilla de 32×24 que cambian (descontado el cambio de brillo general, p. ej. al prender una
-/// luz o al ajustar la exposición) + una cara (Vision) cada ~1 s. Las imágenes nunca salen del iPad ni se guardan.
+/// Presencia y luz ambiente por la cámara frontal (pedido del dueño: despertar al acercarse + sensores a HAOS). 3 cuadros/s
+/// en baja resolución (menos carga en el A12X): movimiento = celdas de una grilla de 32×24 que cambian (descontado el cambio de
+/// brillo general) + una cara (Vision) cada ~1,5 s + estimación de lux (ISO + exposición + luminancia Y). Nada sale del iPad.
 final class DetectorPresencia: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate, @unchecked Sendable {
     var alDetectar: (@Sendable (String) -> Void)?
+    var alMedirLuz: (@Sendable (Double) -> Void)?
     private let sesion = AVCaptureSession()
     private let cola = DispatchQueue(label: "cl.terralta.hogar.pared.camara")
     private var configurada = false
+    private var camara: AVCaptureDevice?
     private var previo: [Int] = []
     private var ultimoCuadro: CFTimeInterval = 0
     private var ultimaCara: CFTimeInterval = 0
+    private var ultimaLuz: CFTimeInterval = 0
+    private var luxSuave: Double?
     private static let cols = 32, filas = 24
 
     func arrancar() async -> Bool {
@@ -191,6 +298,7 @@ final class DetectorPresencia: NSObject, AVCaptureVideoDataOutputSampleBufferDel
     private func configurar() -> Bool {
         guard let cam = AVCaptureDevice.default(.builtInWideAngleCamera, for: .video, position: .front),
               let entrada = try? AVCaptureDeviceInput(device: cam) else { return false }
+        camara = cam
         sesion.beginConfiguration()
         sesion.sessionPreset = .low
         guard sesion.canAddInput(entrada) else { sesion.commitConfiguration(); return false }
@@ -214,7 +322,20 @@ final class DetectorPresencia: NSObject, AVCaptureVideoDataOutputSampleBufferDel
         let t = CACurrentMediaTime()
         guard t - ultimoCuadro > 0.3, let pb = CMSampleBufferGetImageBuffer(sampleBuffer) else { return }
         ultimoCuadro = t
-        if movimiento(pb) { alDetectar?("movimiento") }
+        let (movio, mediaY) = analizar(pb)
+        if movio { alDetectar?("movimiento") }
+        if t - ultimaLuz > 2.0, let cam = camara {
+            ultimaLuz = t
+            let iso = Double(cam.iso), exp = cam.exposureDuration.seconds, f = Double(cam.lensAperture)
+            if iso > 0, exp > 0, f > 0 {
+                let ev100 = log2((f * f) / exp) - log2(iso / 100.0)
+                let crudo = mediaY < 5 ? 0.0 : 2.5 * pow(2.0, ev100) * (mediaY / 118.0)
+                let acotado = min(50000, max(0, crudo))
+                let s = luxSuave.map { $0 * 0.75 + acotado * 0.25 } ?? acotado
+                luxSuave = s
+                alMedirLuz?(s)
+            }
+        }
         if t - ultimaCara > 1.5 {
             ultimaCara = t
             let pedido = VNDetectFaceRectanglesRequest()
@@ -224,16 +345,17 @@ final class DetectorPresencia: NSObject, AVCaptureVideoDataOutputSampleBufferDel
     }
 
     /// Luminancia media por celda; cuenta las celdas que cambian más de 18 niveles respecto del cuadro anterior
-    /// (restando el cambio medio de todo el cuadro). Movimiento = más del 4 % de las celdas.
-    private func movimiento(_ pb: CVPixelBuffer) -> Bool {
+    /// (restando el cambio medio de todo el cuadro). Movimiento = más del 4 % de las celdas. Devuelve también luminancia media.
+    private func analizar(_ pb: CVPixelBuffer) -> (Bool, Double) {
         CVPixelBufferLockBaseAddress(pb, .readOnly)
         defer { CVPixelBufferUnlockBaseAddress(pb, .readOnly) }
-        guard let base = CVPixelBufferGetBaseAddressOfPlane(pb, 0) else { return false }
+        guard let base = CVPixelBufferGetBaseAddressOfPlane(pb, 0) else { return (false, 0) }
         let w = CVPixelBufferGetWidthOfPlane(pb, 0), h = CVPixelBufferGetHeightOfPlane(pb, 0)
         let fila = CVPixelBufferGetBytesPerRowOfPlane(pb, 0)
         let y = base.assumingMemoryBound(to: UInt8.self)
         let C = Self.cols, F = Self.filas
         var celdas = [Int](repeating: 0, count: C * F)
+        var sumaTotal = 0
         for cy in 0..<F {
             for cx in 0..<C {   // 4 muestras por celda alcanzan para una luminancia media
                 let x0 = cx * w / C, y0 = cy * h / F, dx = max(1, w / C / 2), dy = max(1, h / F / 2)
@@ -241,14 +363,17 @@ final class DetectorPresencia: NSObject, AVCaptureVideoDataOutputSampleBufferDel
                 for (px, py) in [(x0, y0), (x0 + dx, y0), (x0, y0 + dy), (x0 + dx, y0 + dy)] {
                     s += Int(y[min(py, h - 1) * fila + min(px, w - 1)])
                 }
-                celdas[cy * C + cx] = s / 4
+                let v = s / 4
+                celdas[cy * C + cx] = v
+                sumaTotal += v
             }
         }
+        let mediaY = Double(sumaTotal) / Double(celdas.count)
         defer { previo = celdas }
-        guard previo.count == celdas.count else { return false }
+        guard previo.count == celdas.count else { return (false, mediaY) }
         let medio = zip(celdas, previo).reduce(0) { $0 + ($1.0 - $1.1) } / celdas.count
         let cambian = zip(celdas, previo).filter { abs($0.0 - $0.1 - medio) > 18 }.count
-        return Double(cambian) / Double(celdas.count) > 0.04
+        return (Double(cambian) / Double(celdas.count) > 0.04, mediaY)
     }
 }
 

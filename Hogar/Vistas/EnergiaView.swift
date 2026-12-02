@@ -317,6 +317,8 @@ struct EnergiaTab: View {
     @AppStorage("energia.vista") private var vista = "energia"
     /// 1.8.0: Día · Mes · Año, el mismo para las cinco pestañas (se recuerda)
     @AppStorage("energia.lapso") private var lapso = "mes"
+    /// 1.24.0: 0 = periodo actual, -1 = anterior (ayer / mes anterior / año anterior), …
+    @AppStorage("energia.desfase") private var desfase = 0
     /// los datos de Consumos, una carga para las cinco pestañas (1.2.0)
     @State private var datos = ConsumosDatos()
 
@@ -346,9 +348,15 @@ struct EnergiaTab: View {
                     VStack(alignment: .leading, spacing: 12) {
                         if let selector { selector }
                         // 1.8.1 (pedido del dueño: «quedó algo grande»): compacto y centrado, subordinado a las pestañas
+                        // 1.24.0: navegador de periodos anteriores (◀ Noviembre 2026 ▶) para todas las vistas de Energía
                         if actual != "respaldo" {   // el respaldo es «ahora», no un periodo
-                            SelectorVidrio(opciones: Lapso.opciones, seleccion: $lapso, compacto: true)
-                                .frame(width: 186).frame(maxWidth: .infinity)
+                            let l = Lapso(rawValue: lapso) ?? .mes
+                            VStack(spacing: 8) {
+                                SelectorVidrio(opciones: Lapso.opciones, seleccion: $lapso, compacto: true)
+                                    .frame(width: 186)
+                                NavegadorPeriodo(lapso: l, desfase: $desfase, minDesfase: l.minDesfase(datos))
+                            }
+                            .frame(maxWidth: .infinity)
                         }
                         switch actual {
                         case "consumos": ConsumosView(compartidos: datos)
@@ -356,7 +364,24 @@ struct EnergiaTab: View {
                         case "energia-plus": TotalVista(datos: datos)
                         case "energia-plus-wallbox": WallboxVista(datos: datos)
                         case "energia-plus-infra": InfraVista(datos: datos)
-                        default: DeptoVista(datos: datos)
+                        default:
+                            // 1.22.0 (Marbella): por dónde se alimenta la casa ahora (red, Apex o generador), compacto; toca = Respaldo
+                            if let r = casa.manifiesto?.respaldo, casa.e(r.soc)?.numero != nil {   // solo con el Apex conectado (sin datos de ejemplo)
+                                Button { vista = "respaldo" } label: {
+                                    Tarjeta(padding: 10) {
+                                        VStack(alignment: .leading, spacing: 4) {
+                                            HStack {
+                                                Text("Ruta de la energía").font(.subheadline.weight(.semibold))
+                                                Spacer()
+                                                Image(systemName: "chevron.right").font(.caption.weight(.semibold)).foregroundStyle(.tertiary)
+                                            }
+                                            RutaEnergia(l: casa.lecturaRespaldo(r, previa: .red),
+                                                        autoW: r.auto_p.flatMap { casa.e($0)?.numero } ?? 0, compacta: true)
+                                        }
+                                    }
+                                }.buttonStyle(.tocable)
+                            }
+                            DeptoVista(datos: datos)
                         }
                     }
                     .padding(16)
@@ -378,6 +403,7 @@ struct EnergiaTab: View {
             else if casa.vistas[actual] != nil { VistaGenerica(clave: actual, cabeza: selector, conPestanas: false, titulo: "Energía", heroe: true).id(actual) }
             else { EnergiaView() }
         }
+        .onChange(of: lapso) { _, _ in desfase = 0 }
         .onAppear {   // DEBUG (capturas): HOGAR_DET=energia:<vista> abre esa pestaña (consumos, energia-plus…)
             if let d = ProcessInfo.processInfo.environment["HOGAR_DET"], d.hasPrefix("energia:") { vista = String(d.dropFirst(8)) }
         }

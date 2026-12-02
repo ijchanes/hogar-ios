@@ -90,7 +90,7 @@ struct NubesDifusas: View {
     @Environment(\.colorScheme) private var esquema
 
     var body: some View {
-        TimelineView(.animation(minimumInterval: 1 / 30)) { tl in
+        TimelineView(.animation(minimumInterval: Rendimiento.intervalo(1 / 30))) { tl in
             let t = tl.date.timeIntervalSinceReferenceDate
             Canvas { ctx, size in
                 let n = Int((nubes * 6).rounded())
@@ -124,7 +124,7 @@ struct LluviaCayendo: View {
 
     var body: some View {
         if intensidad > 0 {
-            TimelineView(.animation(minimumInterval: 1 / 30)) { tl in
+            TimelineView(.animation(minimumInterval: Rendimiento.intervalo(1 / 30))) { tl in
                 let t = tl.date.timeIntervalSinceReferenceDate
                 Canvas { ctx, size in
                     let area = CGRect(x: size.width * zona.minX, y: size.height * zona.minY,
@@ -159,7 +159,7 @@ struct Resplandor: View {
     var radio: CGFloat = 120
 
     var body: some View {
-        TimelineView(.animation(minimumInterval: 1 / 20)) { tl in
+        TimelineView(.animation(minimumInterval: Rendimiento.intervalo(1 / 20))) { tl in
             let t = tl.date.timeIntervalSinceReferenceDate
             let pulso = 1 + 0.04 * sin(t * 0.8)
             let color = noche ? Color(red: 0.75, green: 0.82, blue: 1) : Color(red: 1, green: 0.74, blue: 0.25)
@@ -243,7 +243,7 @@ struct FondoCielo: View {
 private struct EstrellasFinas: View {
     let brillo: Double
     var body: some View {
-        TimelineView(.animation(minimumInterval: 1 / 15)) { tl in
+        TimelineView(.animation(minimumInterval: Rendimiento.intervalo(1 / 15))) { tl in
             let t = tl.date.timeIntervalSinceReferenceDate
             Canvas { ctx, size in
                 guard brillo > 0.05 else { return }
@@ -268,7 +268,7 @@ private struct Bruma: View {
     let nubes: Double
     let noche: Bool
     var body: some View {
-        TimelineView(.animation(minimumInterval: 1 / 15)) { tl in
+        TimelineView(.animation(minimumInterval: Rendimiento.intervalo(1 / 15))) { tl in
             let t = tl.date.timeIntervalSinceReferenceDate
             Canvas { ctx, size in
                 let n = Int((nubes * 5).rounded())
@@ -295,7 +295,7 @@ private struct LluviaFina: View {
     let intensidad: Double
     var body: some View {
         if intensidad > 0 {
-            TimelineView(.animation(minimumInterval: 1 / 30)) { tl in
+            TimelineView(.animation(minimumInterval: Rendimiento.intervalo(1 / 30))) { tl in
                 let t = tl.date.timeIntervalSinceReferenceDate
                 Canvas { ctx, size in
                     let n = Int(40 + 50 * intensidad)

@@ -39,6 +39,9 @@ struct DetalleInteligente: View {
             NavigationStack {
                 AperturaDetalle(entidad: entidad).toolbar { Button("Listo") { cerrar() } }
             }
+        } else if ParedHoja.es(entidad) {
+            // 1.22.0: el iPad de la pared (batería, carga, pantalla, entorno, equipo) y su cargador
+            ParedHoja(cargador: entidad.contains("cargador_ipad") ? entidad : "switch.dormitorio_principal_cargador_ipad")
         } else if entidad.contains("wallbox") {
             NavigationStack {
                 ScrollView { WallboxPanel().padding() }

@@ -341,19 +341,21 @@ struct ConsumosView: View {
     @State private var sinMedir = false
     @AppStorage("energia.vista") private var vista = "energia"
     @AppStorage("energia.lapso") private var lapsoRaw = "mes"
+    @AppStorage("energia.desfase") private var desfaseRaw = 0
 
     var body: some View {
         if let c = casa.manifiesto?.consumos {
             let cats = c.categorias
             let todos = cats.flatMap(\.equipos)
-            // 1.8.0: todo del periodo elegido (Día · Mes · Año); fuera de la pestaña Energía (sin el selector), el mes
+            // 1.8.0: todo del periodo elegido (Día · Mes · Año); 1.24.0: respeta desfase (meses/días/años anteriores)
             let lapso = compartidos == nil ? Lapso.mes : (Lapso(rawValue: lapsoRaw) ?? .mes)
+            let desfase = compartidos == nil ? 0 : desfaseRaw
             let ahoraL = Date()
-            let iniL = lapso.inicio(ahoraL), finL = lapso.fin(ahoraL)
+            let iniL = lapso.inicio(ahoraL, desfase: desfase), finL = lapso.fin(ahoraL, desfase: desfase)
             let valorCat: (Manifiesto.Consumos.Cat) -> Double = { datos.clpDe($0.equipos.filter(\.conSensor)).suma(iniL, finL) }
             let ordenadas = cats.map { ($0, valorCat($0)) }.sorted { $0.1 > $1.1 }.map(\.0)   // 1.11.1: un valor por categoría, no por comparación
             VStack(alignment: .leading, spacing: 12) {
-                if datos.cargado && (lapso != .anio || datos.cargadoLargo) {
+                if lapso.listo(datos, desfase: desfase, ahora: ahoraL) {
                     // 2026-11-22 (pedido del dueño: «un idioma» + «ver en una dona la distribución»): el total del mes es la luz
                     // del medidor del depto + gas + agua; la dona lo reparte por rubro (colores de consumos.json, los mismos de
                     // Total y la Distribución) con «Sin medir» incluido. 1.2.3 (pedido del dueño): el auto entra a la dona y al total (en el mes
@@ -361,20 +363,23 @@ struct ConsumosView: View {
                     let ahora = ahoraL, mesIni = iniL, fin = finL
                     let rep = datos.reparto(todos, mesIni, fin)
                     let fT = datos.totalCasa(todos, conAuto: c.wallbox != nil)
-                    let (a0, a1) = lapso.rangoAnterior(ahora)
+                    let (a0, a1) = lapso.rangoAnterior(ahora, desfase: desfase)
                     let porCat = ordenadas.map { ($0, valorCat($0)) }.filter { $0.1 > 0.5 }
                     let auto = c.wallbox != nil ? datos.autoClp.suma(mesIni, fin) : 0
                     let gran = rep.total + auto
-                    let proy = lapso.proyectar(fT, ahora: ahora)
+                    let proy = desfase == 0 ? lapso.proyectar(fT, ahora: ahora) : nil
                     let serieDe: (Acumulado) -> [Double] = { a in
-                        lapso.columnas(ahora).map { t in t > ahora ? 0 : a.suma(t, Calendar.current.date(byAdding: lapso.columna, value: 1, to: t)!) } }
+                        lapso.columnas(ahora, desfase: desfase).map { t in
+                            (desfase == 0 && t > ahora) ? 0 : a.suma(t, Calendar.current.date(byAdding: lapso.columna, value: 1, to: t)!)
+                        }
+                    }
                     VStack(alignment: .leading, spacing: 12) {
                         // 1.11.0: en el Año, primero la historia por boletas (este año vs el anterior, lo que de verdad se pagó)
-                        if lapso == .anio, c.boletas != nil {
+                        if lapso == .anio, desfase == 0, c.boletas != nil {
                             let hb = HistoriaBoletas.armar(c, datos)
                             if !hb.isEmpty { BoletasAnio(servicios: hb) }
                         }
-                        Heroe(etiqueta: "Total · \(lapso.nombre)", icono: "mdi:cash-multiple", color: .hogar("amber"), cifra: pesosCL(gran),
+                        Heroe(etiqueta: "Total · \(lapso.titulo(desfase, ahora: ahora))", icono: "mdi:cash-multiple", color: .hogar("amber"), cifra: pesosCL(gran),
                               detalle: (auto > 0.5 ? "electricidad, auto" : "electricidad") + (rep.gas > 0.5 ? ", gas" : "") + (rep.agua > 0.5 ? " y agua" : "")) {
                             VStack(alignment: .leading, spacing: 12) {
                                 DonaConsumos(rep: rep, porCat: porCat, auto: auto, abrir: { detalle = $0 }) { id in
@@ -387,12 +392,17 @@ struct ConsumosView: View {
                                     default: if compartidos != nil { vista = "energia" }   // Electricidad → el Depto
                                     }
                                 }
-                                CompararLapso(lapso: lapso, actual: gran, antes: lapso.comparable(datos.luzDe(todos).primera, ahora: ahora) ? fT(a0, a1) : nil,
-                                              antesAnio: lapso.mismoMesAnioAnterior(datos.luzDe(todos).primera, fT, ahora: ahora))
-                                ColumnasLapso(lapso: lapso, color: .hogar("amber"), f: fT)
+                                CompararLapso(lapso: lapso, actual: gran, antes: lapso.comparable(datos.luzDe(todos).primera, ahora: ahora, desfase: desfase) ? fT(a0, a1) : nil,
+                                              antesAnio: lapso.mismoMesAnioAnterior(datos.luzDe(todos).primera, fT, ahora: ahora, desfase: desfase), desfase: desfase)
+                                ColumnasLapso(lapso: lapso, color: .hogar("amber"), f: fT, desfase: desfase)
                                 HStack(spacing: 8) {
-                                    mini(lapso.porColumna, pesosCL(gran / lapso.transcurridas(ahora, desde: datos.luzDe(todos).primera)))
-                                    mini(etiquetaProyeccion(lapso, proy), pesosCL(proy.valor))
+                                    mini(lapso.porColumna, pesosCL(gran / lapso.transcurridas(ahora, desde: datos.luzDe(todos).primera, desfase: desfase)))
+                                    if let proy {
+                                        mini(etiquetaProyeccion(lapso, proy), pesosCL(proy.valor))
+                                    } else {
+                                        let pctMed = gran > 0 ? (rep.medido + auto) / gran * 100 : 100
+                                        mini("Medido", "\(Fmt.num(pctMed, 0)) %")
+                                    }
                                 }
                                 NotaInfo(texto: "Total = electricidad del medidor del depto (por la tarifa de cada hora) + la carga del auto + gas + agua. «Sin medir» es la electricidad que el medidor ve y ningún equipo registra. Gas estimado por su encendido, en \(datos.unidadGas); agua de las duchas por sus minutos y la boleta. Cierre del día: cada hora que falta como esa hora en los últimos 7 días. Fin de mes: al ritmo de los últimos 7 días. Fin de año: los meses que faltan como el año pasado; sin ese historial, al ritmo de los últimos 30 días (≈).")
                                     .font(.caption2).foregroundStyle(.secondary)
@@ -406,14 +416,14 @@ struct ConsumosView: View {
                         }
                         ForEach(ordenadas) { cat in
                             Button { detalle = cat } label: {
-                                fila(cat, clp: valorCat(cat), total: gran, serie: serieDe(datos.clpDe(cat.equipos.filter(\.conSensor))), lapso: lapso)
+                                fila(cat, clp: valorCat(cat), total: gran, serie: serieDe(datos.clpDe(cat.equipos.filter(\.conSensor))), lapso: lapso, desfase: desfase)
                             }.buttonStyle(.tocable)
                         }
                         if auto > 0.5 {
                             // el auto, como un rubro más (1.2.3): abre la pestaña Wallbox
                             Button { if compartidos != nil { vista = "energia-plus-wallbox" } } label: {
                                 FilaDato(icono: "mdi:car-electric", color: Idioma.auto, titulo: "Auto",
-                                         sub: "\(pesosCL(auto / lapso.transcurridas(ahora)))\(lapso.sufijo) · Wallbox", valor: pesosCL(auto),
+                                         sub: "\(pesosCL(auto / lapso.transcurridas(ahora, desfase: desfase)))\(lapso.sufijo) · Wallbox", valor: pesosCL(auto),
                                          nota: "\(Idioma.pct(auto, gran)) del total", fraccion: auto / max(gran, 1),
                                          serie: serieDe(datos.autoClp),
                                          flecha: compartidos != nil)
@@ -492,13 +502,13 @@ struct ConsumosView: View {
 
     /// Fila de un rubro (2026-11-22, aprobada por el dueño): cuánto pesa en el total del mes (barra y %), su gasto día a día
     /// (30 días, en su color) y lo que cuesta por día. Las proyecciones viven en su detalle.
-    private func fila(_ cat: Manifiesto.Consumos.Cat, clp: Double, total totalMes: Double, serie: [Double], lapso: Lapso) -> some View {
+    private func fila(_ cat: Manifiesto.Consumos.Cat, clp: Double, total totalMes: Double, serie: [Double], lapso: Lapso, desfase: Int) -> some View {
         let color = Color.hogar(cat.color)
         let sin = cat.equipos.filter { !$0.conSensor }
         let medidos = cat.equipos.filter(\.conSensor)
         let w = ahoraW(cat)
         let parte = totalMes > 0 ? clp / totalMes : 0
-        let dia = lapso.transcurridas()
+        let dia = lapso.transcurridas(desfase: desfase)
         return Tarjeta(padding: 14) {
             VStack(alignment: .leading, spacing: 9) {
                 HStack(spacing: 10) {
