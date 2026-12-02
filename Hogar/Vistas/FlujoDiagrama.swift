@@ -1,0 +1,350 @@
+import SwiftUI
+
+// MARK: Flujo de la energía 1.26.0 (2026-12-02, pedido del dueño)
+// «En flujo deja todos iguales en tamaño, auto debe tener su carga y animar si está cargando; ordena los círculos (se corta el texto
+// de Apex) para que quede profesional; repliquemos esta estructura en Terralta: empalme (red), Depto, Bodega/cargador» + U1: tarjeta
+// «Ahora» arriba del Depto en los dos sitios. Propuestas: artifact «Flujo y luces · propuestas».
+
+/// Diagrama de flujo genérico en un lienzo de 340 × alto: nodos redondos iguales (radio 28) con ícono de línea o foto, anillo
+/// opcional (carga), nombre y cifra en dos líneas al lado que no cruza ninguna línea, y tramos curvos con cometas que corren en el
+/// sentido de la energía (más rápido con más W). Lo inactivo, punteado tenue.
+struct DiagramaFlujo: View {
+    enum Lado { case arriba, abajo, izquierda }
+    struct Nodo: Identifiable {
+        let id: String
+        let x, y: CGFloat
+        var icono: [[CGPoint]]? = nil
+        var foto: UIImage? = nil
+        let on: Bool
+        let color: Color
+        var anillo: (Double, Color)? = nil
+        let nombre: String
+        var cifra: String? = nil
+        var lado: Lado = .abajo
+    }
+    struct Tramo { let c: Curva; let on: Bool; let w: Double; let color: Color }
+
+    let nodos: [Nodo]
+    let tramos: [Tramo]
+    var alto: CGFloat = 340
+    /// margen sobre la fila de arriba: las etiquetas de los nodos superiores no tocan el título de la tarjeta
+    var arriba: CGFloat = 20
+
+    var body: some View {
+        GeometryReader { g in
+            let k = g.size.width / 340
+            ZStack(alignment: .topLeading) {
+                TimelineView(.animation(minimumInterval: Rendimiento.cuadro)) { tl in
+                    Canvas { ctx, _ in
+                        ctx.translateBy(x: 0, y: arriba * k)
+                        let s = tl.date.timeIntervalSinceReferenceDate
+                        for x in tramos where !x.on {
+                            ctx.stroke(x.c.camino(k), with: .color(Color.secondary.opacity(0.28)), style: StrokeStyle(lineWidth: 1.5, lineCap: .round, dash: [2, 5]))
+                        }
+                        for x in tramos where x.on {
+                            let c = x.c.camino(k)
+                            ctx.stroke(c, with: .color(x.color.opacity(0.16)), style: StrokeStyle(lineWidth: 9 * k, lineCap: .round))
+                            ctx.stroke(c, with: .color(x.color.opacity(0.55)), style: StrokeStyle(lineWidth: 1.8 * k, lineCap: .round))
+                            let L = x.c.largo, v = 28 + 40 * min(1, log10(max(x.w, 10)) / 4)
+                            let n = max(2, Int((L / 45).rounded()))
+                            for i in 0..<n {
+                                let base = (CGFloat(s * v) + CGFloat(i) / CGFloat(n) * L).truncatingRemainder(dividingBy: L)
+                                for cola in 0..<5 {
+                                    let q = x.c.punto(base - CGFloat(cola) * 4)
+                                    let r = (2.6 - CGFloat(cola) * 0.4) * k
+                                    ctx.fill(Path(ellipseIn: CGRect(x: q.x * k - r, y: q.y * k - r, width: 2 * r, height: 2 * r)),
+                                             with: .color(x.color.opacity(cola == 0 ? 1 : 0.55 * (1 - Double(cola) * 0.2))))
+                                }
+                            }
+                        }
+                    }
+                }
+                ForEach(nodos) { n in
+                    circulo(n, k).position(x: n.x * k, y: (n.y + arriba) * k)
+                    etiqueta(n, k)
+                }
+            }
+        }
+        .aspectRatio(340 / (alto + arriba), contentMode: .fit)
+    }
+
+    private func circulo(_ n: Nodo, _ k: CGFloat) -> some View {
+        ZStack {
+            if n.on && n.anillo == nil { Circle().stroke(n.color.opacity(0.14), lineWidth: 6 * k).frame(width: 66 * k, height: 66 * k) }
+            Circle().fill(Color(red: 0.08, green: 0.08, blue: 0.09)).frame(width: 56 * k, height: 56 * k)
+            Circle().strokeBorder(n.on ? n.color.opacity(0.9) : Color.secondary.opacity(0.35), lineWidth: (n.on ? 1.6 : 1) * k)
+                .frame(width: 56 * k, height: 56 * k)
+            if let f = n.foto {
+                Image(uiImage: f).resizable().scaledToFit().frame(width: 48 * k, height: 48 * k).clipShape(Circle())
+            } else if let ic = n.icono {
+                IconoLinea(trazos: ic).stroke(n.on ? (n.color == .primary ? Color.primary : n.color) : Color.secondary,
+                                              style: StrokeStyle(lineWidth: 1.7 * k, lineCap: .round, lineJoin: .round))
+                    .frame(width: 24 * k, height: 24 * k)
+            }
+            if let (v, c) = n.anillo {
+                Circle().stroke(Color.secondary.opacity(0.25), lineWidth: 3 * k).frame(width: 66 * k, height: 66 * k)
+                Circle().trim(from: 0, to: CGFloat(min(1, max(0, v / 100))))
+                    .stroke(c, style: StrokeStyle(lineWidth: 3 * k, lineCap: .round)).rotationEffect(.degrees(-90))
+                    .frame(width: 66 * k, height: 66 * k)
+            }
+        }
+    }
+
+    @ViewBuilder private func etiqueta(_ n: Nodo, _ k: CGFloat) -> some View {
+        let t = VStack(alignment: n.lado == .izquierda ? .trailing : .center, spacing: 1) {
+            Text(n.nombre).font(.caption2).foregroundStyle(.secondary)
+            if let c = n.cifra { Text(c).font(.caption.weight(.semibold)).monospacedDigit().foregroundStyle(n.on ? .primary : .secondary) }
+        }
+        .lineLimit(1).fixedSize()
+        switch n.lado {
+        case .arriba: t.position(x: n.x * k, y: (n.y + arriba - 52) * k)
+        case .abajo: t.position(x: n.x * k, y: (n.y + arriba + 54) * k)
+        case .izquierda: t.frame(width: 140 * k, alignment: .trailing).position(x: (n.x - 40 - 70) * k, y: (n.y + arriba) * k)
+        }
+    }
+}
+
+/// curva muestreada (los cometas van por distancia, no por parámetro)
+struct Curva {
+    let pts: [CGPoint]; let acum: [CGFloat]
+    init(_ a: CGPoint, _ c1: CGPoint, _ c2: CGPoint, _ b: CGPoint) {
+        var p: [CGPoint] = []
+        for i in 0...48 {
+            let t = CGFloat(i) / 48, u = 1 - t
+            p.append(CGPoint(x: u*u*u*a.x + 3*u*u*t*c1.x + 3*u*t*t*c2.x + t*t*t*b.x, y: u*u*u*a.y + 3*u*u*t*c1.y + 3*u*t*t*c2.y + t*t*t*b.y))
+        }
+        pts = p
+        var ac: [CGFloat] = [0]
+        for i in 1..<p.count { ac.append(ac[i - 1] + hypot(p[i].x - p[i - 1].x, p[i].y - p[i - 1].y)) }
+        acum = ac
+    }
+    /// recta
+    init(_ a: CGPoint, _ b: CGPoint) {
+        self.init(a, CGPoint(x: a.x + (b.x - a.x) / 3, y: a.y + (b.y - a.y) / 3), CGPoint(x: a.x + 2 * (b.x - a.x) / 3, y: a.y + 2 * (b.y - a.y) / 3), b)
+    }
+    var largo: CGFloat { acum.last ?? 0 }
+    func punto(_ d: CGFloat) -> CGPoint {
+        let d = min(max(d, 0), largo)
+        var i = 1
+        while i < acum.count - 1 && acum[i] < d { i += 1 }
+        let f = (d - acum[i - 1]) / max(acum[i] - acum[i - 1], 0.001)
+        return CGPoint(x: pts[i - 1].x + (pts[i].x - pts[i - 1].x) * f, y: pts[i - 1].y + (pts[i].y - pts[i - 1].y) * f)
+    }
+    func camino(_ k: CGFloat) -> Path {
+        var c = Path(); c.move(to: CGPoint(x: pts[0].x * k, y: pts[0].y * k))
+        for q in pts.dropFirst() { c.addLine(to: CGPoint(x: q.x * k, y: q.y * k)) }
+        return c
+    }
+}
+
+private func P(_ x: CGFloat, _ y: CGFloat) -> CGPoint { CGPoint(x: x, y: y) }
+
+enum FotoQ6Flujo {
+    @MainActor static let q6: UIImage? = Bundle.main.url(forResource: "q6-recorte", withExtension: "png")
+        .flatMap { try? Data(contentsOf: $0) }.flatMap { UIImage(data: $0) }
+}
+
+extension Casa {
+    /// el auto eléctrico del sitio (carga %, para el anillo del flujo)
+    var autoElectrico: Manifiesto.Auto? { manifiesto?.autos?.first { $0.tipo != "gasolina" } }
+}
+
+// MARK: Marbella
+
+/// Marbella: Red arriba al centro · Generador y Apex a la derecha · Auto a la izquierda · Casa abajo (sin cruces, textos libres)
+struct FlujoRespaldo: View {
+    @Environment(Casa.self) private var casa
+    let l: LecturaRespaldo
+    var autoW: Double = 0
+    static let ambar = Color(red: 1, green: 0.773, blue: 0.239)
+
+    var body: some View {
+        let red = l.estado == .red, gen = l.estado == .generador
+        let bat = EstadoRespaldo.red.color, genC = EstadoRespaldo.generador.color
+        let carga = red && autoW > 50
+        let soc = casa.e(casa.autoElectrico?.carga)?.numero
+        let casaW = l.casa ?? l.salida
+        let a = Self.ambar
+        DiagramaFlujo(nodos: [
+            .init(id: "red", x: 170, y: 52, icono: IconoLinea.torre, on: red, color: a, nombre: "Red",
+                  cifra: red ? Fmt.watts(casaW + (l.entrada > 20 ? l.entrada : 0) + (carga ? autoW : 0)) : "sin red", lado: .arriba),
+            .init(id: "gen", x: 284, y: 52, icono: IconoLinea.generador, on: gen, color: genC, nombre: "Generador",
+                  cifra: gen ? Fmt.watts(l.entrada) : "apagado", lado: .arriba),
+            .init(id: "apex", x: 284, y: 172, icono: IconoLinea.bateria, on: !red || l.entrada > 20, color: bat, anillo: (l.soc, bat),
+                  nombre: "Apex \(Fmt.num(l.soc)) %", cifra: red ? (l.entrada > 20 ? "carga \(Fmt.watts(l.entrada))" : "en espera") : "entrega \(Fmt.watts(l.salida))"),
+            .init(id: "auto", x: 56, y: 172, foto: FotoQ6Flujo.q6, on: carga, color: Idioma.auto, anillo: soc.map { ($0, Idioma.auto) },
+                  nombre: soc.map { "Q6 \(Fmt.num($0)) %" } ?? "Auto", cifra: carga ? "carga \(Fmt.watts(autoW))" : nil),
+            .init(id: "casa", x: 170, y: 282, icono: IconoLinea.casa, on: true, color: red ? a : bat, nombre: "Casa", cifra: Fmt.watts(casaW)),
+        ], tramos: [
+            .init(c: Curva(P(170, 85), P(170, 249)), on: red, w: casaW, color: a),
+            .init(c: Curva(P(150, 78), P(118, 100), P(86, 124), P(74, 145)), on: carga, w: autoW, color: Idioma.auto),
+            .init(c: Curva(P(190, 78), P(222, 100), P(254, 124), P(266, 145)), on: red && l.entrada > 20, w: l.entrada, color: a),
+            .init(c: Curva(P(284, 86), P(284, 138)), on: gen, w: l.entrada, color: genC),
+            .init(c: Curva(P(250, 176), P(220, 186), P(200, 226), P(190, 255)), on: !red, w: l.salida, color: bat),
+        ])
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(red ? "La casa se alimenta de la red" : gen ? "El generador carga el Apex y el Apex alimenta la casa" : "Corte de luz: la casa se alimenta del Apex")
+    }
+}
+
+// MARK: Terralta
+
+/// Terralta: Empalme arriba (anillo = A usados de la capacidad) · Depto abajo a la izquierda · Bodega a la derecha con el cargador
+/// y el auto debajo (textos a la izquierda: la línea Bodega → Auto no los cruza).
+struct FlujoTerralta: View {
+    @Environment(Casa.self) private var casa
+    var body: some View {
+        if let e2 = casa.manifiesto?.energia2 {
+            let num: (String?) -> Double = { casa.e($0)?.numero ?? 0 }
+            let rama: (String) -> Double = { n in num(e2.ramas.first { $0.n == n }?.p) }
+            let emp = num(e2.empalme), amp = num(e2.corriente), cap = e2.capacidad_a ?? 63
+            let depto = rama("Depto"), auto = rama("Auto"), bodega = rama("Bodega") + auto
+            let soc = casa.e(casa.autoElectrico?.carga)?.numero
+            let a = FlujoRespaldo.ambar, carga = auto > 50
+            DiagramaFlujo(nodos: [
+                .init(id: "emp", x: 170, y: 52, icono: IconoLinea.torre, on: true, color: a, anillo: (amp / cap * 100, amp > cap * 0.8 ? EstadoRespaldo.generador.color : a),
+                      nombre: "Empalme · \(Fmt.num(amp)) A de \(Fmt.num(cap))", cifra: Fmt.watts(emp), lado: .arriba),
+                .init(id: "depto", x: 70, y: 190, icono: IconoLinea.edificio, on: depto > 20, color: a, nombre: "Depto", cifra: Fmt.watts(depto)),
+                .init(id: "bodega", x: 270, y: 172, icono: IconoLinea.bodega, on: bodega > 20, color: a, nombre: "Bodega", cifra: Fmt.watts(bodega), lado: .izquierda),
+                .init(id: "auto", x: 270, y: 290, foto: FotoQ6Flujo.q6, on: carga, color: Idioma.auto, anillo: soc.map { ($0, Idioma.auto) },
+                      nombre: soc.map { "Q6 \(Fmt.num($0)) %" } ?? "Auto", cifra: carga ? "carga \(Fmt.watts(auto))" : "sin cargar", lado: .izquierda),
+            ], tramos: [
+                .init(c: Curva(P(150, 78), P(118, 104), P(90, 132), P(80, 158)), on: depto > 20, w: depto, color: a),
+                .init(c: Curva(P(190, 78), P(222, 100), P(250, 124), P(258, 141)), on: bodega > 20, w: bodega, color: a),
+                .init(c: Curva(P(270, 206), P(270, 256)), on: carga, w: auto, color: Idioma.auto),
+            ])
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel("Empalme \(Fmt.watts(emp)): depto \(Fmt.watts(depto)), bodega \(Fmt.watts(bodega))" + (carga ? ", el auto cargando" : ""))
+        }
+    }
+}
+
+/// Pantalla Flujo (Terralta; en Marbella el flujo vive en Respaldo)
+struct FlujoPantalla: View {
+    var body: some View {
+        ScrollView {
+            Tarjeta(padding: 14) {
+                VStack(alignment: .leading, spacing: 6) {
+                    Text("Ruta de la energía").font(.subheadline.weight(.semibold))
+                    FlujoTerralta()
+                }
+            }
+            .padding(16)
+        }
+        .background(Color(uiColor: .systemGroupedBackground))
+        .navigationTitle("Flujo")
+    }
+}
+
+// MARK: tarjeta «Ahora» (U1)
+
+/// Arriba del Depto en los dos sitios: el flujo en una línea con la fuente al centro. Marbella: Auto ← Red → Casa ← Apex, abre
+/// Respaldo; Terralta: Depto ← Empalme → Bodega → Auto, abre Flujo. En un corte (Marbella) va teñida de ámbar.
+struct AhoraTarjeta: View {
+    @Environment(Casa.self) private var casa
+    struct Mini { let icono: [[CGPoint]]?; let foto: UIImage?; let nombre: String; let on: Bool; let color: Color }
+    struct Seg { let a, b: Int; let on: Bool; let w: Double; let color: Color }
+
+    var body: some View {
+        if let r = casa.manifiesto?.respaldo {
+            marbella(r)
+        } else if let e2 = casa.manifiesto?.energia2 {
+            terralta(e2)
+        }
+    }
+
+    private func marbella(_ r: Manifiesto.Respaldo) -> some View {
+        let l = casa.lecturaRespaldo(r, previa: .red)
+        let red = l.estado == .red, a = FlujoRespaldo.ambar, bat = EstadoRespaldo.red.color
+        let autoW = r.auto_p.flatMap { casa.e($0)?.numero } ?? 0
+        let c = l.estado.color
+        return tarjeta(titulo: "Ahora", pildora: (l.previa ? "Vista previa" : red ? "Con red" : l.estado == .bateria ? "En batería" : "Generador", l.previa ? .secondary : c),
+                       detalle: "Apex \(Fmt.num(l.soc)) % · " + (red ? "~\(Fmt.num(l.horas(r, carga: 145))) h si se corta" : "~\(Fmt.num(l.horas(r, carga: l.salida))) h de batería"),
+                       corte: !red && !l.previa, color: c,
+                       nodos: [Mini(icono: nil, foto: FotoQ6Flujo.q6, nombre: "Auto", on: red && autoW > 50, color: Idioma.auto),
+                               Mini(icono: IconoLinea.torre, foto: nil, nombre: "Red", on: red, color: a),
+                               Mini(icono: IconoLinea.casa, foto: nil, nombre: "Casa", on: true, color: red ? a : bat),
+                               Mini(icono: IconoLinea.bateria, foto: nil, nombre: "Apex", on: !red || l.entrada > 20, color: bat)],
+                       segs: [Seg(a: 1, b: 0, on: red && autoW > 50, w: autoW, color: Idioma.auto),
+                              Seg(a: 1, b: 2, on: red, w: l.casa ?? l.salida, color: a),
+                              Seg(a: 3, b: 2, on: !red, w: l.salida, color: bat)])
+    }
+
+    private func terralta(_ e2: Manifiesto.Energia2) -> some View {
+        let num: (String?) -> Double = { casa.e($0)?.numero ?? 0 }
+        let rama: (String) -> Double = { n in num(e2.ramas.first { $0.n == n }?.p) }
+        let emp = num(e2.empalme), amp = num(e2.corriente), cap = e2.capacidad_a ?? 63
+        let depto = rama("Depto"), auto = rama("Auto"), bodega = rama("Bodega") + auto, a = FlujoRespaldo.ambar
+        return tarjeta(titulo: "Ahora", pildora: nil, detalle: "\(Fmt.watts(emp)) · \(Fmt.num(amp)) A de \(Fmt.num(cap))", corte: false, color: a,
+                       nodos: [Mini(icono: IconoLinea.edificio, foto: nil, nombre: "Depto", on: depto > 20, color: a),
+                               Mini(icono: IconoLinea.torre, foto: nil, nombre: "Empalme", on: true, color: a),
+                               Mini(icono: IconoLinea.bodega, foto: nil, nombre: "Bodega", on: bodega > 20, color: a),
+                               Mini(icono: nil, foto: FotoQ6Flujo.q6, nombre: "Auto", on: auto > 50, color: Idioma.auto)],
+                       segs: [Seg(a: 1, b: 0, on: depto > 20, w: depto, color: a), Seg(a: 1, b: 2, on: bodega > 20, w: bodega, color: a),
+                              Seg(a: 2, b: 3, on: auto > 50, w: auto, color: Idioma.auto)])
+    }
+
+    private func tarjeta(titulo: String, pildora: (String, Color)?, detalle: String, corte: Bool, color: Color, nodos: [Mini], segs: [Seg]) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 8) {
+                Text(titulo).font(.subheadline.weight(.semibold))
+                if let (t, c) = pildora { Pildora(texto: t, color: c).fixedSize() }
+                Spacer(minLength: 4)
+                Text(detalle).font(.caption).foregroundStyle(.secondary).monospacedDigit().lineLimit(1).minimumScaleFactor(0.8)
+                Image(systemName: "chevron.right").font(.caption.weight(.semibold)).foregroundStyle(.tertiary)
+            }
+            MiniFlujo(nodos: nodos, segs: segs)
+        }
+        .padding(14)
+        .background(corte ? color.opacity(0.14) : Color(uiColor: .secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 20, style: .continuous).strokeBorder(corte ? color.opacity(0.6) : .clear, lineWidth: 1.2))
+        .contentShape(Rectangle())
+    }
+
+    struct MiniFlujo: View {
+        let nodos: [Mini]; let segs: [Seg]
+        var body: some View {
+            GeometryReader { g in
+                let w = g.size.width, n = CGFloat(nodos.count)
+                let x = { (i: Int) in w * (CGFloat(i) + 0.5) / n }
+                let y: CGFloat = 17, r: CGFloat = 15
+                ZStack(alignment: .topLeading) {
+                    TimelineView(.animation(minimumInterval: Rendimiento.cuadro)) { tl in
+                        Canvas { ctx, _ in
+                            let s = tl.date.timeIntervalSinceReferenceDate
+                            for sg in segs {
+                                let dir: CGFloat = sg.b > sg.a ? 1 : -1
+                                let x0 = x(sg.a) + dir * (r + 3), x1 = x(sg.b) - dir * (r + 3)
+                                var p = Path(); p.move(to: CGPoint(x: x0, y: y)); p.addLine(to: CGPoint(x: x1, y: y))
+                                if !sg.on { ctx.stroke(p, with: .color(.secondary.opacity(0.28)), style: StrokeStyle(lineWidth: 1.2, lineCap: .round, dash: [2, 4])); continue }
+                                ctx.stroke(p, with: .color(sg.color.opacity(0.18)), style: StrokeStyle(lineWidth: 6, lineCap: .round))
+                                let L = abs(x1 - x0), v = 22 + 30 * min(1, log10(max(sg.w, 10)) / 4)
+                                for i in 0..<2 {
+                                    let f = (CGFloat(s * v) + CGFloat(i) * L / 2).truncatingRemainder(dividingBy: L)
+                                    ctx.fill(Path(ellipseIn: CGRect(x: x0 + dir * f - 2.3, y: y - 2.3, width: 4.6, height: 4.6)), with: .color(sg.color))
+                                }
+                            }
+                        }
+                    }
+                    ForEach(Array(nodos.enumerated()), id: \.offset) { i, m in
+                        VStack(spacing: 3) {
+                            ZStack {
+                                Circle().fill(Color(red: 0.08, green: 0.08, blue: 0.09))
+                                Circle().strokeBorder(m.on ? m.color.opacity(0.9) : Color.secondary.opacity(0.35), lineWidth: 1.2)
+                                if let f = m.foto { Image(uiImage: f).resizable().scaledToFit().frame(width: 26, height: 26).clipShape(Circle()) }
+                                else if let ic = m.icono {
+                                    IconoLinea(trazos: ic).stroke(m.on ? m.color : .secondary, style: StrokeStyle(lineWidth: 1.5, lineCap: .round, lineJoin: .round))
+                                        .frame(width: 16, height: 16)
+                                }
+                            }
+                            .frame(width: 2 * r, height: 2 * r)
+                            Text(m.nombre).font(.caption2).foregroundStyle(.secondary).lineLimit(1).fixedSize()
+                        }
+                        .position(x: x(i), y: y + 9)
+                    }
+                }
+            }
+            .frame(height: 52)
+        }
+    }
+}

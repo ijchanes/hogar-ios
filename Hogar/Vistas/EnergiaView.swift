@@ -322,7 +322,10 @@ struct EnergiaTab: View {
     /// los datos de Consumos, una carga para las cinco pestañas (1.2.0)
     @State private var datos = ConsumosDatos()
     /// DEBUG (capturas/QA): HOGAR_DET=respaldo:<flujo|uso|equipo> abre la pantalla del respaldo
-    @State private var abrirRespaldo = (ProcessInfo.processInfo.environment["HOGAR_DET"] ?? "").hasPrefix("respaldo")
+    @State private var abrirRespaldo = ["respaldo", "flujo"].contains { (ProcessInfo.processInfo.environment["HOGAR_DET"] ?? "").hasPrefix($0) }
+    @ViewBuilder private var pantallaAhora: some View {
+        if casa.manifiesto?.respaldo != nil { RespaldoPantalla() } else { FlujoPantalla() }
+    }
 
     var body: some View {
         // 1.8.1 (pedido del dueño: «por orden natural Depto, Wallbox, Total, Consumos»), Infra al final
@@ -366,8 +369,9 @@ struct EnergiaTab: View {
                         case "energia-plus-infra": InfraVista(datos: datos)
                         default:
                             // 1.25.0: el respaldo (Marbella) entra por aquí: tarjeta viva → pantalla Respaldo (Flujo · Uso · Equipo)
-                            if casa.manifiesto?.respaldo != nil {
-                                NavigationLink { RespaldoPantalla() } label: { RespaldoTarjeta() }.buttonStyle(.tocable)
+                            // 1.26.0 (U1): «Ahora» en los dos sitios (Marbella → Respaldo; Terralta → Flujo)
+                            if casa.manifiesto?.respaldo != nil || casa.manifiesto?.energia2 != nil {
+                                NavigationLink { pantallaAhora } label: { AhoraTarjeta() }.buttonStyle(.tocable)
                             }
                             DeptoVista(datos: datos)
                         }
@@ -382,7 +386,7 @@ struct EnergiaTab: View {
                     if let c = casa.manifiesto?.consumos { datos.cargado = false; await datos.cargar(casa, c) }
                 }
                 .navigationTitle("Energía")
-                .navigationDestination(isPresented: $abrirRespaldo) { RespaldoPantalla() }
+                .navigationDestination(isPresented: $abrirRespaldo) { pantallaAhora }
                 .task(id: "\(casa.sitio)|\(casa.fase == .conectada)") {
                     guard casa.fase == .conectada, let c = casa.manifiesto?.consumos,
                           !datos.cargado || datos.sitio != "\(casa.sitio)" else { return }

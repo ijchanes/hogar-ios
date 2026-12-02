@@ -148,6 +148,13 @@ struct Manifiesto: Decodable {
     let auto: Auto?
     /// 2026-11-13 (app ≥ 0.36): todos los autos del sitio (Audi Q6, Ford Edge ST), cada uno con `id` y `vin`; `auto` queda para las apps viejas
     let autos: [Auto]?
+    /// 1.26.0: Consumos › Iluminación por habitación (ha_automations/luces_uso.py): energía (Powercalc) y horas encendida por luz
+    let luces_uso: [PiezaLuces]?
+    struct PiezaLuces: Decodable, Hashable, Identifiable {
+        let id, n: String
+        let luces: [Luz]
+        struct Luz: Decodable, Hashable { let n, e: String; let luz, h: String? }
+    }
 
     struct Auto: Decodable {
         let nombre: String

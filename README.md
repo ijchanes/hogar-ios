@@ -28,6 +28,13 @@ de verdad, no un envoltorio web). Distribución: Apple Developer Program → ins
   y sus controles por dominio; las fichas con `hogar_detalle` abren sus pestañas del web
 - Inicio nativo: saludo, fecha, familia (foto, en casa o fuera y desde cuándo), clima con pronóstico de 5 días
 
+## v1.26.0 (2026-12-02) — Flujo en los dos sitios, «Ahora» y uso de luces
+- Tarjeta **«Ahora»** arriba del Depto en los dos sitios (U1): flujo en una línea con la fuente al centro; Marbella abre Respaldo,
+  Terralta abre **Flujo** (empalme con anillo de A usados, Depto, Bodega y el auto con su carga, animado al cargar).
+- Flujo de Marbella reordenado: nodos iguales, textos en dos líneas que ninguna línea cruza, el Q6 con anillo de carga.
+- Consumos › **Iluminación**: uso de luces por habitación (Día · Mes · Año): costo, kWh y horas de luz, columnas apiladas, detalle
+  por luz. Horas desde el 2-dic-2026 (`ha_automations/luces_uso.py`); mientras no acumulan, gráfico en kWh.
+
 ## v1.25.1 (2026-12-02) — Flujo sin la foto del Apex
 - El Apex en el flujo es un nodo redondo como los demás (ícono de batería + anillo de carga); la foto queda en Equipo.
 
