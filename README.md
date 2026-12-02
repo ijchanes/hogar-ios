@@ -28,6 +28,9 @@ de verdad, no un envoltorio web). Distribución: Apple Developer Program → ins
   y sus controles por dominio; las fichas con `hogar_detalle` abren sus pestañas del web
 - Inicio nativo: saludo, fecha, familia (foto, en casa o fuera y desde cuándo), clima con pronóstico de 5 días
 
+## v1.24.3 (2026-12-02) — Texto del programa de carga del iPad
+- La hoja del iPad de la pared describe el programa real de HA (banda 45–60 %, sin Punta, calibración mensual).
+
 ## v1.24.2 · build 2612021610 (2026-12-02) — Respaldo con foto y ruta animada, iPad de la pared
 - Nota: el commit 876227b («1.22.0») incluye también los cambios 1.24.0–1.24.2 de Antigravity que estaban sin commitear (navegador
   de periodos de Energía, Consumos, pared, Casa); la versión real es 1.24.2 y este build sumó lo de abajo.
