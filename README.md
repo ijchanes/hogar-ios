@@ -28,6 +28,13 @@ de verdad, no un envoltorio web). Distribución: Apple Developer Program → ins
   y sus controles por dominio; las fichas con `hogar_detalle` abren sus pestañas del web
 - Inicio nativo: saludo, fecha, familia (foto, en casa o fuera y desde cuándo), clima con pronóstico de 5 días
 
+## v1.24.5 (2026-12-02) — Flujo en su pestaña, ícono Anillo
+- Energía › **Flujo** (Marbella): ruta de la energía estilo Homey (propuesta A elegida): nodos con foto del Apex + B500K (anillo de
+  carga) y del Q6, íconos de línea propios, tubos curvos y cometas en el sentido de la energía. Sale de Respaldo y del Depto.
+- Ícono nuevo de la app: **Anillo** (propuesta 4; fuente en `diseno/icono-anillo.svg`).
+- 1.24.4: humedad del Inicio en rojo si el deshumidificador falla; sección del VIARIS en vista previa (Auto › Cargador).
+- QA: `mac.sh qa-rapido` (pantallas del cambio, dos sitios, ~2–3 min) y `publicar [rapido|completo]`.
+
 ## v1.24.3 (2026-12-02) — Texto del programa de carga del iPad
 - La hoja del iPad de la pared describe el programa real de HA (banda 45–60 %, sin Punta, calibración mensual).
 

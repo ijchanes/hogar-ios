@@ -107,9 +107,7 @@ struct RespaldoVista: View {
                 let tope = r.limite.flatMap { casa.e($0)?.numero } ?? 80
                 let maxima = r.carga_max.flatMap { casa.e($0)?.estado } == "on"
                 EquipoRespaldo(r: r, l: l, tope: tope, maxima: maxima)
-                Tarjeta(padding: 10) {
-                    RutaEnergia(l: l, autoW: r.auto_p.flatMap { casa.e($0)?.numero } ?? 0)
-                }
+                // 1.24.5: el flujo de la energía vive en su propia pestaña (Energía › Flujo), pedido del dueño
                 switch l.estado {
                 case .red: ConRed(r: r, l: l)
                 case .bateria: EnBateria(r: r, l: l)
@@ -516,6 +514,39 @@ struct RespaldoPildora: View {
                                                         : "Generador · \(Fmt.num(l.soc)) %",
                             color: l.estado.color, icono: l.estado.sf, activo: true)
                 }.buttonStyle(.tocable)
+            }
+        }
+    }
+}
+
+/// Energía › Flujo (1.24.5, pedido del dueño: «separa el diagrama de flujo de energía de respaldo, que vivan en tabs separados»):
+/// por dónde se alimenta el departamento ahora (red, Apex, generador, auto). Mientras el Apex no esté, en vista previa.
+struct FlujoVista: View {
+    @Environment(Casa.self) private var casa
+    @State private var previa: EstadoRespaldo = {
+        switch ProcessInfo.processInfo.environment["HOGAR_RESPALDO"] { case "bateria": .bateria; case "generador": .generador; default: .red }
+    }()
+    var body: some View {
+        if let r = casa.manifiesto?.respaldo {
+            let l = casa.lecturaRespaldo(r, previa: previa)
+            VStack(alignment: .leading, spacing: 12) {
+                if l.previa {
+                    VStack(alignment: .leading, spacing: 8) {
+                        Pildora(texto: "Vista previa · el Apex aún no está conectado", color: .secondary)
+                        SelectorVidrio(opciones: EstadoRespaldo.allCases.map { ($0, $0 == .red ? "Con red" : $0 == .bateria ? "Corte" : "Generador") },
+                                       seleccion: $previa, compacto: true)
+                    }
+                }
+                Tarjeta(padding: 14) {
+                    VStack(alignment: .leading, spacing: 6) {
+                        HStack {
+                            Text("Ruta de la energía").font(.subheadline.weight(.semibold))
+                            Spacer()
+                            Pildora(texto: l.estado == .red ? "Con red" : l.estado == .bateria ? "En batería" : "Generador", color: l.estado.color)
+                        }
+                        FlujoRespaldo(l: l, autoW: r.auto_p.flatMap { casa.e($0)?.numero } ?? 0)
+                    }
+                }
             }
         }
     }

@@ -85,69 +85,152 @@ struct BarraConTope: View {
     }
 }
 
-// MARK: la ruta (animada)
+// MARK: flujo de la energía (propuesta A elegida por el dueño, 2026-12-02)
 
-/// Por dónde se alimenta la casa ahora, como diagrama unifilar (2026-12-02, rehecho por pedido del dueño: «parece sacado de 4.º
-/// básico, quiero algo profesional; las líneas cruzan los círculos»). Tres columnas: fuentes (Red, Generador) · equipos (ATS,
-/// Apex) · consumos (Auto, Casa). Tramos ortogonales con esquinas redondeadas que nacen y mueren en el borde de cada nodo
-/// (nodos opacos), uniones con punto y ninguna línea cruza otra. El tramo activo va en su color con un trazo que corre en el
-/// sentido de la energía (más rápido con más W); el resto, una guía gris tenue.
-struct RutaEnergia: View {
+/// Por dónde se alimenta el departamento ahora, al estilo del flujo de energía de Homey: nodos redondos (foto del Apex + B500K con
+/// su anillo de carga y del Q6; íconos de línea propios para la red, el generador y la casa), tubos curvos que no se cruzan y
+/// cometas que corren en el sentido de la energía (más rápido con más W). Lo inactivo queda como guía punteada tenue.
+/// Diseñado en un lienzo de 340 × 330 que se escala al ancho. Vive en su pestaña «Flujo» de Energía (aparte de Respaldo).
+struct FlujoRespaldo: View {
     let l: LecturaRespaldo
     var autoW: Double = 0
-    var compacta = false
 
-    private struct Tramo { let pts: [CGPoint]; let w: Double; let color: Color; let activo: Bool }
+    static let ambar = Color(red: 1, green: 0.773, blue: 0.239)
+    private var bat: Color { EstadoRespaldo.red.color }
+    private var gen: Color { EstadoRespaldo.generador.color }
+
+    @MainActor private static let fotoApex = Bundle.main.url(forResource: "respaldo-recorte", withExtension: "png")
+        .flatMap { try? Data(contentsOf: $0) }.flatMap { UIImage(data: $0) }
+    @MainActor private static let fotoAuto = Bundle.main.url(forResource: "q6-recorte", withExtension: "png")
+        .flatMap { try? Data(contentsOf: $0) }.flatMap { UIImage(data: $0) }
+
+    /// curva muestreada (para poner los cometas por distancia, no por parámetro)
+    struct Curva {
+        let pts: [CGPoint]; let acum: [CGFloat]
+        init(_ a: CGPoint, _ c1: CGPoint, _ c2: CGPoint, _ b: CGPoint) {
+            var p: [CGPoint] = []
+            for i in 0...48 {
+                let t = CGFloat(i) / 48, u = 1 - t
+                p.append(CGPoint(x: u*u*u*a.x + 3*u*u*t*c1.x + 3*u*t*t*c2.x + t*t*t*b.x,
+                                 y: u*u*u*a.y + 3*u*u*t*c1.y + 3*u*t*t*c2.y + t*t*t*b.y))
+            }
+            pts = p
+            var ac: [CGFloat] = [0]
+            for i in 1..<p.count { ac.append(ac[i - 1] + hypot(p[i].x - p[i - 1].x, p[i].y - p[i - 1].y)) }
+            acum = ac
+        }
+        var largo: CGFloat { acum.last ?? 0 }
+        func punto(_ d: CGFloat) -> CGPoint {
+            let d = min(max(d, 0), largo)
+            var i = 1
+            while i < acum.count - 1 && acum[i] < d { i += 1 }
+            let f = (d - acum[i - 1]) / max(acum[i] - acum[i - 1], 0.001)
+            return CGPoint(x: pts[i - 1].x + (pts[i].x - pts[i - 1].x) * f, y: pts[i - 1].y + (pts[i].y - pts[i - 1].y) * f)
+        }
+        func camino(_ k: CGFloat) -> Path {
+            var c = Path(); c.move(to: pts[0].escala(k)); for q in pts.dropFirst() { c.addLine(to: q.escala(k)) }; return c
+        }
+    }
+    private static func P(_ x: CGFloat, _ y: CGFloat) -> CGPoint { CGPoint(x: x, y: y) }
+    static let redCasa = Curva(P(110, 82), P(112, 150), P(112, 200), P(110, 246))
+    static let redAuto = Curva(P(88, 72), P(68, 92), P(54, 112), P(48, 138))
+    static let redApex = Curva(P(136, 64), P(186, 84), P(222, 112), P(236, 142))
+    static let genApex = Curva(P(262, 82), P(262, 100), P(262, 116), P(262, 134))
+    static let apexCasa = Curva(P(230, 206), P(198, 238), P(170, 260), P(146, 272))
+
+    private struct Tramo { let c: Curva; let on: Bool; let w: Double; let color: Color }
+    private var enRed: Bool { l.estado == .red }
+    private var tramos: [Tramo] {
+        [Tramo(c: Self.redCasa, on: enRed, w: l.casa ?? l.salida, color: Self.ambar),
+         Tramo(c: Self.redAuto, on: enRed && autoW > 50, w: autoW, color: Idioma.auto),
+         Tramo(c: Self.redApex, on: enRed && l.entrada > 20, w: l.entrada, color: Self.ambar),
+         Tramo(c: Self.genApex, on: l.estado == .generador, w: l.entrada, color: gen),
+         Tramo(c: Self.apexCasa, on: !enRed, w: l.salida, color: bat)]
+    }
 
     var body: some View {
-        let ch: CGFloat = compacta ? 36 : 40           // alto del nodo
-        let alto: CGFloat = ch * 3 + (compacta ? 22 : 30) * 2
         GeometryReader { g in
-            let W = g.size.width, H = g.size.height
-            let cw = min(compacta ? 100 : 116, W * 0.27)  // ancho del nodo
-            let c0 = cw / 2, c2 = W - cw / 2, c1 = W * 0.53
-            let y0 = ch / 2, y1 = H / 2, y2 = H - ch / 2
-            let xj = (c0 + cw / 2 + c1 - cw / 2) / 2       // la unión de la red: entre la Red y el ATS
-            let t = tramos(c0: c0, c1: c1, c2: c2, xj: xj, y0: y0, y1: y1, y2: y2, cw: cw, ch: ch)
-            let enRed = l.estado == .red
-            ZStack {
+            let k = g.size.width / 340
+            let t = tramos
+            ZStack(alignment: .topLeading) {
                 TimelineView(.animation(minimumInterval: Rendimiento.cuadro)) { tl in
                     Canvas { ctx, _ in
                         let s = tl.date.timeIntervalSinceReferenceDate
-                        for x in t where !x.activo { ctx.stroke(Self.camino(x.pts), with: .color(Color.secondary.opacity(0.22)), lineWidth: 1.5) }
-                        for x in t where x.activo {
-                            let c = Self.camino(x.pts)
-                            ctx.stroke(c, with: .color(x.color.opacity(0.28)), style: StrokeStyle(lineWidth: 4, lineCap: .round, lineJoin: .round))
-                            // el flujo: guiones que corren (≈ 18–48 pt/s según los W, escala log)
-                            let v = 18 + 30 * min(1, log10(max(x.w, 10)) / 4)
-                            ctx.stroke(c, with: .color(x.color), style: StrokeStyle(lineWidth: 2, lineCap: .round, lineJoin: .round,
-                                                                                    dash: [7, 9], dashPhase: -CGFloat(s * v)))
+                        for x in t where !x.on {
+                            ctx.stroke(x.c.camino(k), with: .color(Color.secondary.opacity(0.28)),
+                                       style: StrokeStyle(lineWidth: 1.5, lineCap: .round, dash: [2, 5]))
                         }
-                        // uniones
-                        let jA = enRed, kA = (enRed && l.entrada > 20) || l.estado == .generador
-                        for (q, a, col) in [(CGPoint(x: xj, y: y1), jA, Color.yellow),
-                                            (CGPoint(x: xj, y: y2), kA, enRed ? Color.yellow : EstadoRespaldo.generador.color)] {
-                            ctx.fill(Path(ellipseIn: CGRect(x: q.x - 3.5, y: q.y - 3.5, width: 7, height: 7)),
-                                     with: .color(a ? col : Color.secondary.opacity(0.4)))
+                        for x in t where x.on {
+                            let c = x.c.camino(k)
+                            ctx.stroke(c, with: .color(x.color.opacity(0.16)), style: StrokeStyle(lineWidth: 9 * k, lineCap: .round))
+                            ctx.stroke(c, with: .color(x.color.opacity(0.55)), style: StrokeStyle(lineWidth: 1.8 * k, lineCap: .round))
+                            // cometas: uno cada ~45 pt, 28–68 pt/s según los W (escala log)
+                            let L = x.c.largo, v = 28 + 40 * min(1, log10(max(x.w, 10)) / 4)
+                            let n = max(2, Int((L / 45).rounded()))
+                            for i in 0..<n {
+                                let base = (CGFloat(s * v) + CGFloat(i) / CGFloat(n) * L).truncatingRemainder(dividingBy: L)
+                                for cola in 0..<5 {
+                                    let q = x.c.punto(base - CGFloat(cola) * 4).escala(k)
+                                    let r = (2.6 - CGFloat(cola) * 0.4) * k
+                                    ctx.fill(Path(ellipseIn: CGRect(x: q.x - r, y: q.y - r, width: 2 * r, height: 2 * r)),
+                                             with: .color(x.color.opacity(cola == 0 ? 1 : 0.55 * (1 - Double(cola) * 0.2))))
+                                }
+                            }
                         }
                     }
                 }
-                nodo("bolt.fill", "Red", nil, enRed, .yellow, w: cw, h: ch).position(x: c0, y: y1)
-                nodo("fuelpump.fill", "Generador", l.estado == .generador ? l.entrada : nil, l.estado == .generador,
-                     EstadoRespaldo.generador.color, w: cw, h: ch).position(x: c0, y: y2)
-                nodo("arrow.triangle.branch", "ATS", nil, true, enRed ? .yellow : EstadoRespaldo.red.color, w: cw, h: ch,
-                     sub: enRed ? "red" : "Apex").position(x: c1, y: y1)
-                nodo("battery.75percent", "Apex", enRed ? (l.entrada > 20 ? l.entrada : nil) : l.salida,
-                     !enRed || l.entrada > 20, EstadoRespaldo.red.color, w: cw, h: ch,
-                     sub: "\(Fmt.num(l.soc)) %").position(x: c1, y: y2)
-                nodo("car.side.fill", "Auto", autoW > 50 ? autoW : nil, autoW > 50, Idioma.auto, w: cw, h: ch).position(x: c2, y: y0)
-                nodo("house.fill", "Casa", l.casa ?? l.salida, true, enRed ? .yellow : EstadoRespaldo.red.color, w: cw, h: ch)
-                    .position(x: c2, y: y1)
+                nodos(k)
             }
         }
-        .frame(height: alto)
+        .aspectRatio(340 / 330, contentMode: .fit)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(texto)
+    }
+
+    @ViewBuilder private func nodos(_ k: CGFloat) -> some View {
+        let red = enRed, genOn = l.estado == .generador, autoOn = red && autoW > 50
+        let apexOn = !red || l.entrada > 20
+        let casaColor = red ? Self.ambar : bat
+        let redW = (l.casa ?? l.salida) + (l.entrada > 20 ? l.entrada : 0) + (autoOn ? autoW : 0)
+        Group {
+            circulo(28, red, Self.ambar) { IconoLinea(trazos: IconoLinea.torre).stroke(red ? Self.ambar : .secondary, style: Self.trazo(k)).frame(width: 24 * k, height: 24 * k) }
+                .posicion(110, 54, k)
+            etiqueta(red ? Fmt.watts(redW) : "sin red", fuerte: red).posicion(110, 14, k)
+            circulo(28, genOn, gen) { IconoLinea(trazos: IconoLinea.generador).stroke(genOn ? gen : .secondary, style: Self.trazo(k)).frame(width: 24 * k, height: 24 * k) }
+                .posicion(262, 54, k)
+            etiqueta(genOn ? Fmt.watts(l.entrada) : "Generador", fuerte: genOn).posicion(262, 14, k)
+            circulo(28, autoOn, Idioma.auto) { foto(Self.fotoAuto, 28 * 2 * 0.92 * k) }.posicion(44, 168, k)
+            etiqueta(autoOn ? Fmt.watts(autoW) : "Auto", fuerte: autoOn).posicion(44, 214, k)
+            ZStack {
+                circulo(40, apexOn, bat) { foto(Self.fotoApex, 40 * 2 * 0.82 * k) }
+                Circle().stroke(Color.secondary.opacity(0.25), lineWidth: 3 * k).frame(width: 90 * k, height: 90 * k)
+                Circle().trim(from: 0, to: CGFloat(min(1, max(0, l.soc / 100))))
+                    .stroke(bat, style: StrokeStyle(lineWidth: 3 * k, lineCap: .round)).rotationEffect(.degrees(-90))
+                    .frame(width: 90 * k, height: 90 * k)
+            }
+            .posicion(262, 178, k)
+            etiqueta("\(Fmt.num(l.soc)) % · " + (red ? (l.entrada > 20 ? "carga \(Fmt.watts(l.entrada))" : "en espera") : "entrega \(Fmt.watts(l.salida))"),
+                     fuerte: true).posicion(262, 240, k)
+            circulo(34, true, casaColor) { IconoLinea(trazos: IconoLinea.casa).stroke(Color.primary, style: Self.trazo(k)).frame(width: 28 * k, height: 28 * k) }
+                .posicion(110, 282, k)
+            etiqueta(Fmt.watts(l.casa ?? l.salida), fuerte: true).posicion(110, 326, k)
+        }
+    }
+
+    private static func trazo(_ k: CGFloat) -> StrokeStyle { StrokeStyle(lineWidth: 1.7 * k, lineCap: .round, lineJoin: .round) }
+
+    private func circulo<C: View>(_ r: CGFloat, _ on: Bool, _ color: Color, @ViewBuilder _ c: () -> C) -> some View {
+        NodoFlujo(r: r, on: on, color: color, contenido: AnyView(c()))
+    }
+
+    private func foto(_ i: UIImage?, _ lado: CGFloat) -> some View {
+        Group { if let i { Image(uiImage: i).resizable().scaledToFit() } else { Color.clear } }
+            .frame(width: lado, height: lado)
+    }
+
+    private func etiqueta(_ t: String, fuerte: Bool) -> some View {
+        Text(t).font(.caption.weight(fuerte ? .semibold : .regular)).monospacedDigit()
+            .foregroundStyle(fuerte ? .primary : .secondary).lineLimit(1).fixedSize()
     }
 
     private var texto: String {
@@ -157,60 +240,54 @@ struct RutaEnergia: View {
         case .generador: return "El generador carga el Apex y el Apex alimenta la casa"
         }
     }
+}
 
-    /// Topología (sin cruces): Red ─J─ ATS ─ Casa en la fila del medio; J sube a la fila de arriba hacia el Auto (la bodega cuelga
-    /// de la red, antes del respaldo) y baja a K en la fila de abajo, donde Generador ─K─ Apex; el Apex sube al ATS.
-    private func tramos(c0: CGFloat, c1: CGFloat, c2: CGFloat, xj: CGFloat, y0: CGFloat, y1: CGFloat, y2: CGFloat,
-                        cw: CGFloat, ch: CGFloat) -> [Tramo] {
-        let red = Color.yellow, bat = EstadoRespaldo.red.color, gen = EstadoRespaldo.generador.color
-        let enRed = l.estado == .red, carga = l.entrada > 20
-        let casaW = l.casa ?? l.salida
-        func P(_ x: CGFloat, _ y: CGFloat) -> CGPoint { CGPoint(x: x, y: y) }
-        let izq = c0 + cw / 2, medioIzq = c1 - cw / 2, medioDer = c1 + cw / 2, der = c2 - cw / 2
-        return [
-            Tramo(pts: [P(izq, y1), P(xj, y1)], w: casaW + (carga ? l.entrada : 0) + autoW, color: red, activo: enRed),
-            Tramo(pts: [P(xj, y1), P(medioIzq, y1)], w: casaW, color: red, activo: enRed),
-            Tramo(pts: [P(xj, y1), P(xj, y0), P(der, y0)], w: autoW, color: Idioma.auto, activo: enRed && autoW > 50),
-            Tramo(pts: [P(xj, y1), P(xj, y2)], w: l.entrada, color: red, activo: enRed && carga),
-            Tramo(pts: [P(izq, y2), P(xj, y2)], w: l.entrada, color: gen, activo: l.estado == .generador),
-            Tramo(pts: [P(xj, y2), P(medioIzq, y2)], w: l.entrada, color: enRed ? red : gen, activo: (enRed && carga) || l.estado == .generador),
-            Tramo(pts: [P(c1, y2 - ch / 2), P(c1, y1 + ch / 2)], w: l.salida, color: bat, activo: !enRed),
-            Tramo(pts: [P(medioDer, y1), P(der, y1)], w: casaW, color: enRed ? red : bat, activo: true),
-        ]
-    }
-
-    /// polilínea con esquinas redondeadas (radio 10)
-    private static func camino(_ p: [CGPoint]) -> Path {
-        var c = Path()
-        guard let f = p.first else { return c }
-        c.move(to: f)
-        if p.count > 2 { for i in 1..<(p.count - 1) { c.addArc(tangent1End: p[i], tangent2End: p[i + 1], radius: 10) } }
-        c.addLine(to: p[p.count - 1])
-        return c
-    }
-
-    /// nodo opaco (las líneas terminan en su borde): ícono en una pastilla de color, nombre y valor
-    private func nodo(_ sf: String, _ nombre: String, _ valor: Double?, _ activo: Bool, _ color: Color,
-                      w: CGFloat, h: CGFloat, sub: String? = nil) -> some View {
-        HStack(spacing: 6) {
-            Image(systemName: sf).font(.system(size: compacta ? 12 : 13, weight: .semibold))
-                .foregroundStyle(activo ? Color.black.opacity(0.85) : Color.secondary)
-                .frame(width: h - 16, height: h - 16)
-                .background(activo ? color : Color.secondary.opacity(0.15), in: RoundedRectangle(cornerRadius: 7, style: .continuous))
-            VStack(alignment: .leading, spacing: 0) {
-                Text(nombre).font(.caption2.weight(.semibold)).foregroundStyle(activo ? .primary : .secondary)
-                if let valor { Text(Fmt.watts(valor)).font(.caption2.weight(.medium)).monospacedDigit().foregroundStyle(.secondary) }
-                else if let sub { Text(sub).font(.caption2).foregroundStyle(.secondary) }
-            }
-            .lineLimit(1).minimumScaleFactor(0.6)
-            Spacer(minLength: 0)
+/// nodo redondo del flujo: fondo opaco, borde y halo del color si está activo
+private struct NodoFlujo: View {
+    let r: CGFloat, on: Bool, color: Color, contenido: AnyView
+    @Environment(\.escalaFlujo) private var k
+    var body: some View {
+        ZStack {
+            if on { Circle().stroke(color.opacity(0.14), lineWidth: 6 * k).frame(width: (r + 5) * 2 * k, height: (r + 5) * 2 * k) }
+            Circle().fill(Color(red: 0.08, green: 0.08, blue: 0.09))
+            Circle().strokeBorder(on ? color.opacity(0.9) : Color.secondary.opacity(0.35), lineWidth: (on ? 1.6 : 1) * k)
+            contenido.clipShape(Circle())
         }
-        .padding(.horizontal, 6)
-        .frame(width: w, height: h)
-        .background(Color(uiColor: .tertiarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous)
-            .strokeBorder(activo ? color.opacity(0.55) : Color.secondary.opacity(0.18), lineWidth: 1))
+        .frame(width: r * 2 * k, height: r * 2 * k)
+        .fixedSize()
     }
+}
+
+private struct EscalaFlujo: EnvironmentKey { static let defaultValue: CGFloat = 1 }
+extension EnvironmentValues { var escalaFlujo: CGFloat { get { self[EscalaFlujo.self] } set { self[EscalaFlujo.self] = newValue } } }
+
+private extension View {
+    /// centra la vista en (x, y) del lienzo 340 × 330 escalado por k
+    func posicion(_ x: CGFloat, _ y: CGFloat, _ k: CGFloat) -> some View {
+        environment(\.escalaFlujo, k).position(x: x * k, y: y * k)
+    }
+}
+
+private extension CGPoint { func escala(_ k: CGFloat) -> CGPoint { CGPoint(x: x * k, y: y * k) } }
+
+/// íconos de línea propios (24 × 24): polilíneas
+struct IconoLinea: Shape {
+    let trazos: [[CGPoint]]
+    func path(in r: CGRect) -> Path {
+        let k = min(r.width, r.height) / 24
+        var p = Path()
+        for t in trazos { guard let f = t.first else { continue }
+            p.move(to: CGPoint(x: r.minX + f.x * k, y: r.minY + f.y * k))
+            for q in t.dropFirst() { p.addLine(to: CGPoint(x: r.minX + q.x * k, y: r.minY + q.y * k)) } }
+        return p
+    }
+    private static func L(_ xs: CGFloat...) -> [CGPoint] { stride(from: 0, to: xs.count - 1, by: 2).map { CGPoint(x: xs[$0], y: xs[$0 + 1]) } }
+    /// torre de alta tensión (la red)
+    static let torre = [L(12, 2.5, 7.5, 21.5), L(12, 2.5, 16.5, 21.5), L(5, 7, 19, 7), L(6.2, 11.5, 17.8, 11.5), L(8.3, 16.5, 15.7, 16.5),
+                        L(9, 7, 15, 11.5), L(15, 7, 9, 11.5)]
+    static let generador = [L(4, 8, 20, 8, 20, 18, 4, 18, 4, 8), L(7, 18, 7, 20), L(17, 18, 17, 20), L(8, 8, 8, 5, 12, 5, 12, 8),
+                            L(13.5, 10.5, 11, 13.5, 14, 13.5, 11.5, 16.5)]
+    static let casa = [L(3.5, 11, 12, 4, 20.5, 11), L(5.5, 9.5, 5.5, 20, 18.5, 20, 18.5, 9.5), L(10, 20, 10, 15, 14, 15, 14, 20)]
 }
 
 // MARK: carga: tope y carga máxima
