@@ -353,6 +353,11 @@ struct EnergiaTab: View {
                 // 1.2.0 (pedido del dueño: «toda la sección Energía en el idioma de Consumos»): las cinco pestañas nativas
                 ScrollView {
                     VStack(alignment: .leading, spacing: 12) {
+                        // 1.26.4 (pedido del dueño): «Ahora» fija bajo el título, arriba de las pestañas, en todas (Marbella → Respaldo;
+                        // Terralta → Flujo)
+                        if casa.manifiesto?.respaldo != nil || casa.manifiesto?.energia2 != nil {
+                            NavigationLink { pantallaAhora } label: { AhoraTarjeta() }.buttonStyle(.tocable)
+                        }
                         if let selector { selector }
                         // 1.8.1 (pedido del dueño: «quedó algo grande»): compacto y centrado, subordinado a las pestañas
                         // 1.24.0: navegador de periodos anteriores (◀ Noviembre 2026 ▶) para todas las vistas de Energía
@@ -372,10 +377,6 @@ struct EnergiaTab: View {
                         case "energia-plus-infra": InfraVista(datos: datos)
                         default:
                             // 1.25.0: el respaldo (Marbella) entra por aquí: tarjeta viva → pantalla Respaldo (Flujo · Uso · Equipo)
-                            // 1.26.0 (U1): «Ahora» en los dos sitios (Marbella → Respaldo; Terralta → Flujo)
-                            if casa.manifiesto?.respaldo != nil || casa.manifiesto?.energia2 != nil {
-                                NavigationLink { pantallaAhora } label: { AhoraTarjeta() }.buttonStyle(.tocable)
-                            }
                             DeptoVista(datos: datos)
                         }
                     }

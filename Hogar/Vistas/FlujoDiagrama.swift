@@ -246,7 +246,9 @@ struct FlujoPantalla: View {
 /// Respaldo; Terralta: Depto ← Empalme → Bodega → Auto, abre Flujo. En un corte (Marbella) va teñida de ámbar.
 struct AhoraTarjeta: View {
     @Environment(Casa.self) private var casa
-    struct Mini { let icono: [[CGPoint]]?; let foto: UIImage?; let nombre: String; let on: Bool; let color: Color; var anillo: (Double, Color)? = nil }
+    struct Mini { let icono: [[CGPoint]]?; let foto: UIImage?; let nombre: String; let on: Bool; let color: Color; var anillo: (Double, Color)? = nil
+                  /// 1.26.4 (propuesta 3 del medidor): cifra bajo el nombre (los kW del empalme)
+                  var cifra: String? = nil }
     struct Seg { let a, b: Int; let on: Bool; let w: Double; let color: Color }
 
     var body: some View {
@@ -267,7 +269,10 @@ struct AhoraTarjeta: View {
                        medidor: red ? (casa.e(e2?.empalme)?.numero ?? 0, (casa.e(e2?.corriente)?.numero ?? 0) / (e2?.capacidad_a ?? 40)) : nil,
                        corte: !red && !l.previa, color: c,
                        nodos: [Mini(icono: nil, foto: FotoQ6Flujo.q6, nombre: "Auto", on: red && autoW > 50, color: Idioma.auto, anillo: casa.e(casa.autoElectrico?.carga)?.numero.map { ($0, Idioma.auto) }),
-                               Mini(icono: IconoLinea.torre, foto: nil, nombre: "Empalme", on: red, color: a),
+                               Mini(icono: IconoLinea.torre, foto: nil, nombre: "Empalme", on: red, color: a,
+                                    anillo: red ? ((casa.e(e2?.corriente)?.numero ?? 0) / (e2?.capacidad_a ?? 40) * 100,
+                                                   Idioma.colorEmpalme((casa.e(e2?.corriente)?.numero ?? 0) / (e2?.capacidad_a ?? 40))) : nil,
+                                    cifra: red ? Fmt.watts(casa.e(e2?.empalme)?.numero ?? 0) : nil),
                                Mini(icono: IconoLinea.casa, foto: nil, nombre: "Casa", on: true, color: red ? a : bat),
                                Mini(icono: IconoLinea.bateria, foto: nil, nombre: "Apex", on: !red || l.entrada > 20, color: bat, anillo: (l.soc, bat))],
                        segs: [Seg(a: 1, b: 0, on: red && autoW > 50, w: autoW, color: Idioma.auto),
@@ -282,7 +287,8 @@ struct AhoraTarjeta: View {
         let depto = rama("Depto"), auto = rama("Auto"), bodega = rama("Bodega") + auto, a = FlujoRespaldo.ambar
         return tarjeta(titulo: "Ahora", pildora: nil, medidor: (emp, amp / cap), corte: false, color: a,
                        nodos: [Mini(icono: IconoLinea.edificio, foto: nil, nombre: "Depto", on: depto > 20, color: a),
-                               Mini(icono: IconoLinea.torre, foto: nil, nombre: "Empalme", on: true, color: a),
+                               Mini(icono: IconoLinea.torre, foto: nil, nombre: "Empalme", on: true, color: a,
+                                    anillo: (amp / cap * 100, Idioma.colorEmpalme(amp / cap)), cifra: Fmt.watts(emp)),
                                Mini(icono: IconoLinea.bodega, foto: nil, nombre: "Bodega", on: bodega > 20, color: a),
                                Mini(icono: nil, foto: FotoQ6Flujo.q6, nombre: "Auto", on: auto > 50, color: Idioma.auto, anillo: casa.e(casa.autoElectrico?.carga)?.numero.map { ($0, Idioma.auto) })],
                        segs: [Seg(a: 1, b: 0, on: depto > 20, w: depto, color: a), Seg(a: 1, b: 2, on: bodega > 20, w: bodega, color: a),
@@ -295,7 +301,6 @@ struct AhoraTarjeta: View {
                 Text(titulo).font(.subheadline.weight(.semibold))
                 if let (t, c) = pildora { Pildora(texto: t, color: c).fixedSize() }
                 Spacer(minLength: 4)
-                if let m = medidor { MedidorEmpalme(w: m.w, u: m.u) }
                 Image(systemName: "chevron.right").font(.caption.weight(.semibold)).foregroundStyle(.tertiary)
             }
             MiniFlujo(nodos: nodos, segs: segs)
@@ -350,12 +355,13 @@ struct AhoraTarjeta: View {
                                 }
                             }
                             Text(m.nombre).font(.caption2).foregroundStyle(.secondary).lineLimit(1).fixedSize()
+                            if let c = m.cifra { Text(c).font(.caption.weight(.semibold)).monospacedDigit().lineLimit(1).fixedSize() }
                         }
-                        .position(x: x(i), y: y + 9)
+                        .position(x: x(i), y: y + (m.cifra == nil ? 9 : 16))
                     }
                 }
             }
-            .frame(height: 52)
+            .frame(height: nodos.contains { $0.cifra != nil } ? 66 : 52)
         }
     }
 }

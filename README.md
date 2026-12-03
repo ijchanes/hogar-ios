@@ -28,6 +28,9 @@ de verdad, no un envoltorio web). Distribución: Apple Developer Program → ins
   y sus controles por dominio; las fichas con `hogar_detalle` abren sus pestañas del web
 - Inicio nativo: saludo, fecha, familia (foto, en casa o fuera y desde cuándo), clima con pronóstico de 5 días
 
+## v1.26.4 (2026-12-02) — «Ahora» fija arriba de las pestañas; medidor en el empalme
+- La tarjeta «Ahora» va bajo el título Energía, arriba de las pestañas, en todas. El medidor del empalme es un anillo en su nodo (verde · amarillo · naranjo) con los kW bajo el nombre (propuesta 3); sin cápsula en la cabecera.
+
 ## v1.26.3 (2026-12-02) — Auditoría «sin texto suelto», toda la app
 - ~40 textos: explicaciones a la ⓘ (InfoBoton/NotaInfo) en respaldo, uso, cargador, pared, iluminación, SIEM, Docker, clima, gestión, boletas; datos escritos como frase → cápsulas (Pildora/ChipDato nuevo): ciclos de consumo, identificado/sin medir, mín/máx de hoy, 7 días tado, Exos en reposo, entrada AC, tope, mantención, bloqueo por fuga. Se quedan los mensajes de diálogos de confirmación, el login y los estados vacíos.
 
