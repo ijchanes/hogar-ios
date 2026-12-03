@@ -50,7 +50,7 @@ struct EquipoRespaldo: View {
                 BarraConTope(soc: l.soc, tope: maxima ? 100 : tope, color: c)
                 HStack(spacing: 6) {
                     Pildora(texto: l.estado == .red ? "Con red" : l.estado == .bateria ? "En batería" : "Generador", color: c)
-                    Text(maxima ? "carga máxima" : "tope \(Fmt.num(tope)) %").font(.caption).foregroundStyle(.secondary)
+                    Pildora(texto: maxima ? "Carga máxima" : "Tope \(Fmt.num(tope)) %", color: .secondary).fixedSize()
                 }
             }
             Spacer(minLength: 0)
@@ -125,15 +125,14 @@ struct CargaRespaldo: View {
             VStack(alignment: .leading, spacing: 12) {
                 HStack {
                     Label { Text("Carga máxima (100 %)").font(.subheadline.weight(.semibold)) } icon: { Icono(nombre: "mdi:battery-charging-100", tam: 18) }
+                    InfoBoton(texto: maxima ? "Carga hasta 100 % para estar preparado (temporal: apágalo después para cuidar la batería)."
+                                            : "Se mantiene al \(Fmt.num(tope)) % para cuidar la batería: se usa pocas veces al año. Con el generador también corta en \(Fmt.num(tope)) %.")
                     Spacer()
                     Toggle("", isOn: Binding(get: { maxima }, set: { v in
                         guard let e = r.carga_max else { return }
                         casa.servicio("input_boolean", v ? "turn_on" : "turn_off", entidad: e)
                     })).labelsHidden().disabled(previa || r.carga_max == nil)
                 }
-                Text(maxima ? "Carga hasta 100 % para estar preparado (temporal: apágalo después para cuidar la batería)."
-                            : "Se mantiene al \(Fmt.num(tope)) % para cuidar la batería: se usa pocas veces al año. Con el generador también corta en \(Fmt.num(tope)) %.")
-                    .font(.caption).foregroundStyle(.secondary)
                 if let lim = r.limite, !maxima, let e = casa.e(lim), let v = e.numero {
                     HStack {
                         Label { Text("Tope de carga") } icon: { Icono(nombre: "mdi:battery-80", tam: 18) }
@@ -144,8 +143,7 @@ struct CargaRespaldo: View {
                     }
                 }
                 if let entrada, !previa {
-                    Text(entrada == "on" ? "Entrada AC del Apex: cargando o en espera" : "Entrada AC del Apex: pausada (llegó al tope)")
-                        .font(.caption2).foregroundStyle(.tertiary)
+                    Pildora(texto: entrada == "on" ? "Entrada AC · activa" : "Entrada AC · en pausa (tope)", color: entrada == "on" ? EstadoRespaldo.red.color : .secondary).fixedSize()
                 }
             }
         }
@@ -172,12 +170,19 @@ struct MantencionRespaldo: View {
                 HStack(spacing: 10) {
                     Icono(nombre: "mdi:battery-sync", tam: 18).foregroundStyle(enCurso ? Color.hogar("blue") : .secondary)
                         .frame(width: 34, height: 34).background((enCurso ? Color.hogar("blue") : .secondary).opacity(0.14), in: Circle())
-                    VStack(alignment: .leading, spacing: 1) {
-                        Text(enCurso ? "Mantención · \(etapa)" : "Mantención de la batería").font(.subheadline.weight(.semibold))
-                        Text(enCurso ? textoEtapa(etapa) :
-                                (ultimo.map { "Último ciclo \(Fmt.hace($0)) · próximo \(proximo.map { $0.formatted(.dateTime.day().month(.abbreviated)) } ?? "–")" }
-                                 ?? "Un ciclo completo cada \(Int(dias)) días (manual del Apex): aún no hay ninguno"))
-                            .font(.caption).foregroundStyle(.secondary).lineLimit(2)
+                    VStack(alignment: .leading, spacing: 4) {
+                        HStack(spacing: 2) {
+                            Text(enCurso ? "Mantención · \(etapa)" : "Mantención de la batería").font(.subheadline.weight(.semibold))
+                            InfoBoton(texto: "Un ciclo completo cada \(Int(dias)) días (manual del Apex): carga a 100 %, descarga hasta \(Int(r.mant_piso ?? 30)) % y vuelve al tope.")
+                        }
+                        if enCurso {
+                            Pildora(texto: textoEtapa(etapa), color: Color.hogar("blue")).fixedSize()
+                        } else {
+                            HStack(spacing: 6) {
+                                Pildora(texto: ultimo.map { "Último \(Fmt.hace($0))" } ?? "Sin ciclos", color: .secondary).fixedSize()
+                                if let p = proximo { Pildora(texto: "Próximo \(p.formatted(.dateTime.day().month(.abbreviated)))", color: Color.hogar("blue")).fixedSize() }
+                            }
+                        }
                     }
                     Spacer(minLength: 0)
                 }

@@ -32,8 +32,7 @@ struct ParedHoja: View {
                         .padding(.vertical, 4)
                     // 2026-12-02: el programa es ha_automations/ipad_carga.py (Antigravity, 1-dic): banda diaria 45–60 %, sin cargar en Punta,
                     // silencio nocturno, almacenamiento 45–55 % con la casa cerrada y calibración mensual
-                    Text("HA lo mantiene entre 45 y 60 % (lo que menos desgasta una batería siempre enchufada), evita cargar en horario Punta y de noche, y lo calibra una vez al mes.")
-                        .font(.caption).foregroundStyle(.secondary)
+                    NotaInfo(texto: "HA lo mantiene entre 45 y 60 % (lo que menos desgasta una batería siempre enchufada), evita cargar en horario Punta y de noche, y lo calibra una vez al mes.")
                 }
                 Section("Carga") {
                     LabeledContent("Estado", value: (txt("carga") ?? "–").capitalized)

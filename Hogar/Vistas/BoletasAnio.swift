@@ -186,7 +186,7 @@ struct BoletasAnio: View {
             .chartLegend(position: .top, alignment: .leading)
             .frame(height: 170)
             if !completo {
-                Text("Sin barras del año anterior en los meses sin boletas.").font(.caption2).foregroundStyle(.tertiary)
+                NotaInfo(texto: "Sin barras del año anterior en los meses sin boletas.")
             }
         }
     }

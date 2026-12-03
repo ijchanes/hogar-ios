@@ -86,9 +86,9 @@ struct GruposGestion: View {
                     Image(systemName: n > 0 ? "house.fill" : "figure.walk")
                         .font(.system(size: 18, weight: .semibold)).foregroundStyle(.white)
                         .frame(width: 44, height: 44).background((n > 0 ? Color.hogar("green") : Color.hogar("indigo")).gradient, in: Circle())
-                    VStack(alignment: .leading, spacing: 2) {
+                    HStack(spacing: 2) {
                         Text(n == 0 ? "Casa vacía" : n == 1 ? "1 persona en casa" : "\(n) personas en casa").font(.headline).foregroundStyle(.primary)
-                        Text("Llegadas y salidas por la ubicación de cada teléfono").font(.caption).foregroundStyle(.secondary)
+                        InfoBoton(texto: "Llegadas y salidas por la ubicación de cada teléfono.")
                     }
                     Spacer()
                     Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(.tertiary)

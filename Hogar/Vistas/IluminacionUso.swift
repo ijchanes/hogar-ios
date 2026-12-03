@@ -99,8 +99,7 @@ struct IluminacionUso: View {
                     }
                 }
             }
-            Text("Horas de luz = suma de las horas de cada luz encendida (dos luces una hora = 2 h), contadas desde el 2 de diciembre de 2026; antes, el gráfico y las barras van en kWh. Energía y costo, de los medidores de cada luz a la tarifa actual.")
-                .font(.caption2).foregroundStyle(.secondary).padding(.horizontal, 4)
+            NotaInfo(texto: "Horas de luz = suma de las horas de cada luz encendida (dos luces una hora = 2 h), contadas desde el 2 de diciembre de 2026; antes, el gráfico y las barras van en kWh. Energía y costo, de los medidores de cada luz a la tarifa actual.")
         }
     }
 

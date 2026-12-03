@@ -270,8 +270,10 @@ struct DeptoVista: View {
                                 Image(systemName: "chevron.right").font(.caption2.bold()).foregroundStyle(.tertiary)
                             }
                             BarraPartes(partes: cats.map { (Color.hogar($0.0.color), $0.1) } + [(Idioma.sinMedir, sin)])
-                            Text("\(Idioma.pct(min(ident, total), max(total, 1))) identificado · \(Fmt.watts(sin)) sin medir")
-                                .font(.caption).foregroundStyle(.secondary)
+                            HStack(spacing: 6) {
+                                Pildora(texto: "\(Idioma.pct(min(ident, total), max(total, 1))) identificado", color: Color.hogar("green")).fixedSize()
+                                Pildora(texto: "\(Fmt.watts(sin)) sin medir", color: Idioma.sinMedir).fixedSize()
+                            }
                         }
                     }
                 }.buttonStyle(.tocable)

@@ -28,6 +28,9 @@ de verdad, no un envoltorio web). Distribución: Apple Developer Program → ins
   y sus controles por dominio; las fichas con `hogar_detalle` abren sus pestañas del web
 - Inicio nativo: saludo, fecha, familia (foto, en casa o fuera y desde cuándo), clima con pronóstico de 5 días
 
+## v1.26.3 (2026-12-02) — Auditoría «sin texto suelto», toda la app
+- ~40 textos: explicaciones a la ⓘ (InfoBoton/NotaInfo) en respaldo, uso, cargador, pared, iluminación, SIEM, Docker, clima, gestión, boletas; datos escritos como frase → cápsulas (Pildora/ChipDato nuevo): ciclos de consumo, identificado/sin medir, mín/máx de hoy, 7 días tado, Exos en reposo, entrada AC, tope, mantención, bloqueo por fuga. Se quedan los mensajes de diálogos de confirmación, el login y los estados vacíos.
+
 ## v1.26.2 (2026-12-02) — Menos texto en «Ahora»
 - El «kW · A de capacidad» pasa a una cápsula-medidor (se llena con el uso, verde · amarillo · naranjo); la carga del Apex y del auto, anillos en sus nodos; el «A de 63/40» sale de los nombres (lo dibuja el anillo).
 

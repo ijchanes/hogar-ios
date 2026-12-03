@@ -159,8 +159,11 @@ struct Distribucion: View {
             }
             .padding(.horizontal, 4)
             if total > 0 {
-                Text("Depto \(u(total)) · \(min(100, Int((medido / total * 100).rounded()))) % identificado")
-                    .font(.caption).foregroundStyle(.secondary).padding(.horizontal, 4)
+                HStack(spacing: 6) {
+                    Pildora(texto: "Depto \(u(total))", color: .secondary).fixedSize()
+                    Pildora(texto: "\(min(100, Int((medido / total * 100).rounded()))) % identificado", color: Color.hogar("green")).fixedSize()
+                }
+                .padding(.horizontal, 4)
             }
             if !hijos.isEmpty {
                 Tarjeta {

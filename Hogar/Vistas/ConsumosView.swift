@@ -1021,8 +1021,11 @@ struct ConsumoDetalle: View {
                                             if let n = q.nota { InfoBoton(texto: n) }
                                         }
                                         if let cc = datos.ciclos(q) {
-                                            Text("\(cc.n) ciclos en 30 días · ≈ \(pesosCL(cc.clpPorCiclo)) por ciclo · ≈ \(pesosCL(cc.clpPorCiclo * Double(cc.n))) al mes")
-                                                .font(.caption2).foregroundStyle(Color.hogar(cat.color))
+                                            HStack(spacing: 6) {
+                                                Pildora(texto: "\(cc.n) ciclos · 30 d", color: Color.hogar(cat.color)).fixedSize()
+                                                Pildora(texto: "≈ \(pesosCL(cc.clpPorCiclo)) / ciclo", color: Color.hogar(cat.color)).fixedSize()
+                                                Pildora(texto: "≈ \(pesosCL(cc.clpPorCiclo * Double(cc.n))) / mes", color: Color.hogar(cat.color)).fixedSize()
+                                            }
                                         }
                                     }
                                     Spacer()

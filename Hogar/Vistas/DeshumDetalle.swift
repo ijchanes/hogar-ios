@@ -300,8 +300,7 @@ struct DeshumDetalle: View {
             if let s = sel {
                 Text("\(s.0.formatted(formato)) · \(texto(s.1))").font(.caption.bold()).foregroundStyle(metrica.color)
             } else {
-                Text("\(metrica.titulo) por \(rango.rawValue.lowercased()) · total \(texto(serie.reduce(0) { $0 + $1.1 }))")
-                    .font(.caption).foregroundStyle(.secondary)
+                Pildora(texto: "Total \(texto(serie.reduce(0) { $0 + $1.1 }))", color: .secondary).fixedSize()
             }
             Chart {
                 ForEach(serie, id: \.0) { p in

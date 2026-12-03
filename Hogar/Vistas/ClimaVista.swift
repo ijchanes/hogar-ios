@@ -604,8 +604,11 @@ struct DeshumidificadorNativoView: View {
                                 let pH = datosH.min(by: { abs($0.t.timeIntervalSince(s)) < abs($1.t.timeIntervalSince(s)) })
                                 let pP = datosPotencia?.min(by: { abs($0.t.timeIntervalSince(s)) < abs($1.t.timeIntervalSince(s)) })
                                 let actS = (pP?.v ?? 0) > 20
-                                Text("\(s.formatted(.dateTime.weekday(.abbreviated).hour().minute())) · Humedad \(Fmt.num(pH?.v))% · \(actS ? "Activo" : "En espera")")
-                                    .font(.caption).foregroundStyle(.secondary)
+                                HStack(spacing: 5) {
+                                    Pildora(texto: s.formatted(.dateTime.weekday(.abbreviated).hour().minute()), color: .secondary).fixedSize()
+                                    Pildora(texto: "\(Fmt.num(pH?.v)) %", color: .cyan).fixedSize()
+                                    Pildora(texto: actS ? "Activo" : "En espera", color: actS ? Color.hogar("green") : .secondary).fixedSize()
+                                }
                             } else {
                                 Text("Humedad vs encendido del equipo").font(.caption).foregroundStyle(.secondary)
                             }
@@ -1001,11 +1004,13 @@ struct BloqueoFugaDeshum: View {
                 let contenido = VStack(alignment: .leading, spacing: 10) {
                     HStack(alignment: .top, spacing: 10) {
                         Image(systemName: "drop.triangle.fill").font(.title3).foregroundStyle(Color.hogar("red"))
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text("Bloqueado por fuga").font(.subheadline.bold())
-                            Text(mojado ? "El sensor junto al equipo sigue detectando agua. Sécalo antes de rearmar."
-                                        : "El sensor detectó agua y apagó el equipo. Ya está seco: revisa el estanque y la manguera y rearma.")
-                                .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                        VStack(alignment: .leading, spacing: 4) {
+                            HStack(spacing: 2) {
+                                Text("Bloqueado por fuga").font(.subheadline.bold())
+                                InfoBoton(texto: mojado ? "El sensor junto al equipo sigue detectando agua. Sécalo antes de rearmar."
+                                                        : "El sensor detectó agua y apagó el equipo. Ya está seco: revisa el estanque y la manguera y rearma.")
+                            }
+                            Pildora(texto: mojado ? "Sigue mojado" : "Seco · listo para rearmar", color: mojado ? Color.hogar("red") : Color.hogar("green")).fixedSize()
                         }
                         Spacer(minLength: 0)
                     }

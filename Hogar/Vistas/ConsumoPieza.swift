@@ -204,8 +204,7 @@ struct ConsumoPiezaView: View {
                         Text("kWh por día · 14 días").font(.subheadline.weight(.semibold))
                         Spacer()
                         if !dias.isEmpty {
-                            Text("prom. \(Fmt.kwh(dias.reduce(0) { $0 + $1.v } / Double(dias.count)))")
-                                .font(.caption).foregroundStyle(.secondary)
+                            Pildora(texto: "prom. \(Fmt.kwh(dias.reduce(0) { $0 + $1.v } / Double(dias.count)))", color: .secondary).fixedSize()
                         }
                     }
                     Chart(dias) { d in

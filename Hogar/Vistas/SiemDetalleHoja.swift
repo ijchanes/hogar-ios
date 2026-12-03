@@ -52,7 +52,7 @@ struct SiemDetalleHoja: View {
                                     .padding(.horizontal, 8).padding(.vertical, 3)
                                     .background((seguro ? Color.hogar("green") : Color.hogar("red")).opacity(0.12), in: Capsule())
                             }
-                            Text("Monitoreo continuo de tráfico, bucles STP, intrusiones y dispositivos en Terralta y Marbella.")
+                            NotaInfo(texto: "Monitoreo continuo de tráfico, bucles STP, intrusiones y dispositivos en Terralta y Marbella.")
                                 .font(.caption).foregroundStyle(.secondary)
                         }
                     }
@@ -76,7 +76,7 @@ struct SiemDetalleHoja: View {
                         )) {
                             VStack(alignment: .leading, spacing: 2) {
                                 Text("Avisos push de seguridad").font(.subheadline)
-                                Text("Alertas críticas ante amenazas IPS, bucles STP o caídas de equipos.")
+                                InfoBoton(texto: "Alertas críticas ante amenazas IPS, bucles STP o caídas de equipos.")
                                     .font(.caption2).foregroundStyle(.secondary)
                             }
                         }
@@ -173,7 +173,7 @@ struct SiemDetalleHoja: View {
                                     .foregroundStyle(Color.hogar("green"))
                                 Text("Sin alertas registradas hoy")
                                     .font(.subheadline.weight(.semibold))
-                                Text("El motor SIEM está filtrando tráfico syslog de las dos UDM. Si ocurre un bucle STP, caída de equipo o amenaza IPS, se listará aquí y recibirás un aviso push.")
+                                NotaInfo(texto: "El motor SIEM está filtrando tráfico syslog de las dos UDM. Si ocurre un bucle STP, caída de equipo o amenaza IPS, se listará aquí y recibirás un aviso push.")
                                     .font(.caption2).foregroundStyle(.secondary)
                                     .multilineTextAlignment(.center)
                             }
@@ -198,7 +198,7 @@ struct SiemDetalleHoja: View {
                             Spacer()
                             Text("Puerto 5514 / UDP · CEF").font(.caption2).foregroundStyle(.secondary)
                         }
-                        Text("Contenedor siem en TrueNAS (ORICO CF56-Pro) · Almacenamiento JSONL 30 días en /data/eventos.")
+                        NotaInfo(texto: "Contenedor siem en TrueNAS (ORICO CF56-Pro) · Almacenamiento JSONL 30 días en /data/eventos.")
                             .font(.system(size: 11)).foregroundStyle(.tertiary)
                     }
                 }

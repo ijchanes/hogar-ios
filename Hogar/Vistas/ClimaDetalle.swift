@@ -605,9 +605,9 @@ struct AvisoClima: View {
             VStack(alignment: .leading, spacing: 10) {
                 HStack(alignment: .top, spacing: 10) {
                     Image(systemName: icono).font(.title3).foregroundStyle(color).frame(width: 26)
-                    VStack(alignment: .leading, spacing: 2) {
+                    HStack(spacing: 2) {
                         Text(titulo).font(.subheadline.bold())
-                        Text(texto).font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                        if !texto.isEmpty { InfoBoton(texto: texto, titulo: titulo) }
                     }
                     Spacer(minLength: 0)
                 }
@@ -680,10 +680,6 @@ struct ModoSmartManual: View {
                                seleccion: Binding(get: { actual }, set: {
                                    casa.servicio("input_select", "select_option", entidad: entidad, datos: ["option": $0])
                                }))
-                Text(actual == "Manual"
-                     ? "Ninguna automatización lo prende ni lo ajusta. Siguen la pausa por ventana y el apagado al armar en ausente."
-                     : "La casa lo prende al llegar, al acercarte y con calor en casa, y lo ajusta sola.")
-                    .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             }
         }
     }
@@ -981,12 +977,12 @@ struct EquipoDetalle: View {
                                   ("Este mes", s.total(.month, metrica)), ("Este año", s.total(.year, metrica))])
                             if metrica == .costo || metrica == .energia {
                                 let pr = s.proyecciones(metrica)
-                                Text("Proyección").font(.subheadline.bold()).padding(.top, 4)
-                                fila([("Fin de mes", pr.mes), ("Fin de año", pr.anio)])
-                                if !pr.conHistoria {
-                                    Text("Sin datos del año pasado: los meses que faltan van al ritmo de los últimos 30 días.")
-                                        .font(.caption2).foregroundStyle(.secondary)
+                                HStack(spacing: 2) {
+                                    Text("Proyección").font(.subheadline.bold())
+                                    if !pr.conHistoria { InfoBoton(texto: "Sin datos del año pasado: los meses que faltan van al ritmo de los últimos 30 días.") }
                                 }
+                                .padding(.top, 4)
+                                fila([("Fin de mes", pr.mes), ("Fin de año", pr.anio)])
                             }
                         }
                     }

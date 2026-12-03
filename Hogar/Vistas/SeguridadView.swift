@@ -283,7 +283,7 @@ struct AperturaDetalle: View {
                     VStack(alignment: .leading, spacing: 3) {
                         Text(e?.disponible == false ? "Sin señal" : abierta ? "Abierta" : "Cerrada").font(.title2.bold())
                         if let e { Text("Desde \(Fmt.hace(e.cambio))").font(.subheadline).foregroundStyle(.secondary) }
-                        if pausa { Text("En pausa: no cuenta para la seguridad").font(.caption.weight(.semibold)).foregroundStyle(.secondary) }
+                        if pausa { HStack(spacing: 2) { Pildora(texto: "En pausa", color: .orange).fixedSize(); InfoBoton(texto: "En pausa: no cuenta para la seguridad.") } }
                     }
                 }
                 .padding(.vertical, 4)

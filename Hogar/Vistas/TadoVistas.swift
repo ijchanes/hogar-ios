@@ -160,8 +160,10 @@ struct TadoPiezaTarjeta: View {
                     .chartYAxis { AxisMarks(position: .leading) }
                     .frame(height: 140)
                     let tot = semana.reduce(0) { $0 + $1.v }
-                    Text("7 días: \(Fmt.num(tot, 1)) kWh · \(costo(tot, tc).map { Fmt.pesos($0) } ?? "–")")
-                        .font(.caption).foregroundStyle(.secondary)
+                    HStack(spacing: 5) {
+                        Pildora(texto: "7 d · \(Fmt.num(tot, 1)) kWh", color: .secondary).fixedSize()
+                        Pildora(texto: costo(tot, tc).map { Fmt.pesos($0) } ?? "–", color: Color.hogar("amber")).fixedSize()
+                    }
                 } else { ProgressView().frame(maxWidth: .infinity, minHeight: 140) }
             }
         }

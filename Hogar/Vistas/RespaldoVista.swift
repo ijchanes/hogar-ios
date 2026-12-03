@@ -376,7 +376,7 @@ private struct ConGenerador: View {
                     Capsula(texto: "Lavadora", tipo: .on); Capsula(texto: "Secadora", tipo: .on)
                     Capsula(texto: "Horno", tipo: .off); Capsula(texto: "Encimera", tipo: .off)
                 }
-                Text("De a uno. El horno y la encimera vuelven con la red.").font(.caption).foregroundStyle(.secondary)
+                NotaInfo(texto: "De a uno. El horno y la encimera vuelven con la red.")
             }
         }
         Tarjeta {
@@ -435,8 +435,7 @@ struct ApexHoja: View {
                             }
                         })) {
                             VStack(alignment: .leading, spacing: 2) {
-                                Text("Salida AC").font(.subheadline.weight(.semibold))
-                                Text("La red del closet y, en un corte, la casa").font(.caption).foregroundStyle(.secondary)
+                                HStack(spacing: 2) { Text("Salida AC").font(.subheadline.weight(.semibold)); InfoBoton(texto: "La red del closet y, en un corte, la casa.") }
                             }
                         }.tint(c)
                         Text("Modo de carga").font(.subheadline.weight(.semibold))
@@ -446,8 +445,7 @@ struct ApexHoja: View {
                             casa.servicio("input_boolean", on ? "turn_on" : "turn_off", entidad: r.plan)
                         })) {
                             VStack(alignment: .leading, spacing: 2) {
-                                Text("Plan de cargas automático").font(.subheadline.weight(.semibold))
-                                Text("Corta lo que no hace falta en un corte").font(.caption).foregroundStyle(.secondary)
+                                HStack(spacing: 2) { Text("Plan de cargas automático").font(.subheadline.weight(.semibold)); InfoBoton(texto: "Corta lo que no hace falta en un corte.") }
                             }
                         }.tint(c)
                     }

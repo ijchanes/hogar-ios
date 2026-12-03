@@ -765,8 +765,7 @@ struct SaludHAContenido: View {
                                 .foregroundStyle(Color.hogar(app >= 90 ? "green" : (app >= 75 ? "amber" : "red")))
                         }
                     }
-                    Text("Fórmula: (\(hw) × 0.4) + (\(app) × 0.6) = \(Int(score))%")
-                        .font(.caption2)
+                    NotaInfo(texto: "Fórmula: (\(hw) × 0.4) + (\(app) × 0.6) = \(Int(score)) %")
                         .foregroundStyle(.tertiary)
                         .frame(maxWidth: .infinity, alignment: .leading)
                 }

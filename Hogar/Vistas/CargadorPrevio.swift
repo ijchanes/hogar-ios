@@ -18,21 +18,14 @@ struct CargadorPrevioVista: View {
                 Spacer(minLength: 4)
                 Pildora(texto: "Por conectar", color: .orange)
             }
-            VStack(spacing: 0) {
-                fila("clock", "Parte solo a las \(c.hora) al enchufar", "Con «Cargar ahora» y «Programar» para ocasiones especiales")
-                Divider().padding(.leading, 34)
-                fila("gauge.with.dots.needle.33percent", "Se ajusta a la casa", "Baja la corriente para no pasar \(Fmt.num(c.limite_a)) A del empalme ni del C40 de la bodega")
-                Divider().padding(.leading, 34)
-                fila("dollarsign.circle", "Costo aparte", "Lo que carga el auto en Marbella se cuenta separado del departamento")
-                Divider().padding(.leading, 34)
-                fila("bolt.slash", "En un corte no carga", "Cuelga de la red de la bodega, antes del respaldo")
+            // 1.26.3 (regla «sin texto suelto»): lo que hará, en cápsulas; la explicación en la ⓘ
+            HStack(spacing: 6) {
+                Pildora(texto: "Parte \(c.hora)", color: Idioma.auto).fixedSize()
+                Pildora(texto: "≤ \(Fmt.num(c.limite_a)) A", color: Idioma.auto).fixedSize()
+                Pildora(texto: "Costo aparte", color: Idioma.auto).fixedSize()
+                Spacer(minLength: 0)
+                InfoBoton(texto: "Parte solo a las \(c.hora) al enchufar, con «Cargar ahora» y «Programar» para ocasiones especiales. Baja la corriente para no pasar \(Fmt.num(c.limite_a)) A del empalme ni del C40 de la bodega. Lo que carga el auto en Marbella se cuenta aparte del departamento. En un corte no carga: cuelga de la red de la bodega, antes del respaldo. Falta apuntar el cargador a Home Assistant (OCPP \(c.ocpp)) el día de la instalación; la sección se activa sola.", titulo: c.modelo)
             }
-            .padding(.horizontal, 12)
-            .background(Color(uiColor: .tertiarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-            Label {
-                Text("Falta apuntar el cargador a Home Assistant (OCPP \(c.ocpp)) el día de la instalación; la sección se activa sola.")
-            } icon: { Image(systemName: "info.circle") }
-            .font(.caption).foregroundStyle(.secondary)
         }
     }
 

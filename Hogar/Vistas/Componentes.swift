@@ -756,3 +756,22 @@ struct BotonVidrio: ViewModifier {
 extension View {
     func botonVidrio(_ prominente: Bool = false) -> some View { modifier(BotonVidrio(prominente: prominente)) }
 }
+
+
+/// Dato en cápsula con ícono (1.26.3, regla «sin texto suelto»: las cifras sueltas «Interior 22° · humedad 60 % · viento 9 km/h»
+/// pasan a cápsulas)
+struct ChipDato: View {
+    let icono: String
+    let texto: String
+    var color: Color = .secondary
+    var body: some View {
+        HStack(spacing: 4) {
+            Image(systemName: icono).font(.caption2.weight(.semibold))
+            Text(texto).font(.caption.weight(.medium)).monospacedDigit()
+        }
+        .foregroundStyle(color)
+        .padding(.horizontal, 8).padding(.vertical, 4)
+        .background(Color.primary.opacity(0.07), in: Capsule())
+        .fixedSize()
+    }
+}

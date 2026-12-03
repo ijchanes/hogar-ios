@@ -501,7 +501,10 @@ struct ContinuaSensor: View {
                                 Text("Hoy").font(.caption.weight(.semibold)).foregroundStyle(Color.hogar("blue"))
                                 Text("· ayer").font(.caption.weight(.semibold)).foregroundStyle(.secondary)
                                 Spacer()
-                                Text("hoy mín \(Fmt.num(hoy.map(\.v).min(), 1)) · máx \(Fmt.num(hoy.map(\.v).max(), 1)) \(u)").font(.caption).foregroundStyle(.secondary)
+                                HStack(spacing: 5) {
+                                    Pildora(texto: "↓ \(Fmt.num(hoy.map(\.v).min(), 1)) \(u)", color: Color.hogar("blue")).fixedSize()
+                                    Pildora(texto: "↑ \(Fmt.num(hoy.map(\.v).max(), 1)) \(u)", color: Color.hogar("orange")).fixedSize()
+                                }
                             }
                             Chart {
                                 // ayer, corrido 24 h para superponerlo a la misma hora de hoy

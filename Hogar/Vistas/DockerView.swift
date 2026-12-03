@@ -342,8 +342,10 @@ struct ContenedorHoja: View {
                     Text(c.textoImagen).font(.subheadline.weight(.semibold))
                 }
                 if c.fijo {
-                    Text("Watchtower no lo actualiza a propósito y la app tampoco: se actualiza a mano cuando corresponda.")
-                        .font(.caption).foregroundStyle(.secondary)
+                    HStack(spacing: 4) {
+                        Pildora(texto: "Fijo · se actualiza a mano", color: .secondary).fixedSize()
+                        InfoBoton(texto: "Watchtower no lo actualiza a propósito y la app tampoco: se actualiza a mano cuando corresponda.")
+                    }
                 }
                 if !c.imagen.isEmpty {
                     Text(c.imagen).font(.caption.monospaced()).foregroundStyle(.secondary).lineLimit(2).textSelection(.enabled)
@@ -375,8 +377,7 @@ struct ContenedorHoja: View {
                         if c.actualizable { accion("actualizar", "Actualizar", "arrow.down.circle", .hogar("amber")) }
                     }
                     if c.corriendo, d.noDetener.contains(c.id) {
-                        Text("No se detiene desde la app: cortaría la conexión de la propia app o los avisos. Se puede reiniciar.")
-                            .font(.caption).foregroundStyle(.secondary).frame(maxWidth: .infinity, alignment: .leading)
+                        NotaInfo(texto: "No se detiene desde la app: cortaría la conexión de la propia app o los avisos. Se puede reiniciar.")
                     }
                     if let r = resultado {
                         Label(r.msg.isEmpty ? (r.ok ? "Listo" : "No se pudo") : r.msg,

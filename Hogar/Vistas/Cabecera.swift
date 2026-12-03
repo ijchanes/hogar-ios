@@ -118,8 +118,11 @@ struct TiempoNodo: View {
                         Icono(nombre: InicioView.iconoClima(w?.estado ?? ""), tam: 34).foregroundStyle(Color.hogar("teal"))
                         VStack(alignment: .leading, spacing: 1) {
                             Text("\(Fmt.grados(w?.num("temperature"))) · \(InicioView.clima(w?.estado ?? ""))").font(.headline)
-                            Text("Interior \(Fmt.grados(casa.e(casa.manifiesto?.resumen.temp)?.numero)) · humedad \(Fmt.num(w?.num("humidity"))) % · viento \(Fmt.num(w?.num("wind_speed"))) km/h")
-                                .font(.caption).foregroundStyle(.secondary).lineLimit(1).minimumScaleFactor(0.8)
+                            HStack(spacing: 5) {   // 1.26.3: en cápsulas (regla «sin texto suelto»)
+                                ChipDato(icono: "house.fill", texto: Fmt.grados(casa.e(casa.manifiesto?.resumen.temp)?.numero))
+                                ChipDato(icono: "humidity.fill", texto: "\(Fmt.num(w?.num("humidity"))) %")
+                                ChipDato(icono: "wind", texto: "\(Fmt.num(w?.num("wind_speed"))) km/h")
+                            }
                         }
                         Spacer(minLength: 0)
                     }

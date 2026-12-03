@@ -827,7 +827,7 @@ struct DiscosNodo: View {
             HStack {
                 Text("\(activos)/\(total) activos").font(.subheadline.weight(.semibold))
                 Spacer()
-                Text("Exos 24 h · \(Int((Double(dormidos) / 48 * 100).rounded())) % en reposo").font(.caption2).foregroundStyle(.secondary)
+                Pildora(texto: "\(Int((Double(dormidos) / 48 * 100).rounded())) % en reposo · 24 h", color: .secondary).fixedSize()
             }
             HStack(spacing: 2) {
                 ForEach(0..<48, id: \.self) { i in

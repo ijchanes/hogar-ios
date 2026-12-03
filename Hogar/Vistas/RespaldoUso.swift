@@ -159,8 +159,7 @@ struct UsoRespaldo: View {
                         Divider(); fila("En línea con Home Assistant", "\(Fmt.num(d.enLinea, 1)) %")
                     }
                 }
-                Text("Se calcula en Home Assistant con lo que entrega el Apex (carga, entrada, salida y estado). Mes y año en curso.")
-                    .font(.caption).foregroundStyle(.secondary).padding(.horizontal, 4)
+                NotaInfo(texto: "Se calcula en Home Assistant con lo que entrega el Apex (carga, entrada, salida y estado). Mes y año en curso.")
             }
             .task(id: "\(periodo)|\(casa.fase == .conectada)") {
                 let ids = ["kwh_cortes", "kwh_red", "kwh_gen"].compactMap { u[$0] }
