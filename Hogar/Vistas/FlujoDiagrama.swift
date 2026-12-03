@@ -169,8 +169,8 @@ struct FlujoRespaldo: View {
         let amp = casa.e(e2?.corriente)?.numero, cap = e2?.capacidad_a ?? 40
         DiagramaFlujo(nodos: [
             .init(id: "red", x: 170, y: 52, icono: IconoLinea.torre, on: red, color: a,
-                  anillo: (red && !l.previa) ? amp.map { ($0 / cap * 100, Idioma.colorEmpalme($0 / cap)) } : nil,
-                  nombre: red ? "Empalme · \(amp.map { Fmt.num($0) } ?? "–") A de \(Fmt.num(cap))" : "Empalme",
+                  anillo: red ? amp.map { ($0 / cap * 100, Idioma.colorEmpalme($0 / cap)) } : nil,
+                  nombre: "Empalme",
                   cifra: red ? Fmt.watts(casaW + (l.entrada > 20 ? l.entrada : 0) + (carga ? autoW : 0)) : "sin red", lado: .arriba),
             .init(id: "gen", x: 284, y: 52, icono: IconoLinea.generador, on: gen, color: genC, nombre: "Generador",
                   cifra: gen ? Fmt.watts(l.entrada) : "apagado", lado: .arriba),
@@ -207,7 +207,7 @@ struct FlujoTerralta: View {
             let a = FlujoRespaldo.ambar, carga = auto > 50
             DiagramaFlujo(nodos: [
                 .init(id: "emp", x: 170, y: 52, icono: IconoLinea.torre, on: true, color: a, anillo: (amp / cap * 100, Idioma.colorEmpalme(amp / cap)),
-                      nombre: "Empalme · \(Fmt.num(amp)) A de \(Fmt.num(cap))", cifra: Fmt.watts(emp), lado: .arriba),
+                      nombre: "Empalme", cifra: Fmt.watts(emp), lado: .arriba),
                 .init(id: "depto", x: 70, y: 190, icono: IconoLinea.edificio, on: depto > 20, color: a, nombre: "Depto", cifra: Fmt.watts(depto)),
                 .init(id: "bodega", x: 270, y: 172, icono: IconoLinea.bodega, on: bodega > 20, color: a, nombre: "Bodega", cifra: Fmt.watts(bodega), lado: .izquierda),
                 .init(id: "auto", x: 270, y: 290, foto: FotoQ6Flujo.q6, on: carga, color: Idioma.auto, anillo: soc.map { ($0, Idioma.auto) },
@@ -246,7 +246,7 @@ struct FlujoPantalla: View {
 /// Respaldo; Terralta: Depto ← Empalme → Bodega → Auto, abre Flujo. En un corte (Marbella) va teñida de ámbar.
 struct AhoraTarjeta: View {
     @Environment(Casa.self) private var casa
-    struct Mini { let icono: [[CGPoint]]?; let foto: UIImage?; let nombre: String; let on: Bool; let color: Color }
+    struct Mini { let icono: [[CGPoint]]?; let foto: UIImage?; let nombre: String; let on: Bool; let color: Color; var anillo: (Double, Color)? = nil }
     struct Seg { let a, b: Int; let on: Bool; let w: Double; let color: Color }
 
     var body: some View {
@@ -263,14 +263,13 @@ struct AhoraTarjeta: View {
         let autoW = r.auto_p.flatMap { casa.e($0)?.numero } ?? 0
         let c = l.estado.color
         let e2 = casa.manifiesto?.energia2
-        let ampTexto = "\(Fmt.num(casa.e(e2?.corriente)?.numero)) A de \(Fmt.num(e2?.capacidad_a ?? 40))"
         return tarjeta(titulo: "Ahora", pildora: (l.previa ? "Vista previa" : red ? "Con red" : l.estado == .bateria ? "En batería" : "Generador", l.previa ? .secondary : c),
-                       detalle: (red ? ampTexto + " · " : "") + "Apex \(Fmt.num(l.soc)) %" + (red ? "" : " · ~\(Fmt.num(l.horas(r, carga: l.salida))) h"),
+                       medidor: red ? (casa.e(e2?.empalme)?.numero ?? 0, (casa.e(e2?.corriente)?.numero ?? 0) / (e2?.capacidad_a ?? 40)) : nil,
                        corte: !red && !l.previa, color: c,
-                       nodos: [Mini(icono: nil, foto: FotoQ6Flujo.q6, nombre: "Auto", on: red && autoW > 50, color: Idioma.auto),
+                       nodos: [Mini(icono: nil, foto: FotoQ6Flujo.q6, nombre: "Auto", on: red && autoW > 50, color: Idioma.auto, anillo: casa.e(casa.autoElectrico?.carga)?.numero.map { ($0, Idioma.auto) }),
                                Mini(icono: IconoLinea.torre, foto: nil, nombre: "Empalme", on: red, color: a),
                                Mini(icono: IconoLinea.casa, foto: nil, nombre: "Casa", on: true, color: red ? a : bat),
-                               Mini(icono: IconoLinea.bateria, foto: nil, nombre: "Apex", on: !red || l.entrada > 20, color: bat)],
+                               Mini(icono: IconoLinea.bateria, foto: nil, nombre: "Apex", on: !red || l.entrada > 20, color: bat, anillo: (l.soc, bat))],
                        segs: [Seg(a: 1, b: 0, on: red && autoW > 50, w: autoW, color: Idioma.auto),
                               Seg(a: 1, b: 2, on: red, w: l.casa ?? l.salida, color: a),
                               Seg(a: 3, b: 2, on: !red, w: l.salida, color: bat)])
@@ -281,22 +280,22 @@ struct AhoraTarjeta: View {
         let rama: (String) -> Double = { n in num(e2.ramas.first { $0.n == n }?.p) }
         let emp = num(e2.empalme), amp = num(e2.corriente), cap = e2.capacidad_a ?? 63
         let depto = rama("Depto"), auto = rama("Auto"), bodega = rama("Bodega") + auto, a = FlujoRespaldo.ambar
-        return tarjeta(titulo: "Ahora", pildora: nil, detalle: "\(Fmt.watts(emp)) · \(Fmt.num(amp)) A de \(Fmt.num(cap))", corte: false, color: a,
+        return tarjeta(titulo: "Ahora", pildora: nil, medidor: (emp, amp / cap), corte: false, color: a,
                        nodos: [Mini(icono: IconoLinea.edificio, foto: nil, nombre: "Depto", on: depto > 20, color: a),
                                Mini(icono: IconoLinea.torre, foto: nil, nombre: "Empalme", on: true, color: a),
                                Mini(icono: IconoLinea.bodega, foto: nil, nombre: "Bodega", on: bodega > 20, color: a),
-                               Mini(icono: nil, foto: FotoQ6Flujo.q6, nombre: "Auto", on: auto > 50, color: Idioma.auto)],
+                               Mini(icono: nil, foto: FotoQ6Flujo.q6, nombre: "Auto", on: auto > 50, color: Idioma.auto, anillo: casa.e(casa.autoElectrico?.carga)?.numero.map { ($0, Idioma.auto) })],
                        segs: [Seg(a: 1, b: 0, on: depto > 20, w: depto, color: a), Seg(a: 1, b: 2, on: bodega > 20, w: bodega, color: a),
                               Seg(a: 2, b: 3, on: auto > 50, w: auto, color: Idioma.auto)])
     }
 
-    private func tarjeta(titulo: String, pildora: (String, Color)?, detalle: String, corte: Bool, color: Color, nodos: [Mini], segs: [Seg]) -> some View {
+    private func tarjeta(titulo: String, pildora: (String, Color)?, medidor: (w: Double, u: Double)?, corte: Bool, color: Color, nodos: [Mini], segs: [Seg]) -> some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 8) {
                 Text(titulo).font(.subheadline.weight(.semibold))
                 if let (t, c) = pildora { Pildora(texto: t, color: c).fixedSize() }
                 Spacer(minLength: 4)
-                Text(detalle).font(.caption).foregroundStyle(.secondary).monospacedDigit().lineLimit(1).minimumScaleFactor(0.8)
+                if let m = medidor { MedidorEmpalme(w: m.w, u: m.u) }
                 Image(systemName: "chevron.right").font(.caption.weight(.semibold)).foregroundStyle(.tertiary)
             }
             MiniFlujo(nodos: nodos, segs: segs)
@@ -344,6 +343,12 @@ struct AhoraTarjeta: View {
                                 }
                             }
                             .frame(width: 2 * r, height: 2 * r)
+                            .overlay {
+                                if let (v, c) = m.anillo {
+                                    Circle().trim(from: 0, to: CGFloat(min(1, max(0, v / 100)))).stroke(c, style: StrokeStyle(lineWidth: 2.2, lineCap: .round))
+                                        .rotationEffect(.degrees(-90)).padding(-3)
+                                }
+                            }
                             Text(m.nombre).font(.caption2).foregroundStyle(.secondary).lineLimit(1).fixedSize()
                         }
                         .position(x: x(i), y: y + 9)
@@ -352,5 +357,27 @@ struct AhoraTarjeta: View {
             }
             .frame(height: 52)
         }
+    }
+}
+
+/// Medidor del empalme (1.26.2, pedido del dueño: «eso podría ser una barra, un gauge; menos texto»): cápsula que se llena con el
+/// uso (A ÷ capacidad) en la escala común verde · amarillo · naranjo, con los kW adentro.
+struct MedidorEmpalme: View {
+    let w: Double, u: Double
+    var body: some View {
+        let c = Idioma.colorEmpalme(u)
+        Text(Fmt.watts(w)).font(.caption.weight(.semibold)).monospacedDigit()
+            .padding(.horizontal, 10).padding(.vertical, 4)
+            .frame(minWidth: 74)
+            .background(alignment: .leading) {
+                GeometryReader { g in
+                    ZStack(alignment: .leading) {
+                        Capsule().fill(Color.primary.opacity(0.08))
+                        Capsule().fill(c.opacity(0.35)).frame(width: max(8, g.size.width * CGFloat(min(1, max(0, u)))))
+                    }
+                }
+            }
+            .overlay(Capsule().strokeBorder(c.opacity(0.6), lineWidth: 1))
+            .accessibilityLabel("Empalme \(Fmt.watts(w)), \(Int((u * 100).rounded())) por ciento de la capacidad")
     }
 }

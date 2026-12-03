@@ -28,6 +28,9 @@ de verdad, no un envoltorio web). Distribución: Apple Developer Program → ins
   y sus controles por dominio; las fichas con `hogar_detalle` abren sus pestañas del web
 - Inicio nativo: saludo, fecha, familia (foto, en casa o fuera y desde cuándo), clima con pronóstico de 5 días
 
+## v1.26.2 (2026-12-02) — Menos texto en «Ahora»
+- El «kW · A de capacidad» pasa a una cápsula-medidor (se llena con el uso, verde · amarillo · naranjo); la carga del Apex y del auto, anillos en sus nodos; el «A de 63/40» sale de los nombres (lo dibuja el anillo).
+
 ## v1.26.1 (2026-12-02) — Navegador de periodos en Uso de luces; Empalme igual en los dos sitios
 - Uso de luces con ◀ periodo ▶ (meses, días y años anteriores), como el resto de Energía.
 - Marbella: «Red» pasa a «Empalme» con anillo de A de 40; escala común verde < 50 % · amarillo < 80 % · naranjo (Idioma.colorEmpalme).
