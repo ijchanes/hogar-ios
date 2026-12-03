@@ -14,6 +14,8 @@ struct IluminacionUso: View {
     @State private var kwh: [String: [Casa.Punto]] = [:]
     @State private var horas: [String: [Casa.Punto]] = [:]
     @State private var abierta: String?
+    /// 1.26.5 (bug: en el iPhone quedaba gris para siempre si la primera consulta volvía vacía): carga explícita con reintentos
+    @State private var cargando = true
 
     static let paleta: [Color] = [Color(red: 1, green: 0.70, blue: 0), Color(red: 1, green: 0.54, blue: 0.24), Color(red: 0.75, green: 0.35, blue: 0.95),
                                   Color(red: 0.39, green: 0.82, blue: 1), Color(red: 0.19, green: 0.82, blue: 0.35), Color(red: 0.37, green: 0.36, blue: 0.90),
@@ -39,14 +41,57 @@ struct IluminacionUso: View {
         return out.sorted { $0.h == $1.h ? $0.k > $1.k : $0.h > $1.h }
     }
 
+    // MARK: en vivo (1.26.5, pedido del dueño: «agrega en luces el uso realtime»)
+    private func encendida(_ l: Manifiesto.PiezaLuces.Luz) -> Bool {
+        if let luz = l.luz { return casa.e(luz)?.estado == "on" }
+        return wDe(l) > 0.5
+    }
+    private func wDe(_ l: Manifiesto.PiezaLuces.Luz) -> Double { max(0, casa.e(l.w)?.numero ?? 0) }
+    private func wPieza(_ p: Manifiesto.PiezaLuces) -> Double { p.luces.filter(encendida).reduce(0) { $0 + wDe($1) } }
+
+    private func ahora(_ piezas: [Manifiesto.PiezaLuces]) -> some View {
+        let col = Dictionary(uniqueKeysWithValues: piezas.enumerated().map { ($1.id, Self.paleta[$0 % Self.paleta.count]) })
+        let vivas = piezas.map { p in (p: p, c: col[p.id] ?? .gray, n: p.luces.filter(encendida).count, w: wPieza(p)) }
+            .filter { $0.n > 0 }.sorted { $0.w > $1.w }
+        let total = piezas.reduce(0) { $0 + $1.luces.count }
+        let enc = vivas.reduce(0) { $0 + $1.n }
+        let w = vivas.reduce(0.0) { $0 + $1.w }
+        return Tarjeta(padding: 14) {
+            VStack(alignment: .leading, spacing: 10) {
+                HStack(spacing: 8) {
+                    Image(systemName: enc > 0 ? "lightbulb.max.fill" : "lightbulb").font(.subheadline.weight(.semibold))
+                        .foregroundStyle(enc > 0 ? Self.paleta[0] : .secondary)
+                        .symbolEffect(.pulse, options: .repeating, isActive: enc > 0)
+                    Text("Ahora").font(.subheadline.weight(.semibold))
+                    ChipDato(icono: "lightbulb.fill", texto: "\(enc)/\(total)", color: enc > 0 ? Self.paleta[0] : .secondary)
+                    Spacer()
+                    Text(Fmt.watts(w)).font(.title3.weight(.bold)).monospacedDigit().contentTransition(.numericText())
+                }
+                if enc > 0 {
+                    BarraPartes(partes: vivas.map { ($0.c, max($0.w, 0.5)) }, alto: 8)
+                    Flujo(espacio: 6) {
+                        ForEach(vivas, id: \.p.id) { v in
+                            Pildora(texto: "\(v.p.n) · \(v.n) · \(Fmt.watts(v.w))", color: v.c).fixedSize()
+                        }
+                    }
+                }
+            }
+            .animation(.snappy, value: w)
+        }
+    }
+
     private var precio: Double { casa.manifiesto?.consumos.flatMap { casa.e($0.precio)?.numero } ?? 0 }
 
     var body: some View {
         if let piezas = casa.manifiesto?.luces_uso {
-            contenido(piezas, filas(piezas))
-                .redacted(reason: kwh.isEmpty ? .placeholder : [])   // mientras llegan las estadísticas (~2 s), no «$0»
-                .task(id: "\(periodo)|\(desfase)|\(casa.fase == .conectada)") { await cargar(piezas) }
-                .onChange(of: periodo) { desfase = 0 }
+            VStack(alignment: .leading, spacing: 12) {
+                TituloGrupo(titulo: "Uso de luces", icono: "mdi:lightbulb-group-outline", color: Self.paleta[0])
+                ahora(piezas)
+                contenido(piezas, filas(piezas))
+                    .redacted(reason: cargando ? .placeholder : [])   // mientras llegan las estadísticas (~2 s), no «$0»
+            }
+            .task(id: "\(periodo)|\(desfase)|\(casa.fase == .conectada)") { await cargar(piezas) }
+            .onChange(of: periodo) { desfase = 0 }
         }
     }
 
@@ -54,10 +99,16 @@ struct IluminacionUso: View {
         let es = piezas.flatMap { $0.luces.map(\.e) }
         let hs = piezas.flatMap { $0.luces.compactMap(\.h) }
         let per = periodo == "dia" ? "hour" : periodo == "mes" ? "day" : "month"
-        async let a = casa.estadisticas(es, desde: inicio, periodo: per, tipo: "change")
-        async let b = casa.estadisticas(hs, desde: inicio, periodo: per, tipo: "change")
-        let (x, y) = await (a, b)
-        kwh = x; horas = y
+        cargando = true
+        for intento in 0..<4 {
+            async let a = casa.estadisticas(es, desde: inicio, periodo: per, tipo: "change")
+            async let b = casa.estadisticas(hs, desde: inicio, periodo: per, tipo: "change")
+            let (x, y) = await (a, b)
+            if Task.isCancelled { return }
+            if !x.isEmpty || intento == 3 { kwh = x; horas = y; break }
+            try? await Task.sleep(for: .seconds(2))   // sin conexión lista o respuesta vacía: reintentar
+        }
+        cargando = false
     }
 
     private func contenido(_ piezas: [Manifiesto.PiezaLuces], _ fs: [Fila]) -> some View {
@@ -69,7 +120,6 @@ struct IluminacionUso: View {
         let series: [(Color, [Casa.Punto])] = fs.map { f in (f.c, f.p.luces.flatMap { usaH ? (horas[$0.h ?? ""] ?? []) : (kwh[$0.e] ?? []) }.filter { $0.t < fin }) }
         let ley: [(Color, String)] = fs.filter { $0.h > 0 || $0.k > 0 }.map { ($0.c, $0.p.n) }
         return VStack(alignment: .leading, spacing: 12) {
-            TituloGrupo(titulo: "Uso de luces", icono: "mdi:lightbulb-group-outline", color: Self.paleta[0])
             VStack(spacing: 8) {
                 SelectorVidrio(opciones: Lapso.opciones, seleccion: $periodo, compacto: true).frame(width: 186)
                 NavegadorPeriodo(lapso: lapso, desfase: $desfase, minDesfase: lapso.minDesfase(datos))
@@ -115,6 +165,9 @@ struct IluminacionUso: View {
                 HStack {
                     Circle().fill(f.c).frame(width: 8, height: 8)
                     Text(f.p.n).font(.subheadline)
+                    if f.p.luces.contains(where: encendida) {
+                        Image(systemName: "lightbulb.fill").font(.caption2).foregroundStyle(f.c)   // encendida ahora
+                    }
                     Spacer()
                     Text(Fmt.pesos(f.k * precio)).font(.subheadline.weight(.semibold)).monospacedDigit()
                     Image(systemName: abiertaEsta ? "chevron.up" : "chevron.down").font(.caption2.weight(.semibold)).foregroundStyle(.tertiary)
@@ -145,7 +198,10 @@ struct IluminacionUso: View {
         return VStack(spacing: 6) {
             ForEach(ls, id: \.e) { l in
                 HStack {
+                    Image(systemName: encendida(l) ? "lightbulb.fill" : "lightbulb").font(.caption2)
+                        .foregroundStyle(encendida(l) ? Self.paleta[0] : Color.secondary.opacity(0.5))
                     Text(l.n).font(.caption)
+                    if encendida(l), wDe(l) > 0 { Pildora(texto: Fmt.watts(wDe(l)), color: Self.paleta[0]).fixedSize() }
                     Spacer()
                     Text("\(UsoRespaldo.horas(horasDe(l))) · \(Fmt.kwh(kwhDe(l)))").font(.caption).foregroundStyle(.secondary).monospacedDigit()
                 }

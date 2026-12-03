@@ -108,6 +108,12 @@ struct IconoLinea: Shape {
     static let edificio = [L(5, 21, 5, 4, 14, 4, 14, 21), L(14, 9, 19, 9, 19, 21), L(8, 8, 11, 8), L(8, 12, 11, 12), L(8, 16, 11, 16), L(4, 21, 20, 21)]
     static let bodega = [L(3, 10, 12, 4, 21, 10, 21, 20, 3, 20, 3, 10), L(7, 20, 7, 14, 17, 14, 17, 20), L(7, 17, 17, 17)]
     static let casa = [L(3.5, 11, 12, 4, 20.5, 11), L(5.5, 9.5, 5.5, 20, 18.5, 20, 18.5, 9.5), L(10, 20, 10, 15, 14, 15, 14, 20)]
+    private static func aro(_ cx: CGFloat, _ cy: CGFloat, _ r: CGFloat) -> [CGPoint] {
+        (0...16).map { i in let t = CGFloat(i) / 16 * 2 * .pi; return CGPoint(x: cx + r * cos(t), y: cy + r * sin(t)) }
+    }
+    /// auto de perfil (1.26.5, pedido del dueño: la foto del Q6 «queda muy chica» en los nodos de «Ahora»): mismo trazo que los demás
+    static let auto = [L(5, 16, 2.5, 16, 2.5, 12.8, 6, 11.6, 9.2, 8, 15.6, 8, 19, 11.6, 21.5, 12.6, 21.5, 16, 19, 16),
+                       L(9.2, 16, 14.8, 16), L(6, 11.6, 19, 11.6), L(12.2, 8, 12.2, 11.6), aro(7, 16, 2), aro(17, 16, 2)]
 }
 
 // MARK: carga: tope y carga máxima

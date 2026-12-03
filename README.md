@@ -28,6 +28,12 @@ de verdad, no un envoltorio web). Distribución: Apple Developer Program → ins
   y sus controles por dominio; las fichas con `hogar_detalle` abren sus pestañas del web
 - Inicio nativo: saludo, fecha, familia (foto, en casa o fuera y desde cuándo), clima con pronóstico de 5 días
 
+## v1.26.5 (2026-12-03) — Consumo en cada nodo de «Ahora», luces en vivo y dos arreglos
+- «Ahora»: cada nodo con su cifra (Depto, Bodega, Casa, Apex; Auto = kW cargando o % de batería). El auto deja la foto (se veía chica) y va en trazo como los demás, con su anillo de batería.
+- Consumos › Iluminación: tarjeta «Ahora» en vivo (W de las luces encendidas, n/total, barra y cápsulas por habitación); bombilla encendida en cada habitación y W por luz al abrirla. Manifiesto `luces_uso[].luces[].w`.
+- Bug: Iluminación quedaba en gris (cargando) para siempre si la primera consulta volvía vacía → carga explícita con reintentos.
+- Bug: las cápsulas de ciclos de Consumos (Ropa) y del cargador previo ensanchaban la hoja → saltan de línea (`Flujo`).
+
 ## v1.26.4 (2026-12-02) — «Ahora» fija arriba de las pestañas; medidor en el empalme
 - La tarjeta «Ahora» va bajo el título Energía, arriba de las pestañas, en todas. El medidor del empalme es un anillo en su nodo (verde · amarillo · naranjo) con los kW bajo el nombre (propuesta 3); sin cápsula en la cabecera.
 

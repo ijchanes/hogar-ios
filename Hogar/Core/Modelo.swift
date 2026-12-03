@@ -153,7 +153,7 @@ struct Manifiesto: Decodable {
     struct PiezaLuces: Decodable, Hashable, Identifiable {
         let id, n: String
         let luces: [Luz]
-        struct Luz: Decodable, Hashable { let n, e: String; let luz, h: String? }
+        struct Luz: Decodable, Hashable { let n, e: String; let luz, h, w: String? }   // w = W en vivo (1.26.5)
     }
 
     struct Auto: Decodable {

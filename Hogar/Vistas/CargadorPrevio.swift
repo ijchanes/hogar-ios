@@ -19,11 +19,12 @@ struct CargadorPrevioVista: View {
                 Pildora(texto: "Por conectar", color: .orange)
             }
             // 1.26.3 (regla «sin texto suelto»): lo que hará, en cápsulas; la explicación en la ⓘ
-            HStack(spacing: 6) {
-                Pildora(texto: "Parte \(c.hora)", color: Idioma.auto).fixedSize()
-                Pildora(texto: "≤ \(Fmt.num(c.limite_a)) A", color: Idioma.auto).fixedSize()
-                Pildora(texto: "Costo aparte", color: Idioma.auto).fixedSize()
-                Spacer(minLength: 0)
+            HStack(alignment: .top, spacing: 6) {
+                Flujo(espacio: 6) {
+                    Pildora(texto: "Parte \(c.hora)", color: Idioma.auto).fixedSize()
+                    Pildora(texto: "≤ \(Fmt.num(c.limite_a)) A", color: Idioma.auto).fixedSize()
+                    Pildora(texto: "Costo aparte", color: Idioma.auto).fixedSize()
+                }
                 InfoBoton(texto: "Parte solo a las \(c.hora) al enchufar, con «Cargar ahora» y «Programar» para ocasiones especiales. Baja la corriente para no pasar \(Fmt.num(c.limite_a)) A del empalme ni del C40 de la bodega. Lo que carga el auto en Marbella se cuenta aparte del departamento. En un corte no carga: cuelga de la red de la bodega, antes del respaldo. Falta apuntar el cargador a Home Assistant (OCPP \(c.ocpp)) el día de la instalación; la sección se activa sola.", titulo: c.modelo)
             }
         }

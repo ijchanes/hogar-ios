@@ -268,13 +268,14 @@ struct AhoraTarjeta: View {
         return tarjeta(titulo: "Ahora", pildora: (l.previa ? "Vista previa" : red ? "Con red" : l.estado == .bateria ? "En batería" : "Generador", l.previa ? .secondary : c),
                        medidor: red ? (casa.e(e2?.empalme)?.numero ?? 0, (casa.e(e2?.corriente)?.numero ?? 0) / (e2?.capacidad_a ?? 40)) : nil,
                        corte: !red && !l.previa, color: c,
-                       nodos: [Mini(icono: nil, foto: FotoQ6Flujo.q6, nombre: "Auto", on: red && autoW > 50, color: Idioma.auto, anillo: casa.e(casa.autoElectrico?.carga)?.numero.map { ($0, Idioma.auto) }),
+                       nodos: [autoMini(w: red ? autoW : 0),
                                Mini(icono: IconoLinea.torre, foto: nil, nombre: "Empalme", on: red, color: a,
                                     anillo: red ? ((casa.e(e2?.corriente)?.numero ?? 0) / (e2?.capacidad_a ?? 40) * 100,
                                                    Idioma.colorEmpalme((casa.e(e2?.corriente)?.numero ?? 0) / (e2?.capacidad_a ?? 40))) : nil,
                                     cifra: red ? Fmt.watts(casa.e(e2?.empalme)?.numero ?? 0) : nil),
-                               Mini(icono: IconoLinea.casa, foto: nil, nombre: "Casa", on: true, color: red ? a : bat),
-                               Mini(icono: IconoLinea.bateria, foto: nil, nombre: "Apex", on: !red || l.entrada > 20, color: bat, anillo: (l.soc, bat))],
+                               Mini(icono: IconoLinea.casa, foto: nil, nombre: "Casa", on: true, color: red ? a : bat, cifra: Fmt.watts(l.casa ?? l.salida)),
+                               Mini(icono: IconoLinea.bateria, foto: nil, nombre: "Apex", on: !red || l.entrada > 20, color: bat, anillo: (l.soc, bat),
+                                    cifra: red ? "\(Int(l.soc.rounded())) %" : Fmt.watts(l.salida))],
                        segs: [Seg(a: 1, b: 0, on: red && autoW > 50, w: autoW, color: Idioma.auto),
                               Seg(a: 1, b: 2, on: red, w: l.casa ?? l.salida, color: a),
                               Seg(a: 3, b: 2, on: !red, w: l.salida, color: bat)])
@@ -286,13 +287,21 @@ struct AhoraTarjeta: View {
         let emp = num(e2.empalme), amp = num(e2.corriente), cap = e2.capacidad_a ?? 63
         let depto = rama("Depto"), auto = rama("Auto"), bodega = rama("Bodega") + auto, a = FlujoRespaldo.ambar
         return tarjeta(titulo: "Ahora", pildora: nil, medidor: (emp, amp / cap), corte: false, color: a,
-                       nodos: [Mini(icono: IconoLinea.edificio, foto: nil, nombre: "Depto", on: depto > 20, color: a),
+                       nodos: [Mini(icono: IconoLinea.edificio, foto: nil, nombre: "Depto", on: depto > 20, color: a, cifra: Fmt.watts(depto)),
                                Mini(icono: IconoLinea.torre, foto: nil, nombre: "Empalme", on: true, color: a,
                                     anillo: (amp / cap * 100, Idioma.colorEmpalme(amp / cap)), cifra: Fmt.watts(emp)),
-                               Mini(icono: IconoLinea.bodega, foto: nil, nombre: "Bodega", on: bodega > 20, color: a),
-                               Mini(icono: nil, foto: FotoQ6Flujo.q6, nombre: "Auto", on: auto > 50, color: Idioma.auto, anillo: casa.e(casa.autoElectrico?.carga)?.numero.map { ($0, Idioma.auto) })],
+                               Mini(icono: IconoLinea.bodega, foto: nil, nombre: "Bodega", on: bodega > 20, color: a, cifra: Fmt.watts(bodega)),
+                               autoMini(w: auto)],
                        segs: [Seg(a: 1, b: 0, on: depto > 20, w: depto, color: a), Seg(a: 1, b: 2, on: bodega > 20, w: bodega, color: a),
                               Seg(a: 2, b: 3, on: auto > 50, w: auto, color: Idioma.auto)])
+    }
+
+    /// 1.26.5 (pedido del dueño: «agrega el consumo de cada uno, saca la foto del auto»): auto en trazo como los demás, anillo = batería;
+    /// cifra = kW si carga, si no el % de batería
+    private func autoMini(w: Double) -> Mini {
+        let soc = casa.e(casa.autoElectrico?.carga)?.numero
+        return Mini(icono: IconoLinea.auto, foto: nil, nombre: "Auto", on: w > 50, color: Idioma.auto, anillo: soc.map { ($0, Idioma.auto) },
+                    cifra: w > 50 ? Fmt.watts(w) : soc.map { "\(Int($0.rounded())) %" })
     }
 
     private func tarjeta(titulo: String, pildora: (String, Color)?, medidor: (w: Double, u: Double)?, corte: Bool, color: Color, nodos: [Mini], segs: [Seg]) -> some View {
@@ -344,7 +353,7 @@ struct AhoraTarjeta: View {
                                 if let f = m.foto { Image(uiImage: f).resizable().scaledToFit().frame(width: 26, height: 26).clipShape(Circle()) }
                                 else if let ic = m.icono {
                                     IconoLinea(trazos: ic).stroke(m.on ? m.color : .secondary, style: StrokeStyle(lineWidth: 1.5, lineCap: .round, lineJoin: .round))
-                                        .frame(width: 16, height: 16)
+                                        .frame(width: m.icono == IconoLinea.auto ? 19 : 16, height: m.icono == IconoLinea.auto ? 19 : 16)
                                 }
                             }
                             .frame(width: 2 * r, height: 2 * r)
@@ -355,7 +364,8 @@ struct AhoraTarjeta: View {
                                 }
                             }
                             Text(m.nombre).font(.caption2).foregroundStyle(.secondary).lineLimit(1).fixedSize()
-                            if let c = m.cifra { Text(c).font(.caption.weight(.semibold)).monospacedDigit().lineLimit(1).fixedSize() }
+                            if let c = m.cifra { Text(c).font(.caption.weight(.semibold)).monospacedDigit().lineLimit(1).fixedSize()
+                                .foregroundStyle(m.on ? Color.primary : Color.secondary).contentTransition(.numericText()) }
                         }
                         .position(x: x(i), y: y + (m.cifra == nil ? 9 : 16))
                     }

@@ -1021,7 +1021,7 @@ struct ConsumoDetalle: View {
                                             if let n = q.nota { InfoBoton(texto: n) }
                                         }
                                         if let cc = datos.ciclos(q) {
-                                            HStack(spacing: 6) {
+                                            Flujo(espacio: 6) {   // 1.26.5: salta de línea (en fila ensanchaba la hoja)
                                                 Pildora(texto: "\(cc.n) ciclos · 30 d", color: Color.hogar(cat.color)).fixedSize()
                                                 Pildora(texto: "≈ \(pesosCL(cc.clpPorCiclo)) / ciclo", color: Color.hogar(cat.color)).fixedSize()
                                                 Pildora(texto: "≈ \(pesosCL(cc.clpPorCiclo * Double(cc.n))) / mes", color: Color.hogar(cat.color)).fixedSize()
