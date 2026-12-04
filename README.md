@@ -28,6 +28,10 @@ de verdad, no un envoltorio web). Distribución: Apple Developer Program → ins
   y sus controles por dominio; las fichas con `hogar_detalle` abren sus pestañas del web
 - Inicio nativo: saludo, fecha, familia (foto, en casa o fuera y desde cuándo), clima con pronóstico de 5 días
 
+## v1.34.1 (2026-12-04) — Widgets para la familia
+- Los widgets y la Live Activity leen cada sensor con `GET /api/states/<id>` en vez de `POST /api/template`, que HA reserva a los administradores: **los widgets de Antonia y Francisca quedaban sin datos** y HA anotaba «Login attempt failed» desde sus iPhone en cada actualización. Los cálculos de la plantilla (top 3 de consumos, piezas por humedad, gasto del deshumidificador) se hacen en el teléfono.
+- Prueba de punta a punta solo en Debug: `HOGAR_PRUEBA_LECTOR=<refresh token de un usuario no administrador>` corre todas las lecturas del `Lector` y las escribe en la consola (`Hogar/Core/PruebaLector.swift`). Probado con «Pared»: todas con datos.
+
 ## v1.34.0 (2026-12-04) — Selector por tipo en la pieza
 - Sobre la maqueta de cada pieza (todas, los dos sitios), cápsulas **Activo · Luces · Clima · Aberturas · Equipos · Todo** con su cuenta (solo los tipos que la pieza tiene): la maqueta y las fichas muestran solo ese tipo. Abre en **Activo** (lo encendido o abierto) si hay algo; si no, en Todo; al ubicar, Todo.
 - La maqueta de la pieza sigue el modo claro (antes, oscura fija).

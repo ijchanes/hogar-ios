@@ -11,6 +11,9 @@ struct HogarApp: App {
     @State private var salio: Date?
 
     init() {
+        #if DEBUG
+        PruebaLector.arrancarSiCorresponde()
+        #endif
         _ = Geocerca.compartida   // iOS puede lanzar la app solo por un cruce de geocerca: el delegado debe existir ya
         _ = AutoQ6.compartido     // ídem por el Bluetooth del adaptador OBD (restauración de Core Bluetooth)
         if !Pared.esIPad { EnVivo.shared.arrancar() }  // tokens de push de la Live Activity (y push-to-start) → HA; el iPad no tiene

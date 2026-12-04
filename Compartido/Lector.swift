@@ -36,30 +36,20 @@ enum Lector {
     }
 
     static func leer(_ s: Sitio) async -> LecturaSitio? {
-        guard let c = await conectar(s), let res = await resumen(s, c) else { return nil }
-        // una sola plantilla con todo (un pedido en vez de uno por entidad)
-        func num(_ e: String?) -> String { e.map { "states('\($0)')|float(none)" } ?? "none" }
-        let tpl = "{{ {'w': \(num(res.potencia)), 'kwh': \(num(res.kwh_hoy)), 'clp': \(num(res.gasto_hoy)), "
-            + "'wb': \(num(res.wallbox)), 'alarma': \(res.alarma.map { "states('\($0)')" } ?? "none"), "
-            + "'casa': \(res.personas.map { "states('\($0)')|int(none)" } ?? "none")} | tojson }}"
-        guard let d = try? await pedir(c, "api/template", cuerpo: ["template": tpl]),
-              let j = try? JSONSerialization.jsonObject(with: d) as? [String: Any] else { return nil }
-        let n = { (k: String) in j[k] as? Double }
-        return LecturaSitio(id: s.id, nombre: s.nombre, w: n("w"), kwh: n("kwh"), clp: n("clp"), wb: n("wb"),
-                            alarma: j["alarma"] as? String, casa: (j["casa"] as? NSNumber)?.intValue)
+        guard let c = await conectar(s), let res = await resumen(s, c),
+              let e = await estados(c, [res.potencia, res.kwh_hoy, res.gasto_hoy, res.wallbox, res.alarma, res.personas])
+        else { return nil }
+        return LecturaSitio(id: s.id, nombre: s.nombre, w: e.f(res.potencia), kwh: e.f(res.kwh_hoy), clp: e.f(res.gasto_hoy),
+                            wb: e.f(res.wallbox), alarma: e.s(res.alarma), casa: e.i(res.personas))
     }
 
     /// Sesión del Wallbox para la Live Activity (sitio con `resumen.wallbox`); nil si el sitio no tiene o no responde.
     static func leerWallbox(_ s: Sitio) async -> WallboxAtributos.ContentState? {
-        guard let c = await conectar(s), let res = await resumen(s, c), let wb = res.wallbox else { return nil }
-        func num(_ e: String?) -> String { e.map { "states('\($0)')|float(none)" } ?? "none" }
-        let tpl = "{{ {'w': \(num(wb)), 'kwh': \(num(res.wallbox_kwh)), 'km': \(num(res.wallbox_km)), "
-            + "'precio': \(num(res.precio)), 'estado': \(res.wallbox_estado.map { "states('\($0)')" } ?? "none")} | tojson }}"
-        guard let d = try? await pedir(c, "api/template", cuerpo: ["template": tpl]),
-              let j = try? JSONSerialization.jsonObject(with: d) as? [String: Any] else { return nil }
-        let n = { (k: String) in j[k] as? Double }
-        let clp = n("kwh").flatMap { k in n("precio").map { (k * $0).rounded() } }
-        return .init(w: n("w"), kwh: n("kwh"), km: n("km"), clp: clp, estado: j["estado"] as? String,
+        guard let c = await conectar(s), let res = await resumen(s, c), let wb = res.wallbox,
+              let e = await estados(c, [wb, res.wallbox_kwh, res.wallbox_km, res.precio, res.wallbox_estado]) else { return nil }
+        let kwh = e.f(res.wallbox_kwh)
+        let clp = kwh.flatMap { k in e.f(res.precio).map { (k * $0).rounded() } }
+        return .init(w: e.f(wb), kwh: kwh, km: e.f(res.wallbox_km), clp: clp, estado: e.s(res.wallbox_estado),
                      t: Date().timeIntervalSince1970)
     }
 
@@ -71,72 +61,38 @@ enum Lector {
         return (try? await pedir(c, "api/services/script/\(nombre)", cuerpo: datos)) != nil
     }
 
-    // MARK: widgets de 2026-10-31 (una plantilla por widget, como `leer`)
-
-    /// Lista Jinja con las entidades del manifiesto (JSON: Jinja acepta comillas dobles).
-    private static func jinja(_ v: Any) -> String {
-        (try? JSONSerialization.data(withJSONObject: v)).flatMap { String(data: $0, encoding: .utf8) } ?? "[]"
-    }
-
-    private static func plantilla(_ c: Cliente, _ tpl: String) async -> [String: Any]? {
-        guard let d = try? await pedir(c, "api/template", cuerpo: ["template": tpl]) else { return nil }
-        return try? JSONSerialization.jsonObject(with: d) as? [String: Any]
-    }
-
-    private static func num(_ e: String?) -> String { e.map { "states('\($0)')|float(none)" } ?? "none" }
+    // MARK: widgets de 2026-10-31
 
     static func leerEnergia(_ s: Sitio) async -> EnergiaSitio? {
         guard let c = await conectar(s), let r = await resumen(s, c) else { return nil }
-        let consumos = (r.consumos ?? []).map { [$0.n, $0.e] as [Any] }
-        let tpl = "{% set ns = namespace(l=[]) %}{% for it in \(jinja(consumos)) %}"
-            + "{% set ns.l = ns.l + [[it[0], it[1] | map('states') | map('float', 0) | sum]] %}{% endfor %}"
-            + "{{ {'w': \(num(r.potencia)), 'kwh': \(num(r.kwh_hoy)), 'clp': \(num(r.gasto_hoy)), "
-            + "'kwh_mes': \(num(r.kwh_mes)), 'clp_mes': \(num(r.gasto_mes)), 'precio': \(num(r.precio)), "
-            + "'curva': \(r.curva.map { "state_attr('\($0)', 'kwh')" } ?? "none"), "
-            + "'base': \(r.base.map { "states('\($0)') | float(none)" } ?? "none"), "
-            + "'top': (ns.l | selectattr(1, 'gt', 5) | sort(attribute=1, reverse=true) | list)[:3]} | tojson }}"
-        guard let j = await plantilla(c, tpl) else { return nil }
-        let n = { (k: String) in j[k] as? Double }
-        let top = (j["top"] as? [[Any]] ?? []).compactMap { x -> EquipoW? in
-            guard x.count == 2, let nom = x[0] as? String, let w = x[1] as? Double else { return nil }
-            return EquipoW(nombre: nom, w: w, color: r.consumos?.first { $0.n == nom }?.c)
-        }
-        return EnergiaSitio(id: s.id, nombre: s.nombre, w: n("w"), kwh: n("kwh"), clp: n("clp"), kwhMes: n("kwh_mes"),
-                            clpMes: n("clp_mes"), precio: n("precio"),
-                            curva: EnergiaSitio.mediasHoras((j["curva"] as? [Double]) ?? []), top: top,
-                            base: n("base"))
+        let consumos = r.consumos ?? []
+        guard let e = await estados(c, [r.potencia, r.kwh_hoy, r.gasto_hoy, r.kwh_mes, r.gasto_mes, r.precio, r.curva, r.base]
+                                       + consumos.flatMap(\.e)) else { return nil }
+        // los 3 rubros que más consumen ahora (> 5 W), como sumaba la plantilla
+        let top = consumos.map { (n: $0.n, w: $0.e.reduce(0) { $0 + e.f0($1) }, c: $0.c) }
+            .filter { $0.w > 5 }.sorted { $0.w > $1.w }.prefix(3)
+            .map { EquipoW(nombre: $0.n, w: $0.w, color: $0.c) }
+        let curva = (e.a(r.curva, "kwh") as? [NSNumber])?.map(\.doubleValue) ?? []   // con un null, vacía (como antes)
+        return EnergiaSitio(id: s.id, nombre: s.nombre, w: e.f(r.potencia), kwh: e.f(r.kwh_hoy), clp: e.f(r.gasto_hoy),
+                            kwhMes: e.f(r.kwh_mes), clpMes: e.f(r.gasto_mes), precio: e.f(r.precio),
+                            curva: EnergiaSitio.mediasHoras(curva), top: Array(top), base: e.f(r.base))
     }
 
     static func leerHumedad(_ s: Sitio) async -> HumedadSitio? {
         guard let c = await conectar(s), let r = await resumen(s, c) else { return nil }
         let d = r.deshumidificador
-        let tpl = "{% set ns = namespace(l=[]) %}{% for p in \(jinja(r.humedades ?? [])) %}"
-            + "{% set v = states(p[1]) | float(none) %}{% if v is not none %}{% set ns.l = ns.l + [[p[0], v]] %}{% endif %}{% endfor %}"
-            + "{{ {'prom': \(num(r.hum)), 'piezas': ns.l | sort(attribute=1, reverse=true), "
-            + "'deshum': \(d.map { "states('\($0)')" } ?? "none"), "
-            + "'meta': \(d.map { "state_attr('\($0)', 'humidity')" } ?? "none"), "
-            + "'w': \(num(r.deshum_w)), "
-            + "'motivo': \(r.deshum_motivo.map { "states('\($0)')" } ?? "none"), "
-            + "'clave': \(r.deshum_motivo.map { "state_attr('\($0)', 'clave')" } ?? "none"), "
-            + "'control': \(r.deshum_control.map { "states('\($0)') | float(none)" } ?? "none"), "
-            + "'pieza': \(r.deshum_control.map { "state_attr('\($0)', 'pieza')" } ?? "none"), "
-            + "'techo': \(r.deshum_techo.map { "states('\($0)') | float(none)" } ?? "none"), "
-            + "'ciclos': \(r.deshum_ciclos.map { "states('\($0)') | float(none)" } ?? "none"), "
-            + "'litros': \(r.deshum_litros.map { "states('\($0)') | float(none)" } ?? "none"), "
-            + "'clp_mes': \(r.deshum_kwh_mes.map { "(states('\($0)')|float(0)) * (\(num(r.precio))|float(0))" } ?? "none")} | tojson }}"
-        guard let j = await plantilla(c, tpl) else { return nil }
-        let piezas = (j["piezas"] as? [[Any]] ?? []).compactMap { x -> (String, Double)? in
-            guard x.count == 2, let nom = x[0] as? String, let v = x[1] as? Double else { return nil }
-            return (nom, v)
-        }
-        return HumedadSitio(id: s.id, nombre: s.nombre, promedio: j["prom"] as? Double,
-                            piezas: piezas.map { PiezaValor(nombre: $0.0, valor: $0.1) },
-                            deshum: j["deshum"] as? String, meta: (j["meta"] as? NSNumber)?.doubleValue,
-                            deshumW: j["w"] as? Double, clpMes: (j["clp_mes"] as? NSNumber)?.doubleValue,
-                            motivo: j["motivo"] as? String, clave: j["clave"] as? String,
-                            control: (j["control"] as? NSNumber)?.doubleValue, piezaControl: j["pieza"] as? String,
-                            techo: (j["techo"] as? NSNumber)?.doubleValue,
-                            ciclos: (j["ciclos"] as? NSNumber)?.doubleValue, litros: (j["litros"] as? NSNumber)?.doubleValue)
+        let filas = (r.humedades ?? []).filter { $0.count >= 2 }
+        guard let e = await estados(c, [r.hum, d, r.deshum_w, r.deshum_motivo, r.deshum_control, r.deshum_techo,
+                                        r.deshum_ciclos, r.deshum_litros, r.deshum_kwh_mes, r.precio] + filas.map { $0[1] })
+        else { return nil }
+        let piezas = filas.compactMap { p in e.f(p[1]).map { PiezaValor(nombre: p[0], valor: $0) } }
+            .sorted { $0.valor > $1.valor }
+        return HumedadSitio(id: s.id, nombre: s.nombre, promedio: e.f(r.hum), piezas: piezas,
+                            deshum: e.s(d), meta: e.af(d, "humidity"), deshumW: e.f(r.deshum_w),
+                            clpMes: r.deshum_kwh_mes.map { e.f0($0) * e.f0(r.precio) },
+                            motivo: e.s(r.deshum_motivo), clave: e.astr(r.deshum_motivo, "clave"),
+                            control: e.f(r.deshum_control), piezaControl: e.astr(r.deshum_control, "pieza"),
+                            techo: e.f(r.deshum_techo), ciclos: e.f(r.deshum_ciclos), litros: e.f(r.deshum_litros))
     }
 
     /// El Audi (solo Terralta tiene `auto_*` en el resumen); sin ubicación a propósito (es del dueño).
@@ -149,77 +105,107 @@ enum Lector {
         let (carga, autonomia, marcha, lect, consumo) = edge
             ? (r.edge_carga, r.edge_autonomia, r.edge_marcha, r.edge_lectura, r.edge_consumo)
             : (r.auto_carga, r.auto_autonomia, r.auto_marcha, r.auto_lectura, r.auto_consumo)
-        guard carga != nil else { return nil }
-        let tpl = "{{ {'carga': \(num(carga)), 'autonomia': \(num(autonomia)), "
-            + "'marcha': \(marcha.map { "is_state('\($0)', 'on')" } ?? "false"), 'wb': \(edge ? "none" : num(r.wallbox)), "
-            + "'lectura': \(lect.map { "states('\($0)')" } ?? "none"), 'consumo': \(num(consumo))} | tojson }}"
-        guard let j = await plantilla(c, tpl) else { return nil }
-        let lectura = (j["lectura"] as? String).flatMap { ISO8601DateFormatter().date(from: $0) }
-        return AutoEstado(carga: j["carga"] as? Double, autonomia: j["autonomia"] as? Double,
-                          enMarcha: j["marcha"] as? Bool ?? false, wallboxW: j["wb"] as? Double,
-                          lectura: lectura, consumo: j["consumo"] as? Double)
+        guard carga != nil, let e = await estados(c, [carga, autonomia, marcha, lect, consumo, edge ? nil : r.wallbox])
+        else { return nil }
+        let lectura = e.s(lect).flatMap { ISO8601DateFormatter().date(from: $0) }
+        return AutoEstado(carga: e.f(carga), autonomia: e.f(autonomia), enMarcha: e.on(marcha) ?? false,
+                          wallboxW: edge ? nil : e.f(r.wallbox), lectura: lectura, consumo: e.f(consumo))
     }
+
+    /// Un A/C con su estado de clima ([clave, nombre, estado, climate, W, pausa?]) leído de `e`
+    private static func aire(_ f: [String], _ e: Estados, exterior: Double?) -> AireEstado {
+        let (est, ac) = (f[2], f[3])
+        let pausa = f.count > 5 && !f[5].isEmpty ? e.af(f[5], "timestamp") : nil
+        return AireEstado(id: f[0], nombre: f[1], climate: ac, clave: e.astr(est, "clave"), temp: e.af(est, "temperatura"),
+                          consigna: e.af(est, "consigna"), umbral: e.af(est, "umbral"), smart: e.astr(est, "modo") != "Manual",
+                          sp: e.af(ac, "temperature"), ventilador: e.astr(ac, "fan_mode"), preset: e.astr(ac, "preset_mode"),
+                          w: e.f(f[4]), exterior: exterior, pausaHasta: pausa.map { Date(timeIntervalSince1970: $0) })
+    }
+
+    private static func entidadesAire(_ f: [String]) -> [String?] { [f[2], f[3], f[4], f.count > 5 ? f[5] : nil] }
 
     /// Un A/C de Terralta (`resumen.aires`: [clave, nombre, estado, climate, W]; 2026-11-27, app 1.14.0)
     static func leerAire(_ id: String) async -> AireEstado? {
         let s = Sitio.terralta
         guard let c = await conectar(s), let r = await resumen(s, c, exigir: { $0.aires != nil }),
-              let f = r.aires?.first(where: { $0.first == id }), f.count >= 5 else { return nil }
-        let (est, ac) = (f[2], f[3])
-        let tpl = "{{ {'clave': state_attr('\(est)', 'clave'), 'temp': state_attr('\(est)', 'temperatura') | float(none), "
-            + "'consigna': state_attr('\(est)', 'consigna') | float(none), 'umbral': state_attr('\(est)', 'umbral') | float(none), "
-            + "'modo': state_attr('\(est)', 'modo'), 'sp': state_attr('\(ac)', 'temperature') | float(none), "
-            + "'fan': state_attr('\(ac)', 'fan_mode'), 'preset': state_attr('\(ac)', 'preset_mode'), "
-            + "'w': \(num(f[4])), 'ext': \(num(r.exterior)), "
-            + "'pausa': \(f.count > 5 && !f[5].isEmpty ? "state_attr('\(f[5])', 'timestamp') | float(none)" : "none")} | tojson }}"
-        guard let j = await plantilla(c, tpl) else { return nil }
-        let n = { (k: String) in (j[k] as? NSNumber)?.doubleValue }
-        return AireEstado(id: id, nombre: f[1], climate: ac, clave: j["clave"] as? String, temp: n("temp"),
-                          consigna: n("consigna"), umbral: n("umbral"), smart: (j["modo"] as? String) != "Manual",
-                          sp: n("sp"), ventilador: j["fan"] as? String, preset: j["preset"] as? String,
-                          w: n("w"), exterior: n("ext"),
-                          pausaHasta: n("pausa").map { Date(timeIntervalSince1970: $0) })
+              let f = r.aires?.first(where: { $0.first == id }), f.count >= 5,
+              let e = await estados(c, entidadesAire(f) + [r.exterior]) else { return nil }
+        return aire(f, e, exterior: e.f(r.exterior))
     }
 
     /// Los dos A/C y la unidad exterior en una sola lectura (widget mediano, 1.15.0)
     static func leerAires() async -> AiresEstado? {
         let s = Sitio.terralta
         guard let c = await conectar(s), let r = await resumen(s, c, exigir: { $0.aire_unidad_w != nil }),
-              let filas = r.aires, !filas.isEmpty else { return nil }
-        let partes = filas.filter { $0.count >= 5 }.map { f -> String in
-            let (est, ac) = (f[2], f[3])
-            return "{'clave': state_attr('\(est)', 'clave'), 'temp': state_attr('\(est)', 'temperatura') | float(none), "
-                + "'consigna': state_attr('\(est)', 'consigna') | float(none), 'umbral': state_attr('\(est)', 'umbral') | float(none), "
-                + "'modo': state_attr('\(est)', 'modo'), 'sp': state_attr('\(ac)', 'temperature') | float(none), "
-                + "'fan': state_attr('\(ac)', 'fan_mode'), 'preset': state_attr('\(ac)', 'preset_mode'), 'w': \(num(f[4])), "
-                + "'pausa': \(f.count > 5 && !f[5].isEmpty ? "state_attr('\(f[5])', 'timestamp') | float(none)" : "none")}"
-        }
-        let tpl = "{{ {'w': \(num(r.aire_unidad_w)), 'ext': \(num(r.exterior)), 'eq': [" + partes.joined(separator: ", ") + "]} | tojson }}"
-        guard let j = await plantilla(c, tpl), let eq = j["eq"] as? [[String: Any]] else { return nil }
-        let n = { (d: [String: Any], k: String) in (d[k] as? NSNumber)?.doubleValue }
-        let ext = (j["ext"] as? NSNumber)?.doubleValue
-        let equipos = zip(filas.filter { $0.count >= 5 }, eq).map { f, d in
-            AireEstado(id: f[0], nombre: f[1], climate: f[3], clave: d["clave"] as? String, temp: n(d, "temp"),
-                       consigna: n(d, "consigna"), umbral: n(d, "umbral"), smart: (d["modo"] as? String) != "Manual",
-                       sp: n(d, "sp"), ventilador: d["fan"] as? String, preset: d["preset"] as? String, w: n(d, "w"), exterior: ext,
-                       pausaHasta: n(d, "pausa").map { Date(timeIntervalSince1970: $0) })
-        }
-        return AiresEstado(equipos: equipos, unidadW: (j["w"] as? NSNumber)?.doubleValue, exterior: ext)
+              let filas = r.aires?.filter({ $0.count >= 5 }), !filas.isEmpty,
+              let e = await estados(c, filas.flatMap(entidadesAire) + [r.aire_unidad_w, r.exterior]) else { return nil }
+        let ext = e.f(r.exterior)
+        return AiresEstado(equipos: filas.map { aire($0, e, exterior: ext) }, unidadW: e.f(r.aire_unidad_w), exterior: ext)
     }
 
     static func leerCasa(_ s: Sitio) async -> CasaEstado? {
-        guard let c = await conectar(s), let r = await resumen(s, c) else { return nil }
-        let tpl = "{{ {'alarma': \(r.alarma.map { "states('\($0)')" } ?? "none"), "
-            + "'casa': \(r.personas.map { "states('\($0)')|int(none)" } ?? "none"), "
-            + "'luces': \(r.luces.map { "states('\($0)')|int(none)" } ?? "none"), "
-            + "'ventanas': \(r.ventanas.map { "states('\($0)')|int(none)" } ?? "none"), "
-            + "'puerta': \(r.puerta.map { "is_state('\($0)', 'on')" } ?? "none"), "
-            + "'temp': \(num(r.temp)), 'hum': \(num(r.hum))} | tojson }}"
-        guard let j = await plantilla(c, tpl) else { return nil }
-        let i = { (k: String) in (j[k] as? NSNumber)?.intValue }
-        return CasaEstado(id: s.id, nombre: s.nombre, alarma: j["alarma"] as? String, personas: i("casa"),
-                          luces: i("luces"), ventanas: i("ventanas"), puertaAbierta: j["puerta"] as? Bool,
-                          temp: j["temp"] as? Double, hum: j["hum"] as? Double)
+        guard let c = await conectar(s), let r = await resumen(s, c),
+              let e = await estados(c, [r.alarma, r.personas, r.luces, r.ventanas, r.puerta, r.temp, r.hum]) else { return nil }
+        return CasaEstado(id: s.id, nombre: s.nombre, alarma: e.s(r.alarma), personas: e.i(r.personas),
+                          luces: e.i(r.luces), ventanas: e.i(r.ventanas), puertaAbierta: e.on(r.puerta),
+                          temp: e.f(r.temp), hum: e.f(r.hum))
+    }
+
+    // MARK: estados (2026-12-04): GET /api/states/<id>, permitido a cualquier usuario. Antes era POST /api/template, que
+    // HA exige de un administrador: los widgets de Antonia y Francisca quedaban sin datos y HA anotaba
+    // «Login attempt failed» en cada actualización. Los cálculos que hacía la plantilla se hacen aquí.
+
+    private struct Estados {
+        var m: [String: (estado: String, attrs: [String: Any])] = [:]
+        /// `states(e)`; nil si no hay entidad o HA no la tiene
+        func s(_ e: String?) -> String? { e.flatMap { m[$0]?.estado } }
+        /// `states(e) | float(none)`
+        func f(_ e: String?) -> Double? { s(e).flatMap { Double($0) }.flatMap { $0.isFinite ? $0 : nil } }
+        /// `states(e) | float(0)`
+        func f0(_ e: String?) -> Double { f(e) ?? 0 }
+        /// `states(e) | int(none)`
+        func i(_ e: String?) -> Int? { f(e).map { Int($0) } }
+        /// `is_state(e, 'on')`; nil si el manifiesto no trae la entidad
+        func on(_ e: String?) -> Bool? { e.map { m[$0]?.estado == "on" } }
+        func a(_ e: String?, _ k: String) -> Any? { e.flatMap { m[$0]?.attrs[k] } }
+        /// `state_attr(e, k) | float(none)`
+        func af(_ e: String?, _ k: String) -> Double? {
+            switch a(e, k) {
+            case let n as NSNumber: return n.doubleValue
+            case let t as String: return Double(t)
+            default: return nil
+            }
+        }
+        func astr(_ e: String?, _ k: String) -> String? { a(e, k) as? String }
+    }
+
+    /// Lee las entidades en paralelo. Una entidad que HA no tiene (404) queda sin valor, como en la plantilla; cualquier
+    /// otro error (red, 401) anula la lectura entera para que el widget muestre la última buena.
+    private static func estados(_ c: Cliente, _ ids: [String?]) async -> Estados? {
+        let unicos = Set(ids.compactMap { $0 }.filter { !$0.isEmpty })
+        return await withTaskGroup(of: (String, (String, [String: Any])?, Bool).self) { g in
+            for id in unicos {
+                g.addTask {
+                    var q = URLRequest(url: c.base.appendingPathComponent("api/states/\(id)"))
+                    q.setValue("Bearer \(c.token)", forHTTPHeaderField: "Authorization")
+                    guard let res = try? await c.sesion.data(for: q) else { return (id, nil, false) }
+                    switch (res.1 as? HTTPURLResponse)?.statusCode {
+                    case 200:
+                        guard let j = try? JSONSerialization.jsonObject(with: res.0) as? [String: Any],
+                              let est = j["state"] as? String else { return (id, nil, false) }
+                        return (id, (est, j["attributes"] as? [String: Any] ?? [:]), true)
+                    case 404: return (id, nil, true)
+                    default: return (id, nil, false)
+                    }
+                }
+            }
+            var r = Estados()
+            for await (id, v, ok) in g {
+                guard ok else { g.cancelAll(); return nil }
+                if let v { r.m[id] = v }
+            }
+            return r
+        }
     }
 
     // MARK: última lectura (si no hay red, el widget muestra la anterior marcada como vieja)
