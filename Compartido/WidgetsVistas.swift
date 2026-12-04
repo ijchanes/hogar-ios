@@ -766,6 +766,9 @@ struct VistaAire: View {
         case "pausa":
             return Aspecto(icono: "pause.fill", iconoFicha: "window.vertical.open", color: TonoWidget.ambar, estado: "Pausado",
                            detalle: "ventana", capsula: Capsula(texto: "→ " + entero(d.consigna), color: TonoWidget.ambar))
+        case "ventana":   // 1.39.0 (dueño: «en el widget no salía ventana abierta»): apagado porque hay una ventana abierta
+            return Aspecto(icono: "window.vertical.open", iconoFicha: "window.vertical.open", color: .teal, estado: "Ventana",
+                           detalle: "abierta", capsula: Capsula(texto: entero(d.umbral), color: TonoWidget.naranjo, rayo: true))
         case "exterior":
             return Aspecto(icono: "powerplug.fill", iconoFicha: "powerplug.fill", color: TonoWidget.rojo, estado: "Sin ext.",
                            detalle: "terraza")

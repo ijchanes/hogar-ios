@@ -28,6 +28,9 @@ de verdad, no un envoltorio web). Distribución: Apple Developer Program → ins
   y sus controles por dominio; las fichas con `hogar_detalle` abren sus pestañas del web
 - Inicio nativo: saludo, fecha, familia (foto, en casa o fuera y desde cuándo), clima con pronóstico de 5 días
 
+## v1.39.0 (2026-12-04) — A/C: «Ventana abierta» a la vista
+- Dueño: «en el widget no salía ventana abierta». HA tiene un estado nuevo del A/C, `ventana` (apagado en Smart porque hay una ventana abierta; en el Master cuentan la del dormitorio y la del baño). El widget lo muestra «Ventana · abierta» en turquesa y el detalle del A/C, su aviso. Antes salía «Apagado» igual que si se hubiera apagado a mano.
+
 ## v1.38.0 (2026-12-04) — Luces en el techo
 - Dueño: «pensé que las luces iban a quedar en un techo tipo modelo 3D». Focos y tiras LED cuelgan del techo (a la altura de los muros); encendidos, un cono de luz baja hasta el piso (más ancho con más brillo); apagados, una línea punteada tenue marca dónde caen. Las lámparas de pie o de mesa siguen en el piso. Ubicar guarda el punto del piso bajo el foco.
 

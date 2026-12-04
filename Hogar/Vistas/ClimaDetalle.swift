@@ -231,6 +231,9 @@ struct ClimaDetalle: View {
             AvisoClima(icono: "powerplug.portrait", color: .hogar("red"), titulo: "Unidad exterior apagada",
                        texto: est?.texto("motivo") ?? "Los A/C no tienen compresor.",
                        boton: equipo.enchufe.map { e in ("Prender unidad exterior", { casa.servicio("switch", "turn_on", entidad: e) }) })
+        } else if clave == "ventana" {   // 1.39.0
+            AvisoClima(icono: "window.vertical.open", color: .hogar("teal"), titulo: "Ventana abierta",
+                       texto: est?.texto("motivo") ?? "No se prende hasta cerrarla.", boton: nil)
         } else if clave == "pausa" {
             AvisoClima(icono: "window.vertical.open", color: .hogar("teal"), titulo: "Pausado por ventana",
                        texto: est?.texto("motivo") ?? "", boton: nil)
@@ -266,7 +269,7 @@ struct ClimaDetalle: View {
                             activo: ["enfriando", "calentando", "llama", "funcionando", "pide"].contains(clave))
                 }
                 // con el aviso arriba (unidad exterior, pausa) el motivo diría lo mismo
-                if let m = est?.texto("motivo"), !m.isEmpty, !["exterior", "pausa"].contains(clave) {
+                if let m = est?.texto("motivo"), !m.isEmpty, !["exterior", "pausa", "ventana"].contains(clave) {
                     HStack(alignment: .top, spacing: 8) {
                         Image(systemName: Self.icono(clave)).foregroundStyle(color).frame(width: 20)
                         Text(m).font(.subheadline).fixedSize(horizontal: false, vertical: true)
@@ -485,7 +488,7 @@ struct ClimaDetalle: View {
         case "calentando", "llama", "pide": Climatizacion.calor
         case "ventilando": Climatizacion.ventilacion
         case "agua", "bomba": Color.hogar("amber")
-        case "pausa": Color.hogar("teal")
+        case "pausa", "ventana": Color.hogar("teal")
         case "exterior", "senal": Color.hogar("red")
         default: .secondary
         }
@@ -505,7 +508,7 @@ struct ClimaDetalle: View {
         case "ventilando": "fan.fill"
         case "agua": "drop.fill"
         case "bomba": "arrow.triangle.2.circlepath"
-        case "pausa": "window.vertical.open"
+        case "pausa", "ventana": "window.vertical.open"
         case "exterior": "powerplug.portrait"
         case "senal": "wifi.slash"
         case "frost_guard": "snowflake.circle"
