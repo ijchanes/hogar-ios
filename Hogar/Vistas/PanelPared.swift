@@ -325,6 +325,8 @@ struct CasaPared: View {
         case .luces: ir("luces")
         case .clima: ir("clima")
         case .seguridad: ir("seguridad")
+        case .ronda:
+            Presentador.hoja(casa) { NavigationStack { RondaView().environment(Navegador()) } }
         case .ventanas:
             Presentador.hoja(casa) { NavigationStack { VentanasAbiertas().environment(Navegador()) } }
         case .alarma:

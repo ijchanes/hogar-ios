@@ -1,0 +1,361 @@
+import SwiftUI
+
+// MARK: Ronda (1.28.0, 2026-12-04, pedido del dueño: «vayamos por ronda y luego detalle por pieza; ojo con la nomenclatura,
+// la idea es que eso quede limpio»). Propuestas: artifacts «Plano vivo Terralta» (B elegida) y «Casa en el plano».
+// Antes de dormir o al salir: el plano de la casa tiñe cada pieza con algo encendido o abierto, con su cuenta, y abajo la lista
+// por pieza con los nombres limpios del manifiesto («Bar · Living», nunca el nombre del equipo) y «Apagar».
+
+extension Manifiesto {
+    /// Planta de la casa (stacks/ha_dashboards/plano.json): recintos en px de la lámina; `p` = id de la pieza (nil: palier, ascensor)
+    struct Plano: Decodable, Hashable {
+        let recintos: [Recinto]
+        struct Recinto: Decodable, Hashable, Identifiable {
+            let k: String
+            let p, lab, sub: String?
+            let pts: [[Double]]
+            let terraza, hueco: Bool?
+            /// dónde va la insignia si el centro del polígono no sirve (la cocina en L)
+            let ancla: [Double]?
+            var id: String { k }
+            var puntos: [CGPoint] { pts.map { CGPoint(x: $0[0], y: $0[1]) } }
+            var centro: CGPoint {
+                if let a = ancla, a.count == 2 { return CGPoint(x: a[0], y: a[1]) }
+                let ps = puntos
+                return CGPoint(x: ps.map(\.x).reduce(0, +) / CGFloat(ps.count), y: ps.map(\.y).reduce(0, +) / CGFloat(ps.count))
+            }
+        }
+    }
+}
+
+/// Algo pendiente en una pieza: una luz, una apertura, el A/C, la TV, música, un interruptor o el extractor.
+struct ItemRonda: Identifiable, Hashable {
+    enum Tipo: Int, Comparable {
+        case apertura, ac, tv, musica, luz, interruptor, extractor
+        static func < (a: Tipo, b: Tipo) -> Bool { a.rawValue < b.rawValue }
+    }
+    let id: String          // entidad
+    let tipo: Tipo
+    let pieza: String       // id de la pieza
+    let piezaNombre: String
+    let nombre: String
+    let estado: String
+    var apagable: Bool { tipo != .apertura }
+    var alerta: Bool { tipo == .apertura }
+    var icono: String {
+        switch tipo {
+        case .apertura: return nombre.localizedCaseInsensitiveContains("puerta") || nombre.localizedCaseInsensitiveContains("acceso") ? "mdi:door-open" : "mdi:window-open-variant"
+        case .ac: return "mdi:air-conditioner"
+        case .tv: return "mdi:television"
+        case .musica: return "mdi:speaker"
+        case .luz: return "mdi:lightbulb-on-outline"
+        case .interruptor: return "mdi:power-plug-outline"
+        case .extractor: return "mdi:fan"
+        }
+    }
+    /// abierto = coral (se distingue del ámbar de lo encendido)
+    static let coral = Color(red: 1, green: 0.42, blue: 0.36)
+    var color: Color { alerta ? Self.coral : tipo == .ac ? .hogar("blue") : .hogar("amber") }
+}
+
+extension Casa {
+    /// Lo que quedó encendido o abierto, pieza por pieza (en el orden de las piezas del dueño)
+    func ronda() -> [ItemRonda] {
+        let abiertas = abiertas()
+        var out: [ItemRonda] = []
+        let orden = piezasOrdenadas
+        let todas = orden + (manifiesto?.piezas ?? []).filter { p in !orden.contains { $0.id == p.id } }
+        for p in todas {
+            let pn = p.nombreCorto
+            func on(_ e: String?) -> Bool { e.flatMap { self.e($0)?.estado } == "on" }
+            for (_, v) in abiertas where v.e != "" && p.vanos.contains(where: { $0.e == v.e }) {
+                // nombre limpio: «Ventana» / «Puerta» (los vanos se llaman como la pieza: «Dormitorio», «Antonia»); con varios
+                // vanos en la pieza, «Ventana · Comedor»; los que ya dicen qué son («Corredera Comedor», «Acceso principal») quedan
+                let dice = ["ventana", "puerta", "corredera", "acceso", "mampara"].contains { v.n.localizedCaseInsensitiveContains($0) }
+                let tipoN = v.tipo == "ventana" ? "Ventana" : "Puerta"
+                let n = dice ? v.n : p.vanos.count > 1 && v.n.caseInsensitiveCompare(pn) != .orderedSame ? "\(tipoN) · \(v.n)" : tipoN
+                out.append(.init(id: v.e, tipo: .apertura, pieza: p.id, piezaNombre: pn, nombre: n, estado: "abierta"))
+            }
+            if let a = p.ac, let s = e(a)?.estado, !["off", "unavailable", "unknown", ""].contains(s) {
+                let modo = ["cool": "frío", "heat": "calor", "dry": "seco", "fan_only": "ventilador", "auto": "auto", "heat_cool": "auto"][s] ?? s
+                out.append(.init(id: a, tipo: .ac, pieza: p.id, piezaNombre: pn, nombre: "A/C", estado: modo))
+            }
+            if let t = p.tv, let s = e(t.e)?.estado, ["on", "playing", "paused", "idle"].contains(s) {
+                out.append(.init(id: t.e, tipo: .tv, pieza: p.id, piezaNombre: pn, nombre: t.n, estado: on(p.tv_arte) ? "modo arte" : "encendida"))
+            }
+            if let m = p.parlante, e(m.e)?.estado == "playing" {
+                out.append(.init(id: m.e, tipo: .musica, pieza: p.id, piezaNombre: pn, nombre: m.n, estado: "sonando"))
+            }
+            for l in p.luces where on(l.e) {
+                out.append(.init(id: l.e, tipo: .luz, pieza: p.id, piezaNombre: pn, nombre: l.n, estado: "encendida"))
+            }
+            for i in p.interruptores where on(i.e) && i.siempre != true {
+                out.append(.init(id: i.e, tipo: .interruptor, pieza: p.id, piezaNombre: pn, nombre: i.n, estado: "encendido"))
+            }
+            if on(p.extractor), let x = p.extractor {
+                out.append(.init(id: x, tipo: .extractor, pieza: p.id, piezaNombre: pn, nombre: "Extractor", estado: "encendido"))
+            }
+        }
+        return out
+    }
+
+    func apagar(_ items: [ItemRonda]) {
+        for it in items where it.apagable { servicio("homeassistant", "turn_off", entidad: it.id) }
+    }
+}
+
+// MARK: plano isométrico
+
+/// La planta en isométrico, como maqueta: pisos teñidos por pieza, muros bajos con caras y, encima, la insignia de cada pieza.
+/// Siempre sobre fondo oscuro (como los nodos del flujo). Tocar una pieza llama `tocar(id)`.
+struct PlanoIso: View {
+    let plano: Manifiesto.Plano
+    /// color y opacidad del piso de una pieza (nil = neutro)
+    var tinte: (String) -> (Color, Double)? = { _ in nil }
+    /// insignia de una pieza: cuenta y color (nil = solo el nombre)
+    var insignia: (String) -> (Int, Color)? = { _ in nil }
+    var seleccion: String? = nil
+    var tocar: ((String) -> Void)? = nil
+
+    private static func iso(_ p: CGPoint, _ z: CGFloat = 0) -> CGPoint {
+        CGPoint(x: (p.x - p.y) * 0.866, y: (p.x + p.y) * 0.5 - z)
+    }
+    private func alto(_ r: Manifiesto.Plano.Recinto) -> CGFloat { r.terraza == true ? 5 : r.hueco == true ? 22 : 15 }
+
+    var body: some View {
+        let todos = plano.recintos.flatMap { r in r.puntos.map { Self.iso($0) } }
+        let x0 = todos.map(\.x).min() ?? 0, x1 = todos.map(\.x).max() ?? 1
+        let y0 = todos.map(\.y).min() ?? 0, y1 = todos.map(\.y).max() ?? 1
+        let bw = x1 - x0, bh = y1 - y0
+        GeometryReader { g in
+            // 24 pt arriba para los muros y las insignias de la fila de atrás
+            let k = min(g.size.width / bw, (g.size.height - 24) / bh)
+            let ox = (g.size.width - bw * k) / 2, oy = 24 + (g.size.height - 24 - bh * k) / 2
+            let f: (CGPoint, CGFloat) -> CGPoint = { p, _ in
+                let q = Self.iso(p)
+                return CGPoint(x: (q.x - x0) * k + ox, y: (q.y - y0) * k + oy)
+            }
+            let pisoDe: (Manifiesto.Plano.Recinto, CGFloat) -> Path = { r, z in
+                var p = Path()
+                let ps = r.puntos.map { pt -> CGPoint in let q = f(pt, 0); return CGPoint(x: q.x, y: q.y - z) }
+                p.addLines(ps); p.closeSubpath(); return p
+            }
+            ZStack(alignment: .topLeading) {
+                Canvas { ctx, _ in
+                    // pisos
+                    for r in plano.recintos {
+                        let piso = pisoDe(r, 0)
+                        if r.hueco == true { ctx.fill(piso, with: .color(Color(red: 0.02, green: 0.03, blue: 0.04).opacity(0.9))); continue }
+                        let t = r.p.flatMap(tinte)
+                        ctx.fill(piso, with: .color((t?.0 ?? Color(red: 0.23, green: 0.25, blue: 0.32)).opacity(t?.1 ?? 0.12)))
+                        if let t, r.lab != nil {
+                            let c = f(r.centro, 0)
+                            ctx.drawLayer { l in
+                                l.addFilter(.blur(radius: 14))
+                                l.fill(Path(ellipseIn: CGRect(x: c.x - 40, y: c.y - 18, width: 80, height: 36)), with: .color(t.0.opacity(0.35)))
+                            }
+                        }
+                        if r.p != nil, r.p == seleccion {
+                            ctx.stroke(piso, with: .color(.white.opacity(0.9)), lineWidth: 2)
+                        } else {
+                            ctx.stroke(piso, with: .color(Color(red: 0.5, green: 0.53, blue: 0.63).opacity(0.45)), lineWidth: 0.8)
+                        }
+                    }
+                    // muros con caras, de atrás hacia adelante
+                    struct Cara { let a, b: CGPoint; let h: CGFloat; let t: Bool; let d: CGFloat }
+                    var caras: [Cara] = []
+                    for r in plano.recintos {
+                        let ps = r.puntos, h = alto(r) * min(1.4, max(0.7, k * 1.6))
+                        for i in ps.indices {
+                            let a = ps[i], b = ps[(i + 1) % ps.count]
+                            caras.append(Cara(a: a, b: b, h: h, t: r.terraza == true, d: (a.x + a.y + b.x + b.y) / 2))
+                        }
+                    }
+                    for c in caras.sorted(by: { $0.d < $1.d }) {
+                        let a = f(c.a, 0), b = f(c.b, 0)
+                        let a2 = CGPoint(x: a.x, y: a.y - c.h), b2 = CGPoint(x: b.x, y: b.y - c.h)
+                        var cara = Path(); cara.addLines([a, b, b2, a2]); cara.closeSubpath()
+                        ctx.fill(cara, with: .color(Color(red: 0.67, green: 0.71, blue: 0.8).opacity(c.t ? 0.05 : 0.09)))
+                        var borde = Path(); borde.move(to: a2); borde.addLine(to: b2)
+                        ctx.stroke(borde, with: .color(Color(red: 0.84, green: 0.86, blue: 0.92).opacity(c.t ? 0.35 : 0.6)), lineWidth: c.t ? 0.8 : 1.1)
+                    }
+                    // nombres de las piezas sin insignia
+                    for r in plano.recintos {
+                        guard let t = r.lab ?? r.sub else { continue }
+                        if r.lab != nil, let p = r.p, insignia(p) != nil { continue }
+                        let c = f(r.centro, 0)
+                        ctx.draw(Text(t.uppercased()).font(.system(size: r.lab != nil ? 9 : 7.5, weight: .medium, design: .monospaced))
+                            .foregroundStyle(Color(red: 0.6, green: 0.63, blue: 0.7).opacity(r.lab != nil ? 1 : 0.7)), at: c)
+                    }
+                }
+                ForEach(plano.recintos.filter { $0.lab != nil && $0.p != nil }) { r in
+                    if let (n, c) = insignia(r.p!) {
+                        let q = f(r.centro, 0)
+                        HStack(spacing: 4) {
+                            Text("\(n)").font(.system(size: 10, weight: .bold)).monospacedDigit().foregroundStyle(.black)
+                                .frame(minWidth: 15, minHeight: 15).background(c, in: Circle())
+                            Text(r.lab!).font(.system(size: 10.5, weight: .semibold)).foregroundStyle(.white).lineLimit(1).fixedSize()
+                        }
+                        .padding(.leading, 3).padding(.trailing, 7).padding(.vertical, 3)
+                        .background(Color(red: 0.07, green: 0.08, blue: 0.11).opacity(0.92), in: Capsule())
+                        .overlay(Capsule().strokeBorder(c.opacity(0.45), lineWidth: 1))
+                        .position(x: q.x, y: q.y - 16)
+                        .allowsHitTesting(false)
+                    }
+                }
+            }
+            .contentShape(Rectangle())
+            .onTapGesture { loc in
+                guard let tocar else { return }
+                // la pieza con nombre bajo el dedo (las sin nombre, como el walk-in, llevan a su pieza igual)
+                if let r = plano.recintos.first(where: { $0.p != nil && pisoDe($0, 0).contains(loc) }), let p = r.p { tocar(p) }
+            }
+        }
+        .aspectRatio(bw / (bh * 1.1), contentMode: .fit)
+        .frame(maxWidth: 720)
+        .frame(maxWidth: .infinity)
+        .padding(10)
+        .background(
+            RadialGradient(colors: [Color(red: 0.11, green: 0.13, blue: 0.19), Color(red: 0.05, green: 0.06, blue: 0.08)],
+                           center: .top, startRadius: 10, endRadius: 520),
+            in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+        .environment(\.colorScheme, .dark)
+    }
+}
+
+// MARK: pantalla Ronda
+
+struct RondaView: View {
+    @Environment(Casa.self) private var casa
+    @Environment(Navegador.self) private var nav
+    @State private var pieza: String?
+    @State private var confirmar = false
+
+    var body: some View {
+        let todos = casa.ronda()
+        let items = pieza.map { p in todos.filter { $0.pieza == p } } ?? todos
+        let grupos = Array(NSOrderedSet(array: items.map(\.pieza))) as? [String] ?? []
+        let apagables = items.filter(\.apagable).filter { $0.tipo != .ac }
+        ScrollView {
+            VStack(alignment: .leading, spacing: 14) {
+                if let pl = casa.manifiesto?.plano {
+                    PlanoIso(plano: pl,
+                             tinte: { id in
+                                 let xs = todos.filter { $0.pieza == id }
+                                 guard !xs.isEmpty else { return nil }
+                                 return xs.contains(where: \.alerta) ? (ItemRonda.coral, 0.3) : (.hogar("amber"), 0.26)
+                             },
+                             insignia: { id in
+                                 let xs = todos.filter { $0.pieza == id }
+                                 return xs.isEmpty ? nil : (xs.count, xs.contains(where: \.alerta) ? ItemRonda.coral : .hogar("amber"))
+                             },
+                             seleccion: pieza,
+                             tocar: { id in withAnimation(.easeOut(duration: 0.2)) { pieza = pieza == id ? nil : id } })
+                }
+                resumen(todos)
+                if items.isEmpty {
+                    VStack(spacing: 8) {
+                        Image(systemName: "checkmark.seal.fill").font(.system(size: 38)).foregroundStyle(.green)
+                        Text(pieza == nil ? "Todo apagado y cerrado" : "Nada pendiente aquí").font(.headline)
+                    }
+                    .frame(maxWidth: .infinity).padding(.vertical, 30)
+                }
+                ForEach(grupos, id: \.self) { g in
+                    let xs = items.filter { $0.pieza == g }.sorted { $0.tipo < $1.tipo }
+                    Tarjeta(padding: 12) {
+                        VStack(alignment: .leading, spacing: 10) {
+                            HStack {
+                                Text(xs.first?.piezaNombre ?? g).font(.subheadline.weight(.semibold))
+                                Spacer()
+                                if xs.contains(where: { $0.apagable && $0.tipo != .ac }) {
+                                    Button { casa.apagar(xs.filter { $0.tipo != .ac }) } label: {
+                                        Label("Apagar", systemImage: "power").font(.caption.weight(.semibold))
+                                    }
+                                    .buttonStyle(.bordered).controlSize(.small).tint(.secondary)
+                                }
+                            }
+                            ForEach(xs) { it in fila(it) }
+                        }
+                    }
+                }
+            }
+            .padding(16)
+            .padding(.bottom, apagables.isEmpty ? 0 : 70)
+        }
+        .background(Color(uiColor: .systemGroupedBackground))
+        .overlay(alignment: .bottom) {
+            if !apagables.isEmpty {
+                Button { confirmar = true } label: {
+                    Label(pieza == nil ? "Apagar todo" : "Apagar todo aquí", systemImage: "power")
+                        .font(.headline).frame(maxWidth: .infinity).padding(.vertical, 14)
+                }
+                .buttonStyle(.borderedProminent).tint(.primary).foregroundStyle(Color(uiColor: .systemBackground))
+                .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+                .padding(.horizontal, 16).padding(.bottom, 8)
+            }
+        }
+        .confirmationDialog("¿Apagar \(apagables.count) \(apagables.count == 1 ? "cosa" : "cosas")?", isPresented: $confirmar, titleVisibility: .visible) {
+            Button("Apagar") { casa.apagar(apagables) }
+        } message: {
+            Text("Luces, TV, música e interruptores. El A/C y las ventanas no se tocan.")
+        }
+        .navigationTitle("Ronda")
+        .toolbar {
+            ToolbarItem(placement: .topBarLeading) {
+                InfoBoton(texto: "Lo que quedó encendido o abierto, pieza por pieza. Toca una pieza del plano para ver solo esa. «Apagar todo» apaga luces, TV, música e interruptores; el A/C se apaga desde su fila y las ventanas solo se avisan.")
+            }
+        }
+    }
+
+    private func resumen(_ xs: [ItemRonda]) -> some View {
+        let luces = xs.filter { $0.tipo == .luz }.count, ab = xs.filter(\.alerta).count
+        let tv = xs.filter { $0.tipo == .tv }.count, ac = xs.filter { $0.tipo == .ac }.count
+        let otros = xs.count - luces - ab - tv - ac
+        return HStack(spacing: 6) {
+            if luces > 0 { ChipDato(icono: "lightbulb.fill", texto: "\(luces) \(luces == 1 ? "luz" : "luces")", color: .hogar("amber")) }
+            if ab > 0 { ChipDato(icono: "window.casement", texto: "\(ab) \(ab == 1 ? "abierta" : "abiertas")", color: ItemRonda.coral) }
+            if tv > 0 { ChipDato(icono: "tv.fill", texto: tv == 1 ? "1 TV" : "\(tv) TV", color: .hogar("amber")) }
+            if ac > 0 { ChipDato(icono: "snowflake", texto: ac == 1 ? "1 A/C" : "\(ac) A/C", color: .hogar("blue")) }
+            if otros > 0 { ChipDato(icono: "power", texto: "\(otros) más", color: .secondary) }
+            Spacer(minLength: 0)
+            if pieza != nil {
+                Button { withAnimation { pieza = nil } } label: { ChipDato(icono: "xmark", texto: "Toda la casa") }.buttonStyle(.plain)
+            }
+        }
+    }
+
+    private func fila(_ it: ItemRonda) -> some View {
+        HStack(spacing: 10) {
+            Button { nav.entidad = it.id } label: {
+                HStack(spacing: 10) {
+                    Icono(nombre: it.icono, tam: 18).foregroundStyle(it.color)
+                        .frame(width: 34, height: 34).background(it.color.opacity(0.15), in: Circle())
+                    Text(it.nombre).font(.subheadline).foregroundStyle(.primary).lineLimit(1)
+                    Spacer(minLength: 4)
+                    Text(it.estado).font(.caption.weight(.semibold)).foregroundStyle(it.alerta ? it.color : .secondary)
+                }
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.tocable)
+            if it.apagable {
+                Button { casa.apagar([it]) } label: {
+                    Image(systemName: "power").font(.subheadline.weight(.semibold)).foregroundStyle(.secondary)
+                        .frame(width: 34, height: 34).background(Color.secondary.opacity(0.12), in: Circle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Apagar \(it.nombre)")
+            }
+        }
+    }
+}
+
+/// Ficha de «Ahora»: cuántas cosas quedan (o «Todo apagado»); abre Ronda.
+struct FichaRonda: View {
+    @Environment(Casa.self) private var casa
+    var body: some View {
+        let xs = casa.ronda()
+        let ab = xs.filter(\.alerta).count
+        Ficha(icono: xs.isEmpty ? "mdi:home-circle-outline" : "mdi:home-search-outline",
+              valor: xs.isEmpty ? "Todo apagado" : "\(xs.count) \(xs.count == 1 ? "pendiente" : "pendientes")",
+              etiqueta: "Ronda", color: xs.isEmpty ? .hogar("green") : ab > 0 ? ItemRonda.coral : .hogar("amber"))
+    }
+}

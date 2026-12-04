@@ -2,7 +2,7 @@ import SwiftUI
 
 /// Hojas que abren las fichas del inicio (como los pop-ups del Hogar web).
 enum Hoja: String, Identifiable {
-    case luces, ventanas, alarma, musica, wallbox, clima, atencion, presencia, estacion, seguridad
+    case luces, ventanas, alarma, musica, wallbox, clima, atencion, presencia, estacion, seguridad, ronda
     var id: String { rawValue }
 }
 
@@ -11,7 +11,7 @@ struct InicioView: View {
     @Environment(Navegador.self) private var nav
     @State private var ajustes = false
     @State private var personalizar = ProcessInfo.processInfo.environment["HOGAR_PERSONALIZAR"] == "1"   // DEBUG: capturas
-    @State private var hoja: Hoja?
+    @State private var hoja: Hoja? = ProcessInfo.processInfo.environment["HOGAR_HOJA"].flatMap(Hoja.init(rawValue:))   // DEBUG: capturas (HOGAR_HOJA=ronda)
     private let cols = [GridItem(.flexible(), spacing: 10), GridItem(.flexible(), spacing: 10), GridItem(.flexible(), spacing: 10)]
 
     /// Bloques del inicio (en el orden por defecto); Personalizar los reordena, oculta o suma secciones de otras vistas.
@@ -93,12 +93,13 @@ struct InicioView: View {
                     case .clima: ClimaView()
                     case .atencion: ListaAtencion()
                     case .presencia: PresenciaView()
+                    case .ronda: RondaView()
                     }
                 }
                 .toolbar { Button("Listo") { hoja = nil } }
             }
             .environment(nav)   // las hojas no heredan el navegador: sin esto, Clima (menús del A/C) botaba la app
-            .presentationDetents([.medium, .large]).hojaOpaca()
+            .presentationDetents(h == .ronda ? [.large] : [.medium, .large]).hojaOpaca()
         }
     }
 
@@ -276,6 +277,12 @@ struct FichasAhora: View {
                       etiqueta: "Puerta", color: p.estado == "on" ? .hogar("amber") : .hogar("green"))
             }
             .prioridad(p.estado == "on" ? 95 : 3)
+        }
+        // 1.28.0: Ronda (lo que quedó encendido o abierto, sobre el plano); sube de noche si hay algo pendiente
+        if m.plano != nil {
+            let n = casa.ronda().count, h = Calendar.current.component(.hour, from: Date())
+            boton(.ronda) { FichaRonda() }
+                .prioridad(n == 0 ? 2 : (h >= 21 || h < 2) ? 90 + Double(n) : 18 + Double(n) / 2)
         }
         if let n = casa.e(r.luces)?.numero, n > 0 {
             boton(.luces) {
