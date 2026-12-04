@@ -348,6 +348,26 @@ struct PiezaPlanoView: View {
                                    with: .color(Color.hogar("amber").opacity(0.5)))
                         }
                     }
+                    // 1.37.0 (dueño: «pensé que las luces iban a quedar en un techo tipo modelo 3D»): focos y tiras cuelgan del techo
+                    // (a la altura de los muros); encendidos, un cono de luz baja hasta el piso; apagados, una línea tenue marca
+                    // dónde caen. Las lámparas de pie o de mesa siguen en el piso
+                    for q in eqs where q.clase == .luz && TipoLuz(q.icono) != .lampara {
+                        guard let p = pos[q.id] else { continue }
+                        let c = f(p), arriba = CGPoint(x: c.x, y: c.y - 11 - hMuro)
+                        if casa.activo(q) {
+                            let br = casa.e(q.id)?.num("brightness").map { 0.55 + 0.6 * $0 / 255 } ?? 1
+                            var cono = Path()
+                            cono.addLines([CGPoint(x: arriba.x - 5, y: arriba.y), CGPoint(x: arriba.x + 5, y: arriba.y),
+                                           CGPoint(x: c.x + 30 * br, y: c.y), CGPoint(x: c.x - 30 * br, y: c.y)])
+                            cono.closeSubpath()
+                            ctx.fill(cono, with: .linearGradient(Gradient(colors: [Color.hogar("amber").opacity(0.42), Color.hogar("amber").opacity(0.04)]),
+                                                                 startPoint: arriba, endPoint: c))
+                        } else {
+                            var l = Path(); l.move(to: arriba); l.addLine(to: c)
+                            ctx.stroke(l, with: .color(tinta.opacity(0.18)), style: StrokeStyle(lineWidth: 0.8, dash: [2, 3]))
+                            ctx.fill(Path(ellipseIn: CGRect(x: c.x - 3, y: c.y - 1.5, width: 6, height: 3)), with: .color(tinta.opacity(0.15)))
+                        }
+                    }
                     // grilla de Ubicar, sobre el piso
                     if editando && grilla, let r0 = rs.first {
                         var pt = Path()
@@ -411,6 +431,8 @@ struct PiezaPlanoView: View {
                 ForEach(eqs.filter { !enMuro.contains($0.id) }.sorted { (pos[$0.id].map { $0.x + $0.y } ?? 0) < (pos[$1.id].map { $0.x + $0.y } ?? 0) }) { q in
                     if let p = pos[q.id] {
                         let base = f(p)
+                        // focos y tiras van en el techo (1.37.0): suben la altura del muro
+                        let elev: CGFloat = q.clase == .luz && TipoLuz(q.icono) != .lampara ? hMuro : 0
                         Group {
                             // 1.36.0 (opción B elegida por el dueño el 4-dic: «en vez de pines, modelar la casa»): las luces se
                             // dibujan según su tipo (foco de techo, lámpara, tira LED) parados en su lugar
@@ -418,11 +440,11 @@ struct PiezaPlanoView: View {
                             // 1.37.0 (opción A «Volúmenes», elegida por el dueño el 4-dic): lo que no se mueve, como maqueta
                             else { VolumenPlano(q: q, on: casa.activo(q), editando: editando) }
                         }
-                        .position(x: base.x, y: base.y - 26)
+                        .position(x: base.x, y: base.y - 26 - elev)
                             .onTapGesture { if !editando { tocar(q) } }
                             .onLongPressGesture(minimumDuration: 0.4) { if !editando { nav.entidad = q.id } }
                             .gesture(editando ? DragGesture(minimumDistance: 0, coordinateSpace: .named("lamina")).onChanged { v in
-                                var c = inv(CGPoint(x: v.location.x, y: v.location.y + 26))
+                                var c = inv(CGPoint(x: v.location.x, y: v.location.y + 26 + elev))
                                 if grilla { c = CGPoint(x: (c.x / paso).rounded() * paso, y: (c.y / paso).rounded() * paso) }
                                 mov[q.id] = c
                             } : nil)

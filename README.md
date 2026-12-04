@@ -28,6 +28,9 @@ de verdad, no un envoltorio web). Distribución: Apple Developer Program → ins
   y sus controles por dominio; las fichas con `hogar_detalle` abren sus pestañas del web
 - Inicio nativo: saludo, fecha, familia (foto, en casa o fuera y desde cuándo), clima con pronóstico de 5 días
 
+## v1.38.0 (2026-12-04) — Luces en el techo
+- Dueño: «pensé que las luces iban a quedar en un techo tipo modelo 3D». Focos y tiras LED cuelgan del techo (a la altura de los muros); encendidos, un cono de luz baja hasta el piso (más ancho con más brillo); apagados, una línea punteada tenue marca dónde caen. Las lámparas de pie o de mesa siguen en el piso. Ubicar guarda el punto del piso bajo el foco.
+
 ## v1.37.0 (2026-12-04) — Equipos fijos como maqueta
 - **Opción A «Volúmenes»** (elegida por el dueño): en la vista por pieza, lo que no se mueve deja de ser pin y se dibuja como volumen isométrico según su tipo (clase y ícono de HA): TV = pantalla parada (brilla encendida), A/C = equipo en lo alto del muro (con aire al andar), parlante = caja (morada sonando), purificador/deshumidificador = cilindro, lavadora/secadora/lavavajillas = cubo con su ojo (verde lavando), refri = caja alta, calefón/caldera = caja en el muro (llama al calentar), termostato/extractor = placa en el muro, lo demás = cubo. Tocar, mantener y Ubicar igual que antes.
 
