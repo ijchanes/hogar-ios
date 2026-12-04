@@ -28,6 +28,12 @@ de verdad, no un envoltorio web). Distribución: Apple Developer Program → ins
   y sus controles por dominio; las fichas con `hogar_detalle` abren sus pestañas del web
 - Inicio nativo: saludo, fecha, familia (foto, en casa o fuera y desde cuándo), clima con pronóstico de 5 días
 
+## v1.43.0 (2026-12-04) — Plano de Terralta corregido y equipos con modelo
+- Dueño: «no interpretaste las plantas… las duchas aparecen como un cubo, termina lo que no terminaste de dibujar». `plano.json` corregido con el dueño (su norte = izquierda de la lámina; «oeste» = abajo): puerta principal abajo del palier con el hall abierto al Living (pilares), a la Cocina, la Sala de estar y el Comedor de diario; Master = antesala desde el hall (muro del baño al frente, **corredera del walk-in** a la derecha, dormitorio libre a la izquierda) y baño desde la antesala; ventana del baño en el muro oeste; Baño 5 abre al hall; Home Office desde la logia y Baño 4 hacia el Home Office.
+- **Correderas de piso a techo** (`PlanoIso.correderaPiso`): la Living–Comedor (con sensor) es vidrio en dos hojas, cerrada cubriendo el vano y abierta apilada a un lado (antes: línea coral en el piso y el muro cortado); un vano `corredera` con `z` desde 0 (walk-in) se dibuja igual, de madera.
+- **Modelos para todo lo que era cubo**: ducha (plato, mampara, regadera; agua y vapor en uso), espejo, encimera, horno, artefactos, lavavajillas, hub de alarma, NAS, servidor, UPS, rack de red, NVR, Roomba, impresora, Wallbox y cargador; el freezer (copo) como refri.
+- DEBUG: `MANIFIESTO=manifest-prueba.json` (lo sube `hogar_app.py --prueba`) y `-planoFiltro todo|equipos|…`.
+
 ## v1.42.0 (2026-12-04) — Muros más altos y ventanas editables
 - Dueño: «dame mayor altura en los muros y posibilidad de editar las ventanas para que reflejen la realidad; atrás de la lavadora hay un muro y una ventana alta». Muros ~1,7× más altos en la pieza (y 15 → 21 en la vista general); A/C, calefón y placas a una altura proporcional al muro.
 - **Editar ventanas y puertas** (en «Ubicar», solo administrador): lápiz sobre cada una → tipo (corredera, abatible, puerta), altura (baja, normal, alta, piso a techo), muro, posición, ancho, nombre; borrar o «volver a como venía en el plano». «⋯ → Agregar ventana o puerta» en cualquier muro de la pieza (sin sensor: cerrada). Se guarda en HA (`hogar_plano` → `ventanas`, por `id` del plano), común a todos.

@@ -162,7 +162,11 @@ struct PiezaPlanoView: View {
     @State private var guardando = false
     /// 1.34.0 (propuesta 1 elegida, «luces contamina mucho», todas las piezas): selector por tipo sobre la maqueta.
     /// nil = automático: «Activo» si hay algo encendido o abierto; si no, «Todo»
-    @State private var filtro: TipoFiltro? = nil
+    @State private var filtro: TipoFiltro? = {   // DEBUG (capturas): «-planoFiltro todo|equipos|…»
+        let a = ProcessInfo.processInfo.arguments
+        if let i = a.firstIndex(of: "-planoFiltro"), i + 1 < a.count { return TipoFiltro(rawValue: a[i + 1]) }
+        return nil
+    }()
     @Environment(\.colorScheme) private var esquema
 
     enum TipoFiltro: String, CaseIterable, Identifiable {
@@ -440,7 +444,7 @@ struct PiezaPlanoView: View {
                         ctx.fill(pt, with: .color(Color.hogar("blue").opacity(0.45)))
                     }
                     // muros con caras, de atrás hacia adelante; los tramos abiertos (corredera) no llevan muro
-                    struct Cara { let a, b: CGPoint; let h: CGFloat; let mio: Bool; let t: Bool; let d: CGFloat; var v: Manifiesto.Plano.Ventana? = nil }
+                    struct Cara { let a, b: CGPoint; let h: CGFloat; let mio: Bool; let t: Bool; let d: CGFloat; var v: Manifiesto.Plano.Ventana? = nil; var cor: Bool? = nil }
                     var caras: [Cara] = []
                     // 1.36.0: las ventanas, como vidrio en su muro (no como pines)
                     for v in vent {
@@ -452,17 +456,20 @@ struct PiezaPlanoView: View {
                         let ps = r.puntos, mio = propios.contains(r.k)
                         for i in ps.indices {
                             let a = ps[i], b = ps[(i + 1) % ps.count]
-                            if abiertas.contains(where: { PlanoIso.mismoTramo($0, a, b) }) {
-                                if mio && conSensor.contains(where: { PlanoIso.mismoTramo($0, a, b) }) {   // el vano abierto, en el piso
-                                    var v = Path(); v.move(to: f(a)); v.addLine(to: f(b))
-                                    ctx.stroke(v, with: .color(ItemRonda.coral), style: StrokeStyle(lineWidth: 3, lineCap: .round))
+                            // 1.43.0: la puerta con sensor (corredera Living–Comedor) se dibuja como corredera de vidrio, abierta o cerrada
+                            if conSensor.contains(where: { PlanoIso.mismoTramo($0, a, b) }) {
+                                if !caras.contains(where: { $0.cor != nil && PlanoIso.mismoTramo(($0.a, $0.b), a, b) }) {
+                                    let ab = abiertas.contains(where: { PlanoIso.mismoTramo($0, a, b) })
+                                    caras.append(Cara(a: a, b: b, h: hMuro, mio: true, t: false, d: (fondo(a) + fondo(b)) / 2, cor: ab))
                                 }
                                 continue
                             }
+                            if abiertas.contains(where: { PlanoIso.mismoTramo($0, a, b) }) { continue }
                             caras.append(Cara(a: a, b: b, h: (r.terraza == true ? 0.3 : mio ? 1 : 0.7) * hMuro, mio: mio, t: r.terraza == true, d: (fondo(a) + fondo(b)) / 2))
                         }
                     }
                     for c in caras.sorted(by: { $0.d < $1.d }) {
+                        if let ab = c.cor { PlanoIso.correderaPiso(&ctx, f(c.a), f(c.b), h: c.h, abierta: ab, oscuro: oscuro); continue }
                         if let v = c.v {
                             var l = ctx
                             if !c.mio { l.opacity = 0.45 }
@@ -630,7 +637,8 @@ struct VolumenPlano: View {
     var dir = 0
     var editando = false
 
-    enum Forma { case tv, ac, parlante, purificador, lavadora, secadora, refri, calefon, placa, cubo }
+    enum Forma { case tv, ac, parlante, purificador, lavadora, secadora, refri, calefon, placa, cubo,
+                 ducha, espejo, encimera, horno, artefacto, lavavajillas, hub, nas, servidor, ups, rack, nvr, roomba, impresora, wallbox, cargador }
     var forma: Forma {
         let i = q.icono.lowercased()
         switch q.clase {
@@ -640,9 +648,26 @@ struct VolumenPlano: View {
         case .purificador: return .purificador
         case .termostato, .extractor: return .placa
         default:
+            // 1.43.0 (dueño: «las duchas aparecen como un cubo, termina lo que no terminaste de dibujar»): un modelo por equipo
+            if i.contains("shower") { return .ducha }
+            if i.contains("mirror") { return .espejo }
+            if i.contains("stove") || i.contains("induction") { return .encimera }
+            if i.contains("oven") || i.contains("microwave") { return .horno }
+            if i.contains("blender") || i.contains("coffee") || i.contains("kettle") { return .artefacto }
+            if i.contains("dishwasher") { return .lavavajillas }
+            if i.contains("shield") || i.contains("alarm") { return .hub }
+            if i.contains("nas") { return .nas }
+            if i.contains("server-network") || i.contains("router") || i.contains("switch") { return .rack }
+            if i.contains("server") { return .servidor }
+            if i.contains("battery") || i.contains("ups") { return .ups }
+            if i.contains("cctv") || i.contains("harddisk") { return .nvr }
+            if i.contains("robot-vacuum") { return .roomba }
+            if i.contains("printer") { return .impresora }
+            if i.contains("ev-station") || i.contains("ev-plug") { return .wallbox }
+            if i.contains("bicycle") || i.contains("power-plug") || i.contains("charger") { return .cargador }
             if i.contains("tumble") { return .secadora }
-            if i.contains("washing") || i.contains("dishwasher") { return .lavadora }
-            if i.contains("fridge") || i.contains("freezer") { return .refri }
+            if i.contains("washing") { return .lavadora }
+            if i.contains("fridge") || i.contains("freezer") || i.contains("snowflake") { return .refri }
             if i.contains("boiler") || i.contains("water-heater") || i.contains("water-thermometer") || i.contains("thermometer-water") || i.contains("radiator") || i.contains("fire") { return .calefon }
             if i.contains("speaker") { return .parlante }
             if i.contains("television") || i.contains("tv") || i.contains("monitor") { return .tv }
@@ -802,6 +827,142 @@ enum ModeloEquipo {
         case .placa:
             caja(-4, -1, zPla, 8, 1.2, 8, frente: on ? Color.hogar("amber") : nil)
             if !dorso { circ(0, 0.2, zPla + 4, 2.2, on ? Color.orange : Color(white: 0.82), linea) }
+        case .ducha:
+            // plato, mampara de vidrio en dos caras, barra y regadera; con agua: gotas y vapor
+            let hv = max(18, muro * 0.82)
+            sombra(10, 3)
+            caja(-7, -7, 0, 14, 14, 1.2, (Color(red: 0.93, green: 0.94, blue: 0.96), Color(red: 0.82, green: 0.84, blue: 0.88), .white))
+            let vid = Color(red: 0.55, green: 0.78, blue: 0.95)
+            poli([p(-7, 7, 1.2), p(7, 7, 1.2), p(7, 7, hv), p(-7, 7, hv)], vid.opacity(dorso ? 0.12 : 0.18), vid.opacity(0.8), 0.9)
+            poli([p(7, -7, 1.2), p(7, 7, 1.2), p(7, 7, hv), p(7, -7, hv)], vid.opacity(0.14), vid.opacity(0.8), 0.9)
+            var barra = Path(); barra.move(to: p(0, -6.6, 6)); barra.addLine(to: p(0, -6.6, hv - 3)); barra.addLine(to: p(0, -3, hv - 3))
+            ctx.stroke(barra, with: .color(Color(white: 0.6)), style: StrokeStyle(lineWidth: 1.2, lineCap: .round))
+            let reg = p(0, -3, hv - 3.6)
+            ctx.fill(Path(ellipseIn: CGRect(x: reg.x - 3.2, y: reg.y - 1.2, width: 6.4, height: 2.4)), with: .color(Color(white: 0.7)))
+            if on {
+                var agua = Path()
+                for u in stride(from: CGFloat(-2), through: 2, by: 1) { agua.move(to: p(u, -3 + u * 0.4, hv - 5)); agua.addLine(to: p(u * 1.6, -2 + u * 0.6, 3)) }
+                ctx.stroke(agua, with: .color(Color.hogar("blue").opacity(0.7)), style: StrokeStyle(lineWidth: 0.8, lineCap: .round, dash: [2, 2]))
+                ctx.drawLayer { l in l.addFilter(.blur(radius: 5)); let c = p(0, 0, hv * 0.6)
+                    l.fill(Path(ellipseIn: CGRect(x: c.x - 12, y: c.y - 8, width: 24, height: 16)), with: .color(.white.opacity(oscuro ? 0.25 : 0.7))) }
+            }
+        case .espejo:
+            let z0 = max(8, muro * 0.35)
+            caja(-6, -1, z0, 12, 0.8, 13)
+            if !dorso {
+                rect(-6, -0.2, 0.6, z0 + 0.6, 11.4, z0 + 12.4, on ? Color(red: 0.86, green: 0.93, blue: 1) : Color(red: 0.7, green: 0.8, blue: 0.88), linea)
+                rect(-6, -0.2, 1.5, z0 + 7, 4, z0 + 11, .white.opacity(0.45))
+                if on { ctx.drawLayer { l in l.addFilter(.blur(radius: 6)); let c = p(0, 0, z0 + 6)
+                    l.fill(Path(ellipseIn: CGRect(x: c.x - 14, y: c.y - 9, width: 28, height: 18)), with: .color(Color.hogar("amber").opacity(0.35))) } }
+            }
+        case .encimera:
+            // mesón con la placa negra y cuatro zonas (rojas al cocinar)
+            sombra(12, 3.5)
+            caja(-8, -5, 0, 16, 10, 11)
+            caja(-7, -4, 11, 14, 8, 0.6, negro)
+            for (u, v) in [(-3.5, -1.5), (3.5, -1.5), (-3.5, 2), (3.5, 2)] as [(CGFloat, CGFloat)] {
+                let c = p(u, v, 11.7)
+                ctx.stroke(Path(ellipseIn: CGRect(x: c.x - 3.4, y: c.y - 1.8, width: 6.8, height: 3.6)),
+                           with: .color(on ? Color(red: 1, green: 0.35, blue: 0.2) : Color(white: 0.45)), lineWidth: on ? 1.4 : 0.7)
+            }
+            if !dorso { rect(-8, 5, 1, 2, 15, 9.5, lado, linea) }
+        case .horno:
+            // empotrado a media altura, puerta de vidrio oscura con manilla; encendido = interior naranjo
+            let z0: CGFloat = 9
+            sombra(9, 3)
+            caja(-7, -5, 0, 14, 10, z0)
+            caja(-7, -5, z0, 14, 10, 11, negro)
+            if !dorso {
+                rect(-7, 5, 1.5, z0 + 1.5, 12.5, z0 + 7.5, on ? Color(red: 1, green: 0.55, blue: 0.2) : Color(red: 0.2, green: 0.22, blue: 0.26))
+                rect(-7, 5, 2, z0 + 8.5, 12, z0 + 9.2, Color(white: 0.7))
+            }
+        case .artefacto:
+            // mesón con una licuadora y un hervidor (los enchufes de la cocina)
+            sombra(10, 3)
+            caja(-7, -4, 0, 14, 8, 11)
+            caja(-5, -2, 11, 4, 4, 2, negro)
+            poli([p(-4.6, -1.6, 13), p(-1.4, -1.6, 13), p(-1.8, -1.6, 20), p(-4.2, -1.6, 20)], Color(red: 0.7, green: 0.85, blue: 0.95).opacity(0.7), linea, 0.6)
+            caja(1.5, -2, 11, 4, 4, 5, (Color(red: 0.75, green: 0.77, blue: 0.8), Color(red: 0.62, green: 0.64, blue: 0.68), Color(red: 0.85, green: 0.86, blue: 0.88)))
+            if on { circ(3.5, 2, 12.5, 0.7, .orange) }
+        case .lavavajillas:
+            sombra(11, 3.5)
+            caja(-6, -6, 0, 12, 12, 14)
+            if !dorso {
+                rect(-6, 6, 0.6, 11.8, 11.4, 13.4, lado, linea)
+                rect(-6, 6, 1.5, 10.8, 10.5, 11.2, Color(white: 0.6))
+                circ(-6 + 9.5, 6, 12.6, 0.6, on ? Color.hogar("green") : Color(white: 0.55))
+            }
+        case .hub:
+            // hub de alarma: placa blanca con el logo en luz
+            let z0 = max(10, muro * 0.45)
+            caja(-3.5, -1.4, z0, 7, 1.4, 9)
+            if !dorso { circ(0, 0.05, z0 + 4.5, 1.5, on ? Color.hogar("green") : Color(white: 0.75), linea) }
+        case .nas:
+            // torre negra con bahías de disco y luces de actividad
+            sombra(7, 2.5)
+            caja(-4, -5, 0, 8, 10, 11, negro)
+            if !dorso {
+                for i in 0..<4 {
+                    let u = -4 + 1 + CGFloat(i) * 1.6
+                    rect(-4, 5, u + 4, 1.2, u + 5.3, 9, Color(red: 0.22, green: 0.23, blue: 0.26), Color.black)
+                    circ(u + 0.65, 5, 8.2, 0.3, on ? Color.hogar("green") : Color(white: 0.4))
+                }
+            }
+        case .servidor:
+            sombra(6, 2)
+            caja(-4, -4, 0, 8, 8, 3, negro)
+            if !dorso { rect(-4, 4, 1, 1, 7, 2, Color(red: 0.2, green: 0.21, blue: 0.24)); circ(-4 + 6.5, 4, 1.5, 0.35, on ? Color.hogar("blue") : Color(white: 0.4)) }
+        case .ups:
+            sombra(6, 2)
+            caja(-3, -5, 0, 6, 10, 9, negro)
+            if !dorso {
+                rect(-3, 5, 1, 5.5, 5, 7.5, on ? Color(red: 0.35, green: 0.7, blue: 1) : Color(red: 0.15, green: 0.2, blue: 0.25))
+                circ(0, 5, 3, 0.9, on ? Color.hogar("green") : Color(white: 0.4))
+            }
+        case .rack:
+            // rack de red: UDM y switch con puertas iluminadas
+            sombra(9, 3)
+            caja(-6, -5, 0, 12, 10, 18, negro)
+            if !dorso {
+                for (i, z) in [CGFloat(12.5), 9, 5.5].enumerated() {
+                    rect(-6, 5, 1, z, 11, z + 2.4, Color(red: 0.85, green: 0.86, blue: 0.88), linea)
+                    for k in 0..<6 { circ(-6 + 3 + CGFloat(k) * 1.2, 5, z + 1.2, 0.25, on && (k + i) % 2 == 0 ? Color.hogar("green") : Color(white: 0.55)) }
+                }
+            }
+        case .nvr:
+            sombra(7, 2)
+            caja(-5, -4, 0, 10, 8, 2.5, (cara, lado, tapa))
+            if !dorso { circ(-5 + 8.5, 4, 1.25, 0.4, on ? Color.hogar("blue") : Color(white: 0.6)) }
+        case .roomba:
+            // disco bajo con su base de carga detrás
+            sombra(7, 3)
+            caja(-3, -6, 0, 6, 1.5, 5, negro)
+            let c = p(0, 0.5, 1.8), r = 5.5 * K
+            ctx.fill(Path(ellipseIn: CGRect(x: c.x - r, y: c.y - r * 0.55 + 1.6, width: 2 * r, height: r * 1.1)), with: .color(negro.1))
+            ctx.fill(Path(ellipseIn: CGRect(x: c.x - r, y: c.y - r * 0.55, width: 2 * r, height: r * 1.1)), with: .color(negro.2))
+            ctx.stroke(Path(ellipseIn: CGRect(x: c.x - r * 0.45, y: c.y - r * 0.25, width: r * 0.9, height: r * 0.5)),
+                       with: .color(on ? Color.hogar("blue") : Color(white: 0.45)), lineWidth: 1.1)
+        case .impresora:
+            sombra(10, 3)
+            caja(-7, -5, 0, 14, 10, 8)
+            caja(-5, -4, 8, 10, 6, 0.6, (lado, lado, Color(white: 0.75)))
+            if !dorso { rect(-7, 5, 2, 2, 12, 3, Color(white: 0.55)); rect(-7, 5, 10.5, 5.5, 12.5, 6.8, on ? Color.hogar("green") : Color(white: 0.5)) }
+        case .wallbox:
+            let z0 = max(10, muro * 0.4)
+            caja(-4, -1.6, z0, 8, 1.6, 10, negro)
+            if !dorso {
+                circ(0, 0, z0 + 5.5, 2.4, Color(red: 0.12, green: 0.13, blue: 0.15), Color(white: 0.4))
+                ctx.stroke(Path(ellipseIn: { let c = p(0, 0, z0 + 5.5); return CGRect(x: c.x - 2.4, y: c.y - 2.4, width: 4.8, height: 4.8) }()),
+                           with: .color(on ? Color.hogar("green") : Color(white: 0.5)), lineWidth: 1.2)
+            }
+            var cable = Path(); cable.move(to: p(0, 0, z0)); cable.addQuadCurve(to: p(3, 5, 1), control: p(0, 3, 0))
+            ctx.stroke(cable, with: .color(negro.0), lineWidth: 1.4)
+        case .cargador:
+            let z0: CGFloat = 4
+            caja(-2.5, -1.2, z0, 5, 1.2, 3.5)
+            if !dorso { circ(0, 0, z0 + 1.75, 0.6, on ? Color.hogar("green") : Color(white: 0.6)) }
+            var cable = Path(); cable.move(to: p(0, 0, z0)); cable.addQuadCurve(to: p(2, 6, 0.3), control: p(0, 4, 0))
+            ctx.stroke(cable, with: .color(linea), lineWidth: 1)
         case .cubo:
             sombra(8, 2.5)
             caja(-5, -5, 0, 10, 10, 9, frente: on ? Color.hogar("amber").opacity(0.55) : nil)

@@ -310,7 +310,9 @@ final class Casa {
     }
 
     private func cargarManifiesto() async throws {
-        var r = URLRequest(url: base.appendingPathComponent("local/hogar-app/manifest.json"))
+        // DEBUG / simulador: HOGAR_MANIFIESTO=manifest-prueba.json (hogar_app.py --prueba) sin tocar el publicado
+        let archivo = ProcessInfo.processInfo.environment["HOGAR_MANIFIESTO"].flatMap { $0.isEmpty ? nil : $0 } ?? "manifest.json"
+        var r = URLRequest(url: base.appendingPathComponent("local/hogar-app/\(archivo)"))
         r.cachePolicy = .reloadIgnoringLocalCacheData
         let (data, resp) = try await sesion.data(for: r)
         guard (resp as? HTTPURLResponse)?.statusCode == 200 else {

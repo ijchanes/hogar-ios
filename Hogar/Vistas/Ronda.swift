@@ -189,6 +189,9 @@ struct PlanoIso: View {
             ctx.fill(Path(ellipseIn: CGRect(x: m.x - 1.2, y: m.y - h * 0.48 - 1.2, width: 2.4, height: 2.4)), with: .color(.white.opacity(0.9)))
             return
         }
+        if tipo == "corredera", (zi ?? 0.3) == 0 {   // puerta corredera de piso a techo (walk-in del Master)
+            correderaPiso(&ctx, a, b, h: h, abierta: abierta, oscuro: oscuro, madera: true); return
+        }
         let z1 = h * (zi ?? 0.3), z2 = h * (zs ?? 0.85)
         let p = { (q: CGPoint, z: CGFloat) in CGPoint(x: q.x, y: q.y - z) }
         let c: Color = abierta ? ItemRonda.coral : Color(red: 0.35, green: 0.68, blue: 0.95)
@@ -203,6 +206,36 @@ struct PlanoIso: View {
             marco.move(to: p(a, z2)); marco.addLine(to: p(m, z1)); marco.addLine(to: p(b, z2))
         }
         ctx.stroke(marco, with: .color(c.opacity(abierta ? 1 : 0.7)), lineWidth: 0.7)
+    }
+
+    /// 1.43.0 (dueño: «se ve horrible lo que pusiste ahí»): una puerta corredera de piso a techo (Living–Comedor, walk-in):
+    /// marco + riel y dos hojas de vidrio. Cerrada, las hojas cubren el vano con su traslape al medio; abierta, quedan
+    /// apiladas en el primer 40 % y el resto del vano queda libre (sin la línea coral en el piso de antes).
+    static func correderaPiso(_ ctx: inout GraphicsContext, _ a: CGPoint, _ b: CGPoint, h: CGFloat, abierta: Bool, oscuro: Bool,
+                              madera: Bool = false) {
+        let p = { (q: CGPoint, z: CGFloat) in CGPoint(x: q.x, y: q.y - z) }
+        let lerp = { (t: CGFloat) in CGPoint(x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t) }
+        let tope = h * 0.95
+        let marcoC = oscuro ? Color(white: 0.75) : Color(red: 0.36, green: 0.38, blue: 0.44)
+        let hojaC: Color = madera ? Color(red: 0.62, green: 0.45, blue: 0.3) : Color(red: 0.35, green: 0.68, blue: 0.95)
+        // riel y dintel
+        var riel = Path(); riel.move(to: p(a, 0)); riel.addLine(to: p(b, 0)); riel.move(to: p(a, tope)); riel.addLine(to: p(b, tope))
+        ctx.stroke(riel, with: .color(marcoC.opacity(0.8)), lineWidth: 1)
+        let hojas: [(CGFloat, CGFloat)] = abierta ? [(0, 0.42), (0.04, 0.46)] : [(0, 0.54), (0.46, 1)]
+        for (i, (t0, t1)) in hojas.enumerated() {
+            let u = lerp(t0), v = lerp(t1)
+            var hoja = Path(); hoja.addLines([p(u, 0), p(v, 0), p(v, tope), p(u, tope)]); hoja.closeSubpath()
+            ctx.fill(hoja, with: .color(hojaC.opacity(madera ? (oscuro ? 0.75 : 0.6) : (oscuro ? 0.3 : 0.24) + CGFloat(i) * 0.06)))
+            ctx.stroke(hoja, with: .color(marcoC.opacity(0.9)), lineWidth: 1)
+            // tirador
+            let m = lerp(i == 0 ? t1 - 0.05 : t0 + 0.05)
+            var tir = Path(); tir.move(to: p(m, h * 0.4)); tir.addLine(to: p(m, h * 0.55))
+            ctx.stroke(tir, with: .color(marcoC), style: StrokeStyle(lineWidth: 1.4, lineCap: .round))
+        }
+        if abierta {   // el vano libre, apenas marcado en el riel con el color de «abierta»
+            var libre = Path(); libre.move(to: p(lerp(0.48), 0)); libre.addLine(to: p(b, 0))
+            ctx.stroke(libre, with: .color(ItemRonda.coral.opacity(0.8)), style: StrokeStyle(lineWidth: 1.6, lineCap: .round))
+        }
     }
 
     /// ¿la ventana cae sobre un borde de este recinto? (para saber de qué pieza es)
@@ -265,14 +298,21 @@ struct PlanoIso: View {
                         }
                     }
                     // muros con caras, de atrás hacia adelante
-                    struct Cara { let a, b: CGPoint; let h: CGFloat; let t: Bool; let d: CGFloat; var v: Manifiesto.Plano.Ventana? = nil }
+                    struct Cara { let a, b: CGPoint; let h: CGFloat; let t: Bool; let d: CGFloat; var v: Manifiesto.Plano.Ventana? = nil; var cor: Bool? = nil }
                     var caras: [Cara] = []
                     let abiertos = abiertas
+                    let correderas = (plano.puertas ?? []).filter { $0.e != nil }
                     let hMuro = 21 * min(1.4, max(0.7, k * 1.6))
                     for r in plano.recintos {
                         let ps = r.puntos, h = alto(r) * min(1.4, max(0.7, k * 1.6))
                         for i in ps.indices {
                             let a = ps[i], b = ps[(i + 1) % ps.count]
+                            if let c = correderas.first(where: { Self.mismoTramo((CGPoint(x: $0.a[0], y: $0.a[1]), CGPoint(x: $0.b[0], y: $0.b[1])), a, b) }) {
+                                if !caras.contains(where: { $0.cor != nil && Self.mismoTramo(($0.a, $0.b), a, b) }) {
+                                    caras.append(Cara(a: a, b: b, h: h, t: false, d: (a.x + a.y + b.x + b.y) / 2, cor: c.e.map(abierta) ?? true))
+                                }
+                                continue
+                            }
                             if abiertos.contains(where: { Self.mismoTramo($0, a, b) }) { continue }
                             caras.append(Cara(a: a, b: b, h: h, t: r.terraza == true, d: (a.x + a.y + b.x + b.y) / 2))
                         }
@@ -282,6 +322,7 @@ struct PlanoIso: View {
                         caras.append(Cara(a: v.pa, b: v.pb, h: hMuro, t: false, d: (v.pa.x + v.pa.y + v.pb.x + v.pb.y) / 2 + 0.6, v: v))
                     }
                     for c in caras.sorted(by: { $0.d < $1.d }) {
+                        if let ab = c.cor { Self.correderaPiso(&ctx, f(c.a, 0), f(c.b, 0), h: c.h, abierta: ab, oscuro: oscuro); continue }
                         if let v = c.v {
                             Self.vidrio(&ctx, f(c.a, 0), f(c.b, 0), h: c.h, tipo: v.tipo, abierta: v.e.map(abierta) ?? false, oscuro: oscuro, sinSensor: v.e == nil, z1: v.z1, z2: v.z2)
                             continue
