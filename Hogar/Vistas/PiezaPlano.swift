@@ -415,7 +415,8 @@ struct PiezaPlanoView: View {
                             // 1.36.0 (opción B elegida por el dueño el 4-dic: «en vez de pines, modelar la casa»): las luces se
                             // dibujan según su tipo (foco de techo, lámpara, tira LED) parados en su lugar
                             if q.clase == .luz { LuzPlano(q: q, on: casa.activo(q), editando: editando) }
-                            else { PinEquipo(q: q, on: casa.activo(q), editando: editando, alto: 26) }
+                            // 1.37.0 (opción A «Volúmenes», elegida por el dueño el 4-dic): lo que no se mueve, como maqueta
+                            else { VolumenPlano(q: q, on: casa.activo(q), editando: editando) }
                         }
                         .position(x: base.x, y: base.y - 26)
                             .onTapGesture { if !editando { tocar(q) } }
@@ -503,6 +504,121 @@ struct BotonEquipo: View {
 
 
 /// Pin de un equipo en la maqueta: sombra, palito y el círculo con el ícono de HA (ámbar encendido, coral abierto)
+/// Un equipo fijo como volumen de maqueta (1.37.0, opción A): TV = pantalla parada, A/C = equipo en lo alto del muro,
+/// parlante = caja chica, purificador = cilindro, lavadora/secadora = cubo con su ojo, refri = caja alta, calefón o caldera =
+/// caja en el muro, termostato = placa chica; lo demás, un cubo. Encendido = su color (la pantalla brilla, el A/C echa aire).
+/// Ocupa el mismo cuadro que un pin (base abajo al centro).
+struct VolumenPlano: View {
+    @Environment(\.colorScheme) private var esquema
+    let q: EquipoPlano
+    let on: Bool
+    var editando = false
+
+    enum Forma { case tv, ac, parlante, purificador, lavadora, refri, calefon, placa, cubo }
+    private var forma: Forma {
+        let i = q.icono.lowercased()
+        switch q.clase {
+        case .tv: return .tv
+        case .ac: return .ac
+        case .parlante: return .parlante
+        case .purificador: return .purificador
+        case .termostato, .extractor: return .placa
+        default:
+            if i.contains("washing") || i.contains("tumble") || i.contains("dishwasher") { return .lavadora }
+            if i.contains("fridge") || i.contains("freezer") { return .refri }
+            if i.contains("boiler") || i.contains("water-heater") || i.contains("water-thermometer") || i.contains("thermometer-water") || i.contains("radiator") || i.contains("fire") { return .calefon }
+            if i.contains("speaker") { return .parlante }
+            if i.contains("television") || i.contains("tv") || i.contains("monitor") { return .tv }
+            if i.contains("air-purifier") || i.contains("dehumidifier") { return .purificador }
+            return .cubo
+        }
+    }
+    private var color: Color {
+        switch q.clase {
+        case .tv: return Color(red: 0.5, green: 0.72, blue: 1)
+        case .ac: return .hogar("blue")
+        case .parlante: return .hogar("purple")
+        case .purificador: return .hogar("green")
+        default: return forma == .calefon ? .orange : forma == .lavadora ? .hogar("green") : .hogar("amber")
+        }
+    }
+
+    var body: some View {
+        let osc = esquema == .dark
+        let cara = osc ? Color(red: 0.26, green: 0.27, blue: 0.32) : Color.white
+        let cara2 = osc ? Color(red: 0.2, green: 0.21, blue: 0.25) : Color(red: 0.93, green: 0.94, blue: 0.96)
+        let cara3 = osc ? Color(red: 0.32, green: 0.33, blue: 0.38) : Color(red: 0.97, green: 0.97, blue: 0.98)
+        let linea = Color.primary.opacity(osc ? 0.35 : 0.3)
+        let c = color, f = forma, prendido = on
+        Canvas { ctx, size in
+            let base = CGPoint(x: size.width / 2, y: size.height - 3)
+            // eje x del plano → (0,866; 0,5), eje y → (−0,866; 0,5)
+            func pt(_ x: CGFloat, _ y: CGFloat, _ z: CGFloat) -> CGPoint { CGPoint(x: base.x + (x - y) * 0.866, y: base.y + (x + y) * 0.5 - z) }
+            func caja(_ w: CGFloat, _ d: CGFloat, _ h: CGFloat, z0: CGFloat = 0, frente: Color? = nil) {
+                let x0 = -w / 2, y0 = -d / 2, x1 = w / 2, y1 = d / 2
+                var izq = Path(); izq.addLines([pt(x0, y1, z0), pt(x1, y1, z0), pt(x1, y1, z0 + h), pt(x0, y1, z0 + h)]); izq.closeSubpath()
+                var der = Path(); der.addLines([pt(x1, y0, z0), pt(x1, y1, z0), pt(x1, y1, z0 + h), pt(x1, y0, z0 + h)]); der.closeSubpath()
+                var tapa = Path(); tapa.addLines([pt(x0, y0, z0 + h), pt(x1, y0, z0 + h), pt(x1, y1, z0 + h), pt(x0, y1, z0 + h)]); tapa.closeSubpath()
+                ctx.fill(izq, with: .color(frente ?? cara)); ctx.fill(der, with: .color(cara2)); ctx.fill(tapa, with: .color(cara3))
+                for p in [izq, der, tapa] { ctx.stroke(p, with: .color(linea), lineWidth: 0.8) }
+            }
+            // sombra en el piso
+            ctx.fill(Path(ellipseIn: CGRect(x: base.x - 11, y: base.y - 3, width: 22, height: 6)), with: .color(.black.opacity(osc ? 0.35 : 0.12)))
+            switch f {
+            case .tv:
+                if prendido {
+                    ctx.drawLayer { l in l.addFilter(.blur(radius: 8)); l.fill(Path(ellipseIn: CGRect(x: base.x - 20, y: base.y - 14, width: 40, height: 14)), with: .color(c.opacity(0.5))) }
+                }
+                caja(22, 2, 3, frente: Color(white: 0.25))                       // pie
+                caja(26, 2, 15, z0: 6, frente: prendido ? c : Color(white: osc ? 0.12 : 0.18))   // pantalla
+            case .ac:
+                if prendido {
+                    var aire = Path()
+                    for k in 0..<3 { let o = CGFloat(k) * 5 - 5; aire.move(to: pt(o, 4, 24)); aire.addQuadCurve(to: pt(o + 2, 14, 14), control: pt(o - 2, 10, 22)) }
+                    ctx.stroke(aire, with: .color(c.opacity(0.8)), style: StrokeStyle(lineWidth: 1.2, lineCap: .round))
+                }
+                caja(24, 6, 8, z0: 26, frente: prendido ? c.opacity(0.35) : nil)
+            case .parlante:
+                caja(8, 8, 13, frente: prendido ? c.opacity(0.55) : Color(white: osc ? 0.3 : 0.25))
+            case .purificador:
+                let r: CGFloat = 6, h: CGFloat = 16
+                var cuerpo = Path(); cuerpo.addRect(CGRect(x: base.x - r, y: base.y - h - 1, width: 2 * r, height: h))
+                ctx.fill(cuerpo, with: .color(cara)); ctx.stroke(cuerpo, with: .color(linea), lineWidth: 0.8)
+                let tapa = Path(ellipseIn: CGRect(x: base.x - r, y: base.y - h - 4, width: 2 * r, height: 6))
+                ctx.fill(tapa, with: .color(prendido ? c : cara3)); ctx.stroke(tapa, with: .color(linea), lineWidth: 0.8)
+            case .lavadora:
+                caja(12, 12, 13)
+                let o = pt(0, 6, 6.5)
+                let ojo = Path(ellipseIn: CGRect(x: o.x - 3.4, y: o.y - 3.4, width: 6.8, height: 6.8))
+                ctx.fill(ojo, with: .color(prendido ? c : cara2)); ctx.stroke(ojo, with: .color(linea), lineWidth: 0.9)
+            case .refri:
+                caja(11, 10, 24, frente: prendido ? c.opacity(0.18) : nil)
+            case .calefon:
+                caja(9, 6, 15, z0: 10, frente: prendido ? c.opacity(0.45) : nil)
+                if prendido { let o = pt(0, 3, 13); ctx.fill(Path(ellipseIn: CGRect(x: o.x - 2, y: o.y - 3, width: 4, height: 6)), with: .color(.orange)) }
+            case .placa:
+                caja(10, 2, 10, z0: 14, frente: prendido ? c : nil)
+            case .cubo:
+                caja(10, 10, 10, frente: prendido ? c.opacity(0.5) : nil)
+            }
+        }
+        .frame(width: 44, height: 27 + 26 - 15 + 5)
+        .overlay(alignment: .bottom) {
+            if editando {
+                Text(q.nombre).font(.system(size: 9, weight: .semibold)).foregroundStyle(.white).lineLimit(1).fixedSize()
+                    .padding(.horizontal, 4).background(Color.black.opacity(0.6), in: Capsule()).offset(y: 14)
+            }
+        }
+        .overlay {
+            if editando { Circle().strokeBorder(Color.hogar("blue"), style: StrokeStyle(lineWidth: 1.4, dash: [3, 3])).frame(width: 32, height: 32).offset(y: 8) }
+        }
+        .contentShape(Rectangle())
+        .accessibilityElement()
+        .accessibilityLabel("\(q.nombre), \(on ? "activo" : "inactivo")")
+        .accessibilityAddTraits(.isButton)
+    }
+}
+
 /// Tipo de luz según su ícono en HA (1.36.0)
 enum TipoLuz {
     case techo, lampara, tira

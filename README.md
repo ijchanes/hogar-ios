@@ -28,6 +28,9 @@ de verdad, no un envoltorio web). Distribución: Apple Developer Program → ins
   y sus controles por dominio; las fichas con `hogar_detalle` abren sus pestañas del web
 - Inicio nativo: saludo, fecha, familia (foto, en casa o fuera y desde cuándo), clima con pronóstico de 5 días
 
+## v1.37.0 (2026-12-04) — Equipos fijos como maqueta
+- **Opción A «Volúmenes»** (elegida por el dueño): en la vista por pieza, lo que no se mueve deja de ser pin y se dibuja como volumen isométrico según su tipo (clase y ícono de HA): TV = pantalla parada (brilla encendida), A/C = equipo en lo alto del muro (con aire al andar), parlante = caja (morada sonando), purificador/deshumidificador = cilindro, lavadora/secadora/lavavajillas = cubo con su ojo (verde lavando), refri = caja alta, calefón/caldera = caja en el muro (llama al calentar), termostato/extractor = placa en el muro, lo demás = cubo. Tocar, mantener y Ubicar igual que antes.
+
 ## v1.36.0 (2026-12-04) — Ventanas, puertas y luces modeladas en el plano
 Incluye la 1.35.0 (la subida a Apple falló por un timeout).
 - **Todas las ventanas de los planos** (Terralta 13, Marbella 9; `plano.json` → `ventanas`) como vidrio en su muro, en la vista general (Ronda, Casa) y en la de cada pieza: celeste cerrada, coral abierta; corredera con parante al medio, abatible con la «V» de su bisagra. Sin sensor = cerrada. Ya no son pines.
