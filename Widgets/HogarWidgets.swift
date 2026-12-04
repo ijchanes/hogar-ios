@@ -236,7 +236,12 @@ struct WallboxEnVivoWidget: Widget {
                     if let soc = e.soc { Text("\(Int(soc.rounded())) %").font(.caption).foregroundStyle(.green).monospacedDigit() }
                 }
                 }
-                DynamicIslandExpandedRegion(.bottom) { PieWallbox(atr: ctx.attributes, estado: e) }
+                DynamicIslandExpandedRegion(.bottom) {
+                    VStack(spacing: 6) {
+                        if let soc = e.soc { BarraCargaAuto(soc: soc, eta80: fin ? nil : e.eta80) }
+                        PieWallbox(atr: ctx.attributes, estado: e)
+                    }
+                }
             } compactLeading: {
                 Image(systemName: "bolt.car.fill").foregroundStyle(.green)
             } compactTrailing: {
@@ -288,19 +293,40 @@ private struct BloqueoWallbox: View {
                 }
             }
             if let soc = estado.soc {   // % del auto mientras carga (estimado con el wallbox) y la hora del 80 %
-                HStack(spacing: 8) {
-                    ProgressView(value: min(1, max(0, soc / 100))).tint(.green)
-                    Text("\(Int(soc.rounded())) %").font(.caption.weight(.semibold)).monospacedDigit()
-                    if let e = estado.eta80, !fin {
-                        Text("· 80 % a las \(Date(timeIntervalSince1970: e).formatted(date: .omitted, time: .shortened))")
-                            .font(.caption).foregroundStyle(.secondary)
-                    }
-                }
+                BarraCargaAuto(soc: soc, eta80: fin ? nil : estado.eta80)
             }
             PieWallbox(atr: atr, estado: estado)
                 .foregroundStyle(vieja && !fin ? .orange : .secondary)
         }
         .foregroundStyle(.white)
+    }
+}
+
+/// Carga del auto (1.27.0, pedido del dueño: «porcentaje de carga en la Live Activity como barra horizontal en verde»): barra gruesa
+/// verde con la marca del 80 % y el % adentro; a la derecha, a qué hora llega al 80 %.
+private struct BarraCargaAuto: View {
+    let soc: Double
+    let eta80: Double?
+    var body: some View {
+        let f = CGFloat(min(1, max(0, soc / 100)))
+        HStack(spacing: 8) {
+            GeometryReader { g in
+                ZStack(alignment: .leading) {
+                    Capsule().fill(Color.white.opacity(0.16))
+                    Capsule().fill(LinearGradient(colors: [Color(red: 0.14, green: 0.70, blue: 0.30), .green], startPoint: .leading, endPoint: .trailing))
+                        .frame(width: max(g.size.height, g.size.width * f))
+                    Rectangle().fill(Color.white.opacity(0.5)).frame(width: 1.5, height: g.size.height * 0.6)
+                        .offset(x: g.size.width * 0.8)
+                    Text("\(Int(soc.rounded())) %").font(.caption.weight(.bold)).monospacedDigit().foregroundStyle(.white)
+                        .padding(.leading, 8)
+                }
+            }
+            .frame(height: 18)
+            if let e = eta80 {
+                Label(Date(timeIntervalSince1970: e).formatted(date: .omitted, time: .shortened), systemImage: "flag.checkered")
+                    .font(.caption2).foregroundStyle(.secondary).labelStyle(.titleAndIcon).fixedSize()
+            }
+        }
     }
 }
 

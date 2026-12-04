@@ -290,6 +290,7 @@ struct CasaPared: View {
             .frame(maxWidth: .infinity)
             ScrollView {
                 VStack(spacing: 14) {
+                    FlujoInicioPared()
                     if let a = autoPrincipal {
                         AutoResumen(a: a).grupo()
                     }
@@ -785,5 +786,39 @@ struct BateriaPared: View {
     private func simbolo(_ n: Int?) -> String {
         guard let n else { return "battery.0percent" }
         return n >= 88 ? "battery.100percent" : n >= 63 ? "battery.75percent" : n >= 38 ? "battery.50percent" : n >= 13 ? "battery.25percent" : "battery.0percent"
+    }
+}
+
+
+/// Flujo de la energía en el inicio de la pared (1.27.0, pedido del dueño: «en iPad quiero en el landing el flujo de energía»):
+/// el mismo diagrama de Energía › Flujo (Terralta) o de Respaldo (Marbella), a 360 pt; tocarlo abre su pantalla completa.
+struct FlujoInicioPared: View {
+    @Environment(Casa.self) private var casa
+    var body: some View {
+        if let m = casa.manifiesto, m.respaldo != nil || m.energia2 != nil {
+            Button {
+                Presentador.hoja(casa) {
+                    NavigationStack { if m.respaldo != nil { RespaldoPantalla() } else { FlujoPantalla() } }.environment(Navegador())
+                }
+            } label: {
+                VStack(alignment: .leading, spacing: 4) {
+                    HStack(spacing: 8) {
+                        Icono(nombre: "mdi:transmission-tower", tam: 18).foregroundStyle(.secondary)
+                        Text("Energía").font(.title3.bold())
+                        Spacer()
+                        Image(systemName: "chevron.right").font(.caption.weight(.semibold)).foregroundStyle(.tertiary)
+                    }
+                    if let r = m.respaldo {
+                        FlujoRespaldo(l: casa.lecturaRespaldo(r, previa: .red), autoW: r.auto_p.flatMap { casa.e($0)?.numero } ?? 0)
+                    } else {
+                        FlujoTerralta()
+                    }
+                }
+                .padding(14)
+                .background(Color(uiColor: .secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.tocable)
+        }
     }
 }

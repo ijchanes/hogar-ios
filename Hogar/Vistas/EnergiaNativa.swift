@@ -17,6 +17,11 @@ enum Idioma {
     static let agua = Color(red: 0.31, green: 0.76, blue: 0.97)
     static let auto = Color(red: 0.58, green: 0.50, blue: 0.98)   // 1.7.2: violeta con carácter (el lavanda #A39BD1 se veía «un solo lápiz»; el rosado #FF2D92 «quema la vista»)
     static let infra = Color.hogar("#30D158")
+    /// 1.27.0 (pedido del dueño: «deja las líneas de energía en verde, se ve más natural»): las líneas y nodos alimentados por la red
+    static let energia = Color(red: 0.19, green: 0.82, blue: 0.35)
+    /// batería del auto (anillo/barra): verde como la Live Activity; el nodo del auto, el mismo verde de la energía (propuesta pendiente)
+    static let bateriaAuto = Color(red: 0.19, green: 0.82, blue: 0.35)
+    static let autoNodo = energia
     static let sinMedir = Color(red: 0.42, green: 0.42, blue: 0.44)
     static func pct(_ v: Double, _ tot: Double) -> String {
         guard tot > 0 else { return "0 %" }

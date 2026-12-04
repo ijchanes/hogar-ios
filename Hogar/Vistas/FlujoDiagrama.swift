@@ -66,6 +66,9 @@ struct DiagramaFlujo: View {
             }
         }
         .aspectRatio(340 / (alto + arriba), contentMode: .fit)
+        // 1.27.0 (iPad de la pared: el lienzo escalaba al ancho completo y los nodos de abajo quedaban fuera de la pantalla)
+        .frame(maxWidth: 520)
+        .frame(maxWidth: .infinity)
     }
 
     private func circulo(_ n: Nodo, _ k: CGFloat) -> some View {
@@ -164,7 +167,8 @@ struct FlujoRespaldo: View {
         let carga = red && autoW > 50
         let soc = casa.e(casa.autoElectrico?.carga)?.numero
         let casaW = l.casa ?? l.salida
-        let a = Self.ambar
+        // 1.27.0 (pedido del dueño: «deja las líneas de energía en verde, se ve más natural»): lo que viene de la red, verde
+        let a = Idioma.energia
         let e2 = casa.manifiesto?.energia2
         let amp = casa.e(e2?.corriente)?.numero, cap = e2?.capacidad_a ?? 40
         DiagramaFlujo(nodos: [
@@ -181,7 +185,7 @@ struct FlujoRespaldo: View {
             .init(id: "casa", x: 170, y: 282, icono: IconoLinea.casa, on: true, color: red ? a : bat, nombre: "Casa", cifra: Fmt.watts(casaW)),
         ], tramos: [
             .init(c: Curva(P(170, 85), P(170, 249)), on: red, w: casaW, color: a),
-            .init(c: Curva(P(150, 78), P(118, 100), P(86, 124), P(74, 145)), on: carga, w: autoW, color: Idioma.auto),
+            .init(c: Curva(P(150, 78), P(118, 100), P(86, 124), P(74, 145)), on: carga, w: autoW, color: a),
             .init(c: Curva(P(190, 78), P(222, 100), P(254, 124), P(266, 145)), on: red && l.entrada > 20, w: l.entrada, color: a),
             .init(c: Curva(P(284, 86), P(284, 138)), on: gen, w: l.entrada, color: genC),
             .init(c: Curva(P(250, 176), P(220, 186), P(200, 226), P(190, 255)), on: !red, w: l.salida, color: bat),
@@ -193,8 +197,8 @@ struct FlujoRespaldo: View {
 
 // MARK: Terralta
 
-/// Terralta: Empalme arriba (anillo = A usados de la capacidad) · Depto abajo a la izquierda · Bodega a la derecha con el cargador
-/// y el auto debajo (textos a la izquierda: la línea Bodega → Auto no los cruza).
+/// Terralta (1.27.0, pedido del dueño: «el auto no se carga de la bodega, se carga del empalme»): Empalme arriba (anillo = A usados
+/// de la capacidad) con tres ramas abajo: Depto · Bodega · Auto. La Bodega es solo lo suyo (sin el auto). Líneas en verde.
 struct FlujoTerralta: View {
     @Environment(Casa.self) private var casa
     var body: some View {
@@ -202,23 +206,23 @@ struct FlujoTerralta: View {
             let num: (String?) -> Double = { casa.e($0)?.numero ?? 0 }
             let rama: (String) -> Double = { n in num(e2.ramas.first { $0.n == n }?.p) }
             let emp = num(e2.empalme), amp = num(e2.corriente), cap = e2.capacidad_a ?? 63
-            let depto = rama("Depto"), auto = rama("Auto"), bodega = rama("Bodega") + auto
+            let depto = rama("Depto"), auto = rama("Auto"), bodega = rama("Bodega")
             let soc = casa.e(casa.autoElectrico?.carga)?.numero
-            let a = FlujoRespaldo.ambar, carga = auto > 50
+            let a = Idioma.energia, carga = auto > 50
             DiagramaFlujo(nodos: [
                 .init(id: "emp", x: 170, y: 52, icono: IconoLinea.torre, on: true, color: a, anillo: (amp / cap * 100, Idioma.colorEmpalme(amp / cap)),
                       nombre: "Empalme", cifra: Fmt.watts(emp), lado: .arriba),
-                .init(id: "depto", x: 70, y: 190, icono: IconoLinea.edificio, on: depto > 20, color: a, nombre: "Depto", cifra: Fmt.watts(depto)),
-                .init(id: "bodega", x: 270, y: 172, icono: IconoLinea.bodega, on: bodega > 20, color: a, nombre: "Bodega", cifra: Fmt.watts(bodega), lado: .izquierda),
-                .init(id: "auto", x: 270, y: 290, foto: FotoQ6Flujo.q6, on: carga, color: Idioma.auto, anillo: soc.map { ($0, Idioma.auto) },
-                      nombre: soc.map { "Q6 \(Fmt.num($0)) %" } ?? "Auto", cifra: carga ? "carga \(Fmt.watts(auto))" : "sin cargar", lado: .izquierda),
+                .init(id: "depto", x: 52, y: 196, icono: IconoLinea.edificio, on: depto > 20, color: a, nombre: "Depto", cifra: Fmt.watts(depto)),
+                .init(id: "bodega", x: 170, y: 222, icono: IconoLinea.bodega, on: bodega > 20, color: a, nombre: "Bodega", cifra: Fmt.watts(bodega)),
+                .init(id: "auto", x: 288, y: 196, icono: IconoLinea.auto, on: carga, color: Idioma.autoNodo, anillo: soc.map { ($0, Idioma.bateriaAuto) },
+                      nombre: soc.map { "Q6 \(Fmt.num($0)) %" } ?? "Auto", cifra: carga ? "carga \(Fmt.watts(auto))" : "sin cargar"),
             ], tramos: [
-                .init(c: Curva(P(150, 78), P(118, 104), P(90, 132), P(80, 158)), on: depto > 20, w: depto, color: a),
-                .init(c: Curva(P(190, 78), P(222, 100), P(250, 124), P(258, 141)), on: bodega > 20, w: bodega, color: a),
-                .init(c: Curva(P(270, 206), P(270, 256)), on: carga, w: auto, color: Idioma.auto),
-            ])
+                .init(c: Curva(P(148, 78), P(112, 104), P(72, 132), P(60, 162)), on: depto > 20, w: depto, color: a),
+                .init(c: Curva(P(170, 86), P(170, 188)), on: bodega > 20, w: bodega, color: a),
+                .init(c: Curva(P(192, 78), P(228, 104), P(268, 132), P(280, 162)), on: carga, w: auto, color: a),
+            ], alto: 300)
             .accessibilityElement(children: .ignore)
-            .accessibilityLabel("Empalme \(Fmt.watts(emp)): depto \(Fmt.watts(depto)), bodega \(Fmt.watts(bodega))" + (carga ? ", el auto cargando" : ""))
+            .accessibilityLabel("Empalme \(Fmt.watts(emp)): depto \(Fmt.watts(depto)), bodega \(Fmt.watts(bodega))" + (carga ? ", el auto cargando \(Fmt.watts(auto))" : ""))
         }
     }
 }
@@ -261,7 +265,7 @@ struct AhoraTarjeta: View {
 
     private func marbella(_ r: Manifiesto.Respaldo) -> some View {
         let l = casa.lecturaRespaldo(r, previa: .red)
-        let red = l.estado == .red, a = FlujoRespaldo.ambar, bat = EstadoRespaldo.red.color
+        let red = l.estado == .red, a = Idioma.energia, bat = EstadoRespaldo.red.color
         let autoW = r.auto_p.flatMap { casa.e($0)?.numero } ?? 0
         let c = l.estado.color
         let e2 = casa.manifiesto?.energia2
@@ -276,7 +280,7 @@ struct AhoraTarjeta: View {
                                Mini(icono: IconoLinea.casa, foto: nil, nombre: "Casa", on: true, color: red ? a : bat, cifra: Fmt.watts(l.casa ?? l.salida)),
                                Mini(icono: IconoLinea.bateria, foto: nil, nombre: "Apex", on: !red || l.entrada > 20, color: bat, anillo: (l.soc, bat),
                                     cifra: red ? "\(Int(l.soc.rounded())) %" : Fmt.watts(l.salida))],
-                       segs: [Seg(a: 1, b: 0, on: red && autoW > 50, w: autoW, color: Idioma.auto),
+                       segs: [Seg(a: 1, b: 0, on: red && autoW > 50, w: autoW, color: a),
                               Seg(a: 1, b: 2, on: red, w: l.casa ?? l.salida, color: a),
                               Seg(a: 3, b: 2, on: !red, w: l.salida, color: bat)])
     }
@@ -285,22 +289,23 @@ struct AhoraTarjeta: View {
         let num: (String?) -> Double = { casa.e($0)?.numero ?? 0 }
         let rama: (String) -> Double = { n in num(e2.ramas.first { $0.n == n }?.p) }
         let emp = num(e2.empalme), amp = num(e2.corriente), cap = e2.capacidad_a ?? 63
-        let depto = rama("Depto"), auto = rama("Auto"), bodega = rama("Bodega") + auto, a = FlujoRespaldo.ambar
+        let depto = rama("Depto"), auto = rama("Auto"), bodega = rama("Bodega"), a = Idioma.energia
         return tarjeta(titulo: "Ahora", pildora: nil, medidor: (emp, amp / cap), corte: false, color: a,
                        nodos: [Mini(icono: IconoLinea.edificio, foto: nil, nombre: "Depto", on: depto > 20, color: a, cifra: Fmt.watts(depto)),
                                Mini(icono: IconoLinea.torre, foto: nil, nombre: "Empalme", on: true, color: a,
                                     anillo: (amp / cap * 100, Idioma.colorEmpalme(amp / cap)), cifra: Fmt.watts(emp)),
                                Mini(icono: IconoLinea.bodega, foto: nil, nombre: "Bodega", on: bodega > 20, color: a, cifra: Fmt.watts(bodega)),
                                autoMini(w: auto)],
+                       // el auto cuelga del empalme: su tramo pasa en arco por sobre la bodega
                        segs: [Seg(a: 1, b: 0, on: depto > 20, w: depto, color: a), Seg(a: 1, b: 2, on: bodega > 20, w: bodega, color: a),
-                              Seg(a: 2, b: 3, on: auto > 50, w: auto, color: Idioma.auto)])
+                              Seg(a: 1, b: 3, on: auto > 50, w: auto, color: a)])
     }
 
     /// 1.26.5 (pedido del dueño: «agrega el consumo de cada uno, saca la foto del auto»): auto en trazo como los demás, anillo = batería;
     /// cifra = kW si carga, si no el % de batería
     private func autoMini(w: Double) -> Mini {
         let soc = casa.e(casa.autoElectrico?.carga)?.numero
-        return Mini(icono: IconoLinea.auto, foto: nil, nombre: "Auto", on: w > 50, color: Idioma.auto, anillo: soc.map { ($0, Idioma.auto) },
+        return Mini(icono: IconoLinea.auto, foto: nil, nombre: "Auto", on: w > 50, color: Idioma.autoNodo, anillo: soc.map { ($0, Idioma.bateriaAuto) },
                     cifra: w > 50 ? Fmt.watts(w) : soc.map { "\(Int($0.rounded())) %" })
     }
 
@@ -326,13 +331,28 @@ struct AhoraTarjeta: View {
             GeometryReader { g in
                 let w = g.size.width, n = CGFloat(nodos.count)
                 let x = { (i: Int) in w * (CGFloat(i) + 0.5) / n }
-                let y: CGFloat = 17, r: CGFloat = 15
+                // 1.27.0: un tramo entre nodos no vecinos (Empalme → Auto) va en arco por arriba: deja aire para el arco
+                let h: CGFloat = segs.contains { abs($0.b - $0.a) > 1 } ? 14 : 0
+                let y: CGFloat = 17 + h, r: CGFloat = 15
                 ZStack(alignment: .topLeading) {
                     TimelineView(.animation(minimumInterval: Rendimiento.cuadro)) { tl in
                         Canvas { ctx, _ in
                             let s = tl.date.timeIntervalSinceReferenceDate
                             for sg in segs {
                                 let dir: CGFloat = sg.b > sg.a ? 1 : -1
+                                if abs(sg.b - sg.a) > 1 {
+                                    let p0 = CGPoint(x: x(sg.a) + dir * r * 0.72, y: y - r * 0.72), p1 = CGPoint(x: x(sg.b) - dir * r * 0.72, y: y - r * 0.72)
+                                    let cv = Curva(p0, CGPoint(x: p0.x + dir * 14, y: 2 - 6), CGPoint(x: p1.x - dir * 14, y: 2 - 6), p1)
+                                    let p = cv.camino(1)
+                                    if !sg.on { ctx.stroke(p, with: .color(.secondary.opacity(0.28)), style: StrokeStyle(lineWidth: 1.2, lineCap: .round, dash: [2, 4])); continue }
+                                    ctx.stroke(p, with: .color(sg.color.opacity(0.18)), style: StrokeStyle(lineWidth: 6, lineCap: .round))
+                                    let L = cv.largo, v = 22 + 30 * min(1, log10(max(sg.w, 10)) / 4)
+                                    for i in 0..<3 {
+                                        let q = cv.punto((CGFloat(s * v) + CGFloat(i) * L / 3).truncatingRemainder(dividingBy: L))
+                                        ctx.fill(Path(ellipseIn: CGRect(x: q.x - 2.3, y: q.y - 2.3, width: 4.6, height: 4.6)), with: .color(sg.color))
+                                    }
+                                    continue
+                                }
                                 let x0 = x(sg.a) + dir * (r + 3), x1 = x(sg.b) - dir * (r + 3)
                                 var p = Path(); p.move(to: CGPoint(x: x0, y: y)); p.addLine(to: CGPoint(x: x1, y: y))
                                 if !sg.on { ctx.stroke(p, with: .color(.secondary.opacity(0.28)), style: StrokeStyle(lineWidth: 1.2, lineCap: .round, dash: [2, 4])); continue }
@@ -371,7 +391,7 @@ struct AhoraTarjeta: View {
                     }
                 }
             }
-            .frame(height: nodos.contains { $0.cifra != nil } ? 66 : 52)
+            .frame(height: (nodos.contains { $0.cifra != nil } ? 66 : 52) + (segs.contains { abs($0.b - $0.a) > 1 } ? 14 : 0))
         }
     }
 }
