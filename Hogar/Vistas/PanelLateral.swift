@@ -96,10 +96,16 @@ struct ContenedorPanel: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            if panel.pila.count > 1 {
+            // 1.27.2 (dueño: «los paneles laterales son difíciles de ocultar, me falta un botón para colapsarlos»): la barra con
+            // la X va siempre (antes solo con «Atrás»); también se cierra deslizando la barra hacia la derecha
+            do {
                 HStack {
-                    Button { withAnimation(.easeOut(duration: 0.2)) { panel.atras() } } label: {
-                        Label("Atrás", systemImage: "chevron.left").font(.body.weight(.semibold))
+                    if panel.pila.count > 1 {
+                        Button { withAnimation(.easeOut(duration: 0.2)) { panel.atras() } } label: {
+                            Label("Atrás", systemImage: "chevron.left").font(.body.weight(.semibold))
+                        }
+                    } else {
+                        Image(systemName: "sidebar.right").font(.body).foregroundStyle(.tertiary)
                     }
                     Spacer()
                     Button { panel.cerrar() } label: {
@@ -109,6 +115,8 @@ struct ContenedorPanel: View {
                 }
                 .padding(.horizontal, 16).padding(.vertical, 8)
                 .background(Color(uiColor: .secondarySystemGroupedBackground))
+                .contentShape(Rectangle())
+                .gesture(DragGesture(minimumDistance: 24).onEnded { g in if g.translation.width > 80 { panel.cerrar() } })
             }
             ZStack {
                 if let it = panel.pila.last { it.vista.id(it.id) }

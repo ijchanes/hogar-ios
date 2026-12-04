@@ -325,7 +325,8 @@ struct EnergiaTab: View {
     /// los datos de Consumos, una carga para las cinco pestañas (1.2.0)
     @State private var datos = ConsumosDatos()
     /// DEBUG (capturas/QA): HOGAR_DET=respaldo:<flujo|uso|equipo> abre la pantalla del respaldo
-    @State private var abrirRespaldo = ["respaldo", "flujo"].contains { (ProcessInfo.processInfo.environment["HOGAR_DET"] ?? "").hasPrefix($0) }
+    @State private var flujoHoja = (ProcessInfo.processInfo.environment["HOGAR_DET"] ?? "").hasPrefix("flujo")
+    @State private var abrirRespaldo = (ProcessInfo.processInfo.environment["HOGAR_DET"] ?? "").hasPrefix("respaldo")
     @ViewBuilder private var pantallaAhora: some View {
         if casa.manifiesto?.respaldo != nil { RespaldoPantalla() } else { FlujoPantalla() }
     }
@@ -355,8 +356,11 @@ struct EnergiaTab: View {
                     VStack(alignment: .leading, spacing: 12) {
                         // 1.26.4 (pedido del dueño): «Ahora» fija bajo el título, arriba de las pestañas, en todas (Marbella → Respaldo;
                         // Terralta → Flujo)
-                        if casa.manifiesto?.respaldo != nil || casa.manifiesto?.energia2 != nil {
+                        if casa.manifiesto?.respaldo != nil {
                             NavigationLink { pantallaAhora } label: { AhoraTarjeta() }.buttonStyle(.tocable)
+                        } else if casa.manifiesto?.energia2 != nil {
+                            // 1.27.2 (dueño: «Flujo se ve poco terminado; podría ser solo una vista flotante y no una sección»)
+                            Button { flujoHoja = true } label: { AhoraTarjeta() }.buttonStyle(.tocable)
                         }
                         if let selector { selector }
                         // 1.8.1 (pedido del dueño: «quedó algo grande»): compacto y centrado, subordinado a las pestañas
@@ -391,6 +395,7 @@ struct EnergiaTab: View {
                 }
                 .navigationTitle("Energía")
                 .navigationDestination(isPresented: $abrirRespaldo) { pantallaAhora }
+                .sheet(isPresented: $flujoHoja) { FlujoHoja().environment(casa) }
                 .task(id: "\(casa.sitio)|\(casa.fase == .conectada)") {
                     guard casa.fase == .conectada, let c = casa.manifiesto?.consumos,
                           !datos.cargado || datos.sitio != "\(casa.sitio)" else { return }

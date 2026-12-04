@@ -22,7 +22,9 @@ struct DiagramaFlujo: View {
         var cifra: String? = nil
         var lado: Lado = .abajo
     }
-    struct Tramo { let c: Curva; let on: Bool; let w: Double; let color: Color }
+    struct Tramo { let c: Curva; let on: Bool; let w: Double; let color: Color
+                   /// 1.27.2: conectado pero sin flujo (el Wallbox sin cargar): línea continua sin cometas
+                   var quieto = false }
 
     let nodos: [Nodo]
     let tramos: [Tramo]
@@ -45,6 +47,7 @@ struct DiagramaFlujo: View {
                             let c = x.c.camino(k)
                             ctx.stroke(c, with: .color(x.color.opacity(0.16)), style: StrokeStyle(lineWidth: 9 * k, lineCap: .round))
                             ctx.stroke(c, with: .color(x.color.opacity(0.55)), style: StrokeStyle(lineWidth: 1.8 * k, lineCap: .round))
+                            if x.quieto { continue }
                             let L = x.c.largo, v = 28 + 40 * min(1, log10(max(x.w, 10)) / 4)
                             let n = max(2, Int((L / 45).rounded()))
                             for i in 0..<n {
@@ -188,7 +191,7 @@ struct FlujoRespaldo: View {
             .init(id: "casa", x: 170, y: 282, icono: IconoLinea.casa, on: true, color: red ? a : bat, nombre: "Casa", cifra: Fmt.watts(casaW)),
         ], tramos: [
             .init(c: Curva(P(170, 85), P(170, 249)), on: red, w: casaW, color: a),
-            .init(c: Curva(P(150, 78), P(118, 100), P(86, 124), P(74, 145)), on: carga, w: autoW, color: a),
+            .init(c: Curva(P(150, 78), P(118, 100), P(86, 124), P(74, 145)), on: red, w: autoW, color: a, quieto: !carga),
             .init(c: Curva(P(190, 78), P(222, 100), P(254, 124), P(266, 145)), on: red && l.entrada > 20, w: l.entrada, color: a),
             .init(c: Curva(P(284, 86), P(284, 138)), on: gen, w: l.entrada, color: genC),
             .init(c: Curva(P(250, 176), P(220, 186), P(200, 226), P(190, 255)), on: !red, w: l.salida, color: bat),
@@ -222,11 +225,38 @@ struct FlujoTerralta: View {
             ], tramos: [
                 .init(c: Curva(P(148, 78), P(112, 104), P(72, 132), P(60, 162)), on: depto > 20, w: depto, color: a),
                 .init(c: Curva(P(170, 86), P(170, 188)), on: bodega > 20, w: bodega, color: a),
-                .init(c: Curva(P(192, 78), P(228, 104), P(268, 132), P(280, 162)), on: carga, w: auto, color: a),
+                .init(c: Curva(P(192, 78), P(228, 104), P(268, 132), P(280, 162)), on: true, w: auto, color: a, quieto: !carga),
             ], alto: 300)
             .accessibilityElement(children: .ignore)
             .accessibilityLabel("Empalme \(Fmt.watts(emp)): depto \(Fmt.watts(depto)), bodega \(Fmt.watts(bodega))" + (carga ? ", el auto cargando \(Fmt.watts(auto))" : ""))
         }
+    }
+}
+
+/// Flujo como hoja flotante (1.27.2, pedido del dueño: «se ve poco terminado; podría ser solo una vista flotante»): el diagrama
+/// y la X, a la altura justa; se cierra deslizando hacia abajo.
+struct FlujoHoja: View {
+    @Environment(\.dismiss) private var dismiss
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            HStack {
+                Text("Ruta de la energía").font(.headline)
+                Spacer()
+                Button { dismiss() } label: {
+                    Image(systemName: "xmark").font(.subheadline.weight(.semibold)).foregroundStyle(.secondary)
+                        .frame(width: 32, height: 32).background(Color.secondary.opacity(0.14), in: Circle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Cerrar")
+            }
+            FlujoTerralta()
+        }
+        .padding(.horizontal, 18).padding(.top, 20)
+        .frame(maxHeight: .infinity, alignment: .top)
+        .presentationDetents([.height(445)])
+        .presentationBackground(Color(uiColor: .secondarySystemGroupedBackground))
+        .presentationDragIndicator(.visible)
+        .presentationCornerRadius(28)
     }
 }
 

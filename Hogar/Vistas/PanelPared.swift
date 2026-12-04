@@ -798,7 +798,7 @@ struct FlujoInicioPared: View {
         if let m = casa.manifiesto, m.respaldo != nil || m.energia2 != nil {
             Button {
                 Presentador.hoja(casa) {
-                    NavigationStack { if m.respaldo != nil { RespaldoPantalla() } else { FlujoPantalla() } }.environment(Navegador())
+                    Group { if m.respaldo != nil { NavigationStack { RespaldoPantalla() } } else { FlujoHoja().background(Color(uiColor: .systemGroupedBackground)) } }.environment(Navegador())
                 }
             } label: {
                 VStack(alignment: .leading, spacing: 4) {
