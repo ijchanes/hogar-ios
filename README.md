@@ -28,6 +28,9 @@ de verdad, no un envoltorio web). Distribución: Apple Developer Program → ins
   y sus controles por dominio; las fichas con `hogar_detalle` abren sus pestañas del web
 - Inicio nativo: saludo, fecha, familia (foto, en casa o fuera y desde cuándo), clima con pronóstico de 5 días
 
+## v1.30.0 (2026-12-04) — Ubicar los equipos en el plano
+- En la pieza del plano, **Ubicar** (solo administrador): cada equipo con su nombre, se arrastra a su lugar y «Listo» lo guarda en HA (`frontend/system_data` «hogar_plano» → `ubic`), común a todos los teléfonos y al iPad; «…» → volver al reparto automático o descartar. Lo no ubicado sigue con el reparto automático. QA: `PlanoQA/testUbicarArrastra` (arrastra, guarda y se verifica en HA).
+
 ## v1.29.1 (2026-12-04) — Crash del iPad de la pared
 - Abrir una pieza desde Ronda en la pared botaba la app (EXC_BREAKPOINT: `@Environment(Navegador.self)` sin valor en la vista empujada): el `Navegador` de las hojas de la pared va ahora fuera de su `NavigationStack` (Ronda, Ventanas, Música, Estación, Presencia, Avisos, Auto).
 

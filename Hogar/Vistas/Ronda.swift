@@ -241,7 +241,7 @@ struct RondaView: View {
     @State private var pieza: String?
     @State private var confirmar = false
     /// 1.29.0: tocar una pieza del plano (o su tarjeta) la abre en grande con sus equipos
-    @State private var abrir: String? = ProcessInfo.processInfo.environment["HOGAR_DET"].flatMap { $0.hasPrefix("plano:") ? String($0.dropFirst(6)) : nil }   // DEBUG: capturas (DET=plano:master)
+    @State private var abrir: String? = ProcessInfo.processInfo.environment["HOGAR_DET"].flatMap { $0.hasPrefix("plano:") ? String($0.dropFirst(6).split(separator: ":").first ?? "") : nil }   // DEBUG: capturas (DET=plano:master)
 
     var body: some View {
         let todos = casa.ronda()

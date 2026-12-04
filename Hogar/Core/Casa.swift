@@ -35,6 +35,8 @@ final class Casa {
     private(set) var vistas: [String: [String: Any]] = [:]   // vistas.json: vistas del Hogar web traducidas
     private(set) var popups: [String: [String: Any]] = [:]
     private(set) var usuario: String?
+    /// 1.30.0: ubicación de los equipos en el plano que puso el dueño (HA `frontend/system_data` «hogar_plano», común a todos)
+    var ubicPlano: [String: [Double]] = [:]
     private(set) var esAdmin = false             // del usuario de HA (Cajon.porDefecto: sin Homelab/NOC a la vista si no)
     @ObservationIgnored private(set) var motor: MotorJS!
 
@@ -301,6 +303,23 @@ final class Casa {
         guard let c = conexion, let r = try? await c.comando(["type": "frontend/get_user_data", "key": clave]) as? [String: Any]
         else { return nil }
         return r["value"]
+    }
+
+    func cargarUbicPlano() async {
+        guard let r = try? await conexion?.comando(["type": "frontend/get_system_data", "key": "hogar_plano"]) as? [String: Any],
+              let v = r["value"] as? [String: Any], let u = v["ubic"] as? [String: Any] else { return }
+        ubicPlano = u.compactMapValues { ($0 as? [Any])?.compactMap { ($0 as? NSNumber)?.doubleValue } }.filter { $0.value.count == 2 }
+    }
+
+    /// Guarda cambios (nil = vuelve al reparto automático). Escribir system_data exige administrador.
+    func guardarUbicPlano(_ cambios: [String: [Double]?]) async -> Bool {
+        var u = ubicPlano
+        for (k, v) in cambios { u[k] = v }
+        do {
+            _ = try await conexion?.comando(["type": "frontend/set_system_data", "key": "hogar_plano", "value": ["ubic": u]])
+            ubicPlano = u
+            return true
+        } catch { return false }
     }
 
     func guardarDatoUsuario(_ clave: String, _ valor: Any) async {

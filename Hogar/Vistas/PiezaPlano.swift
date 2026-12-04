@@ -77,7 +77,7 @@ extension Casa {
 /// Reparto automático dentro del recinto (coordenadas de la lámina)
 enum RepartoPlano {
     /// `sep`: separación mínima entre equipos, en unidades de la lámina (≈ 44 pt en pantalla)
-    static func posiciones(_ eqs: [EquipoPlano], plano: Manifiesto.Plano, sep: CGFloat = 20) -> [String: CGPoint] {
+    static func posiciones(_ eqs: [EquipoPlano], plano: Manifiesto.Plano, sep: CGFloat = 20, propias: [String: [Double]] = [:]) -> [String: CGPoint] {
         var pos: [String: CGPoint] = [:]
         let porRecinto = Dictionary(grouping: eqs, by: \.recinto)
         for (k, xs) in porRecinto {
@@ -127,6 +127,7 @@ enum RepartoPlano {
             for q in xs where q.clase != .luz && q.clase != .apertura { pos[q.id] = tomar(&orilla) ?? tomar(&centro) ?? c }
         }
         if let u = plano.ubic { for (e, p) in u where p.count == 2 { pos[e] = CGPoint(x: p[0], y: p[1]) } }
+        for (e, p) in propias where p.count == 2 && pos[e] != nil { pos[e] = CGPoint(x: p[0], y: p[1]) }
         return pos
     }
 }
@@ -137,6 +138,10 @@ struct PiezaPlanoView: View {
     @Environment(Navegador.self) private var nav
     let pieza: Manifiesto.Pieza
     @State private var tarjeta = false
+    /// 1.30.0: modo Ubicar (solo administrador): arrastrar cada equipo a su lugar; se guarda en HA para todos los equipos
+    @State private var editando = ProcessInfo.processInfo.environment["HOGAR_DET"]?.hasSuffix(":ubicar") == true   // DEBUG: capturas
+    @State private var mov: [String: CGPoint] = [:]
+    @State private var guardando = false
 
     var body: some View {
         if let pl = casa.manifiesto?.plano {
@@ -146,7 +151,7 @@ struct PiezaPlanoView: View {
             // separación: ~44 pt con la lámina a ~360 pt de ancho
             let xs = rs.flatMap(\.puntos).map(\.x), ys = rs.flatMap(\.puntos).map(\.y)
             let ancho = max((xs.max() ?? 1) - (xs.min() ?? 0) + 28, ((ys.max() ?? 1) - (ys.min() ?? 0) + 28) * 0.7)
-            let pos = RepartoPlano.posiciones(eqs, plano: pl, sep: ancho * 40 / 350)
+            let pos = RepartoPlano.posiciones(eqs, plano: pl, sep: ancho * 40 / 350, propias: casa.ubicPlano).merging(mov) { $1 }
             ScrollView {
                 VStack(alignment: .leading, spacing: 14) {
                     cabecera(eqs)
@@ -162,6 +167,28 @@ struct PiezaPlanoView: View {
             .background(Color(uiColor: .systemGroupedBackground))
             .navigationTitle(pieza.titulo)
             .navigationDestination(isPresented: $tarjeta) { PiezaView(pieza: pieza) }
+            .task { await casa.cargarUbicPlano() }
+            .toolbar {
+                if casa.esAdmin {
+                    ToolbarItem(placement: .topBarTrailing) {
+                        if editando {
+                            Menu {
+                                Button("Volver al reparto automático", systemImage: "arrow.uturn.backward") {
+                                    Task { _ = await casa.guardarUbicPlano(Dictionary(uniqueKeysWithValues: eqs.map { ($0.id, nil) })); mov = [:]; editando = false }
+                                }
+                                Button("Descartar cambios", systemImage: "xmark", role: .destructive) { mov = [:]; editando = false }
+                            } label: { Image(systemName: "ellipsis.circle") }
+                        }
+                    }
+                    ToolbarItem(placement: .topBarTrailing) {
+                        Button(editando ? "Listo" : "Ubicar") {
+                            if editando { guardar() } else { withAnimation { editando = true } }
+                        }
+                        .fontWeight(editando ? .semibold : .regular)
+                        .disabled(guardando)
+                    }
+                }
+            }
         }
     }
 
@@ -169,12 +196,31 @@ struct PiezaPlanoView: View {
         let t = casa.e(pieza.temp)?.numero, h = casa.e(pieza.hum)?.numero
         let luces = eqs.filter { $0.clase == .luz }, on = luces.filter { casa.activo($0) }.count
         let ab = eqs.filter { $0.clase == .apertura && casa.activo($0) }.count
-        return HStack(spacing: 6) {
+        if editando {
+            return AnyView(HStack(spacing: 6) {
+                ChipDato(icono: "hand.draw", texto: "Arrastra cada equipo a su lugar", color: .hogar("blue"))
+                if !mov.isEmpty { ChipDato(icono: "pencil", texto: "\(mov.count) \(mov.count == 1 ? "movido" : "movidos")") }
+                Spacer(minLength: 0)
+            })
+        }
+        return AnyView(HStack(spacing: 6) {
             if let t { ChipDato(icono: "thermometer.medium", texto: "\(Fmt.num(t, 1))°") }
             if let h { ChipDato(icono: "humidity", texto: "\(Fmt.num(h)) %") }
             if !luces.isEmpty { ChipDato(icono: "lightbulb.fill", texto: "\(on) de \(luces.count)", color: on > 0 ? .hogar("amber") : .secondary) }
             if ab > 0 { ChipDato(icono: "window.casement", texto: ab == 1 ? "1 abierta" : "\(ab) abiertas", color: ItemRonda.coral) }
             Spacer(minLength: 0)
+        })
+    }
+
+    private func guardar() {
+        guard !mov.isEmpty else { withAnimation { editando = false }; return }
+        guardando = true
+        let cambios: [String: [Double]?] = mov.mapValues { [Double($0.x.rounded()), Double($0.y.rounded())] }
+        Task {
+            let ok = await casa.guardarUbicPlano(cambios)
+            guardando = false
+            if ok { mov = [:]; withAnimation { editando = false } }
+            else { Presentador.aviso("No se pudo guardar", "Ubicar los equipos necesita una cuenta de administrador de Home Assistant.") }
         }
     }
 
@@ -215,11 +261,27 @@ struct PiezaPlanoView: View {
                 }
                 ForEach(eqs) { q in
                     if let p = pos[q.id] {
-                        BotonEquipo(q: q, on: casa.activo(q)) { tocar(q) } mantener: { nav.entidad = q.id }
+                        if editando {
+                            VStack(spacing: 2) {
+                                BotonEquipo(q: q, on: casa.activo(q), editando: true) {} mantener: {}
+                                Text(q.nombre).font(.system(size: 9, weight: .semibold)).foregroundStyle(.white.opacity(0.85))
+                                    .lineLimit(1).fixedSize().padding(.horizontal, 4).background(Color.black.opacity(0.55), in: Capsule())
+                            }
+                            .offset(y: 7)
                             .position(f(p))
+                                .gesture(DragGesture(minimumDistance: 0, coordinateSpace: .named("lamina")).onChanged { v in
+                                    let x = min(max((v.location.x - ox) / k + x0, x0 + 8), x1 - 8)
+                                    let y = min(max((v.location.y - oy) / k + y0, y0 + 8), y1 - 8)
+                                    mov[q.id] = CGPoint(x: x, y: y)
+                                })
+                        } else {
+                            BotonEquipo(q: q, on: casa.activo(q)) { tocar(q) } mantener: { nav.entidad = q.id }
+                                .position(f(p))
+                        }
                     }
                 }
             }
+            .coordinateSpace(name: "lamina")
         }
         .aspectRatio(bw / bh, contentMode: .fit)
         .frame(maxHeight: 520)
@@ -270,6 +332,7 @@ struct PiezaPlanoView: View {
 struct BotonEquipo: View {
     let q: EquipoPlano
     let on: Bool
+    var editando = false
     let tocar: () -> Void
     let mantener: () -> Void
     var body: some View {
@@ -278,8 +341,10 @@ struct BotonEquipo: View {
             .foregroundStyle(on ? c : Color.white.opacity(0.75))
             .frame(width: 32, height: 32)
             .background(Circle().fill(on ? c.opacity(0.22) : Color(red: 0.08, green: 0.09, blue: 0.12)))
-            .overlay(Circle().strokeBorder(on ? c : Color.white.opacity(0.22), lineWidth: on ? 1.6 : 1))
-            .contentShape(Circle())
+            .overlay(Circle().strokeBorder(editando ? Color.hogar("blue") : on ? c : Color.white.opacity(0.22),
+                                           style: StrokeStyle(lineWidth: editando ? 1.6 : on ? 1.6 : 1, dash: editando ? [3, 3] : [])))
+            .scaleEffect(editando ? 1.08 : 1)
+            .contentShape(Circle().inset(by: -8))
             .onTapGesture(perform: tocar)
             .onLongPressGesture(minimumDuration: 0.4, perform: mantener)
             .accessibilityElement()
