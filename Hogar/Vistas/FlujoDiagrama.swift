@@ -256,7 +256,9 @@ struct AhoraTarjeta: View {
     struct Mini { let icono: [[CGPoint]]?; let foto: UIImage?; let nombre: String; let on: Bool; let color: Color; var anillo: (Double, Color)? = nil
                   /// 1.26.4 (propuesta 3 del medidor): cifra bajo el nombre (los kW del empalme)
                   var cifra: String? = nil }
-    struct Seg { let a, b: Int; let on: Bool; let w: Double; let color: Color }
+    struct Seg { let a, b: Int; let on: Bool; let w: Double; let color: Color
+                 /// línea continua sin cometas (el Wallbox conectado pero sin cargar)
+                 var quieto = false }
 
     var body: some View {
         if let r = casa.manifiesto?.respaldo {
@@ -292,16 +294,16 @@ struct AhoraTarjeta: View {
         let num: (String?) -> Double = { casa.e($0)?.numero ?? 0 }
         let rama: (String) -> Double = { n in num(e2.ramas.first { $0.n == n }?.p) }
         let emp = num(e2.empalme), amp = num(e2.corriente), cap = e2.capacidad_a ?? 63
-        let depto = rama("Depto"), auto = rama("Auto"), bodega = rama("Bodega"), a = Idioma.energia
+        let depto = rama("Depto"), auto = rama("Auto"), a = Idioma.energia
         return tarjeta(titulo: "Ahora", pildora: nil, medidor: (emp, amp / cap), corte: false, color: a,
                        nodos: [Mini(icono: IconoLinea.edificio, foto: nil, nombre: "Depto", on: depto > 20, color: a, cifra: Fmt.watts(depto)),
                                Mini(icono: IconoLinea.torre, foto: nil, nombre: "Empalme", on: true, color: a,
                                     anillo: (amp / cap * 100, Idioma.colorEmpalme(amp / cap)), cifra: Fmt.watts(emp)),
-                               Mini(icono: IconoLinea.bodega, foto: nil, nombre: "Bodega", on: bodega > 20, color: a, cifra: Fmt.watts(bodega)),
                                autoMini(w: auto)],
-                       // el auto cuelga del empalme: su tramo pasa en arco por sobre la bodega
-                       segs: [Seg(a: 1, b: 0, on: depto > 20, w: depto, color: a), Seg(a: 1, b: 2, on: bodega > 20, w: bodega, color: a),
-                              Seg(a: 1, b: 3, on: auto > 50, w: auto, color: a)])
+                       // 1.27.1 (dueño: «el flujo relevante es Wallbox y no la bodega; déjala continua como estaba»; «28 W no es relevante,
+                       // saca bodega de esa vista»): Depto ← Empalme → Wallbox, línea continua (quieta si no carga, con cometas si carga).
+                       // La Bodega sigue en Flujo.
+                       segs: [Seg(a: 1, b: 0, on: depto > 20, w: depto, color: a), Seg(a: 1, b: 2, on: true, w: auto, color: a, quieto: auto <= 50)])
     }
 
     /// 1.26.5 (pedido del dueño: «agrega el consumo de cada uno, saca la foto del auto»): auto en trazo como los demás, anillo = batería;
@@ -360,6 +362,7 @@ struct AhoraTarjeta: View {
                                 var p = Path(); p.move(to: CGPoint(x: x0, y: y)); p.addLine(to: CGPoint(x: x1, y: y))
                                 if !sg.on { ctx.stroke(p, with: .color(.secondary.opacity(0.28)), style: StrokeStyle(lineWidth: 1.2, lineCap: .round, dash: [2, 4])); continue }
                                 ctx.stroke(p, with: .color(sg.color.opacity(0.18)), style: StrokeStyle(lineWidth: 6, lineCap: .round))
+                                if sg.quieto { ctx.stroke(p, with: .color(sg.color.opacity(0.5)), style: StrokeStyle(lineWidth: 1.4, lineCap: .round)); continue }
                                 let L = abs(x1 - x0), v = 22 + 30 * min(1, log10(max(sg.w, 10)) / 4)
                                 for i in 0..<2 {
                                     let f = (CGFloat(s * v) + CGFloat(i) * L / 2).truncatingRemainder(dividingBy: L)

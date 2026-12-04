@@ -28,6 +28,9 @@ de verdad, no un envoltorio web). Distribución: Apple Developer Program → ins
   y sus controles por dominio; las fichas con `hogar_detalle` abren sus pestañas del web
 - Inicio nativo: saludo, fecha, familia (foto, en casa o fuera y desde cuándo), clima con pronóstico de 5 días
 
+## v1.27.1 (2026-12-04) — «Ahora»: Depto ← Empalme → Wallbox
+- La tarjeta «Ahora» de Terralta muestra solo lo relevante: Depto, Empalme y Wallbox (la Bodega, ~28 W, queda en Flujo). La línea al Wallbox es continua (quieta sin cargar, con cometas al cargar); antes iba en arco punteado.
+
 ## v1.27.0 (2026-12-04) — Flujo corregido y en verde, íconos nuevos, Wallbox en lima, flujo en el iPad
 - Flujo y «Ahora»: el auto cuelga del **empalme** (no de la bodega; en «Ahora» en arco sobre la Bodega), la Bodega es solo lo suyo; líneas de la red en **verde** en los dos sitios (ámbar solo en el corte de Marbella).
 - Íconos de trazo nuevos (artifact «Íconos del flujo»): torre de celosía, edificio de departamentos, bodega con estantería y el **Wallbox** (opción B) en vez del auto; todos verdes. La batería del Q6 es el **borde** del nodo (opción B, sin anillo separado), igual el anillo del empalme.
