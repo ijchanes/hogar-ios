@@ -42,6 +42,13 @@ for f in sys.stdin.read().split():
 print(",".join(out))'
 }
 
+# simuladores apagados 15 min después del último simulador/qa (2026-12-04): encendidos ocupaban ~10 GB de RAM y el Mac
+# entraba en swap, lo que frenaba al Ollama de la «GPU de la casa». Cada llamada reprograma el apagado (pid en /tmp del Mac)
+apagar_simuladores_luego() {
+  ssh "$MAC" "kill \$(cat /tmp/hogar-apagar-sims.pid 2>/dev/null) 2>/dev/null;
+    nohup sh -c 'sleep 900; xcrun simctl shutdown all' >/dev/null 2>&1 & echo \$! > /tmp/hogar-apagar-sims.pid" || true
+}
+
 case "${1:-compilar}" in
   preparar)
     ssh "$MAC" 'xcode-select -p && xcodebuild -version; test -x /opt/homebrew/bin/brew || echo "FALTA Homebrew"; /opt/homebrew/bin/brew list xcodegen >/dev/null 2>&1 || /opt/homebrew/bin/brew install xcodegen'
@@ -56,6 +63,7 @@ case "${1:-compilar}" in
     python3 -c 'import sys; sys.path.insert(0, "/mnt/nas/stacks/ha_automations"); from sismo import ha_creds; print(ha_creds(sys.argv[1])[1])' "${2:-haos-bunker}" \
       | command ssh "$MAC" "ESPERA=${ESPERA:-10} TAB=${TAB:-inicio} PIEZA=${PIEZA:-} VISTA=${VISTA:-} DETALLE=${DETALLE:-} CAJON=${CAJON:-} FILTRO=\"${FILTRO:-}\" DET=\"${DET:-}\" HOJA=${HOJA:-} FONDO=${FONDO:-} PERS=${PERS:-} BLOQUE=${BLOQUE:-} ABAJO=${ABAJO:-} SUBTAB=${SUBTAB:-} PLEGABLE=${PLEGABLE:-} MENU=${MENU:-} MAS=${MAS:-} CIELO=${CIELO:-} VISTAS=${VISTAS:-} RESUMEN=${RESUMEN:-} FICHA=${FICHA:-} TILE=${TILE:-} FAMILIA=${FAMILIA:-} AUTO=${AUTO:-} EQUIPO=${EQUIPO:-} WIDGETS=${WIDGETS:-} NOCHE=${NOCHE:-} ELEV=${ELEV:-} RESPALDO=${RESPALDO:-} APARIENCIA=${APARIENCIA:-light} DISPOSITIVO=${DISPOSITIVO:-} ARGS=\"${ARGS:-}\" SITIO=${SITIO:-terralta} ~/Developer/hogar-ios/sim.sh"
     command scp -q "$MAC:Developer/hogar-ios/build/captura.png" "${3:-captura.png}"
+    apagar_simuladores_luego
     ;;
   qa)          # mac.sh qa [sitio] [Clase/test]: QA funcional XCUITest en el simulador (toca como una persona); capturas en build/qa/
     sincronizar
@@ -68,6 +76,7 @@ case "${1:-compilar}" in
           ${QA_SIMULADORES:+-parallel-testing-enabled YES -parallel-testing-worker-count $QA_SIMULADORES} 2>&1 \
         | grep -E 'error:|failed|passed|XCTAssert|Test Case|TEST (SUCCEEDED|FAILED)' | tail -40"
     mkdir -p qa && command scp -q "$MAC:Developer/hogar-ios/build/qa/*.png" qa/ 2>/dev/null; ls qa | tail -20
+    apagar_simuladores_luego
     ;;
   iphone)      # compila firmado (Debug) e instala en el iPhone físico conectado (cable o misma red, emparejado en Xcode)
     sincronizar
@@ -108,6 +117,7 @@ case "${1:-compilar}" in
         xcodebuild test -project Hogar.xcodeproj -scheme Hogar -destination id=\$D -derivedDataPath build -only-testing:HogarUITests/RapidoQA 2>&1 \
         | grep -E 'error:|XCTAssert|Test Case .*(passed|failed)|TEST (SUCCEEDED|FAILED)' | tail -20"
     mkdir -p qa && rm -f qa/*.png && command scp -q "$MAC:Developer/hogar-ios/build/qa/*.png" qa/ 2>/dev/null; ls qa | tail -20
+    apagar_simuladores_luego
     ;;
   publicar)    # mac.sh publicar [rapido|completo] [sitio|pantallas]: QA y archivo A LA VEZ; sube a TestFlight solo si el QA pasó.
                # rapido (por defecto, ~2–3 min): solo las pantallas del cambio en los dos sitios; completo: todas (versiones grandes)
