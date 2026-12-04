@@ -28,6 +28,12 @@ de verdad, no un envoltorio web). Distribución: Apple Developer Program → ins
   y sus controles por dominio; las fichas con `hogar_detalle` abren sus pestañas del web
 - Inicio nativo: saludo, fecha, familia (foto, en casa o fuera y desde cuándo), clima con pronóstico de 5 días
 
+## v1.40.0 (2026-12-04) — Equipos con diseño y giro (lámina 6)
+- Dueño: «los cubos y rectángulos patéticos, pensé que ibas a usar algo con más diseño» y «poder rotar los artefactos para que queden orientados a las paredes». Modelos de la lámina 6 (`ModeloEquipo`): TV con panel, pantalla y pie (brilla encendida), A/C split con aleta y luz (aire al andar), lavadora/secadora con panel, perilla y puerta de vidrio (agua verde / calor naranja), refri de dos puertas con manillas, calefón con visor (llama), parlante con rejilla (morado sonando), purificador cilíndrico con anillo de luz; termostato y extractor = placa con su disco.
+- **Giro**: cada equipo mira hacia afuera del muro del fondo más cercano (de frente al observador); en «Ubicar», un toque sin arrastrar lo gira 90° al siguiente muro (de espaldas se ve su dorso). Se guarda en HA (`frontend/system_data` «hogar_plano» → `giro`, junto a `ubic`).
+- Sin ubicación propia, los equipos fijos se reparten junto a los muros del fondo (antes podían quedar de espaldas).
+- Lavadora/secadora cuentan como activas con su ciclo en palabras («Secando», «Lavando»).
+
 ## v1.39.0 (2026-12-04) — A/C: «Ventana abierta» a la vista
 - Dueño: «en el widget no salía ventana abierta». HA tiene un estado nuevo del A/C, `ventana` (apagado en Smart porque hay una ventana abierta; en el Master cuentan la del dormitorio y la del baño). El widget lo muestra «Ventana · abierta» en turquesa y el detalle del A/C, su aviso. Antes salía «Apagado» igual que si se hubiera apagado a mano.
 
