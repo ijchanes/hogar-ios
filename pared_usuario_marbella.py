@@ -25,10 +25,12 @@ async def main():
     g = t[0]["group_ids"] if t else ["system-users"]
     r=await c({"type":"config/auth/create","name":"Pared","group_ids":g,"local_only":True})
     uid=r["result"]["user"]["id"]
-    pw=secrets.token_urlsafe(12)
+    # 2026-12-04 (dueño: entrar en Marbella desde el iPad con el mismo usuario): la misma contraseña que el «pared» de Terralta
+    cred = dict(l.split(": ", 1) for l in open(os.path.expanduser("~/.config/homeassistant/pared-terralta")).read().splitlines() if ": " in l)
+    pw = cred.get("contraseña") or secrets.token_urlsafe(12)
     r2=await c({"type":"config/auth_provider/homeassistant/create","user_id":uid,"username":"pared","password":pw})
     print("creado:", r2.get("success"), r2.get("error"))
     p=os.path.expanduser("~/.config/homeassistant/pared-marbella")
-    with open(p,"w") as f: f.write(pw+"\n")
+    with open(p,"w") as f: f.write("usuario: pared\ncontraseña: "+pw+"\n")
     os.chmod(p,0o600)
 asyncio.run(main())
