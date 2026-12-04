@@ -9,6 +9,8 @@ extension Manifiesto {
     /// Planta de la casa (stacks/ha_dashboards/plano.json): recintos en px de la lámina; `p` = id de la pieza (nil: palier, ascensor)
     struct Plano: Decodable, Hashable {
         let recintos: [Recinto]
+        /// F2: ubicación propia de cada equipo (entidad → [x, y] en la lámina); sin esto, reparto automático
+        let ubic: [String: [Double]]?
         struct Recinto: Decodable, Hashable, Identifiable {
             let k: String
             let p, lab, sub: String?
@@ -70,10 +72,7 @@ extension Casa {
             for (_, v) in abiertas where v.e != "" && p.vanos.contains(where: { $0.e == v.e }) {
                 // nombre limpio: «Ventana» / «Puerta» (los vanos se llaman como la pieza: «Dormitorio», «Antonia»); con varios
                 // vanos en la pieza, «Ventana · Comedor»; los que ya dicen qué son («Corredera Comedor», «Acceso principal») quedan
-                let dice = ["ventana", "puerta", "corredera", "acceso", "mampara"].contains { v.n.localizedCaseInsensitiveContains($0) }
-                let tipoN = v.tipo == "ventana" ? "Ventana" : "Puerta"
-                let n = dice ? v.n : p.vanos.count > 1 && v.n.caseInsensitiveCompare(pn) != .orderedSame ? "\(tipoN) · \(v.n)" : tipoN
-                out.append(.init(id: v.e, tipo: .apertura, pieza: p.id, piezaNombre: pn, nombre: n, estado: "abierta"))
+                out.append(.init(id: v.e, tipo: .apertura, pieza: p.id, piezaNombre: pn, nombre: nombreVano(v, en: p), estado: "abierta"))
             }
             if let a = p.ac, let s = e(a)?.estado, !["off", "unavailable", "unknown", ""].contains(s) {
                 let modo = ["cool": "frío", "heat": "calor", "dry": "seco", "fan_only": "ventilador", "auto": "auto", "heat_cool": "auto"][s] ?? s
@@ -96,6 +95,16 @@ extension Casa {
             }
         }
         return out
+    }
+
+    /// Nombre limpio de una ventana o puerta: «Ventana» / «Puerta» cuando el vano se llama como la pieza («Dormitorio» en el
+    /// Master, «Antonia»); «Ventana · Baño principal» si nombra otro lugar; los que ya dicen qué son («Corredera Comedor») quedan
+    func nombreVano(_ v: Manifiesto.Pieza.Apertura, en p: Manifiesto.Pieza) -> String {
+        let dice = ["ventana", "puerta", "corredera", "acceso", "mampara"].contains { v.n.localizedCaseInsensitiveContains($0) }
+        if dice { return v.n }
+        let tipoN = v.tipo == "ventana" ? "Ventana" : "Puerta"
+        let propio = [p.nombre, p.nombreCorto, p.titulo].contains { $0.localizedCaseInsensitiveContains(v.n) || v.n.localizedCaseInsensitiveContains($0) }
+        return propio || p.vanos.count == 1 ? tipoN : "\(tipoN) · \(v.n)"
     }
 
     func apagar(_ items: [ItemRonda]) {
@@ -231,6 +240,8 @@ struct RondaView: View {
     @Environment(Navegador.self) private var nav
     @State private var pieza: String?
     @State private var confirmar = false
+    /// 1.29.0: tocar una pieza del plano (o su tarjeta) la abre en grande con sus equipos
+    @State private var abrir: String? = ProcessInfo.processInfo.environment["HOGAR_DET"].flatMap { $0.hasPrefix("plano:") ? String($0.dropFirst(6)) : nil }   // DEBUG: capturas (DET=plano:master)
 
     var body: some View {
         let todos = casa.ronda()
@@ -251,7 +262,7 @@ struct RondaView: View {
                                  return xs.isEmpty ? nil : (xs.count, xs.contains(where: \.alerta) ? ItemRonda.coral : .hogar("amber"))
                              },
                              seleccion: pieza,
-                             tocar: { id in withAnimation(.easeOut(duration: 0.2)) { pieza = pieza == id ? nil : id } })
+                             tocar: { id in abrir = id })
                 }
                 resumen(todos)
                 if items.isEmpty {
@@ -266,7 +277,14 @@ struct RondaView: View {
                     Tarjeta(padding: 12) {
                         VStack(alignment: .leading, spacing: 10) {
                             HStack {
-                                Text(xs.first?.piezaNombre ?? g).font(.subheadline.weight(.semibold))
+                                Button { abrir = g } label: {
+                                    HStack(spacing: 4) {
+                                        Text(xs.first?.piezaNombre ?? g).font(.subheadline.weight(.semibold)).foregroundStyle(.primary)
+                                        Image(systemName: "chevron.right").font(.caption2.weight(.semibold)).foregroundStyle(.tertiary)
+                                    }
+                                }
+                                .buttonStyle(.plain)
+                                .disabled(casa.manifiesto?.plano?.recintos.contains { $0.p == g } != true)
                                 Spacer()
                                 if xs.contains(where: { $0.apagable && $0.tipo != .ac }) {
                                     Button { casa.apagar(xs.filter { $0.tipo != .ac }) } label: {
@@ -301,9 +319,12 @@ struct RondaView: View {
             Text("Luces, TV, música e interruptores. El A/C y las ventanas no se tocan.")
         }
         .navigationTitle("Ronda")
+        .navigationDestination(item: $abrir) { id in
+            if let p = casa.manifiesto?.piezas.first(where: { $0.id == id }) { PiezaPlanoView(pieza: p) }
+        }
         .toolbar {
             ToolbarItem(placement: .topBarLeading) {
-                InfoBoton(texto: "Lo que quedó encendido o abierto, pieza por pieza. Toca una pieza del plano para ver solo esa. «Apagar todo» apaga luces, TV, música e interruptores; el A/C se apaga desde su fila y las ventanas solo se avisan.")
+                InfoBoton(texto: "Lo que quedó encendido o abierto, pieza por pieza. Toca una pieza del plano para abrirla con sus equipos en su lugar. «Apagar todo» apaga luces, TV, música e interruptores; el A/C se apaga desde su fila y las ventanas solo se avisan.")
             }
         }
     }

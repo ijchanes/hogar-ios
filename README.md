@@ -28,6 +28,10 @@ de verdad, no un envoltorio web). Distribución: Apple Developer Program → ins
   y sus controles por dominio; las fichas con `hogar_detalle` abren sus pestañas del web
 - Inicio nativo: saludo, fecha, familia (foto, en casa o fuera y desde cuándo), clima con pronóstico de 5 días
 
+## v1.29.0 (2026-12-04) — Pieza en el plano
+- Desde Ronda, tocar una pieza del plano (o el nombre de su tarjeta) la abre **en grande desde arriba** (`PiezaPlanoView`), con sus baños y walk-in y cada equipo como botón en su lugar: ventanas y puertas en los muros exteriores, luces hacia el centro, el resto junto a los muros (`RepartoPlano`; F2: ubicación propia en `plano.ubic`). Tocar = prender/apagar (luces, interruptores, extractor, música, purificador) o su tarjeta; mantener = su tarjeta. Abajo, la lista con los nombres limpios y «Tarjeta completa» de la pieza.
+- Marbella con su planta (Edificio Icono A-106) y el clóset Datacenter en los dos sitios; los nombres del plano solo si caben; ventanas con nombre limpio («Ventana», «Ventana · Baño principal»).
+
 ## v1.28.0 (2026-12-04) — Ronda sobre el plano de la casa
 - **Ronda** (ficha en «Ahora», sube de 21:00 a 02:00 si hay algo; también en la pared): el plano isométrico de Terralta (`PlanoIso`, planta as-built en `stacks/ha_dashboards/plano.json` → manifiesto `plano`) tiñe cada pieza con algo encendido (ámbar) o abierto (coral) y le pone su cuenta; abajo la lista por pieza con los nombres limpios del manifiesto (luz «Bar», ventana «Ventana», TV «The Frame»), «Apagar» por fila, por pieza y «Apagar todo» (luces, TV, música, interruptores; el A/C desde su fila; las ventanas solo se avisan). Tocar una pieza del plano filtra la lista.
 
