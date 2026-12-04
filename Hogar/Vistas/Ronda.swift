@@ -183,8 +183,10 @@ struct PlanoIso: View {
                         guard let t = r.lab ?? r.sub else { continue }
                         if r.lab != nil, let p = r.p, insignia(p) != nil { continue }
                         let c = f(r.centro, 0)
-                        ctx.draw(Text(t.uppercased()).font(.system(size: r.lab != nil ? 9 : 7.5, weight: .medium, design: .monospaced))
-                            .foregroundStyle(Color(red: 0.6, green: 0.63, blue: 0.7).opacity(r.lab != nil ? 1 : 0.7)), at: c)
+                        let txt = ctx.resolve(Text(t.uppercased()).font(.system(size: r.lab != nil ? 9 : 7.5, weight: .medium, design: .monospaced))
+                            .foregroundStyle(Color(red: 0.6, green: 0.63, blue: 0.7).opacity(r.lab != nil ? 1 : 0.7)))
+                        // solo si cabe en su pieza (los clósets y baños chicos quedan sin nombre en vez de pisar al vecino)
+                        if txt.measure(in: CGSize(width: 400, height: 40)).width <= pisoDe(r, 0).boundingRect.width * 0.72 { ctx.draw(txt, at: c) }
                     }
                 }
                 ForEach(plano.recintos.filter { $0.lab != nil && $0.p != nil }) { r in
