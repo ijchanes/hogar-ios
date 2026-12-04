@@ -28,6 +28,10 @@ de verdad, no un envoltorio web). Distribución: Apple Developer Program → ins
   y sus controles por dominio; las fichas con `hogar_detalle` abren sus pestañas del web
 - Inicio nativo: saludo, fecha, familia (foto, en casa o fuera y desde cuándo), clima con pronóstico de 5 días
 
+## v1.34.0 (2026-12-04) — Selector por tipo en la pieza
+- Sobre la maqueta de cada pieza (todas, los dos sitios), cápsulas **Activo · Luces · Clima · Aberturas · Equipos · Todo** con su cuenta (solo los tipos que la pieza tiene): la maqueta y las fichas muestran solo ese tipo. Abre en **Activo** (lo encendido o abierto) si hay algo; si no, en Todo; al ubicar, Todo.
+- La maqueta de la pieza sigue el modo claro (antes, oscura fija).
+
 ## v1.33.0 (2026-12-04) — La pieza en maqueta
 - La vista de una pieza pasa a la **maqueta isométrica** de la general (propuesta A elegida): la pieza en grande con sus vecinas atenuadas y recortadas, muros con caras, la corredera abierta sin muro y marcada en coral; cada equipo es un **pin** parado en su lugar con su ícono de HA (ámbar encendido, coral abierto, brillo en el piso de las luces). Tocar = lo obvio, mantener = su tarjeta. Ubicar arrastra los pines sobre el piso (con grilla).
 - Debajo, fichas en dos columnas agrupadas por lo que pasa: **Abierto** y **Luces y equipos** (teñidas como el resto de la app).

@@ -146,6 +146,27 @@ struct PiezaPlanoView: View {
     @State private var editando = ProcessInfo.processInfo.environment["HOGAR_DET"]?.hasSuffix(":ubicar") == true   // DEBUG: capturas
     @State private var mov: [String: CGPoint] = [:]
     @State private var guardando = false
+    /// 1.34.0 (propuesta 1 elegida, «luces contamina mucho», todas las piezas): selector por tipo sobre la maqueta.
+    /// nil = automático: «Activo» si hay algo encendido o abierto; si no, «Todo»
+    @State private var filtro: TipoFiltro? = nil
+    @Environment(\.colorScheme) private var esquema
+
+    enum TipoFiltro: String, CaseIterable, Identifiable {
+        case activo, luces, clima, aberturas, equipos, todo
+        var id: String { rawValue }
+        var nombre: String { ["activo": "Activo", "luces": "Luces", "clima": "Clima", "aberturas": "Aberturas", "equipos": "Equipos", "todo": "Todo"][rawValue]! }
+        var icono: String { ["activo": "bolt.fill", "luces": "lightbulb.fill", "clima": "thermometer.medium", "aberturas": "window.casement", "equipos": "powerplug.fill", "todo": "square.grid.2x2"][rawValue]! }
+        func incluye(_ q: EquipoPlano, activo: Bool) -> Bool {
+            switch self {
+            case .activo: return activo
+            case .luces: return q.clase == .luz
+            case .clima: return [.ac, .termostato, .purificador].contains(q.clase)
+            case .aberturas: return q.clase == .apertura
+            case .equipos: return [.tv, .parlante, .extractor, .interruptor, .equipo].contains(q.clase)
+            case .todo: return true
+            }
+        }
+    }
     /// 1.32.0 (dueño: «al ubicar, opción de ajustar a grilla para que queden ordenados»): encendido por omisión
     @AppStorage("plano.grilla") private var grilla = true
 
@@ -162,8 +183,18 @@ struct PiezaPlanoView: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 14) {
                     cabecera(eqs)
-                    lamina(rs, eqs, pos, paso: paso)
-                    lista(eqs)
+                    let hayActivo = eqs.contains { casa.activo($0) }
+                    let f = filtro ?? (editando || !hayActivo ? .todo : .activo)   // al ubicar, todo (salvo que se elija un tipo)
+                    let vis = eqs.filter { f.incluye($0, activo: casa.activo($0)) }
+                    selector(eqs, f)
+                    lamina(rs, vis, pos, paso: paso)
+                    if vis.isEmpty {
+                        Label(f == .activo ? "Todo apagado y cerrado" : "Nada de este tipo", systemImage: f == .activo ? "checkmark.seal.fill" : "circle.dashed")
+                            .font(.subheadline.weight(.semibold)).foregroundStyle(f == .activo ? .green : .secondary)
+                            .frame(maxWidth: .infinity).padding(.vertical, 8)
+                    } else {
+                        lista(vis)
+                    }
                     Button { tarjeta = true } label: {
                         FilaDato(icono: pieza.icono, color: .secondary, titulo: "Tarjeta completa de \(pieza.nombreCorto)", valor: "", flecha: true)
                     }
@@ -193,6 +224,31 @@ struct PiezaPlanoView: View {
                         }
                         .fontWeight(editando ? .semibold : .regular)
                         .disabled(guardando)
+                    }
+                }
+            }
+        }
+    }
+
+    /// Cápsulas por tipo con su cuenta; solo los tipos que la pieza tiene (Activo y Todo siempre)
+    private func selector(_ eqs: [EquipoPlano], _ actual: TipoFiltro) -> some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 6) {
+                ForEach(TipoFiltro.allCases) { t in
+                    let n = eqs.filter { t.incluye($0, activo: casa.activo($0)) }.count
+                    if n > 0 || t == .activo || t == .todo {
+                        Button { withAnimation(.easeOut(duration: 0.2)) { filtro = t } } label: {
+                            HStack(spacing: 5) {
+                                Image(systemName: t.icono).font(.caption2.weight(.semibold))
+                                Text(t.nombre).font(.footnote.weight(.semibold))
+                                Text("\(n)").font(.caption2.weight(.semibold)).monospacedDigit().opacity(0.6)
+                            }
+                            .padding(.horizontal, 11).padding(.vertical, 7)
+                            .foregroundStyle(t == actual ? Color(uiColor: .systemBackground) : .primary)
+                            .background(t == actual ? Color.primary : Color(uiColor: .secondarySystemGroupedBackground), in: Capsule())
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityAddTraits(t == actual ? .isSelected : [])
                     }
                 }
             }
@@ -266,6 +322,8 @@ struct PiezaPlanoView: View {
                 return CGPoint(x: (sm + d) / 2, y: (sm - d) / 2)
             }
             let hMuro = min(26, max(12, 15 * k * 1.8))
+            let oscuro = esquema == .dark
+            let tinta = oscuro ? Color(red: 0.84, green: 0.86, blue: 0.92) : Color(red: 0.16, green: 0.18, blue: 0.24)
             ZStack(alignment: .topLeading) {
                 Canvas { ctx, _ in
                     let todos = plano?.recintos ?? rs
@@ -274,8 +332,8 @@ struct PiezaPlanoView: View {
                         var piso = Path(); piso.addLines(r.puntos.map(f)); piso.closeSubpath()
                         let mio = propios.contains(r.k)
                         if r.hueco == true { ctx.fill(piso, with: .color(Color.black.opacity(mio ? 0.5 : 0.25))); continue }
-                        ctx.fill(piso, with: .color(mio ? Color(red: 0.2, green: 0.24, blue: 0.33).opacity(0.9) : Color.primary.opacity(0.05)))
-                        ctx.stroke(piso, with: .color(Color.primary.opacity(mio ? 0.35 : 0.12)), lineWidth: 0.8)
+                        ctx.fill(piso, with: .color(mio ? (oscuro ? Color(red: 0.2, green: 0.24, blue: 0.33).opacity(0.9) : Color(red: 0.86, green: 0.89, blue: 0.95)) : tinta.opacity(0.05)))
+                        ctx.stroke(piso, with: .color(tinta.opacity(mio ? 0.35 : 0.12)), lineWidth: 0.8)
                     }
                     // brillo de las luces encendidas
                     for q in eqs where q.clase == .luz && casa.activo(q) {
@@ -321,15 +379,15 @@ struct PiezaPlanoView: View {
                     for c in caras.sorted(by: { $0.d < $1.d }) {
                         let a = f(c.a), b = f(c.b), a2 = CGPoint(x: a.x, y: a.y - c.h), b2 = CGPoint(x: b.x, y: b.y - c.h)
                         var cara = Path(); cara.addLines([a, b, b2, a2]); cara.closeSubpath()
-                        ctx.fill(cara, with: .color(Color(red: 0.67, green: 0.71, blue: 0.8).opacity(c.mio ? 0.13 : 0.05)))
+                        ctx.fill(cara, with: .color(tinta.opacity(oscuro ? (c.mio ? 0.13 : 0.05) : (c.mio ? 0.1 : 0.04))))
                         var borde = Path(); borde.move(to: a2); borde.addLine(to: b2)
-                        ctx.stroke(borde, with: .color(Color(red: 0.84, green: 0.86, blue: 0.92).opacity(c.mio ? 0.8 : 0.22)), lineWidth: c.mio ? 1.3 : 0.8)
+                        ctx.stroke(borde, with: .color(tinta.opacity(oscuro ? (c.mio ? 0.8 : 0.22) : (c.mio ? 0.6 : 0.18))), lineWidth: c.mio ? 1.3 : 0.8)
                     }
                     // nombres de las vecinas
                     for r in todos where !propios.contains(r.k) {
                         guard let t = r.lab else { continue }
                         ctx.draw(Text(t.uppercased()).font(.system(size: 9, weight: .medium, design: .monospaced))
-                            .foregroundStyle(Color.white.opacity(0.32)), at: f(r.centro))
+                            .foregroundStyle(tinta.opacity(0.32)), at: f(r.centro))
                     }
                 }
                 // pines (los de atrás primero)
@@ -354,11 +412,11 @@ struct PiezaPlanoView: View {
         .frame(maxHeight: 460)
         .frame(maxWidth: .infinity)
         .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
-        .background(
-            RadialGradient(colors: [Color(red: 0.11, green: 0.13, blue: 0.19), Color(red: 0.07, green: 0.075, blue: 0.095)],
-                           center: .top, startRadius: 10, endRadius: 520),
-            in: RoundedRectangle(cornerRadius: 22, style: .continuous))
-        .environment(\.colorScheme, .dark)
+        .background(esquema == .dark
+                    ? AnyShapeStyle(RadialGradient(colors: [Color(red: 0.11, green: 0.13, blue: 0.19), Color(red: 0.07, green: 0.075, blue: 0.095)],
+                                                   center: .top, startRadius: 10, endRadius: 520))
+                    : AnyShapeStyle(Color(uiColor: .secondarySystemGroupedBackground)),
+                    in: RoundedRectangle(cornerRadius: 22, style: .continuous))
     }
 
     /// Fichas agrupadas por lo que pasa: «Abierto» (ventanas y puertas abiertas) y el resto («Luces y clima» / «Equipos»)
@@ -424,6 +482,7 @@ struct BotonEquipo: View {
 
 /// Pin de un equipo en la maqueta: sombra, palito y el círculo con el ícono de HA (ámbar encendido, coral abierto)
 struct PinEquipo: View {
+    @Environment(\.colorScheme) private var esquema
     let q: EquipoPlano
     let on: Bool
     var editando = false
@@ -432,13 +491,13 @@ struct PinEquipo: View {
         let c: Color = q.clase == .apertura ? ItemRonda.coral : q.clase == .ac ? .hogar("blue") : .hogar("amber")
         VStack(spacing: 0) {
             Icono(nombre: q.icono, tam: 14)
-                .foregroundStyle(on ? Color.black : Color.white.opacity(0.92))
+                .foregroundStyle(on ? Color.black : Color.primary.opacity(0.9))
                 .frame(width: 27, height: 27)
-                .background(Circle().fill(on ? c : Color(red: 0.11, green: 0.12, blue: 0.16)))
-                .overlay(Circle().strokeBorder(editando ? Color.hogar("blue") : on ? c : Color.white.opacity(0.28),
+                .background(Circle().fill(on ? c : (esquema == .dark ? Color(red: 0.11, green: 0.12, blue: 0.16) : Color.white)))
+                .overlay(Circle().strokeBorder(editando ? Color.hogar("blue") : on ? c : Color.primary.opacity(0.25),
                                                style: StrokeStyle(lineWidth: editando ? 1.6 : 1, dash: editando ? [3, 3] : [])))
-                .shadow(color: on ? c.opacity(0.55) : .black.opacity(0.4), radius: on ? 8 : 3)
-            Rectangle().fill((on ? c : Color.white).opacity(0.55)).frame(width: 1.5, height: alto - 15)
+                .shadow(color: on ? c.opacity(0.55) : .black.opacity(esquema == .dark ? 0.4 : 0.15), radius: on ? 8 : 3)
+            Rectangle().fill((on ? c : Color.primary).opacity(0.5)).frame(width: 1.5, height: alto - 15)
             Ellipse().fill(Color.black.opacity(0.45)).frame(width: 12, height: 5)
         }
         .overlay(alignment: .bottom) {
