@@ -28,6 +28,11 @@ de verdad, no un envoltorio web). Distribución: Apple Developer Program → ins
   y sus controles por dominio; las fichas con `hogar_detalle` abren sus pestañas del web
 - Inicio nativo: saludo, fecha, familia (foto, en casa o fuera y desde cuándo), clima con pronóstico de 5 días
 
+## v1.27.2 (2026-12-04) — Flujo flotante y paneles del iPad que se cierran
+- Tocar «Ahora» (Terralta) abre **Flujo como hoja flotante** (`FlujoHoja`, altura justa, X y arrastre), no una sección; en el iPad, tarjeta centrada; la tarjeta Energía de la pared abre lo mismo. Marbella sigue abriendo Respaldo.
+- Flujo: la línea al Wallbox es continua (quieta sin cargar, cometas al cargar), en los dos sitios.
+- iPad de la pared: el panel lateral derecho lleva **siempre** su barra con la X (antes solo con «Atrás») y se cierra deslizando la barra a la derecha.
+
 ## v1.27.1 (2026-12-04) — «Ahora»: Depto ← Empalme → Wallbox
 - La tarjeta «Ahora» de Terralta muestra solo lo relevante: Depto, Empalme y Wallbox (la Bodega, ~28 W, queda en Flujo). La línea al Wallbox es continua (quieta sin cargar, con cometas al cargar); antes iba en arco punteado.
 
