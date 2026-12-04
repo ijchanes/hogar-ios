@@ -28,6 +28,10 @@ de verdad, no un envoltorio web). Distribución: Apple Developer Program → ins
   y sus controles por dominio; las fichas con `hogar_detalle` abren sus pestañas del web
 - Inicio nativo: saludo, fecha, familia (foto, en casa o fuera y desde cuándo), clima con pronóstico de 5 días
 
+## v1.33.0 (2026-12-04) — La pieza en maqueta
+- La vista de una pieza pasa a la **maqueta isométrica** de la general (propuesta A elegida): la pieza en grande con sus vecinas atenuadas y recortadas, muros con caras, la corredera abierta sin muro y marcada en coral; cada equipo es un **pin** parado en su lugar con su ícono de HA (ámbar encendido, coral abierto, brillo en el piso de las luces). Tocar = lo obvio, mantener = su tarjeta. Ubicar arrastra los pines sobre el piso (con grilla).
+- Debajo, fichas en dos columnas agrupadas por lo que pasa: **Abierto** y **Luces y equipos** (teñidas como el resto de la app).
+
 ## v1.32.0 (2026-12-04) — Living y Comedor separados, íconos de HA y grilla al ubicar
 - **Living y Comedor son piezas separadas** en los dos sitios (área «comedor» nueva en HA; en el plano, recintos propios). Terralta: la **corredera** entre las dos salas (`plano.puertas` con su sensor) dibuja el muro entero cerrada y hasta la mitad abierta, no cuenta como pendiente en Ronda y su botón va en ese tramo de muro. Marbella: sin muro entre las dos (tramo siempre abierto).
 - Plano y pieza usan el **ícono de cada equipo en HA** (el elegido con «Cambiar ícono» o el de su clase), no ampolletas genéricas.

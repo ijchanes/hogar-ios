@@ -157,7 +157,7 @@ struct PiezaPlanoView: View {
             // separación: ~44 pt con la lámina a ~360 pt de ancho
             let xs = rs.flatMap(\.puntos).map(\.x), ys = rs.flatMap(\.puntos).map(\.y)
             let ancho = max((xs.max() ?? 1) - (xs.min() ?? 0) + 28, ((ys.max() ?? 1) - (ys.min() ?? 0) + 28) * 0.7)
-            let pos = RepartoPlano.posiciones(eqs, plano: pl, sep: ancho * 40 / 350, propias: casa.ubicPlano).merging(mov) { $1 }
+            let pos = RepartoPlano.posiciones(eqs, plano: pl, sep: ancho * 52 / 350, propias: casa.ubicPlano).merging(mov) { $1 }
             let paso = ancho * 40 / 350 / 2   // la grilla: media separación entre equipos
             ScrollView {
                 VStack(alignment: .leading, spacing: 14) {
@@ -236,105 +236,153 @@ struct PiezaPlanoView: View {
         }
     }
 
+    // MARK: maqueta (1.33.0, propuesta A elegida por el dueño: «la general quedó 10/10, esta es patética»)
+
+    /// La pieza en isométrico, con las vecinas atenuadas como contexto, muros con caras, la corredera abierta sin muro y
+    /// cada equipo como un pin parado en su lugar (ícono de HA; ámbar encendido, coral abierto). Luces encendidas = brillo.
     private func lamina(_ rs: [Manifiesto.Plano.Recinto], _ eqs: [EquipoPlano], _ pos: [String: CGPoint], paso: CGFloat) -> some View {
-        let todos = rs.flatMap(\.puntos)
-        let x0 = (todos.map(\.x).min() ?? 0) - 14, x1 = (todos.map(\.x).max() ?? 1) + 14
-        let y0 = (todos.map(\.y).min() ?? 0) - 14, y1 = (todos.map(\.y).max() ?? 1) + 14
+        let plano = casa.manifiesto?.plano
+        let propios = Set(rs.map(\.k))
+        let iso: (CGPoint) -> CGPoint = { CGPoint(x: ($0.x - $0.y) * 0.866, y: ($0.x + $0.y) * 0.5) }
+        // encuadre: la pieza con un margen (las vecinas se recortan)
+        let foco = rs.flatMap(\.puntos).map(iso)
+        let m: CGFloat = 24
+        let x0 = (foco.map(\.x).min() ?? 0) - m, x1 = (foco.map(\.x).max() ?? 1) + m
+        let y0 = (foco.map(\.y).min() ?? 0) - m - 30, y1 = (foco.map(\.y).max() ?? 1) + m * 0.6
         let bw = x1 - x0, bh = y1 - y0
+        let abiertas: [(CGPoint, CGPoint)] = (plano?.puertas ?? []).filter { p in p.e.map { casa.e($0)?.estado == "on" } ?? true }
+            .map { (CGPoint(x: $0.a[0], y: $0.a[1]), CGPoint(x: $0.b[0], y: $0.b[1])) }
+        // solo las puertas con sensor se marcan en coral; un tramo sin muro (Living–Comedor de Marbella) no es «abierto»
+        let conSensor: [(CGPoint, CGPoint)] = (plano?.puertas ?? []).filter { $0.e != nil }
+            .map { (CGPoint(x: $0.a[0], y: $0.a[1]), CGPoint(x: $0.b[0], y: $0.b[1])) }
         return GeometryReader { g in
             let k = min(g.size.width / bw, g.size.height / bh)
             let ox = (g.size.width - bw * k) / 2, oy = (g.size.height - bh * k) / 2
-            let f: (CGPoint) -> CGPoint = { CGPoint(x: ($0.x - x0) * k + ox, y: ($0.y - y0) * k + oy) }
+            let f: (CGPoint) -> CGPoint = { p in let q = iso(p); return CGPoint(x: (q.x - x0) * k + ox, y: (q.y - y0) * k + oy) }
+            // inversa sobre el piso (para arrastrar los pines)
+            let inv: (CGPoint) -> CGPoint = { s in
+                let ix = (s.x - ox) / k + x0, iy = (s.y - oy) / k + y0
+                let d = ix / 0.866, sm = iy / 0.5
+                return CGPoint(x: (sm + d) / 2, y: (sm - d) / 2)
+            }
+            let hMuro = min(26, max(12, 15 * k * 1.8))
             ZStack(alignment: .topLeading) {
-                Canvas { ctx, size in
-                    // grilla de plano técnico
-                    var gr = Path()
-                    stride(from: 0, through: size.width, by: 16).forEach { gr.move(to: CGPoint(x: $0, y: 0)); gr.addLine(to: CGPoint(x: $0, y: size.height)) }
-                    stride(from: 0, through: size.height, by: 16).forEach { gr.move(to: CGPoint(x: 0, y: $0)); gr.addLine(to: CGPoint(x: size.width, y: $0)) }
-                    ctx.stroke(gr, with: .color(Color.primary.opacity(0.04)), lineWidth: 0.5)
-                    for r in rs {
-                        var p = Path(); p.addLines(r.puntos.map(f)); p.closeSubpath()
-                        ctx.fill(p, with: .color(Color.hogar("green").opacity(r.lab != nil ? 0.07 : 0.035)))
-                        ctx.stroke(p, with: .color(Color.primary.opacity(0.6)), lineWidth: r.terraza == true ? 1 : 2.2)
-                        if r.lab == nil, let s = r.sub {
-                            ctx.draw(Text(s.uppercased()).font(.system(size: 9, weight: .medium, design: .monospaced))
-                                .foregroundStyle(Color.primary.opacity(0.35)), at: f(r.centro))
-                        }
-                    }
-                    // puntos de la grilla de Ubicar
-                    if editando && grilla {
-                        var pt = Path()
-                        var gx = (x0 / paso).rounded(.up) * paso
-                        while gx <= x1 {
-                            var gy = (y0 / paso).rounded(.up) * paso
-                            while gy <= y1 { let c = f(CGPoint(x: gx, y: gy)); pt.addEllipse(in: CGRect(x: c.x - 1, y: c.y - 1, width: 2, height: 2)); gy += paso }
-                            gx += paso
-                        }
-                        ctx.fill(pt, with: .color(Color.hogar("blue").opacity(0.35)))
+                Canvas { ctx, _ in
+                    let todos = plano?.recintos ?? rs
+                    // pisos: la pieza marcada, las vecinas tenues
+                    for r in todos {
+                        var piso = Path(); piso.addLines(r.puntos.map(f)); piso.closeSubpath()
+                        let mio = propios.contains(r.k)
+                        if r.hueco == true { ctx.fill(piso, with: .color(Color.black.opacity(mio ? 0.5 : 0.25))); continue }
+                        ctx.fill(piso, with: .color(mio ? Color(red: 0.2, green: 0.24, blue: 0.33).opacity(0.9) : Color.primary.opacity(0.05)))
+                        ctx.stroke(piso, with: .color(Color.primary.opacity(mio ? 0.35 : 0.12)), lineWidth: 0.8)
                     }
                     // brillo de las luces encendidas
                     for q in eqs where q.clase == .luz && casa.activo(q) {
                         guard let p = pos[q.id] else { continue }
                         let c = f(p)
                         ctx.drawLayer { l in
-                            l.addFilter(.blur(radius: 16))
-                            l.fill(Path(ellipseIn: CGRect(x: c.x - 30, y: c.y - 30, width: 60, height: 60)), with: .color(Color.hogar("amber").opacity(0.45)))
+                            l.addFilter(.blur(radius: 22))
+                            l.fill(Path(ellipseIn: CGRect(x: c.x - 70, y: c.y - 34, width: 140, height: 68)), with: .color(Color.hogar("amber").opacity(0.45)))
                         }
                     }
-                }
-                ForEach(eqs) { q in
-                    if let p = pos[q.id] {
-                        if editando {
-                            VStack(spacing: 2) {
-                                BotonEquipo(q: q, on: casa.activo(q), editando: true) {} mantener: {}
-                                Text(q.nombre).font(.system(size: 9, weight: .semibold)).foregroundStyle(.white.opacity(0.85))
-                                    .lineLimit(1).fixedSize().padding(.horizontal, 4).background(Color.black.opacity(0.55), in: Capsule())
-                            }
-                            .offset(y: 7)
-                            .position(f(p))
-                                .gesture(DragGesture(minimumDistance: 0, coordinateSpace: .named("lamina")).onChanged { v in
-                                    var x = min(max((v.location.x - ox) / k + x0, x0 + 8), x1 - 8)
-                                    var y = min(max((v.location.y - oy) / k + y0, y0 + 8), y1 - 8)
-                                    if grilla { x = (x / paso).rounded() * paso; y = (y / paso).rounded() * paso }
-                                    mov[q.id] = CGPoint(x: x, y: y)
-                                })
-                        } else {
-                            BotonEquipo(q: q, on: casa.activo(q)) { tocar(q) } mantener: { nav.entidad = q.id }
-                                .position(f(p))
+                    // grilla de Ubicar, sobre el piso
+                    if editando && grilla, let r0 = rs.first {
+                        var pt = Path()
+                        let ps = rs.flatMap(\.puntos)
+                        let gx0 = (ps.map(\.x).min() ?? 0), gx1 = (ps.map(\.x).max() ?? 0)
+                        let gy0 = (ps.map(\.y).min() ?? 0), gy1 = (ps.map(\.y).max() ?? 0)
+                        _ = r0
+                        var gx = (gx0 / paso).rounded(.up) * paso
+                        while gx <= gx1 {
+                            var gy = (gy0 / paso).rounded(.up) * paso
+                            while gy <= gy1 { let c = f(CGPoint(x: gx, y: gy)); pt.addEllipse(in: CGRect(x: c.x - 1.1, y: c.y - 1.1, width: 2.2, height: 2.2)); gy += paso }
+                            gx += paso
                         }
+                        ctx.fill(pt, with: .color(Color.hogar("blue").opacity(0.45)))
+                    }
+                    // muros con caras, de atrás hacia adelante; los tramos abiertos (corredera) no llevan muro
+                    struct Cara { let a, b: CGPoint; let h: CGFloat; let mio: Bool; let t: Bool; let d: CGFloat }
+                    var caras: [Cara] = []
+                    for r in todos where r.hueco != true {
+                        let ps = r.puntos, mio = propios.contains(r.k)
+                        for i in ps.indices {
+                            let a = ps[i], b = ps[(i + 1) % ps.count]
+                            if abiertas.contains(where: { PlanoIso.mismoTramo($0, a, b) }) {
+                                if mio && conSensor.contains(where: { PlanoIso.mismoTramo($0, a, b) }) {   // el vano abierto, en el piso
+                                    var v = Path(); v.move(to: f(a)); v.addLine(to: f(b))
+                                    ctx.stroke(v, with: .color(ItemRonda.coral), style: StrokeStyle(lineWidth: 3, lineCap: .round))
+                                }
+                                continue
+                            }
+                            caras.append(Cara(a: a, b: b, h: (r.terraza == true ? 0.3 : mio ? 1 : 0.7) * hMuro, mio: mio, t: r.terraza == true, d: (a.x + a.y + b.x + b.y) / 2))
+                        }
+                    }
+                    for c in caras.sorted(by: { $0.d < $1.d }) {
+                        let a = f(c.a), b = f(c.b), a2 = CGPoint(x: a.x, y: a.y - c.h), b2 = CGPoint(x: b.x, y: b.y - c.h)
+                        var cara = Path(); cara.addLines([a, b, b2, a2]); cara.closeSubpath()
+                        ctx.fill(cara, with: .color(Color(red: 0.67, green: 0.71, blue: 0.8).opacity(c.mio ? 0.13 : 0.05)))
+                        var borde = Path(); borde.move(to: a2); borde.addLine(to: b2)
+                        ctx.stroke(borde, with: .color(Color(red: 0.84, green: 0.86, blue: 0.92).opacity(c.mio ? 0.8 : 0.22)), lineWidth: c.mio ? 1.3 : 0.8)
+                    }
+                    // nombres de las vecinas
+                    for r in todos where !propios.contains(r.k) {
+                        guard let t = r.lab else { continue }
+                        ctx.draw(Text(t.uppercased()).font(.system(size: 9, weight: .medium, design: .monospaced))
+                            .foregroundStyle(Color.white.opacity(0.32)), at: f(r.centro))
+                    }
+                }
+                // pines (los de atrás primero)
+                ForEach(eqs.sorted { (pos[$0.id].map { $0.x + $0.y } ?? 0) < (pos[$1.id].map { $0.x + $0.y } ?? 0) }) { q in
+                    if let p = pos[q.id] {
+                        let base = f(p)
+                        PinEquipo(q: q, on: casa.activo(q), editando: editando, alto: 26)
+                            .position(x: base.x, y: base.y - 26)
+                            .onTapGesture { if !editando { tocar(q) } }
+                            .onLongPressGesture(minimumDuration: 0.4) { if !editando { nav.entidad = q.id } }
+                            .gesture(editando ? DragGesture(minimumDistance: 0, coordinateSpace: .named("lamina")).onChanged { v in
+                                var c = inv(CGPoint(x: v.location.x, y: v.location.y + 26))
+                                if grilla { c = CGPoint(x: (c.x / paso).rounded() * paso, y: (c.y / paso).rounded() * paso) }
+                                mov[q.id] = c
+                            } : nil)
                     }
                 }
             }
             .coordinateSpace(name: "lamina")
         }
         .aspectRatio(bw / bh, contentMode: .fit)
-        .frame(maxHeight: 520)
+        .frame(maxHeight: 460)
         .frame(maxWidth: .infinity)
-        .padding(10)
-        .background(Color(uiColor: .secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+        .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
+        .background(
+            RadialGradient(colors: [Color(red: 0.11, green: 0.13, blue: 0.19), Color(red: 0.07, green: 0.075, blue: 0.095)],
+                           center: .top, startRadius: 10, endRadius: 520),
+            in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+        .environment(\.colorScheme, .dark)
     }
 
+    /// Fichas agrupadas por lo que pasa: «Abierto» (ventanas y puertas abiertas) y el resto («Luces y clima» / «Equipos»)
     private func lista(_ eqs: [EquipoPlano]) -> some View {
         let orden: [EquipoPlano.Clase] = [.apertura, .ac, .termostato, .tv, .parlante, .purificador, .luz, .extractor, .interruptor, .equipo]
         let xs = eqs.sorted { (orden.firstIndex(of: $0.clase) ?? 0) < (orden.firstIndex(of: $1.clase) ?? 0) }
-        return Tarjeta(padding: 12) {
-            VStack(alignment: .leading, spacing: 10) {
-                ForEach(xs) { q in
-                    let on = casa.activo(q)
-                    let c: Color = q.clase == .apertura ? (on ? ItemRonda.coral : .secondary) : on ? .hogar("amber") : .secondary
-                    Button { nav.entidad = q.id } label: {
-                        HStack(spacing: 10) {
-                            Icono(nombre: q.icono, tam: 18).foregroundStyle(c)
-                                .frame(width: 34, height: 34).background(c.opacity(0.14), in: Circle())
-                            Text(q.nombre).font(.subheadline).foregroundStyle(.primary).lineLimit(1)
-                            Spacer(minLength: 4)
-                            Text(casa.estadoCorto(q)).font(.caption.weight(.semibold)).foregroundStyle(on ? c : .secondary).monospacedDigit()
-                            Image(systemName: "chevron.right").font(.caption2.weight(.semibold)).foregroundStyle(.tertiary)
-                        }
-                        .contentShape(Rectangle())
-                    }
-                    .buttonStyle(.tocable)
-                }
+        let abiertos = xs.filter { $0.clase == .apertura && casa.activo($0) }
+        let resto = xs.filter { !($0.clase == .apertura && casa.activo($0)) }
+        return VStack(alignment: .leading, spacing: 10) {
+            if !abiertos.isEmpty {
+                TituloGrupo(titulo: "Abierto", icono: "mdi:window-open-variant", color: ItemRonda.coral)
+                fichas(abiertos)
+            }
+            TituloGrupo(titulo: resto.contains { $0.clase == .luz } ? "Luces y equipos" : "Equipos", icono: "mdi:lightbulb-group-outline")
+            fichas(resto)
+        }
+    }
+
+    private func fichas(_ xs: [EquipoPlano]) -> some View {
+        LazyVGrid(columns: [GridItem(.flexible(), spacing: 8), GridItem(.flexible(), spacing: 8)], spacing: 8) {
+            ForEach(Array(xs.enumerated()), id: \.element.id) { i, q in
+                FichaEquipoPlano(q: q, on: casa.activo(q), estado: casa.estadoCorto(q))
+                    .onTapGesture { tocar(q) }
+                    .onLongPressGesture(minimumDuration: 0.4) { nav.entidad = q.id }
             }
         }
     }
@@ -370,5 +418,67 @@ struct BotonEquipo: View {
             .accessibilityElement()
             .accessibilityLabel("\(q.nombre), \(on ? "activo" : "inactivo")")
             .accessibilityAddTraits(.isButton)
+    }
+}
+
+
+/// Pin de un equipo en la maqueta: sombra, palito y el círculo con el ícono de HA (ámbar encendido, coral abierto)
+struct PinEquipo: View {
+    let q: EquipoPlano
+    let on: Bool
+    var editando = false
+    var alto: CGFloat = 26
+    var body: some View {
+        let c: Color = q.clase == .apertura ? ItemRonda.coral : q.clase == .ac ? .hogar("blue") : .hogar("amber")
+        VStack(spacing: 0) {
+            Icono(nombre: q.icono, tam: 14)
+                .foregroundStyle(on ? Color.black : Color.white.opacity(0.92))
+                .frame(width: 27, height: 27)
+                .background(Circle().fill(on ? c : Color(red: 0.11, green: 0.12, blue: 0.16)))
+                .overlay(Circle().strokeBorder(editando ? Color.hogar("blue") : on ? c : Color.white.opacity(0.28),
+                                               style: StrokeStyle(lineWidth: editando ? 1.6 : 1, dash: editando ? [3, 3] : [])))
+                .shadow(color: on ? c.opacity(0.55) : .black.opacity(0.4), radius: on ? 8 : 3)
+            Rectangle().fill((on ? c : Color.white).opacity(0.55)).frame(width: 1.5, height: alto - 15)
+            Ellipse().fill(Color.black.opacity(0.45)).frame(width: 12, height: 5)
+        }
+        .overlay(alignment: .bottom) {
+            if editando {
+                Text(q.nombre).font(.system(size: 9, weight: .semibold)).foregroundStyle(.white).lineLimit(1).fixedSize()
+                    .padding(.horizontal, 4).background(Color.black.opacity(0.6), in: Capsule()).offset(y: 14)
+            }
+        }
+        .frame(height: 27 + alto - 15 + 5)
+        .contentShape(Rectangle())
+        .accessibilityElement()
+        .accessibilityLabel("\(q.nombre), \(on ? "activo" : "inactivo")")
+        .accessibilityAddTraits(.isButton)
+    }
+}
+
+/// Ficha de un equipo bajo la maqueta (el lenguaje de las fichas de la app: círculo con ícono, nombre y estado; teñida
+/// en ámbar si está encendido y en coral si está abierto)
+struct FichaEquipoPlano: View {
+    let q: EquipoPlano
+    let on: Bool
+    let estado: String
+    var body: some View {
+        let c: Color = q.clase == .apertura ? ItemRonda.coral : q.clase == .ac ? .hogar("blue") : .hogar("amber")
+        HStack(spacing: 10) {
+            Icono(nombre: q.icono, tam: 17).foregroundStyle(on ? Color.black : Color.primary.opacity(0.85))
+                .frame(width: 34, height: 34).background(Circle().fill(on ? c : Color.primary.opacity(0.1)))
+            VStack(alignment: .leading, spacing: 1) {
+                Text(q.nombre).font(.subheadline.weight(.semibold)).lineLimit(1).minimumScaleFactor(0.8)
+                Text(estado).font(.caption).foregroundStyle(on ? c : .secondary).monospacedDigit().lineLimit(1)
+            }
+            Spacer(minLength: 0)
+        }
+        .padding(.horizontal, 12).padding(.vertical, 10)
+        .frame(maxWidth: .infinity, minHeight: 56, alignment: .leading)
+        .background(on ? AnyShapeStyle(LinearGradient(colors: [c.opacity(0.28), c.opacity(0.12)], startPoint: .topLeading, endPoint: .bottomTrailing))
+                       : AnyShapeStyle(Color(uiColor: .secondarySystemGroupedBackground)),
+                    in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+        .contentShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+        .accessibilityElement(children: .combine)
+        .accessibilityAddTraits(.isButton)
     }
 }
