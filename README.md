@@ -28,6 +28,13 @@ de verdad, no un envoltorio web). Distribución: Apple Developer Program → ins
   y sus controles por dominio; las fichas con `hogar_detalle` abren sus pestañas del web
 - Inicio nativo: saludo, fecha, familia (foto, en casa o fuera y desde cuándo), clima con pronóstico de 5 días
 
+## v1.36.0 (2026-12-04) — Ventanas, puertas y luces modeladas en el plano
+Incluye la 1.35.0 (la subida a Apple falló por un timeout).
+- **Todas las ventanas de los planos** (Terralta 13, Marbella 9; `plano.json` → `ventanas`) como vidrio en su muro, en la vista general (Ronda, Casa) y en la de cada pieza: celeste cerrada, coral abierta; corredera con parante al medio, abatible con la «V» de su bisagra. Sin sensor = cerrada. Ya no son pines.
+- **Todas las puertas**: con sensor, hoja a todo el alto (madera cerrada, coral abierta, con manilla); sin sensor, vano abierto neutro (marco punteado). Las dudosas llevan `revisar` en `plano.json`.
+- **Luces modeladas (opción B)**: según su ícono de HA, foco de techo (disco), lámpara (pie y pantalla) o tira LED (barra); encendida en ámbar con su luz en el piso, que crece con el brillo.
+- DEBUG: argumento `-planoPieza <id>` abre esa pieza en el plano (capturas).
+
 ## v1.35.0 (2026-12-04) — Pared más liviana y auto sin foto
 Propuestas del lienzo «iPad pared · propuestas», elegidas por el dueño:
 - **Cabecera del iPad en una línea** (~64 pt en vez de ~140): hora y fecha · personas en cápsulas (la cara abre su presencia con el «hace N h») · afuera, adentro y la batería del iPad en cápsulas.

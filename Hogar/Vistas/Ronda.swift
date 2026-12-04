@@ -15,6 +15,15 @@ extension Manifiesto {
         /// Terralta: cerrada = muro entero; abierta = muro hasta la mitad); sin `e`, siempre abiertos (Marbella sin muro)
         let puertas: [Puerta]?
         struct Puerta: Decodable, Hashable { let a, b: [Double]; let e: String?; let n: String? }
+        /// 1.36.0 (pedido del dueño 4-dic: «las ventanas marcadas en la vista general y en la de detalle, que cambien de color
+        /// según su estado; no son dispositivos que se muevan»): todas las ventanas de los planos, como vidrio en su muro.
+        /// `tipo` abatible | corredera; sin `e` (sin sensor) = cerrada
+        let ventanas: [Ventana]?
+        struct Ventana: Decodable, Hashable {
+            let a, b: [Double]; let e: String?; let n: String?; let tipo: String?
+            var pa: CGPoint { CGPoint(x: a[0], y: a[1]) }
+            var pb: CGPoint { CGPoint(x: b[0], y: b[1]) }
+        }
         struct Recinto: Decodable, Hashable, Identifiable {
             let k: String
             let p, lab, sub: String?
@@ -149,6 +158,55 @@ struct PlanoIso: View {
         (plano.puertas ?? []).filter { p in p.e.map(abierta) ?? true }
             .map { (CGPoint(x: $0.a[0], y: $0.a[1]), CGPoint(x: $0.b[0], y: $0.b[1])) }
     }
+    /// Una ventana dibujada como vidrio en la cara de su muro (entre 30 % y 85 % del alto): celeste cerrada, coral abierta.
+    /// Corredera = dos hojas (parante al medio); abatible = una hoja con la «V» de su bisagra.
+    static func vidrio(_ ctx: inout GraphicsContext, _ a: CGPoint, _ b: CGPoint, h: CGFloat, tipo: String?, abierta: Bool, oscuro: Bool, sinSensor: Bool = false) {
+        // puerta con sensor (1.36.0): hoja a todo el alto, madera cerrada, coral abierta, con su manilla
+        if tipo == "puerta" {
+            let p = { (q: CGPoint, z: CGFloat) in CGPoint(x: q.x, y: q.y - z) }
+            // sin sensor (1.36.0, dueño: «deja abiertas las sin sensor»): vano abierto neutro, solo el marco punteado
+            if sinSensor {
+                var marco = Path(); marco.addLines([p(a, 0), p(a, h * 0.95), p(b, h * 0.95), p(b, 0)])
+                ctx.stroke(marco, with: .color(Color(red: 0.62, green: 0.45, blue: 0.3).opacity(oscuro ? 0.8 : 0.65)),
+                           style: StrokeStyle(lineWidth: 1, dash: [2.5, 2]))
+                return
+            }
+            let c: Color = abierta ? ItemRonda.coral : Color(red: 0.62, green: 0.45, blue: 0.3)
+            var hoja = Path(); hoja.addLines([p(a, 0), p(b, 0), p(b, h * 0.95), p(a, h * 0.95)]); hoja.closeSubpath()
+            ctx.fill(hoja, with: .color(c.opacity(abierta ? 0.7 : (oscuro ? 0.75 : 0.6))))
+            ctx.stroke(hoja, with: .color(c), lineWidth: abierta ? 1.4 : 0.9)
+            let m = CGPoint(x: a.x + (b.x - a.x) * 0.82, y: a.y + (b.y - a.y) * 0.82)
+            ctx.fill(Path(ellipseIn: CGRect(x: m.x - 1.2, y: m.y - h * 0.48 - 1.2, width: 2.4, height: 2.4)), with: .color(.white.opacity(0.9)))
+            return
+        }
+        let z1 = h * 0.3, z2 = h * 0.85
+        let p = { (q: CGPoint, z: CGFloat) in CGPoint(x: q.x, y: q.y - z) }
+        let c: Color = abierta ? ItemRonda.coral : Color(red: 0.35, green: 0.68, blue: 0.95)
+        var vid = Path(); vid.addLines([p(a, z1), p(b, z1), p(b, z2), p(a, z2)]); vid.closeSubpath()
+        ctx.fill(vid, with: .color(c.opacity(abierta ? 0.6 : (oscuro ? 0.32 : 0.28))))
+        ctx.stroke(vid, with: .color(c.opacity(abierta ? 1 : 0.85)), lineWidth: abierta ? 1.4 : 0.9)
+        let m = CGPoint(x: (a.x + b.x) / 2, y: (a.y + b.y) / 2)
+        var marco = Path()
+        if tipo == "corredera" {
+            marco.move(to: p(m, z1)); marco.addLine(to: p(m, z2))
+        } else {
+            marco.move(to: p(a, z2)); marco.addLine(to: p(m, z1)); marco.addLine(to: p(b, z2))
+        }
+        ctx.stroke(marco, with: .color(c.opacity(abierta ? 1 : 0.7)), lineWidth: 0.7)
+    }
+
+    /// ¿la ventana cae sobre un borde de este recinto? (para saber de qué pieza es)
+    static func enBorde(_ v: Manifiesto.Plano.Ventana, _ r: Manifiesto.Plano.Recinto) -> Bool {
+        let m = CGPoint(x: (v.pa.x + v.pb.x) / 2, y: (v.pa.y + v.pb.y) / 2), ps = r.puntos
+        return ps.indices.contains { i in
+            let a = ps[i], b = ps[(i + 1) % ps.count]
+            let dx = b.x - a.x, dy = b.y - a.y, l2 = dx * dx + dy * dy
+            guard l2 > 0 else { return false }
+            let t = max(0, min(1, ((m.x - a.x) * dx + (m.y - a.y) * dy) / l2))
+            return hypot(m.x - (a.x + t * dx), m.y - (a.y + t * dy)) < 3
+        }
+    }
+
     static func mismoTramo(_ t: (CGPoint, CGPoint), _ a: CGPoint, _ b: CGPoint) -> Bool {
         let c: (CGPoint, CGPoint) -> Bool = { hypot($0.x - $1.x, $0.y - $1.y) < 1.5 }
         return (c(t.0, a) && c(t.1, b)) || (c(t.0, b) && c(t.1, a))
@@ -196,9 +254,10 @@ struct PlanoIso: View {
                         }
                     }
                     // muros con caras, de atrás hacia adelante
-                    struct Cara { let a, b: CGPoint; let h: CGFloat; let t: Bool; let d: CGFloat }
+                    struct Cara { let a, b: CGPoint; let h: CGFloat; let t: Bool; let d: CGFloat; var v: Manifiesto.Plano.Ventana? = nil }
                     var caras: [Cara] = []
                     let abiertos = abiertas
+                    let hMuro = 15 * min(1.4, max(0.7, k * 1.6))
                     for r in plano.recintos {
                         let ps = r.puntos, h = alto(r) * min(1.4, max(0.7, k * 1.6))
                         for i in ps.indices {
@@ -207,7 +266,15 @@ struct PlanoIso: View {
                             caras.append(Cara(a: a, b: b, h: h, t: r.terraza == true, d: (a.x + a.y + b.x + b.y) / 2))
                         }
                     }
+                    // ventanas: justo después de su muro (mismo fondo + un poco)
+                    for v in plano.ventanas ?? [] {
+                        caras.append(Cara(a: v.pa, b: v.pb, h: hMuro, t: false, d: (v.pa.x + v.pa.y + v.pb.x + v.pb.y) / 2 + 0.6, v: v))
+                    }
                     for c in caras.sorted(by: { $0.d < $1.d }) {
+                        if let v = c.v {
+                            Self.vidrio(&ctx, f(c.a, 0), f(c.b, 0), h: c.h, tipo: v.tipo, abierta: v.e.map(abierta) ?? false, oscuro: oscuro, sinSensor: v.e == nil)
+                            continue
+                        }
                         let a = f(c.a, 0), b = f(c.b, 0)
                         let a2 = CGPoint(x: a.x, y: a.y - c.h), b2 = CGPoint(x: b.x, y: b.y - c.h)
                         var cara = Path(); cara.addLines([a, b, b2, a2]); cara.closeSubpath()
@@ -453,6 +520,12 @@ struct PlanoCasa: View {
             }
             .navigationDestination(item: $pieza) { id in
                 if let p = casa.manifiesto?.piezas.first(where: { $0.id == id }) { PiezaPlanoView(pieza: p) }
+            }
+            .task {   // DEBUG (capturas): argumento «-planoPieza <id>» abre esa pieza en el plano
+                let a = ProcessInfo.processInfo.arguments
+                if let i = a.firstIndex(of: "-planoPieza"), i + 1 < a.count, pieza == nil, abrirPieza == nil {
+                    try? await Task.sleep(for: .seconds(3)); pieza = a[i + 1]
+                }
             }
         }
     }
