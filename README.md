@@ -28,6 +28,9 @@ de verdad, no un envoltorio web). Distribución: Apple Developer Program → ins
   y sus controles por dominio; las fichas con `hogar_detalle` abren sus pestañas del web
 - Inicio nativo: saludo, fecha, familia (foto, en casa o fuera y desde cuándo), clima con pronóstico de 5 días
 
+## v1.41.0 (2026-12-04) — Girar la maqueta
+- Dueño: «el calefón queda por fuera o rotado… salvo que pueda rotar el modelo para verlo». Los equipos vuelven a mirar siempre hacia el interior de su pieza (desde su muro real; antes se forzaba que miraran al observador y los del muro de adelante quedaban «por fuera»). Botón de giro (arriba a la derecha de la maqueta): rota la vista 90° alrededor de la pieza, con muros, ventanas, luces y equipos; lo que está en los muros de adelante pasa al fondo y se ve de frente. Ubicar y el toque para girar un equipo funcionan en cualquier vista. DEBUG: `-planoVista N`.
+
 ## v1.40.0 (2026-12-04) — Equipos con diseño y giro (lámina 6)
 - Dueño: «los cubos y rectángulos patéticos, pensé que ibas a usar algo con más diseño» y «poder rotar los artefactos para que queden orientados a las paredes». Modelos de la lámina 6 (`ModeloEquipo`): TV con panel, pantalla y pie (brilla encendida), A/C split con aleta y luz (aire al andar), lavadora/secadora con panel, perilla y puerta de vidrio (agua verde / calor naranja), refri de dos puertas con manillas, calefón con visor (llama), parlante con rejilla (morado sonando), purificador cilíndrico con anillo de luz; termostato y extractor = placa con su disco.
 - **Giro**: cada equipo mira hacia afuera del muro del fondo más cercano (de frente al observador); en «Ubicar», un toque sin arrastrar lo gira 90° al siguiente muro (de espaldas se ve su dorso). Se guarda en HA (`frontend/system_data` «hogar_plano» → `giro`, junto a `ubic`).

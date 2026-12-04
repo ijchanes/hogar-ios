@@ -150,6 +150,13 @@ struct PiezaPlanoView: View {
     @State private var mov: [String: CGPoint] = [:]
     /// 1.40.0: giros hechos en «Ubicar» sin guardar todavía
     @State private var giroMov: [String: Int] = [:]
+    /// 1.41.0 (dueño: «el calefón queda por fuera o rotado… salvo que pueda rotar el modelo para verlo»): giro de la vista de la
+    /// maqueta en pasos de 90°; los equipos siempre miran hacia el interior de su pieza
+    @State private var vista: Int = {   // DEBUG (capturas): «-planoVista N» abre la maqueta girada
+        let a = ProcessInfo.processInfo.arguments
+        if let i = a.firstIndex(of: "-planoVista"), i + 1 < a.count, let n = Int(a[i + 1]) { return n % 4 }
+        return 0
+    }()
     @State private var guardando = false
     /// 1.34.0 (propuesta 1 elegida, «luces contamina mucho», todas las piezas): selector por tipo sobre la maqueta.
     /// nil = automático: «Activo» si hay algo encendido o abierto; si no, «Todo»
@@ -306,7 +313,22 @@ struct PiezaPlanoView: View {
     private func lamina(_ rs: [Manifiesto.Plano.Recinto], _ eqs: [EquipoPlano], _ pos: [String: CGPoint], paso: CGFloat) -> some View {
         let plano = casa.manifiesto?.plano
         let propios = Set(rs.map(\.k))
-        let iso: (CGPoint) -> CGPoint = { CGPoint(x: ($0.x - $0.y) * 0.866, y: ($0.x + $0.y) * 0.5) }
+        // giro de la vista (1.41.0): rota la planta 90° × vista alrededor del centro de la pieza antes de proyectarla
+        let cps = rs.flatMap(\.puntos)
+        let cen = CGPoint(x: cps.map(\.x).reduce(0, +) / CGFloat(max(1, cps.count)), y: cps.map(\.y).reduce(0, +) / CGFloat(max(1, cps.count)))
+        let vueltas = vista
+        let R: (CGPoint) -> CGPoint = { p in
+            var x = p.x - cen.x, y = p.y - cen.y
+            for _ in 0..<vueltas { (x, y) = (-y, x) }
+            return CGPoint(x: x + cen.x, y: y + cen.y)
+        }
+        let Rinv: (CGPoint) -> CGPoint = { p in
+            var x = p.x - cen.x, y = p.y - cen.y
+            for _ in 0..<vueltas { (x, y) = (y, -x) }
+            return CGPoint(x: x + cen.x, y: y + cen.y)
+        }
+        let fondo: (CGPoint) -> CGFloat = { let q = R($0); return q.x + q.y }
+        let iso: (CGPoint) -> CGPoint = { let q = R($0); return CGPoint(x: (q.x - q.y) * 0.866, y: (q.x + q.y) * 0.5) }
         // encuadre: la pieza con un margen (las vecinas se recortan)
         let foco = rs.flatMap(\.puntos).map(iso)
         let m: CGFloat = 24
@@ -326,7 +348,7 @@ struct PiezaPlanoView: View {
             let inv: (CGPoint) -> CGPoint = { s in
                 let ix = (s.x - ox) / k + x0, iy = (s.y - oy) / k + y0
                 let d = ix / 0.866, sm = iy / 0.5
-                return CGPoint(x: (sm + d) / 2, y: (sm - d) / 2)
+                return Rinv(CGPoint(x: (sm + d) / 2, y: (sm - d) / 2))
             }
             let hMuro = min(26, max(12, 15 * k * 1.8))
             let oscuro = esquema == .dark
@@ -397,7 +419,7 @@ struct PiezaPlanoView: View {
                     for v in plano?.ventanas ?? [] {
                         let mio = rs.contains { PlanoIso.enBorde(v, $0) }
                         caras.append(Cara(a: v.pa, b: v.pb, h: (mio ? 1 : 0.7) * hMuro, mio: mio, t: false,
-                                          d: (v.pa.x + v.pa.y + v.pb.x + v.pb.y) / 2 + 0.6, v: v))
+                                          d: (fondo(v.pa) + fondo(v.pb)) / 2 + 0.6, v: v))
                     }
                     for r in todos where r.hueco != true {
                         let ps = r.puntos, mio = propios.contains(r.k)
@@ -410,7 +432,7 @@ struct PiezaPlanoView: View {
                                 }
                                 continue
                             }
-                            caras.append(Cara(a: a, b: b, h: (r.terraza == true ? 0.3 : mio ? 1 : 0.7) * hMuro, mio: mio, t: r.terraza == true, d: (a.x + a.y + b.x + b.y) / 2))
+                            caras.append(Cara(a: a, b: b, h: (r.terraza == true ? 0.3 : mio ? 1 : 0.7) * hMuro, mio: mio, t: r.terraza == true, d: (fondo(a) + fondo(b)) / 2))
                         }
                     }
                     for c in caras.sorted(by: { $0.d < $1.d }) {
@@ -435,7 +457,7 @@ struct PiezaPlanoView: View {
                 }
                 // pines (los de atrás primero); las ventanas del plano no llevan pin: se dibujan en su muro
                 let enMuro = Set(plano?.ventanas?.compactMap(\.e) ?? [])
-                ForEach(eqs.filter { !enMuro.contains($0.id) }.sorted { (pos[$0.id].map { $0.x + $0.y } ?? 0) < (pos[$1.id].map { $0.x + $0.y } ?? 0) }) { q in
+                ForEach(eqs.filter { !enMuro.contains($0.id) }.sorted { (pos[$0.id].map(fondo) ?? 0) < (pos[$1.id].map(fondo) ?? 0) }) { q in
                     if let p = pos[q.id] {
                         let base = f(p)
                         // focos y tiras van en el techo (1.37.0): suben la altura del muro
@@ -446,7 +468,7 @@ struct PiezaPlanoView: View {
                             if q.clase == .luz { LuzPlano(q: q, on: casa.activo(q), editando: editando) }
                             // 1.37.0 (opción A «Volúmenes», elegida por el dueño el 4-dic): lo que no se mueve, como maqueta
                             // 1.40.0 (lámina 6): modelos con diseño, mirando hacia afuera de su muro (o como lo giró el dueño)
-                            else { VolumenPlano(q: q, on: casa.activo(q), dir: giroMov[q.id] ?? casa.giroPlano[q.id] ?? ModeloEquipo.dirVisible(p, recintos: rs),
+                            else { VolumenPlano(q: q, on: casa.activo(q), dir: ((giroMov[q.id] ?? casa.giroPlano[q.id] ?? ModeloEquipo.dirAuto(p, recintos: rs)) + 3 * vueltas) % 4,
                                                 editando: editando) }
                         }
                         .position(x: base.x, y: base.y - 26 - elev)
@@ -460,7 +482,7 @@ struct PiezaPlanoView: View {
                                 // 1.40.0: un toque (sin arrastrar) mientras se ubica gira el equipo 90° hacia el siguiente muro
                                 guard q.clase != .luz, hypot(v.translation.width, v.translation.height) < 4 else { return }
                                 mov[q.id] = nil
-                                let ahora = giroMov[q.id] ?? casa.giroPlano[q.id] ?? ModeloEquipo.dirVisible(p, recintos: rs)
+                                let ahora = giroMov[q.id] ?? casa.giroPlano[q.id] ?? ModeloEquipo.dirAuto(p, recintos: rs)
                                 withAnimation(.snappy) { giroMov[q.id] = (ahora + 1) % 4 }
                             } : nil)
                     }
@@ -470,6 +492,15 @@ struct PiezaPlanoView: View {
         }
         .aspectRatio(bw / bh, contentMode: .fit)
         .frame(maxHeight: 460)
+        // 1.41.0: girar la maqueta 90° para ver de frente lo que está en los muros de adelante
+        .overlay(alignment: .topTrailing) {
+            Button { withAnimation(.snappy) { vista = (vista + 1) % 4 } } label: {
+                Image(systemName: "rotate.3d").font(.system(size: 15, weight: .semibold))
+                    .frame(width: 36, height: 36).background(.regularMaterial, in: Circle())
+            }
+            .buttonStyle(.tocable).padding(10)
+            .accessibilityLabel("Girar la vista")
+        }
         .frame(maxWidth: .infinity)
         .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
         .background(esquema == .dark
