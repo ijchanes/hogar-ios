@@ -39,6 +39,47 @@ final class Casa {
     var ubicPlano: [String: [Double]] = [:]
     /// 1.40.0: hacia dónde mira cada equipo fijo que el dueño giró (0 +y · 1 +x · 2 −y · 3 −x); sin dato = el muro más cercano
     var giroPlano: [String: Int] = [:]
+    /// 1.42.0: ventanas y puertas editadas o agregadas por el dueño (id → cambios); se guardan en «hogar_plano» → `ventanas`
+    var ventanasEdit: [String: VentanaEdit] = [:]
+    struct VentanaEdit: Codable, Hashable {
+        var a, b: [Double]?
+        var tipo, n: String?
+        var z: [Double]?
+        var borrada: Bool?
+    }
+
+    /// Las ventanas del plano con las ediciones aplicadas (borradas fuera, agregadas al final)
+    func ventanasEfectivas(_ pl: Manifiesto.Plano) -> [Manifiesto.Plano.Ventana] {
+        typealias V = Manifiesto.Plano.Ventana
+        var out: [V] = []
+        var vistos = Set<String>()
+        for v in pl.ventanas ?? [] {
+            if let id = v.id { vistos.insert(id) }
+            guard let id = v.id, let ed = ventanasEdit[id] else { out.append(v); continue }
+            if ed.borrada == true { continue }
+            out.append(V(a: ed.a ?? v.a, b: ed.b ?? v.b, e: v.e, n: ed.n ?? v.n, tipo: ed.tipo ?? v.tipo, id: id, z: ed.z ?? v.z))
+        }
+        for (id, ed) in ventanasEdit.sorted(by: { $0.key < $1.key }) where !vistos.contains(id) && ed.borrada != true {
+            guard let a = ed.a, let b = ed.b else { continue }
+            out.append(V(a: a, b: b, e: nil, n: ed.n ?? "Ventana", tipo: ed.tipo ?? "corredera", id: id, z: ed.z))
+        }
+        return out
+    }
+
+    func guardarVentana(_ id: String, _ ed: VentanaEdit?) async -> Bool {
+        var v = ventanasEdit
+        v[id] = ed
+        return await escribirPlano(ubicPlano, giroPlano, v)
+    }
+
+    private func escribirPlano(_ u: [String: [Double]], _ g: [String: Int], _ v: [String: VentanaEdit]) async -> Bool {
+        let vj = (try? JSONSerialization.jsonObject(with: JSONEncoder().encode(v))) ?? [:]
+        do {
+            _ = try await conexion?.comando(["type": "frontend/set_system_data", "key": "hogar_plano", "value": ["ubic": u, "giro": g, "ventanas": vj]])
+            ubicPlano = u; giroPlano = g; ventanasEdit = v
+            return true
+        } catch { return false }
+    }
     private(set) var esAdmin = false             // del usuario de HA (Cajon.porDefecto: sin Homelab/NOC a la vista si no)
     @ObservationIgnored private(set) var motor: MotorJS!
 
@@ -312,6 +353,8 @@ final class Casa {
               let v = r["value"] as? [String: Any], let u = v["ubic"] as? [String: Any] else { return }
         ubicPlano = u.compactMapValues { ($0 as? [Any])?.compactMap { ($0 as? NSNumber)?.doubleValue } }.filter { $0.value.count == 2 }
         giroPlano = (v["giro"] as? [String: Any] ?? [:]).compactMapValues { ($0 as? NSNumber)?.intValue }
+        if let vj = v["ventanas"], let d = try? JSONSerialization.data(withJSONObject: vj),
+           let ed = try? JSONDecoder().decode([String: VentanaEdit].self, from: d) { ventanasEdit = ed }
     }
 
     /// Guarda cambios (nil = vuelve al reparto automático). Escribir system_data exige administrador.
@@ -319,11 +362,7 @@ final class Casa {
         var u = ubicPlano, g = giroPlano
         for (k, v) in cambios { u[k] = v }
         for (k, v) in giros { g[k] = v }
-        do {
-            _ = try await conexion?.comando(["type": "frontend/set_system_data", "key": "hogar_plano", "value": ["ubic": u, "giro": g]])
-            ubicPlano = u; giroPlano = g
-            return true
-        } catch { return false }
+        return await escribirPlano(u, g, ventanasEdit)
     }
 
     func guardarDatoUsuario(_ clave: String, _ valor: Any) async {

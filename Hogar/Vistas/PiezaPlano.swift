@@ -152,6 +152,8 @@ struct PiezaPlanoView: View {
     @State private var giroMov: [String: Int] = [:]
     /// 1.41.0 (dueño: «el calefón queda por fuera o rotado… salvo que pueda rotar el modelo para verlo»): giro de la vista de la
     /// maqueta en pasos de 90°; los equipos siempre miran hacia el interior de su pieza
+    /// 1.42.0: ventana o puerta que se está editando (o una nueva)
+    @State private var editarVentana: EdicionVentana?
     @State private var vista: Int = {   // DEBUG (capturas): «-planoVista N» abre la maqueta girada
         let a = ProcessInfo.processInfo.arguments
         if let i = a.firstIndex(of: "-planoVista"), i + 1 < a.count, let n = Int(a[i + 1]) { return n % 4 }
@@ -217,6 +219,10 @@ struct PiezaPlanoView: View {
             .background(Color(uiColor: .systemGroupedBackground))
             .navigationTitle(pieza.titulo)
             .navigationDestination(isPresented: $tarjeta) { PiezaView(pieza: pieza) }
+            .sheet(item: $editarVentana) { ed in
+                EditorVentana(ed: ed, muros: Self.muros(pl.recintos.filter { r in r.p == pieza.id || (casa.manifiesto?.piezas ?? []).contains(where: { h in h.dentro_de == pieza.id && h.id == r.p }) }))
+                    .environment(casa)
+            }
             .task { await casa.cargarUbicPlano(); await casa.cargarRegistro() }
             .toolbar {
                 if casa.esAdmin {
@@ -227,6 +233,7 @@ struct PiezaPlanoView: View {
                                     Task { _ = await casa.guardarUbicPlano(Dictionary(uniqueKeysWithValues: eqs.map { ($0.id, nil) }),
                                                                             giros: Dictionary(uniqueKeysWithValues: eqs.map { ($0.id, nil) })); mov = [:]; giroMov = [:]; editando = false }
                                 }
+                                Button("Agregar ventana o puerta", systemImage: "plus.square.dashed") { editarVentana = EdicionVentana(v: nil) }
                                 Button("Descartar cambios", systemImage: "xmark", role: .destructive) { mov = [:]; editando = false }
                             } label: { Image(systemName: "ellipsis.circle") }
                         }
@@ -293,6 +300,24 @@ struct PiezaPlanoView: View {
         })
     }
 
+    /// Muros de la pieza con nombre según la vista por omisión (fondo/frente, izquierda/derecha), sin los tramos muy cortos
+    static func muros(_ rs: [Manifiesto.Plano.Recinto]) -> [EditorVentana.Muro] {
+        var out: [EditorVentana.Muro] = []
+        for r in rs {
+            let ps = r.puntos
+            let c = CGPoint(x: ps.map(\.x).reduce(0, +) / CGFloat(ps.count), y: ps.map(\.y).reduce(0, +) / CGFloat(ps.count))
+            for i in ps.indices {
+                let a = ps[i], b = ps[(i + 1) % ps.count]
+                guard hypot(b.x - a.x, b.y - a.y) > 14 else { continue }
+                let m = CGPoint(x: (a.x + b.x) / 2, y: (a.y + b.y) / 2), n = CGPoint(x: c.x - m.x, y: c.y - m.y)
+                let lado = abs(n.x) > abs(n.y) ? (n.x > 0 ? "Fondo izquierdo" : "Frente derecho") : (n.y > 0 ? "Fondo derecho" : "Frente izquierdo")
+                let iguales = out.filter { $0.nombre.hasPrefix(lado) }.count
+                out.append(.init(nombre: iguales == 0 ? lado : "\(lado) \(iguales + 1)", a: a, b: b))
+            }
+        }
+        return out
+    }
+
     private func guardar() {
         guard !mov.isEmpty || !giroMov.isEmpty else { withAnimation { editando = false }; return }
         guardando = true
@@ -335,6 +360,7 @@ struct PiezaPlanoView: View {
         let x0 = (foco.map(\.x).min() ?? 0) - m, x1 = (foco.map(\.x).max() ?? 1) + m
         let y0 = (foco.map(\.y).min() ?? 0) - m - 30, y1 = (foco.map(\.y).max() ?? 1) + m * 0.6
         let bw = x1 - x0, bh = y1 - y0
+        let vent = plano.map { casa.ventanasEfectivas($0) } ?? []
         let abiertas: [(CGPoint, CGPoint)] = (plano?.puertas ?? []).filter { p in p.e.map { casa.e($0)?.estado == "on" } ?? true }
             .map { (CGPoint(x: $0.a[0], y: $0.a[1]), CGPoint(x: $0.b[0], y: $0.b[1])) }
         // solo las puertas con sensor se marcan en coral; un tramo sin muro (Living–Comedor de Marbella) no es «abierto»
@@ -350,7 +376,8 @@ struct PiezaPlanoView: View {
                 let d = ix / 0.866, sm = iy / 0.5
                 return Rinv(CGPoint(x: (sm + d) / 2, y: (sm - d) / 2))
             }
-            let hMuro = min(26, max(12, 15 * k * 1.8))
+            // 1.42.0 (dueño: «dame mayor altura en los muros»): ~1,7× más altos
+            let hMuro = min(48, max(20, 26 * k * 1.8))
             let oscuro = esquema == .dark
             let tinta = oscuro ? Color(red: 0.84, green: 0.86, blue: 0.92) : Color(red: 0.16, green: 0.18, blue: 0.24)
             ZStack(alignment: .topLeading) {
@@ -416,7 +443,7 @@ struct PiezaPlanoView: View {
                     struct Cara { let a, b: CGPoint; let h: CGFloat; let mio: Bool; let t: Bool; let d: CGFloat; var v: Manifiesto.Plano.Ventana? = nil }
                     var caras: [Cara] = []
                     // 1.36.0: las ventanas, como vidrio en su muro (no como pines)
-                    for v in plano?.ventanas ?? [] {
+                    for v in vent {
                         let mio = rs.contains { PlanoIso.enBorde(v, $0) }
                         caras.append(Cara(a: v.pa, b: v.pb, h: (mio ? 1 : 0.7) * hMuro, mio: mio, t: false,
                                           d: (fondo(v.pa) + fondo(v.pb)) / 2 + 0.6, v: v))
@@ -439,7 +466,7 @@ struct PiezaPlanoView: View {
                         if let v = c.v {
                             var l = ctx
                             if !c.mio { l.opacity = 0.45 }
-                            PlanoIso.vidrio(&l, f(c.a), f(c.b), h: c.h, tipo: v.tipo, abierta: v.e.map { casa.e($0)?.estado == "on" } ?? false, oscuro: oscuro, sinSensor: v.e == nil)
+                            PlanoIso.vidrio(&l, f(c.a), f(c.b), h: c.h, tipo: v.tipo, abierta: v.e.map { casa.e($0)?.estado == "on" } ?? false, oscuro: oscuro, sinSensor: v.e == nil, z1: v.z1, z2: v.z2)
                             continue
                         }
                         let a = f(c.a), b = f(c.b), a2 = CGPoint(x: a.x, y: a.y - c.h), b2 = CGPoint(x: b.x, y: b.y - c.h)
@@ -456,26 +483,28 @@ struct PiezaPlanoView: View {
                     }
                 }
                 // pines (los de atrás primero); las ventanas del plano no llevan pin: se dibujan en su muro
-                let enMuro = Set(plano?.ventanas?.compactMap(\.e) ?? [])
+                let enMuro = Set(vent.compactMap(\.e))
                 ForEach(eqs.filter { !enMuro.contains($0.id) }.sorted { (pos[$0.id].map(fondo) ?? 0) < (pos[$1.id].map(fondo) ?? 0) }) { q in
                     if let p = pos[q.id] {
                         let base = f(p)
                         // focos y tiras van en el techo (1.37.0): suben la altura del muro
                         let elev: CGFloat = q.clase == .luz && TipoLuz(q.icono) != .lampara ? hMuro : 0
+                        // desde el piso al centro del cuadro: luces como un pin; modelos según su cuadro (crece con el muro)
+                        let offY: CGFloat = q.clase == .luz ? 26 + elev : (58 + max(0, hMuro - 33)) / 2 - 3
                         Group {
                             // 1.36.0 (opción B elegida por el dueño el 4-dic: «en vez de pines, modelar la casa»): las luces se
                             // dibujan según su tipo (foco de techo, lámpara, tira LED) parados en su lugar
                             if q.clase == .luz { LuzPlano(q: q, on: casa.activo(q), editando: editando) }
                             // 1.37.0 (opción A «Volúmenes», elegida por el dueño el 4-dic): lo que no se mueve, como maqueta
                             // 1.40.0 (lámina 6): modelos con diseño, mirando hacia afuera de su muro (o como lo giró el dueño)
-                            else { VolumenPlano(q: q, on: casa.activo(q), dir: ((giroMov[q.id] ?? casa.giroPlano[q.id] ?? ModeloEquipo.dirAuto(p, recintos: rs)) + 3 * vueltas) % 4,
+                            else { VolumenPlano(q: q, on: casa.activo(q), altoMuro: hMuro, dir: ((giroMov[q.id] ?? casa.giroPlano[q.id] ?? ModeloEquipo.dirAuto(p, recintos: rs)) + 3 * vueltas) % 4,
                                                 editando: editando) }
                         }
-                        .position(x: base.x, y: base.y - 26 - elev)
+                        .position(x: base.x, y: base.y - offY)
                             .onTapGesture { if !editando { tocar(q) } }
                             .onLongPressGesture(minimumDuration: 0.4) { if !editando { nav.entidad = q.id } }
                             .gesture(editando ? DragGesture(minimumDistance: 0, coordinateSpace: .named("lamina")).onChanged { v in
-                                var c = inv(CGPoint(x: v.location.x, y: v.location.y + 26 + elev))
+                                var c = inv(CGPoint(x: v.location.x, y: v.location.y + offY))
                                 if grilla { c = CGPoint(x: (c.x / paso).rounded() * paso, y: (c.y / paso).rounded() * paso) }
                                 mov[q.id] = c
                             }.onEnded { v in
@@ -485,6 +514,20 @@ struct PiezaPlanoView: View {
                                 let ahora = giroMov[q.id] ?? casa.giroPlano[q.id] ?? ModeloEquipo.dirAuto(p, recintos: rs)
                                 withAnimation(.snappy) { giroMov[q.id] = (ahora + 1) % 4 }
                             } : nil)
+                    }
+                }
+                // 1.42.0: en Ubicar, un lápiz sobre cada ventana o puerta de la pieza para editarla
+                if editando {
+                    ForEach(vent.filter { v in rs.contains { PlanoIso.enBorde(v, $0) } }) { v in
+                        let m = f(CGPoint(x: (v.pa.x + v.pb.x) / 2, y: (v.pa.y + v.pb.y) / 2))
+                        Button { editarVentana = EdicionVentana(v: v) } label: {
+                            Image(systemName: "pencil").font(.system(size: 11, weight: .bold)).foregroundStyle(.white)
+                                .frame(width: 24, height: 24).background(Color.hogar("blue"), in: Circle())
+                                .overlay(Circle().strokeBorder(.white, lineWidth: 1.5))
+                        }
+                        .buttonStyle(.tocable)
+                        .position(x: m.x, y: m.y - hMuro * (v.z1 + v.z2) / 2)
+                        .accessibilityLabel("Editar \(v.n ?? "ventana")")
                     }
                 }
             }
@@ -582,6 +625,8 @@ struct VolumenPlano: View {
     @Environment(\.colorScheme) private var esquema
     let q: EquipoPlano
     let on: Bool
+    /// 1.42.0: alto del muro en pt (el A/C va cerca del techo, el calefón y la placa a media altura)
+    var altoMuro: CGFloat = 26
     var dir = 0
     var editando = false
 
@@ -608,14 +653,14 @@ struct VolumenPlano: View {
 
     var body: some View {
         let osc = esquema == .dark
-        let f = forma, prendido = on, d = dir
+        let f = forma, prendido = on, d = dir, muro = altoMuro / ModeloEquipo.K
         Canvas { ctx, size in
             var c = ctx
             if d % 2 == 1 { c.translateBy(x: size.width, y: 0); c.scaleBy(x: -1, y: 1) }   // reflejo isométrico: mira al otro muro
             ModeloEquipo.dibujar(&c, forma: f, on: prendido, dorso: d >= 2, oscuro: osc,
-                                 base: CGPoint(x: size.width / 2, y: size.height - 3))
+                                 base: CGPoint(x: size.width / 2, y: size.height - 3), muro: muro)
         }
-        .frame(width: 60, height: 58)
+        .frame(width: 60, height: 58 + max(0, altoMuro - 33))
         .overlay(alignment: .bottom) {
             if editando {
                 Text(q.nombre).font(.system(size: 9, weight: .semibold)).foregroundStyle(.white).lineLimit(1).fixedSize()
@@ -637,7 +682,8 @@ struct VolumenPlano: View {
 enum ModeloEquipo {
     static let K: CGFloat = 1.25
 
-    static func dibujar(_ ctx: inout GraphicsContext, forma: VolumenPlano.Forma, on: Bool, dorso: Bool, oscuro: Bool, base: CGPoint) {
+    static func dibujar(_ ctx: inout GraphicsContext, forma: VolumenPlano.Forma, on: Bool, dorso: Bool, oscuro: Bool, base: CGPoint, muro: CGFloat = 26) {
+        let zAC = max(14, muro - 9), zCal = max(6, muro * 0.3), zPla = max(10, muro * 0.42)   // en unidades del modelo
         let cara = oscuro ? Color(red: 0.30, green: 0.31, blue: 0.36) : Color(red: 0.97, green: 0.97, blue: 0.98)
         let lado = oscuro ? Color(red: 0.22, green: 0.23, blue: 0.27) : Color(red: 0.89, green: 0.90, blue: 0.93)
         let tapa = oscuro ? Color(red: 0.38, green: 0.39, blue: 0.44) : .white
@@ -683,13 +729,13 @@ enum ModeloEquipo {
                 if on { rect(-13, 0.6, 0.7, 13, 12, 19.3, Color.white.opacity(0.16)) }   // reflejo
             }
         case .ac:
-            caja(-12, -3, 26, 24, 4, 7)
+            caja(-12, -3, zAC, 24, 4, 7)
             if !dorso {
-                rect(-12, 1, 1.5, 26.8, 22.5, 27.8, Color(red: 0.79, green: 0.81, blue: 0.85))
-                rect(-12, 1, 19.5, 30.5, 21.5, 31.5, on ? Color.hogar("green") : Color(red: 0.78, green: 0.8, blue: 0.83))
+                rect(-12, 1, 1.5, zAC + 0.8, 22.5, zAC + 1.8, Color(red: 0.79, green: 0.81, blue: 0.85))
+                rect(-12, 1, 19.5, zAC + 4.5, 21.5, zAC + 5.5, on ? Color.hogar("green") : Color(red: 0.78, green: 0.8, blue: 0.83))
                 if on {
                     var aire = Path()
-                    for u in [CGFloat(-7), 0, 7] { aire.move(to: p(u, 1, 26)); aire.addQuadCurve(to: p(u + 1, 7, 18), control: p(u - 1, 5, 23)) }
+                    for u in [CGFloat(-7), 0, 7] { aire.move(to: p(u, 1, zAC)); aire.addQuadCurve(to: p(u + 1, 7, zAC - 8), control: p(u - 1, 5, zAC - 3)) }
                     ctx.stroke(aire, with: .color(Color.hogar("blue").opacity(0.75)), style: StrokeStyle(lineWidth: 1.3, lineCap: .round))
                 }
             }
@@ -713,12 +759,12 @@ enum ModeloEquipo {
                 rect(-6, 5, 1.2, 4, 1.9, 8, Color(red: 0.6, green: 0.63, blue: 0.68))
             }
         case .calefon:
-            caja(-5, -3, 10, 10, 4, 16)
+            caja(-5, -3, zCal, 10, 4, 16)
             if !dorso {
-                rect(-5, 1, 2, 18, 8, 23, Color(red: 0.12, green: 0.12, blue: 0.14))
-                rect(-5, 1, 3, 12, 7, 13, Color(red: 0.79, green: 0.81, blue: 0.85))
+                rect(-5, 1, 2, zCal + 8, 8, zCal + 13, Color(red: 0.12, green: 0.12, blue: 0.14))
+                rect(-5, 1, 3, zCal + 2, 7, zCal + 3, Color(red: 0.79, green: 0.81, blue: 0.85))
                 if on {
-                    let a = p(0, 1, 19.5)
+                    let a = p(0, 1, zCal + 9.5)
                     var llama = Path(); llama.move(to: CGPoint(x: a.x, y: a.y + 3))
                     llama.addQuadCurve(to: CGPoint(x: a.x, y: a.y - 4), control: CGPoint(x: a.x - 3, y: a.y))
                     llama.addQuadCurve(to: CGPoint(x: a.x, y: a.y + 3), control: CGPoint(x: a.x + 3, y: a.y))
@@ -754,8 +800,8 @@ enum ModeloEquipo {
             ctx.stroke(Path(ellipseIn: CGRect(x: base.x - r * 0.7, y: arriba - r * 0.38, width: r * 1.4, height: r * 0.76)),
                        with: .color(on ? Color.hogar("green") : Color(white: 0.78)), lineWidth: 1.6)
         case .placa:
-            caja(-4, -1, 14, 8, 1.2, 8, frente: on ? Color.hogar("amber") : nil)
-            if !dorso { circ(0, 0.2, 18, 2.2, on ? Color.orange : Color(white: 0.82), linea) }
+            caja(-4, -1, zPla, 8, 1.2, 8, frente: on ? Color.hogar("amber") : nil)
+            if !dorso { circ(0, 0.2, zPla + 4, 2.2, on ? Color.orange : Color(white: 0.82), linea) }
         case .cubo:
             sombra(8, 2.5)
             caja(-5, -5, 0, 10, 10, 9, frente: on ? Color.hogar("amber").opacity(0.55) : nil)
@@ -928,5 +974,128 @@ struct FichaEquipoPlano: View {
         .contentShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
         .accessibilityElement(children: .combine)
         .accessibilityAddTraits(.isButton)
+    }
+}
+
+
+/// Qué se edita: una ventana existente o una nueva (v nil)
+struct EdicionVentana: Identifiable {
+    let v: Manifiesto.Plano.Ventana?
+    var id: String { v?.id ?? "nueva" }
+}
+
+/// Editor de una ventana o puerta del plano (1.42.0, pedido del dueño: «posibilidad de editar las ventanas para que reflejen la
+/// realidad; atrás de la lavadora hay un muro y una ventana alta»): tipo, altura, muro, posición y ancho; borrar. Se guarda en
+/// HA («hogar_plano» → `ventanas`), así que lo ven todos los teléfonos. Una ventana nueva no tiene sensor: queda cerrada.
+struct EditorVentana: View {
+    @Environment(Casa.self) private var casa
+    @Environment(\.dismiss) private var dismiss
+    struct Muro: Hashable { let nombre: String; let a, b: CGPoint }
+    enum Altura: String, CaseIterable, Identifiable {
+        case baja = "Baja", normal = "Normal", alta = "Alta", completa = "Piso a techo"
+        var id: String { rawValue }
+        var z: [Double] { switch self { case .baja: [0.1, 0.55]; case .normal: [0.3, 0.85]; case .alta: [0.62, 0.93]; case .completa: [0.03, 0.97] } }
+        static func de(_ z1: CGFloat, _ z2: CGFloat) -> Altura {
+            allCases.min { abs($0.z[0] - z1) + abs($0.z[1] - z2) < abs($1.z[0] - z1) + abs($1.z[1] - z2) } ?? .normal
+        }
+    }
+    let ed: EdicionVentana
+    let muros: [Muro]
+    @State private var tipo = "corredera"
+    @State private var altura = Altura.normal
+    @State private var muro = 0
+    @State private var centro = 0.5
+    @State private var ancho = 0.4
+    @State private var nombre = ""
+    @State private var guardando = false
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section {
+                    Picker("Tipo", selection: $tipo) {
+                        Text("Corredera").tag("corredera"); Text("Abatible").tag("abatible"); Text("Puerta").tag("puerta")
+                    }
+                    .pickerStyle(.segmented)
+                    if tipo != "puerta" {
+                        Picker("Altura", selection: $altura) { ForEach(Altura.allCases) { Text($0.rawValue).tag($0) } }
+                    }
+                    TextField("Nombre", text: $nombre)
+                }
+                Section("Dónde") {
+                    Picker("Muro", selection: $muro) { ForEach(muros.indices, id: \.self) { Text(muros[$0].nombre).tag($0) } }
+                    VStack(alignment: .leading) {
+                        Text("Posición en el muro").font(.subheadline)
+                        Slider(value: $centro, in: 0...1)
+                    }
+                    VStack(alignment: .leading) {
+                        Text("Ancho").font(.subheadline)
+                        Slider(value: $ancho, in: 0.08...1)
+                    }
+                }
+                if let v = ed.v {
+                    Section {
+                        if v.e != nil { LabeledContent("Sensor", value: "conectado") }
+                        if let id = v.id, !id.hasPrefix("n-"), casa.ventanasEdit[id] != nil {
+                            Button("Volver a como venía en el plano") { guardar(nil) }
+                        }
+                        Button(v.tipo == "puerta" ? "Borrar puerta" : "Borrar ventana", role: .destructive) {
+                            guardar((v.id ?? "").hasPrefix("n-") ? nil : Casa.VentanaEdit(borrada: true))
+                        }
+                    }
+                }
+            }
+            .navigationTitle(ed.v == nil ? "Nueva" : (ed.v?.n ?? "Ventana"))
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("Cancelar") { dismiss() } }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Guardar") {
+                        guard muros.indices.contains(muro) else { return }
+                        let m = muros[muro]
+                        let t0 = max(0, centro - ancho / 2), t1 = min(1, centro + ancho / 2)
+                        let pa = CGPoint(x: m.a.x + (m.b.x - m.a.x) * t0, y: m.a.y + (m.b.y - m.a.y) * t0)
+                        let pb = CGPoint(x: m.a.x + (m.b.x - m.a.x) * t1, y: m.a.y + (m.b.y - m.a.y) * t1)
+                        guardar(Casa.VentanaEdit(a: [Double(pa.x.rounded()), Double(pa.y.rounded())], b: [Double(pb.x.rounded()), Double(pb.y.rounded())],
+                                                 tipo: tipo, n: nombre.isEmpty ? nil : nombre,
+                                                 z: tipo == "puerta" ? [0, 0.95] : altura.z))
+                    }
+                    .disabled(guardando || muros.isEmpty)
+                }
+            }
+            .onAppear(perform: cargar)
+        }
+        .presentationDetents([.medium, .large])
+        .hojaOpaca()
+    }
+
+    private func cargar() {
+        guard let v = ed.v else { nombre = "Ventana"; return }
+        tipo = v.tipo ?? "corredera"; nombre = v.n ?? ""
+        altura = Altura.de(v.z1, v.z2)
+        // el muro donde está y su posición/ancho en fracción del muro
+        let mid = CGPoint(x: (v.pa.x + v.pb.x) / 2, y: (v.pa.y + v.pb.y) / 2)
+        func t(_ m: Muro, _ p: CGPoint) -> CGFloat {
+            let dx = m.b.x - m.a.x, dy = m.b.y - m.a.y, l2 = max(1, dx * dx + dy * dy)
+            return ((p.x - m.a.x) * dx + (p.y - m.a.y) * dy) / l2
+        }
+        func dist(_ m: Muro) -> CGFloat {
+            let u = max(0, min(1, t(m, mid))); return hypot(mid.x - (m.a.x + (m.b.x - m.a.x) * u), mid.y - (m.a.y + (m.b.y - m.a.y) * u))
+        }
+        if let i = muros.indices.min(by: { dist(muros[$0]) < dist(muros[$1]) }) {
+            muro = i
+            let a = t(muros[i], v.pa), b = t(muros[i], v.pb)
+            centro = Double(max(0, min(1, (a + b) / 2))); ancho = Double(max(0.08, min(1, abs(b - a))))
+        }
+    }
+
+    private func guardar(_ cambio: Casa.VentanaEdit?) {
+        guardando = true
+        let id = ed.v?.id ?? "n-" + String(UUID().uuidString.prefix(8)).lowercased()
+        Task {
+            let ok = await casa.guardarVentana(id, cambio)
+            guardando = false
+            if ok { dismiss() } else { Presentador.aviso("No se pudo guardar", "Editar el plano necesita una cuenta de administrador de Home Assistant.") }
+        }
     }
 }

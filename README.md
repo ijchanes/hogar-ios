@@ -28,6 +28,11 @@ de verdad, no un envoltorio web). Distribución: Apple Developer Program → ins
   y sus controles por dominio; las fichas con `hogar_detalle` abren sus pestañas del web
 - Inicio nativo: saludo, fecha, familia (foto, en casa o fuera y desde cuándo), clima con pronóstico de 5 días
 
+## v1.42.0 (2026-12-04) — Muros más altos y ventanas editables
+- Dueño: «dame mayor altura en los muros y posibilidad de editar las ventanas para que reflejen la realidad; atrás de la lavadora hay un muro y una ventana alta». Muros ~1,7× más altos en la pieza (y 15 → 21 en la vista general); A/C, calefón y placas a una altura proporcional al muro.
+- **Editar ventanas y puertas** (en «Ubicar», solo administrador): lápiz sobre cada una → tipo (corredera, abatible, puerta), altura (baja, normal, alta, piso a techo), muro, posición, ancho, nombre; borrar o «volver a como venía en el plano». «⋯ → Agregar ventana o puerta» en cualquier muro de la pieza (sin sensor: cerrada). Se guarda en HA (`hogar_plano` → `ventanas`, por `id` del plano), común a todos.
+- `plano.json`: cada vano con `id` fijo y `z` opcional ([antepecho, dintel]); la ventana de la Logia de Terralta, alta.
+
 ## v1.41.0 (2026-12-04) — Girar la maqueta
 - Dueño: «el calefón queda por fuera o rotado… salvo que pueda rotar el modelo para verlo». Los equipos vuelven a mirar siempre hacia el interior de su pieza (desde su muro real; antes se forzaba que miraran al observador y los del muro de adelante quedaban «por fuera»). Botón de giro (arriba a la derecha de la maqueta): rota la vista 90° alrededor de la pieza, con muros, ventanas, luces y equipos; lo que está en los muros de adelante pasa al fondo y se ve de frente. Ubicar y el toque para girar un equipo funcionan en cualquier vista. DEBUG: `-planoVista N`.
 
