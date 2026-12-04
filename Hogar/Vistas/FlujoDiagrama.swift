@@ -73,10 +73,12 @@ struct DiagramaFlujo: View {
 
     private func circulo(_ n: Nodo, _ k: CGFloat) -> some View {
         ZStack {
-            if n.on && n.anillo == nil { Circle().stroke(n.color.opacity(0.14), lineWidth: 6 * k).frame(width: 66 * k, height: 66 * k) }
+            if n.on { Circle().stroke(n.color.opacity(0.14), lineWidth: 6 * k).frame(width: 66 * k, height: 66 * k) }
             Circle().fill(Color(red: 0.08, green: 0.08, blue: 0.09)).frame(width: 56 * k, height: 56 * k)
-            Circle().strokeBorder(n.on ? n.color.opacity(0.9) : Color.secondary.opacity(0.35), lineWidth: (n.on ? 1.6 : 1) * k)
-                .frame(width: 56 * k, height: 56 * k)
+            if n.anillo == nil {
+                Circle().strokeBorder(n.on ? n.color.opacity(0.9) : Color.secondary.opacity(0.35), lineWidth: (n.on ? 1.6 : 1) * k)
+                    .frame(width: 56 * k, height: 56 * k)
+            }
             if let f = n.foto {
                 Image(uiImage: f).resizable().scaledToFit().frame(width: 48 * k, height: 48 * k).clipShape(Circle())
             } else if let ic = n.icono {
@@ -84,11 +86,12 @@ struct DiagramaFlujo: View {
                                               style: StrokeStyle(lineWidth: 1.7 * k, lineCap: .round, lineJoin: .round))
                     .frame(width: 24 * k, height: 24 * k)
             }
+            // 1.27.0 (opción B del dueño: «para no usar tanto espacio»): el anillo ES el borde del círculo, sin separación
             if let (v, c) = n.anillo {
-                Circle().stroke(Color.secondary.opacity(0.25), lineWidth: 3 * k).frame(width: 66 * k, height: 66 * k)
+                Circle().stroke(Color.secondary.opacity(0.3), lineWidth: 3.2 * k).frame(width: 54.4 * k, height: 54.4 * k)
                 Circle().trim(from: 0, to: CGFloat(min(1, max(0, v / 100))))
-                    .stroke(c, style: StrokeStyle(lineWidth: 3 * k, lineCap: .round)).rotationEffect(.degrees(-90))
-                    .frame(width: 66 * k, height: 66 * k)
+                    .stroke(c, style: StrokeStyle(lineWidth: 3.2 * k, lineCap: .round)).rotationEffect(.degrees(-90))
+                    .frame(width: 54.4 * k, height: 54.4 * k)
             }
         }
     }
@@ -180,8 +183,8 @@ struct FlujoRespaldo: View {
                   cifra: gen ? Fmt.watts(l.entrada) : "apagado", lado: .arriba),
             .init(id: "apex", x: 284, y: 172, icono: IconoLinea.bateria, on: !red || l.entrada > 20, color: bat, anillo: (l.soc, bat),
                   nombre: "Apex \(Fmt.num(l.soc)) %", cifra: red ? (l.entrada > 20 ? "carga \(Fmt.watts(l.entrada))" : "en espera") : "entrega \(Fmt.watts(l.salida))"),
-            .init(id: "auto", x: 56, y: 172, foto: FotoQ6Flujo.q6, on: carga, color: Idioma.auto, anillo: soc.map { ($0, Idioma.auto) },
-                  nombre: soc.map { "Q6 \(Fmt.num($0)) %" } ?? "Auto", cifra: carga ? "carga \(Fmt.watts(autoW))" : nil),
+            .init(id: "auto", x: 56, y: 172, icono: IconoLinea.wallbox, on: true, color: Idioma.autoNodo, anillo: soc.map { ($0, Idioma.bateriaAuto) },
+                  nombre: soc.map { "Cargador · Q6 \(Fmt.num($0)) %" } ?? "Cargador", cifra: carga ? "carga \(Fmt.watts(autoW))" : nil),
             .init(id: "casa", x: 170, y: 282, icono: IconoLinea.casa, on: true, color: red ? a : bat, nombre: "Casa", cifra: Fmt.watts(casaW)),
         ], tramos: [
             .init(c: Curva(P(170, 85), P(170, 249)), on: red, w: casaW, color: a),
@@ -214,8 +217,8 @@ struct FlujoTerralta: View {
                       nombre: "Empalme", cifra: Fmt.watts(emp), lado: .arriba),
                 .init(id: "depto", x: 52, y: 196, icono: IconoLinea.edificio, on: depto > 20, color: a, nombre: "Depto", cifra: Fmt.watts(depto)),
                 .init(id: "bodega", x: 170, y: 222, icono: IconoLinea.bodega, on: bodega > 20, color: a, nombre: "Bodega", cifra: Fmt.watts(bodega)),
-                .init(id: "auto", x: 288, y: 196, icono: IconoLinea.auto, on: carga, color: Idioma.autoNodo, anillo: soc.map { ($0, Idioma.bateriaAuto) },
-                      nombre: soc.map { "Q6 \(Fmt.num($0)) %" } ?? "Auto", cifra: carga ? "carga \(Fmt.watts(auto))" : "sin cargar"),
+                .init(id: "auto", x: 288, y: 196, icono: IconoLinea.wallbox, on: true, color: Idioma.autoNodo, anillo: soc.map { ($0, Idioma.bateriaAuto) },
+                      nombre: soc.map { "Wallbox · Q6 \(Fmt.num($0)) %" } ?? "Wallbox", cifra: carga ? "carga \(Fmt.watts(auto))" : "sin cargar"),
             ], tramos: [
                 .init(c: Curva(P(148, 78), P(112, 104), P(72, 132), P(60, 162)), on: depto > 20, w: depto, color: a),
                 .init(c: Curva(P(170, 86), P(170, 188)), on: bodega > 20, w: bodega, color: a),
@@ -305,7 +308,7 @@ struct AhoraTarjeta: View {
     /// cifra = kW si carga, si no el % de batería
     private func autoMini(w: Double) -> Mini {
         let soc = casa.e(casa.autoElectrico?.carga)?.numero
-        return Mini(icono: IconoLinea.auto, foto: nil, nombre: "Auto", on: w > 50, color: Idioma.autoNodo, anillo: soc.map { ($0, Idioma.bateriaAuto) },
+        return Mini(icono: IconoLinea.wallbox, foto: nil, nombre: casa.manifiesto?.respaldo != nil ? "Cargador" : "Wallbox", on: true, color: Idioma.autoNodo, anillo: soc.map { ($0, Idioma.bateriaAuto) },
                     cifra: w > 50 ? Fmt.watts(w) : soc.map { "\(Int($0.rounded())) %" })
     }
 
@@ -369,18 +372,20 @@ struct AhoraTarjeta: View {
                         VStack(spacing: 3) {
                             ZStack {
                                 Circle().fill(Color(red: 0.08, green: 0.08, blue: 0.09))
-                                Circle().strokeBorder(m.on ? m.color.opacity(0.9) : Color.secondary.opacity(0.35), lineWidth: 1.2)
+                                if m.anillo == nil { Circle().strokeBorder(m.on ? m.color.opacity(0.9) : Color.secondary.opacity(0.35), lineWidth: 1.2) }
                                 if let f = m.foto { Image(uiImage: f).resizable().scaledToFit().frame(width: 26, height: 26).clipShape(Circle()) }
                                 else if let ic = m.icono {
                                     IconoLinea(trazos: ic).stroke(m.on ? m.color : .secondary, style: StrokeStyle(lineWidth: 1.5, lineCap: .round, lineJoin: .round))
-                                        .frame(width: m.icono == IconoLinea.auto ? 19 : 16, height: m.icono == IconoLinea.auto ? 19 : 16)
+                                        .frame(width: 17, height: 17)
                                 }
                             }
                             .frame(width: 2 * r, height: 2 * r)
                             .overlay {
+                                // 1.27.0 (opción B): el anillo es el borde, sin separación
                                 if let (v, c) = m.anillo {
-                                    Circle().trim(from: 0, to: CGFloat(min(1, max(0, v / 100)))).stroke(c, style: StrokeStyle(lineWidth: 2.2, lineCap: .round))
-                                        .rotationEffect(.degrees(-90)).padding(-3)
+                                    Circle().stroke(Color.secondary.opacity(0.3), lineWidth: 2.4).padding(1.2)
+                                    Circle().trim(from: 0, to: CGFloat(min(1, max(0, v / 100)))).stroke(c, style: StrokeStyle(lineWidth: 2.4, lineCap: .round))
+                                        .rotationEffect(.degrees(-90)).padding(1.2)
                                 }
                             }
                             Text(m.nombre).font(.caption2).foregroundStyle(.secondary).lineLimit(1).fixedSize()

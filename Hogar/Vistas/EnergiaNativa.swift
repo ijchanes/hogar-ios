@@ -15,11 +15,15 @@ enum Idioma {
     static let luz = Color(red: 1, green: 0.84, blue: 0.04)
     static let gas = Color(red: 1, green: 0.48, blue: 0.27)
     static let agua = Color(red: 0.31, green: 0.76, blue: 0.97)
-    static let auto = Color(red: 0.58, green: 0.50, blue: 0.98)   // 1.7.2: violeta con carácter (el lavanda #A39BD1 se veía «un solo lápiz»; el rosado #FF2D92 «quema la vista»)
+    /// 1.27.0 (propuesta 1 elegida por el dueño: «el morado magenta de toda la sección Wallbox es terrible»): lima eléctrica
+    /// #C6E443 (oscuro) · #8FB31A (claro). Antes violeta #947FFA (1.7.2), lavanda #A39BD1 y rosado #FF2D92.
+    static let auto = Color(uiColor: UIColor { t in
+        t.userInterfaceStyle == .dark ? UIColor(red: 0.776, green: 0.894, blue: 0.263, alpha: 1) : UIColor(red: 0.561, green: 0.702, blue: 0.102, alpha: 1)
+    })
     static let infra = Color.hogar("#30D158")
     /// 1.27.0 (pedido del dueño: «deja las líneas de energía en verde, se ve más natural»): las líneas y nodos alimentados por la red
     static let energia = Color(red: 0.19, green: 0.82, blue: 0.35)
-    /// batería del auto (anillo/barra): verde como la Live Activity; el nodo del auto, el mismo verde de la energía (propuesta pendiente)
+    /// batería del auto (borde del nodo del Wallbox) y el nodo mismo: verde, «todos del mismo color» (dueño, 4-dic)
     static let bateriaAuto = Color(red: 0.19, green: 0.82, blue: 0.35)
     static let autoNodo = energia
     static let sinMedir = Color(red: 0.42, green: 0.42, blue: 0.44)

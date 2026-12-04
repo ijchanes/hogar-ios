@@ -100,13 +100,22 @@ struct IconoLinea: Shape {
     }
     private static func L(_ xs: CGFloat...) -> [CGPoint] { stride(from: 0, to: xs.count - 1, by: 2).map { CGPoint(x: xs[$0], y: xs[$0 + 1]) } }
     /// torre de alta tensión (la red)
-    static let torre = [L(12, 2.5, 7.5, 21.5), L(12, 2.5, 16.5, 21.5), L(5, 7, 19, 7), L(6.2, 11.5, 17.8, 11.5), L(8.3, 16.5, 15.7, 16.5),
-                        L(9, 7, 15, 11.5), L(15, 7, 9, 11.5)]
+    /// 1.27.0 (propuestas «Íconos del flujo», A): celosía con dos crucetas y aisladores colgando
+    static let torre = [L(12, 2, 6, 22), L(12, 2, 18, 22), L(3.5, 6, 20.5, 6), L(5, 10.5, 19, 10.5), L(3.5, 6, 3.5, 8), L(20.5, 6, 20.5, 8),
+                        L(5, 10.5, 5, 12.5), L(19, 10.5, 19, 12.5), L(10.8, 6, 14.55, 10.5), L(13.2, 6, 9.45, 10.5),
+                        L(9.45, 10.5, 16.2, 16), L(14.55, 10.5, 7.8, 16), L(7.8, 16, 16.2, 16)]
     static let generador = [L(4, 8, 20, 8, 20, 18, 4, 18, 4, 8), L(7, 18, 7, 20), L(17, 18, 17, 20), L(8, 8, 8, 5, 12, 5, 12, 8),
                             L(13.5, 10.5, 11, 13.5, 14, 13.5, 11.5, 16.5)]
     static let bateria = [L(7, 5, 17, 5, 17, 21, 7, 21, 7, 5), L(10, 3, 14, 3), L(12.8, 8.5, 10.5, 13, 13.5, 13, 11.2, 17.5)]
-    static let edificio = [L(5, 21, 5, 4, 14, 4, 14, 21), L(14, 9, 19, 9, 19, 21), L(8, 8, 11, 8), L(8, 12, 11, 12), L(8, 16, 11, 16), L(4, 21, 20, 21)]
-    static let bodega = [L(3, 10, 12, 4, 21, 10, 21, 20, 3, 20, 3, 10), L(7, 20, 7, 14, 17, 14, 17, 20), L(7, 17, 17, 17)]
+    /// 1.27.0 (A): edificio de departamentos (ventanas en pares y puerta)
+    static let edificio = [L(6, 21, 6, 3, 18, 3, 18, 21), L(4, 21, 20, 21), L(9, 6.5, 10.5, 6.5), L(13.5, 6.5, 15, 6.5), L(9, 10, 10.5, 10),
+                           L(13.5, 10, 15, 10), L(9, 13.5, 10.5, 13.5), L(13.5, 13.5, 15, 13.5), L(10.5, 21, 10.5, 17, 13.5, 17, 13.5, 21)]
+    /// 1.27.0 (A): bodega como cuarto de guardar (estantería con cajas)
+    static let bodega = [L(4, 3, 4, 21), L(20, 3, 20, 21), L(4, 9, 20, 9), L(4, 15, 20, 15), L(3, 21, 21, 21), L(6, 9, 6, 5.5, 10, 5.5, 10, 9),
+                         L(12, 15, 12, 11, 17.5, 11, 17.5, 15), L(6.5, 21, 6.5, 17.5, 11, 17.5, 11, 21), L(13, 21, 13, 18.5, 16.5, 18.5, 16.5, 21)]
+    /// 1.27.0 (B, elegida): el cargador (caja con rayo y el cable que baja hacia el auto)
+    static let wallbox = [L(5, 3, 15, 3, 15, 16, 5, 16, 5, 3), L(10.8, 6, 8.6, 9.8, 11.4, 9.8, 9.2, 13.4), L(8, 16, 8, 18.5, 12, 18.5, 12, 16),
+                          L(10, 18.5, 10, 20.5, 15, 20.5, 18.5, 17, 20.5, 17)]
     static let casa = [L(3.5, 11, 12, 4, 20.5, 11), L(5.5, 9.5, 5.5, 20, 18.5, 20, 18.5, 9.5), L(10, 20, 10, 15, 14, 15, 14, 20)]
     private static func aro(_ cx: CGFloat, _ cy: CGFloat, _ r: CGFloat) -> [CGPoint] {
         (0...16).map { i in let t = CGFloat(i) / 16 * 2 * .pi; return CGPoint(x: cx + r * cos(t), y: cy + r * sin(t)) }

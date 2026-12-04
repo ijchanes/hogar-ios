@@ -28,6 +28,14 @@ de verdad, no un envoltorio web). Distribución: Apple Developer Program → ins
   y sus controles por dominio; las fichas con `hogar_detalle` abren sus pestañas del web
 - Inicio nativo: saludo, fecha, familia (foto, en casa o fuera y desde cuándo), clima con pronóstico de 5 días
 
+## v1.27.0 (2026-12-04) — Flujo corregido y en verde, íconos nuevos, Wallbox en lima, flujo en el iPad
+- Flujo y «Ahora»: el auto cuelga del **empalme** (no de la bodega; en «Ahora» en arco sobre la Bodega), la Bodega es solo lo suyo; líneas de la red en **verde** en los dos sitios (ámbar solo en el corte de Marbella).
+- Íconos de trazo nuevos (artifact «Íconos del flujo»): torre de celosía, edificio de departamentos, bodega con estantería y el **Wallbox** (opción B) en vez del auto; todos verdes. La batería del Q6 es el **borde** del nodo (opción B, sin anillo separado), igual el anillo del empalme.
+- Sección Wallbox en **lima** #C6E443 (claro #8FB31A), antes violeta; también en el web (energia.py).
+- iPad: Flujo con ancho tope (ya no se corta) y tarjeta **Energía** con el flujo en la columna derecha del inicio de la pared.
+- Live Activity del Wallbox: barra verde gruesa con el % (marca del 80 % y hora a la que llega), también en la isla expandida.
+- Infraestructura: Home Office menta #00C7BE, Bodega #1B7F3E (el verde pálido no se distinguía).
+
 ## v1.26.5 (2026-12-03) — Consumo en cada nodo de «Ahora», luces en vivo y dos arreglos
 - «Ahora»: cada nodo con su cifra (Depto, Bodega, Casa, Apex; Auto = kW cargando o % de batería). El auto deja la foto (se veía chica) y va en trazo como los demás, con su anillo de batería.
 - Consumos › Iluminación: tarjeta «Ahora» en vivo (W de las luces encendidas, n/total, barra y cápsulas por habitación); bombilla encendida en cada habitación y W por luz al abrirla. Manifiesto `luces_uso[].luces[].w`.
