@@ -176,29 +176,33 @@ struct CabezalPared: View {
     @Environment(Casa.self) private var casa
 
     var body: some View {
-        HStack(alignment: .center, spacing: 24) {
+        // 1.35.0 (opción A elegida por el dueño el 4-dic: «cabecera A»): todo en una línea (~64 pt en vez de ~140): hora y fecha ·
+        // personas en cápsulas (la cara abre su presencia, con el «hace N h») · afuera, adentro y la batería del iPad en cápsulas
+        HStack(alignment: .center, spacing: 18) {
             TimelineView(.periodic(from: .now, by: 15)) { t in
-                VStack(alignment: .leading, spacing: 0) {
-                    Text(Fmt.hora24(t.date)).font(.system(size: 80, weight: .thin, design: .rounded)).monospacedDigit()
-                    Text(t.date, format: .dateTime.weekday(.wide).day().month(.wide)).font(.title3).foregroundStyle(.secondary)
-                    BateriaPared().padding(.top, 6)   // 1.22.0 (pedido del dueño: «la batería del iPad en el landing, sutil pero visible»)
+                HStack(alignment: .firstTextBaseline, spacing: 12) {
+                    Text(Fmt.hora24(t.date)).font(.system(size: 40, weight: .thin, design: .rounded)).monospacedDigit()
+                    Text(t.date, format: .dateTime.weekday(.abbreviated).day().month(.abbreviated)).font(.title3).foregroundStyle(.secondary)
                 }
             }
             Spacer(minLength: 0)
-            HStack(spacing: 18) {
-                ForEach(NodoID.lista(Cabecera.familia)) { p in Persona(p: p.nodo, enCasa: enCasa(p.nodo)) }
+            HStack(spacing: 10) {
+                ForEach(NodoID.lista(Cabecera.familia)) { p in Persona(p: p.nodo, enCasa: enCasa(p.nodo), compacta: true) }
             }
-            .scaleEffect(1.25)
             Spacer(minLength: 0)
-            HStack(spacing: 28) {
+            HStack(spacing: 8) {
                 if let w = casa.e(casa.manifiesto?.resumen.clima) {
-                    dato(InicioView.iconoClima(w.estado), Fmt.grados(w.num("temperature")), "Afuera")
+                    dato(InicioView.iconoClima(w.estado), Fmt.grados(w.num("temperature")), "afuera")
                 }
                 if let t = casa.e(casa.manifiesto?.resumen.temp) {
-                    dato("mdi:home-thermometer-outline", Fmt.grados(t.numero), "Adentro")
+                    dato("mdi:home-thermometer-outline", Fmt.grados(t.numero), "adentro")
                 }
+                BateriaPared()   // 1.22.0 (pedido del dueño: «la batería del iPad en el landing, sutil pero visible»)
+                    .padding(.horizontal, 12).padding(.vertical, 8)
+                    .background(Color(uiColor: .secondarySystemGroupedBackground), in: Capsule())
             }
         }
+        .frame(minHeight: 52)
     }
 
     private func enCasa(_ p: Nodo) -> Bool {
@@ -207,13 +211,13 @@ struct CabezalPared: View {
     }
 
     private func dato(_ icono: String, _ valor: String, _ etiqueta: String) -> some View {
-        HStack(spacing: 10) {
-            Icono(nombre: icono, tam: 40).foregroundStyle(.secondary)
-            VStack(alignment: .leading, spacing: 0) {
-                Text(valor).font(.system(size: 40, weight: .light, design: .rounded)).monospacedDigit()
-                Text(etiqueta).font(.callout).foregroundStyle(.secondary)
-            }
+        HStack(spacing: 6) {
+            Icono(nombre: icono, tam: 18).foregroundStyle(.secondary)
+            Text(valor).font(.system(size: 19, weight: .medium, design: .rounded)).monospacedDigit()
+            Text(etiqueta).font(.subheadline).foregroundStyle(.secondary)
         }
+        .padding(.horizontal, 12).padding(.vertical, 7)
+        .background(Color(uiColor: .secondarySystemGroupedBackground), in: Capsule())
     }
 }
 
@@ -813,22 +817,9 @@ struct FlujoInicioPared: View {
                     Group { if m.respaldo != nil { NavigationStack { RespaldoPantalla() } } else { FlujoHoja().background(Color(uiColor: .systemGroupedBackground)) } }.environment(Navegador())
                 }
             } label: {
-                VStack(alignment: .leading, spacing: 4) {
-                    HStack(spacing: 8) {
-                        Icono(nombre: "mdi:transmission-tower", tam: 18).foregroundStyle(.secondary)
-                        Text("Energía").font(.title3.bold())
-                        Spacer()
-                        Image(systemName: "chevron.right").font(.caption.weight(.semibold)).foregroundStyle(.tertiary)
-                    }
-                    if let r = m.respaldo {
-                        FlujoRespaldo(l: casa.lecturaRespaldo(r, previa: .red), autoW: r.auto_p.flatMap { casa.e($0)?.numero } ?? 0)
-                    } else {
-                        FlujoTerralta()
-                    }
-                }
-                .padding(14)
-                .background(Color(uiColor: .secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 20, style: .continuous))
-                .contentShape(Rectangle())
+                // 1.35.0 (propuesta aprobada por el dueño el 4-dic): la tarjeta horizontal de la portada de Energía (~120 pt) en vez
+                // del árbol (~360 pt); el título «Energía» lleva el medidor del empalme. Tocar abre el flujo completo, como antes
+                AhoraTarjeta(titulo: "Energía")
             }
             .buttonStyle(.tocable)
         }

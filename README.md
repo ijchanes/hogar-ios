@@ -28,6 +28,13 @@ de verdad, no un envoltorio web). Distribución: Apple Developer Program → ins
   y sus controles por dominio; las fichas con `hogar_detalle` abren sus pestañas del web
 - Inicio nativo: saludo, fecha, familia (foto, en casa o fuera y desde cuándo), clima con pronóstico de 5 días
 
+## v1.35.0 (2026-12-04) — Pared más liviana y auto sin foto
+Propuestas del lienzo «iPad pared · propuestas», elegidas por el dueño:
+- **Cabecera del iPad en una línea** (~64 pt en vez de ~140): hora y fecha · personas en cápsulas (la cara abre su presencia con el «hace N h») · afuera, adentro y la batería del iPad en cápsulas.
+- **Energía en la columna derecha = la tarjeta «Ahora» horizontal** de la portada de Energía (~120 pt en vez del árbol de ~360): ahora entran la alarma completa y los Flujos sin desplazar. Tocarla abre el flujo completo.
+- **Interior de los círculos del flujo claro en modo claro** (oscuro en modo oscuro), también en la portada de Energía.
+- **Tarjeta del auto sin foto** (iPhone e iPad, modo claro y oscuro): la carga como anillo con el % adentro, los km grandes y el estado; la foto queda en el detalle del auto.
+
 ## v1.34.1 (2026-12-04) — Widgets para la familia
 - Los widgets y la Live Activity leen cada sensor con `GET /api/states/<id>` en vez de `POST /api/template`, que HA reserva a los administradores: **los widgets de Antonia y Francisca quedaban sin datos** y HA anotaba «Login attempt failed» desde sus iPhone en cada actualización. Los cálculos de la plantilla (top 3 de consumos, piezas por humedad, gasto del deshumidificador) se hacen en el teléfono.
 - Prueba de punta a punta solo en Debug: `HOGAR_PRUEBA_LECTOR=<refresh token de un usuario no administrador>` corre todas las lecturas del `Lector` y las escribe en la consola (`Hogar/Core/PruebaLector.swift`). Probado con «Pared»: todas con datos.

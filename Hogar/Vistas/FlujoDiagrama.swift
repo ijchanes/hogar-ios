@@ -283,6 +283,8 @@ struct FlujoPantalla: View {
 /// Respaldo; Terralta: Depto ← Empalme → Bodega → Auto, abre Flujo. En un corte (Marbella) va teñida de ámbar.
 struct AhoraTarjeta: View {
     @Environment(Casa.self) private var casa
+    /// 1.35.0: en el inicio de la pared se llama «Energía»
+    var titulo = "Ahora"
     struct Mini { let icono: [[CGPoint]]?; let foto: UIImage?; let nombre: String; let on: Bool; let color: Color; var anillo: (Double, Color)? = nil
                   /// 1.26.4 (propuesta 3 del medidor): cifra bajo el nombre (los kW del empalme)
                   var cifra: String? = nil }
@@ -304,7 +306,7 @@ struct AhoraTarjeta: View {
         let autoW = r.auto_p.flatMap { casa.e($0)?.numero } ?? 0
         let c = l.estado.color
         let e2 = casa.manifiesto?.energia2
-        return tarjeta(titulo: "Ahora", pildora: (l.previa ? "Vista previa" : red ? "Con red" : l.estado == .bateria ? "En batería" : "Generador", l.previa ? .secondary : c),
+        return tarjeta(titulo: titulo, pildora: (l.previa ? "Vista previa" : red ? "Con red" : l.estado == .bateria ? "En batería" : "Generador", l.previa ? .secondary : c),
                        medidor: red ? (casa.e(e2?.empalme)?.numero ?? 0, (casa.e(e2?.corriente)?.numero ?? 0) / (e2?.capacidad_a ?? 40)) : nil,
                        corte: !red && !l.previa, color: c,
                        nodos: [autoMini(w: red ? autoW : 0),
@@ -325,7 +327,7 @@ struct AhoraTarjeta: View {
         let rama: (String) -> Double = { n in num(e2.ramas.first { $0.n == n }?.p) }
         let emp = num(e2.empalme), amp = num(e2.corriente), cap = e2.capacidad_a ?? 63
         let depto = rama("Depto"), auto = rama("Auto"), a = Idioma.energia
-        return tarjeta(titulo: "Ahora", pildora: nil, medidor: (emp, amp / cap), corte: false, color: a,
+        return tarjeta(titulo: titulo, pildora: nil, medidor: (emp, amp / cap), corte: false, color: a,
                        nodos: [Mini(icono: IconoLinea.edificio, foto: nil, nombre: "Depto", on: depto > 20, color: a, cifra: Fmt.watts(depto)),
                                Mini(icono: IconoLinea.torre, foto: nil, nombre: "Empalme", on: true, color: a,
                                     anillo: (amp / cap * 100, Idioma.colorEmpalme(amp / cap)), cifra: Fmt.watts(emp)),
@@ -404,7 +406,8 @@ struct AhoraTarjeta: View {
                     ForEach(Array(nodos.enumerated()), id: \.offset) { i, m in
                         VStack(spacing: 3) {
                             ZStack {
-                                Circle().fill(Color(red: 0.08, green: 0.08, blue: 0.09))
+                                // 1.35.0 (pedido del dueño: «el interior de los círculos también debe ser claro»): sigue el modo
+                                Circle().fill(Color.interiorNodo)
                                 if m.anillo == nil { Circle().strokeBorder(m.on ? m.color.opacity(0.9) : Color.secondary.opacity(0.35), lineWidth: 1.2) }
                                 if let f = m.foto { Image(uiImage: f).resizable().scaledToFit().frame(width: 26, height: 26).clipShape(Circle()) }
                                 else if let ic = m.icono {
@@ -454,4 +457,10 @@ struct MedidorEmpalme: View {
             .overlay(Capsule().strokeBorder(c.opacity(0.6), lineWidth: 1))
             .accessibilityLabel("Empalme \(Fmt.watts(w)), \(Int((u * 100).rounded())) por ciento de la capacidad")
     }
+}
+
+extension Color {
+    /// Interior de los nodos del flujo: casi negro en modo oscuro, gris muy claro en modo claro (1.35.0)
+    static let interiorNodo = Color(uiColor: UIColor { $0.userInterfaceStyle == .dark
+        ? UIColor(red: 0.08, green: 0.08, blue: 0.09, alpha: 1) : UIColor.systemGray6 })
 }

@@ -60,23 +60,37 @@ struct Persona: View {
     @Environment(Navegador.self) private var nav
     let p: Nodo
     let enCasa: Bool
+    /// 1.35.0 (cabecera A del iPad, pedido del dueño 4-dic): cápsula en una línea, cara chica + nombre; «hace N h» solo al tocar
+    var compacta = false
     /// 2026-11-18 (pedido del dueño): la cara abre su presencia (estado, desde cuándo, llegadas y salidas), no el sensor crudo
     @State private var abierta = false
+
+    @ViewBuilder private var cara: some View {
+        if let foto = casa.e(p.s("entidad"))?.texto("entity_picture") {
+            ImagenHA(ruta: foto)
+        } else {
+            Text(p.s("inicial") ?? "?").font(.title3.bold()).foregroundStyle(.white)
+                .frame(maxWidth: .infinity, maxHeight: .infinity).background(Color.hogar("indigo"))
+        }
+    }
 
     var body: some View {
         let per = casa.e(p.s("entidad"))
         let pres = p.s("clave").flatMap { casa.e("sensor.presencia_\($0)") }
         Button { if p.s("clave") != nil { abierta = true } else { nav.entidad = p.s("entidad") } } label: {
+            if compacta {
+                HStack(spacing: 7) {
+                    cara.frame(width: 34, height: 34).clipShape(Circle())
+                        .overlay(Circle().stroke(enCasa ? Color.hogar("green") : Color.gray.opacity(0.5), lineWidth: 2))
+                        .saturation(enCasa ? 1 : 0.2).opacity(enCasa ? 1 : 0.75)
+                    Text(p.s("nombre") ?? "").font(.subheadline.weight(.semibold)).foregroundStyle(enCasa ? Color.primary : Color.secondary)
+                }
+                .padding(.leading, 3).padding(.trailing, 12).padding(.vertical, 3)
+                .background(Color(uiColor: .secondarySystemGroupedBackground), in: Capsule())
+            } else {
             VStack(spacing: 5) {
                 ZStack(alignment: .bottomTrailing) {
-                    Group {
-                        if let foto = per?.texto("entity_picture") {
-                            ImagenHA(ruta: foto)
-                        } else {
-                            Text(p.s("inicial") ?? "?").font(.title3.bold()).foregroundStyle(.white)
-                                .frame(maxWidth: .infinity, maxHeight: .infinity).background(Color.hogar("indigo"))
-                        }
-                    }
+                    cara
                     .frame(width: 54, height: 54).clipShape(Circle())
                     .overlay(Circle().stroke(enCasa ? Color.hogar("green") : Color.gray.opacity(0.5), lineWidth: 2.5))
                     .saturation(enCasa ? 1 : 0.2).opacity(enCasa ? 1 : 0.75)
@@ -86,6 +100,7 @@ struct Persona: View {
                 }
                 Text(p.s("nombre") ?? "").font(.caption.weight(.semibold))
                 Text(Fmt.hace((pres?.desde ?? per?.cambio) ?? .now)).font(.caption2).foregroundStyle(.secondary)
+            }
             }
         }
         .buttonStyle(.tocable)

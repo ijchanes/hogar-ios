@@ -151,41 +151,58 @@ struct AutoResumen: View {
 
     private func tarjeta(_ l: LecturaAuto) -> some View {
         Button { if let id = a.id { casa.autoSel = id }; nav?.ruta.append(.nativa("auto")) } label: {
+            // 1.35.0 (opción C elegida por el dueño el 4-dic: «sin foto, queda más limpio», modo claro y oscuro): la carga como anillo
+            // (lenguaje del panel de Clima), los km grandes y el estado debajo; la foto queda para el detalle del auto
             VStack(alignment: .leading, spacing: 10) {
-                HStack(spacing: 6) {
-                    NombreAuto(a: a, fuente: .title3).foregroundStyle(.primary)
-                    Image(systemName: "chevron.right").font(.caption.weight(.semibold)).foregroundStyle(.tertiary)
-                    Spacer()
-                    HStack(spacing: 5) {
-                        Circle().fill(l.estado.color).frame(width: 7, height: 7)
-                        Text(l.estado.texto).font(.caption).foregroundStyle(.secondary).lineLimit(1)
-                    }
-                }
-                .padding(.horizontal, 4)
-                HStack(spacing: 12) {
-                    FotoAuto(ruta: a.foto).frame(width: 150, height: 62)
-                    VStack(alignment: .leading, spacing: 4) {
-                        HStack(alignment: .firstTextBaseline, spacing: 12) {
-                            grande(l.carga, "%")
-                            grande(l.km, "km")
+                HStack(spacing: 14) {
+                    AnilloCarga(carga: l.carga, color: l.colorCarga, cargando: l.cargando).frame(width: 70, height: 70)
+                    VStack(alignment: .leading, spacing: 3) {
+                        HStack(spacing: 5) {
+                            NombreAuto(a: a, fuente: .headline).foregroundStyle(.primary)
+                            Image(systemName: "chevron.right").font(.caption.weight(.semibold)).foregroundStyle(.tertiary)
                         }
-                        BarraCarga(fraccion: (l.carga ?? 0) / 100, color: l.colorCarga, animada: l.cargando).frame(height: 5)
+                        HStack(alignment: .firstTextBaseline, spacing: 3) {
+                            Text(l.km.map { Fmt.num($0) } ?? "–").font(.system(size: 28, weight: .semibold)).monospacedDigit()
+                                .foregroundStyle(.primary).contentTransition(.numericText())
+                            Text("km").font(.footnote).foregroundStyle(.secondary)
+                        }
+                        HStack(spacing: 5) {
+                            Circle().fill(l.estado.color).frame(width: 7, height: 7)
+                            Text(l.estado.texto).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                        }
                     }
-                    .foregroundStyle(.white)
+                    Spacer(minLength: 0)
                 }
-                .padding(10)
-                .background(fondoAuto, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
                 if l.cargando { FranjaCarga(l: l, compacta: true) }
             }
         }
         .buttonStyle(.tocable)
     }
 
-    private func grande(_ v: Double?, _ u: String) -> some View {
-        HStack(alignment: .firstTextBaseline, spacing: 2) {
-            Text(v.map { Fmt.num($0) } ?? "–").font(.system(size: 30, weight: .light))
-            Text(u).font(.footnote).foregroundStyle(.white.opacity(0.7))
+}
+
+/// Carga del auto como anillo con el % adentro (1.35.0, tarjeta del Inicio y de la pared); gira un brillo mientras carga.
+struct AnilloCarga: View {
+    let carga: Double?
+    let color: Color
+    let cargando: Bool
+    var body: some View {
+        let f = CGFloat(min(1, max(0, (carga ?? 0) / 100)))
+        ZStack {
+            Circle().stroke(Color.primary.opacity(0.1), lineWidth: 6)
+            Circle().trim(from: 0, to: f).stroke(color, style: StrokeStyle(lineWidth: 6, lineCap: .round)).rotationEffect(.degrees(-90))
+            HStack(alignment: .firstTextBaseline, spacing: 1) {
+                Text(carga.map { Fmt.num($0) } ?? "–").font(.system(size: 20, weight: .bold)).monospacedDigit().contentTransition(.numericText())
+                Text("%").font(.caption2.weight(.semibold)).foregroundStyle(.secondary)
+            }
+            if cargando {
+                Image(systemName: "bolt.fill").font(.system(size: 10, weight: .bold)).foregroundStyle(color)
+                    .offset(y: 22)
+            }
         }
+        .padding(3)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("Batería \(carga.map { Fmt.num($0) } ?? "sin dato") por ciento\(cargando ? ", cargando" : "")")
     }
 }
 
