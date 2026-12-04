@@ -28,6 +28,11 @@ de verdad, no un envoltorio web). Distribución: Apple Developer Program → ins
   y sus controles por dominio; las fichas con `hogar_detalle` abren sus pestañas del web
 - Inicio nativo: saludo, fecha, familia (foto, en casa o fuera y desde cuándo), clima con pronóstico de 5 días
 
+## v1.32.0 (2026-12-04) — Living y Comedor separados, íconos de HA y grilla al ubicar
+- **Living y Comedor son piezas separadas** en los dos sitios (área «comedor» nueva en HA; en el plano, recintos propios). Terralta: la **corredera** entre las dos salas (`plano.puertas` con su sensor) dibuja el muro entero cerrada y hasta la mitad abierta, no cuenta como pendiente en Ronda y su botón va en ese tramo de muro. Marbella: sin muro entre las dos (tramo siempre abierto).
+- Plano y pieza usan el **ícono de cada equipo en HA** (el elegido con «Cambiar ícono» o el de su clase), no ampolletas genéricas.
+- Ubicar: **ajustar a grilla** (cápsula «Grilla» / «Libre», recordada), puntos de la grilla en el plano mientras se ubica.
+
 ## v1.31.0 (2026-12-04) — La casa en el plano en el inicio
 - Bloque **«Casa (plano)»** en el Inicio del iPhone (bajo «Ahora», ordenable en Personalizar) y en la pared (columna principal, bajo «Ahora»): el plano con los pendientes de Ronda y su cuenta; el encabezado abre Ronda, una pieza abre su vista con los equipos (en la pared, en el panel lateral).
 - El plano y la pieza siguen el modo claro/oscuro y se funden con su tarjeta (antes, fondo negro fijo).

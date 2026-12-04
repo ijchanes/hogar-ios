@@ -26,16 +26,16 @@ extension Casa {
             guard let r = rs.first(where: { $0.lab != nil }) ?? rs.first else { continue }
             let k = r.k
             for v in p.vanos { out.append(.init(id: v.e, clase: .apertura, nombre: nombreVano(v, en: p),
-                                               icono: v.tipo == "ventana" ? "mdi:window-closed-variant" : "mdi:door", recinto: k)) }
-            for l in p.luces { out.append(.init(id: l.e, clase: .luz, nombre: l.n, icono: "mdi:lightbulb-outline", recinto: k)) }
-            if let a = p.ac { out.append(.init(id: a, clase: .ac, nombre: "A/C", icono: "mdi:air-conditioner", recinto: k)) }
-            for t in p.termostatos { out.append(.init(id: t.e, clase: .termostato, nombre: t.n, icono: "mdi:thermostat", recinto: k)) }
-            if let t = p.tv { out.append(.init(id: t.e, clase: .tv, nombre: t.n, icono: "mdi:television", recinto: k)) }
-            if let m = p.parlante { out.append(.init(id: m.e, clase: .parlante, nombre: m.n, icono: "mdi:speaker", recinto: k)) }
-            if let x = p.purificador { out.append(.init(id: x, clase: .purificador, nombre: "Purificador", icono: "mdi:air-purifier", recinto: k)) }
-            if let x = p.extractor { out.append(.init(id: x, clase: .extractor, nombre: "Extractor", icono: "mdi:fan", recinto: k)) }
-            for i in p.interruptores { out.append(.init(id: i.e, clase: .interruptor, nombre: i.n, icono: i.i, recinto: k)) }
-            for i in p.equipos { out.append(.init(id: i.e, clase: .equipo, nombre: i.n, icono: i.i, recinto: k)) }
+                                               icono: icono(v.e), recinto: k)) }
+            for l in p.luces { out.append(.init(id: l.e, clase: .luz, nombre: l.n, icono: icono(l.e), recinto: k)) }
+            if let a = p.ac { out.append(.init(id: a, clase: .ac, nombre: "A/C", icono: icono(a), recinto: k)) }
+            for t in p.termostatos { out.append(.init(id: t.e, clase: .termostato, nombre: t.n, icono: icono(t.e), recinto: k)) }
+            if let t = p.tv { out.append(.init(id: t.e, clase: .tv, nombre: t.n, icono: icono(t.e), recinto: k)) }
+            if let m = p.parlante { out.append(.init(id: m.e, clase: .parlante, nombre: m.n, icono: icono(m.e), recinto: k)) }
+            if let x = p.purificador { out.append(.init(id: x, clase: .purificador, nombre: "Purificador", icono: icono(x), recinto: k)) }
+            if let x = p.extractor { out.append(.init(id: x, clase: .extractor, nombre: "Extractor", icono: icono(x), recinto: k)) }
+            for i in p.interruptores { out.append(.init(id: i.e, clase: .interruptor, nombre: i.n, icono: registro[i.e]?.icono ?? i.i, recinto: k)) }
+            for i in p.equipos { out.append(.init(id: i.e, clase: .equipo, nombre: i.n, icono: registro[i.e]?.icono ?? i.i, recinto: k)) }
         }
         // sin duplicados (una entidad en dos listas)
         var vistos = Set<String>()
@@ -121,6 +121,10 @@ enum RepartoPlano {
             }
             var bi = 0
             for q in xs where q.clase == .apertura {
+                // una puerta del plano (la corredera Living–Comedor) va en su tramo de muro
+                if let pu = plano.puertas?.first(where: { $0.e == q.id }) {
+                    pos[q.id] = CGPoint(x: (pu.a[0] + pu.b[0]) / 2, y: (pu.a[1] + pu.b[1]) / 2); continue
+                }
                 if bi < bordes.count { pos[q.id] = bordes[bi].0; bi += 1 } else { pos[q.id] = tomar(&orilla) ?? c }
             }
             for q in xs where q.clase == .luz { pos[q.id] = tomar(&centro) ?? tomar(&orilla) ?? c }
@@ -142,6 +146,8 @@ struct PiezaPlanoView: View {
     @State private var editando = ProcessInfo.processInfo.environment["HOGAR_DET"]?.hasSuffix(":ubicar") == true   // DEBUG: capturas
     @State private var mov: [String: CGPoint] = [:]
     @State private var guardando = false
+    /// 1.32.0 (dueño: «al ubicar, opción de ajustar a grilla para que queden ordenados»): encendido por omisión
+    @AppStorage("plano.grilla") private var grilla = true
 
     var body: some View {
         if let pl = casa.manifiesto?.plano {
@@ -152,10 +158,11 @@ struct PiezaPlanoView: View {
             let xs = rs.flatMap(\.puntos).map(\.x), ys = rs.flatMap(\.puntos).map(\.y)
             let ancho = max((xs.max() ?? 1) - (xs.min() ?? 0) + 28, ((ys.max() ?? 1) - (ys.min() ?? 0) + 28) * 0.7)
             let pos = RepartoPlano.posiciones(eqs, plano: pl, sep: ancho * 40 / 350, propias: casa.ubicPlano).merging(mov) { $1 }
+            let paso = ancho * 40 / 350 / 2   // la grilla: media separación entre equipos
             ScrollView {
                 VStack(alignment: .leading, spacing: 14) {
                     cabecera(eqs)
-                    lamina(rs, eqs, pos)
+                    lamina(rs, eqs, pos, paso: paso)
                     lista(eqs)
                     Button { tarjeta = true } label: {
                         FilaDato(icono: pieza.icono, color: .secondary, titulo: "Tarjeta completa de \(pieza.nombreCorto)", valor: "", flecha: true)
@@ -167,7 +174,7 @@ struct PiezaPlanoView: View {
             .background(Color(uiColor: .systemGroupedBackground))
             .navigationTitle(pieza.titulo)
             .navigationDestination(isPresented: $tarjeta) { PiezaView(pieza: pieza) }
-            .task { await casa.cargarUbicPlano() }
+            .task { await casa.cargarUbicPlano(); await casa.cargarRegistro() }
             .toolbar {
                 if casa.esAdmin {
                     ToolbarItem(placement: .topBarTrailing) {
@@ -198,7 +205,12 @@ struct PiezaPlanoView: View {
         let ab = eqs.filter { $0.clase == .apertura && casa.activo($0) }.count
         if editando {
             return AnyView(HStack(spacing: 6) {
-                ChipDato(icono: "hand.draw", texto: "Arrastra cada equipo a su lugar", color: .hogar("blue"))
+                ChipDato(icono: "hand.draw", texto: "Arrastra cada equipo", color: .hogar("blue"))
+                Button { grilla.toggle() } label: {
+                    ChipDato(icono: grilla ? "square.grid.3x3.fill" : "square.grid.3x3", texto: grilla ? "Grilla" : "Libre", color: grilla ? .hogar("blue") : .secondary)
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(grilla ? "Ajustar a grilla: activado" : "Ajustar a grilla: desactivado")
                 if !mov.isEmpty { ChipDato(icono: "pencil", texto: "\(mov.count) \(mov.count == 1 ? "movido" : "movidos")") }
                 Spacer(minLength: 0)
             })
@@ -224,7 +236,7 @@ struct PiezaPlanoView: View {
         }
     }
 
-    private func lamina(_ rs: [Manifiesto.Plano.Recinto], _ eqs: [EquipoPlano], _ pos: [String: CGPoint]) -> some View {
+    private func lamina(_ rs: [Manifiesto.Plano.Recinto], _ eqs: [EquipoPlano], _ pos: [String: CGPoint], paso: CGFloat) -> some View {
         let todos = rs.flatMap(\.puntos)
         let x0 = (todos.map(\.x).min() ?? 0) - 14, x1 = (todos.map(\.x).max() ?? 1) + 14
         let y0 = (todos.map(\.y).min() ?? 0) - 14, y1 = (todos.map(\.y).max() ?? 1) + 14
@@ -249,6 +261,17 @@ struct PiezaPlanoView: View {
                                 .foregroundStyle(Color.primary.opacity(0.35)), at: f(r.centro))
                         }
                     }
+                    // puntos de la grilla de Ubicar
+                    if editando && grilla {
+                        var pt = Path()
+                        var gx = (x0 / paso).rounded(.up) * paso
+                        while gx <= x1 {
+                            var gy = (y0 / paso).rounded(.up) * paso
+                            while gy <= y1 { let c = f(CGPoint(x: gx, y: gy)); pt.addEllipse(in: CGRect(x: c.x - 1, y: c.y - 1, width: 2, height: 2)); gy += paso }
+                            gx += paso
+                        }
+                        ctx.fill(pt, with: .color(Color.hogar("blue").opacity(0.35)))
+                    }
                     // brillo de las luces encendidas
                     for q in eqs where q.clase == .luz && casa.activo(q) {
                         guard let p = pos[q.id] else { continue }
@@ -270,8 +293,9 @@ struct PiezaPlanoView: View {
                             .offset(y: 7)
                             .position(f(p))
                                 .gesture(DragGesture(minimumDistance: 0, coordinateSpace: .named("lamina")).onChanged { v in
-                                    let x = min(max((v.location.x - ox) / k + x0, x0 + 8), x1 - 8)
-                                    let y = min(max((v.location.y - oy) / k + y0, y0 + 8), y1 - 8)
+                                    var x = min(max((v.location.x - ox) / k + x0, x0 + 8), x1 - 8)
+                                    var y = min(max((v.location.y - oy) / k + y0, y0 + 8), y1 - 8)
+                                    if grilla { x = (x / paso).rounded() * paso; y = (y / paso).rounded() * paso }
                                     mov[q.id] = CGPoint(x: x, y: y)
                                 })
                         } else {

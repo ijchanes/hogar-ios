@@ -11,6 +11,10 @@ extension Manifiesto {
         let recintos: [Recinto]
         /// F2: ubicación propia de cada equipo (entidad → [x, y] en la lámina); sin esto, reparto automático
         let ubic: [String: [Double]]?
+        /// 1.32.0: tramos de muro que se abren: con `e`, abierto si el sensor está «on» (corredera Living–Comedor de
+        /// Terralta: cerrada = muro entero; abierta = muro hasta la mitad); sin `e`, siempre abiertos (Marbella sin muro)
+        let puertas: [Puerta]?
+        struct Puerta: Decodable, Hashable { let a, b: [Double]; let e: String?; let n: String? }
         struct Recinto: Decodable, Hashable, Identifiable {
             let k: String
             let p, lab, sub: String?
@@ -41,9 +45,12 @@ struct ItemRonda: Identifiable, Hashable {
     let piezaNombre: String
     let nombre: String
     let estado: String
+    /// 1.31.1 (dueño: «las ampolletas son horribles, que siga el ícono que tiene definido»): el ícono de HA de la entidad
+    var iconoHA: String? = nil
     var apagable: Bool { tipo != .apertura }
     var alerta: Bool { tipo == .apertura }
     var icono: String {
+        if let i = iconoHA { return i }
         switch tipo {
         case .apertura: return nombre.localizedCaseInsensitiveContains("puerta") || nombre.localizedCaseInsensitiveContains("acceso") ? "mdi:door-open" : "mdi:window-open-variant"
         case .ac: return "mdi:air-conditioner"
@@ -62,7 +69,9 @@ struct ItemRonda: Identifiable, Hashable {
 extension Casa {
     /// Lo que quedó encendido o abierto, pieza por pieza (en el orden de las piezas del dueño)
     func ronda() -> [ItemRonda] {
-        let abiertas = abiertas()
+        // puertas interiores del plano (la corredera Living–Comedor) no son un pendiente de la ronda
+        let interiores = Set((manifiesto?.plano?.puertas ?? []).compactMap(\.e))
+        let abiertas = abiertas().filter { !interiores.contains($0.1.e) }
         var out: [ItemRonda] = []
         let orden = piezasOrdenadas
         let todas = orden + (manifiesto?.piezas ?? []).filter { p in !orden.contains { $0.id == p.id } }
@@ -72,26 +81,26 @@ extension Casa {
             for (_, v) in abiertas where v.e != "" && p.vanos.contains(where: { $0.e == v.e }) {
                 // nombre limpio: «Ventana» / «Puerta» (los vanos se llaman como la pieza: «Dormitorio», «Antonia»); con varios
                 // vanos en la pieza, «Ventana · Comedor»; los que ya dicen qué son («Corredera Comedor», «Acceso principal») quedan
-                out.append(.init(id: v.e, tipo: .apertura, pieza: p.id, piezaNombre: pn, nombre: nombreVano(v, en: p), estado: "abierta"))
+                out.append(.init(id: v.e, tipo: .apertura, pieza: p.id, piezaNombre: pn, nombre: nombreVano(v, en: p), estado: "abierta", iconoHA: icono(v.e)))
             }
             if let a = p.ac, let s = e(a)?.estado, !["off", "unavailable", "unknown", ""].contains(s) {
                 let modo = ["cool": "frío", "heat": "calor", "dry": "seco", "fan_only": "ventilador", "auto": "auto", "heat_cool": "auto"][s] ?? s
-                out.append(.init(id: a, tipo: .ac, pieza: p.id, piezaNombre: pn, nombre: "A/C", estado: modo))
+                out.append(.init(id: a, tipo: .ac, pieza: p.id, piezaNombre: pn, nombre: "A/C", estado: modo, iconoHA: icono(a)))
             }
             if let t = p.tv, let s = e(t.e)?.estado, ["on", "playing", "paused", "idle"].contains(s) {
-                out.append(.init(id: t.e, tipo: .tv, pieza: p.id, piezaNombre: pn, nombre: t.n, estado: on(p.tv_arte) ? "modo arte" : "encendida"))
+                out.append(.init(id: t.e, tipo: .tv, pieza: p.id, piezaNombre: pn, nombre: t.n, estado: on(p.tv_arte) ? "modo arte" : "encendida", iconoHA: icono(t.e)))
             }
             if let m = p.parlante, e(m.e)?.estado == "playing" {
-                out.append(.init(id: m.e, tipo: .musica, pieza: p.id, piezaNombre: pn, nombre: m.n, estado: "sonando"))
+                out.append(.init(id: m.e, tipo: .musica, pieza: p.id, piezaNombre: pn, nombre: m.n, estado: "sonando", iconoHA: icono(m.e)))
             }
             for l in p.luces where on(l.e) {
-                out.append(.init(id: l.e, tipo: .luz, pieza: p.id, piezaNombre: pn, nombre: l.n, estado: "encendida"))
+                out.append(.init(id: l.e, tipo: .luz, pieza: p.id, piezaNombre: pn, nombre: l.n, estado: "encendida", iconoHA: icono(l.e)))
             }
             for i in p.interruptores where on(i.e) && i.siempre != true {
-                out.append(.init(id: i.e, tipo: .interruptor, pieza: p.id, piezaNombre: pn, nombre: i.n, estado: "encendido"))
+                out.append(.init(id: i.e, tipo: .interruptor, pieza: p.id, piezaNombre: pn, nombre: i.n, estado: "encendido", iconoHA: icono(i.e)))
             }
             if on(p.extractor), let x = p.extractor {
-                out.append(.init(id: x, tipo: .extractor, pieza: p.id, piezaNombre: pn, nombre: "Extractor", estado: "encendido"))
+                out.append(.init(id: x, tipo: .extractor, pieza: p.id, piezaNombre: pn, nombre: "Extractor", estado: "encendido", iconoHA: icono(x)))
             }
         }
         return out
@@ -118,6 +127,8 @@ extension Casa {
 /// Siempre sobre fondo oscuro (como los nodos del flujo). Tocar una pieza llama `tocar(id)`.
 struct PlanoIso: View {
     let plano: Manifiesto.Plano
+    /// estado de las puertas del plano (las sin sensor, siempre abiertas)
+    var abierta: (String) -> Bool = { _ in false }
     /// color y opacidad del piso de una pieza (nil = neutro)
     var tinte: (String) -> (Color, Double)? = { _ in nil }
     /// insignia de una pieza: cuenta y color (nil = solo el nombre)
@@ -134,6 +145,15 @@ struct PlanoIso: View {
     private static func iso(_ p: CGPoint, _ z: CGFloat = 0) -> CGPoint {
         CGPoint(x: (p.x - p.y) * 0.866, y: (p.x + p.y) * 0.5 - z)
     }
+    private var abiertas: [(CGPoint, CGPoint)] {
+        (plano.puertas ?? []).filter { p in p.e.map(abierta) ?? true }
+            .map { (CGPoint(x: $0.a[0], y: $0.a[1]), CGPoint(x: $0.b[0], y: $0.b[1])) }
+    }
+    static func mismoTramo(_ t: (CGPoint, CGPoint), _ a: CGPoint, _ b: CGPoint) -> Bool {
+        let c: (CGPoint, CGPoint) -> Bool = { hypot($0.x - $1.x, $0.y - $1.y) < 1.5 }
+        return (c(t.0, a) && c(t.1, b)) || (c(t.0, b) && c(t.1, a))
+    }
+
     private func alto(_ r: Manifiesto.Plano.Recinto) -> CGFloat { r.terraza == true ? 5 : r.hueco == true ? 22 : 15 }
 
     var body: some View {
@@ -178,10 +198,12 @@ struct PlanoIso: View {
                     // muros con caras, de atrás hacia adelante
                     struct Cara { let a, b: CGPoint; let h: CGFloat; let t: Bool; let d: CGFloat }
                     var caras: [Cara] = []
+                    let abiertos = abiertas
                     for r in plano.recintos {
                         let ps = r.puntos, h = alto(r) * min(1.4, max(0.7, k * 1.6))
                         for i in ps.indices {
                             let a = ps[i], b = ps[(i + 1) % ps.count]
+                            if abiertos.contains(where: { Self.mismoTramo($0, a, b) }) { continue }
                             caras.append(Cara(a: a, b: b, h: h, t: r.terraza == true, d: (a.x + a.y + b.x + b.y) / 2))
                         }
                     }
@@ -252,7 +274,7 @@ struct RondaView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
                 if let pl = casa.manifiesto?.plano {
-                    Tarjeta(padding: 10) { PlanoIso(plano: pl,
+                    Tarjeta(padding: 10) { PlanoIso(plano: pl, abierta: { casa.e($0)?.estado == "on" },
                              tinte: { id in
                                  let xs = todos.filter { $0.pieza == id }
                                  guard !xs.isEmpty else { return nil }
@@ -320,6 +342,7 @@ struct RondaView: View {
             Text("Luces, TV, música e interruptores. El A/C y las ventanas no se tocan.")
         }
         .navigationTitle("Ronda")
+        .task { await casa.cargarRegistro() }
         .navigationDestination(item: $abrir) { id in
             if let p = casa.manifiesto?.piezas.first(where: { $0.id == id }) { PiezaPlanoView(pieza: p) }
         }
@@ -416,7 +439,7 @@ struct PlanoCasa: View {
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.tocable)
-                PlanoIso(plano: pl,
+                PlanoIso(plano: pl, abierta: { casa.e($0)?.estado == "on" },
                          tinte: { id in
                              let xs = todos.filter { $0.pieza == id }
                              guard !xs.isEmpty else { return nil }
