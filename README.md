@@ -28,6 +28,10 @@ de verdad, no un envoltorio web). Distribución: Apple Developer Program → ins
   y sus controles por dominio; las fichas con `hogar_detalle` abren sus pestañas del web
 - Inicio nativo: saludo, fecha, familia (foto, en casa o fuera y desde cuándo), clima con pronóstico de 5 días
 
+## v1.31.0 (2026-12-04) — La casa en el plano en el inicio
+- Bloque **«Casa (plano)»** en el Inicio del iPhone (bajo «Ahora», ordenable en Personalizar) y en la pared (columna principal, bajo «Ahora»): el plano con los pendientes de Ronda y su cuenta; el encabezado abre Ronda, una pieza abre su vista con los equipos (en la pared, en el panel lateral).
+- El plano y la pieza siguen el modo claro/oscuro y se funden con su tarjeta (antes, fondo negro fijo).
+
 ## v1.30.0 (2026-12-04) — Ubicar los equipos en el plano
 - En la pieza del plano, **Ubicar** (solo administrador): cada equipo con su nombre, se arrastra a su lugar y «Listo» lo guarda en HA (`frontend/system_data` «hogar_plano» → `ubic`), común a todos los teléfonos y al iPad; «…» → volver al reparto automático o descartar. Lo no ubicado sigue con el reparto automático. QA: `PlanoQA/testUbicarArrastra` (arrastra, guarda y se verifica en HA).
 

@@ -124,6 +124,12 @@ struct PlanoIso: View {
     var insignia: (String) -> (Int, Color)? = { _ in nil }
     var seleccion: String? = nil
     var tocar: ((String) -> Void)? = nil
+    /// alto máximo (la pared: el plano no crece más que su tarjeta)
+    var maxAlto: CGFloat = .infinity
+    /// 1.31.0 (dueño: «ojo con el fondo negro en la versión clara, la idea es que se mezcle»): colores según el modo, sin fondo propio
+    @Environment(\.colorScheme) private var esquema
+    private var oscuro: Bool { esquema == .dark }
+    private var tinta: Color { oscuro ? Color(red: 0.84, green: 0.86, blue: 0.92) : Color(red: 0.16, green: 0.18, blue: 0.24) }
 
     private static func iso(_ p: CGPoint, _ z: CGFloat = 0) -> CGPoint {
         CGPoint(x: (p.x - p.y) * 0.866, y: (p.x + p.y) * 0.5 - z)
@@ -153,20 +159,20 @@ struct PlanoIso: View {
                     // pisos
                     for r in plano.recintos {
                         let piso = pisoDe(r, 0)
-                        if r.hueco == true { ctx.fill(piso, with: .color(Color(red: 0.02, green: 0.03, blue: 0.04).opacity(0.9))); continue }
+                        if r.hueco == true { ctx.fill(piso, with: .color(oscuro ? Color(red: 0.02, green: 0.03, blue: 0.04).opacity(0.9) : tinta.opacity(0.35))); continue }
                         let t = r.p.flatMap(tinte)
-                        ctx.fill(piso, with: .color((t?.0 ?? Color(red: 0.23, green: 0.25, blue: 0.32)).opacity(t?.1 ?? 0.12)))
+                        ctx.fill(piso, with: .color(t.map { $0.0.opacity($0.1 * (oscuro ? 1 : 1.15)) } ?? tinta.opacity(oscuro ? 0.06 : 0.05)))
                         if let t, r.lab != nil {
                             let c = f(r.centro, 0)
                             ctx.drawLayer { l in
                                 l.addFilter(.blur(radius: 14))
-                                l.fill(Path(ellipseIn: CGRect(x: c.x - 40, y: c.y - 18, width: 80, height: 36)), with: .color(t.0.opacity(0.35)))
+                                l.fill(Path(ellipseIn: CGRect(x: c.x - 40, y: c.y - 18, width: 80, height: 36)), with: .color(t.0.opacity(oscuro ? 0.35 : 0.25)))
                             }
                         }
                         if r.p != nil, r.p == seleccion {
-                            ctx.stroke(piso, with: .color(.white.opacity(0.9)), lineWidth: 2)
+                            ctx.stroke(piso, with: .color(tinta.opacity(0.9)), lineWidth: 2)
                         } else {
-                            ctx.stroke(piso, with: .color(Color(red: 0.5, green: 0.53, blue: 0.63).opacity(0.45)), lineWidth: 0.8)
+                            ctx.stroke(piso, with: .color(tinta.opacity(oscuro ? 0.35 : 0.22)), lineWidth: 0.8)
                         }
                     }
                     // muros con caras, de atrás hacia adelante
@@ -183,9 +189,9 @@ struct PlanoIso: View {
                         let a = f(c.a, 0), b = f(c.b, 0)
                         let a2 = CGPoint(x: a.x, y: a.y - c.h), b2 = CGPoint(x: b.x, y: b.y - c.h)
                         var cara = Path(); cara.addLines([a, b, b2, a2]); cara.closeSubpath()
-                        ctx.fill(cara, with: .color(Color(red: 0.67, green: 0.71, blue: 0.8).opacity(c.t ? 0.05 : 0.09)))
+                        ctx.fill(cara, with: .color(tinta.opacity(oscuro ? (c.t ? 0.05 : 0.09) : (c.t ? 0.03 : 0.07))))
                         var borde = Path(); borde.move(to: a2); borde.addLine(to: b2)
-                        ctx.stroke(borde, with: .color(Color(red: 0.84, green: 0.86, blue: 0.92).opacity(c.t ? 0.35 : 0.6)), lineWidth: c.t ? 0.8 : 1.1)
+                        ctx.stroke(borde, with: .color(tinta.opacity(oscuro ? (c.t ? 0.35 : 0.6) : (c.t ? 0.25 : 0.5))), lineWidth: c.t ? 0.8 : 1.1)
                     }
                     // nombres de las piezas sin insignia
                     for r in plano.recintos {
@@ -193,7 +199,7 @@ struct PlanoIso: View {
                         if r.lab != nil, let p = r.p, insignia(p) != nil { continue }
                         let c = f(r.centro, 0)
                         let txt = ctx.resolve(Text(t.uppercased()).font(.system(size: r.lab != nil ? 9 : 7.5, weight: .medium, design: .monospaced))
-                            .foregroundStyle(Color(red: 0.6, green: 0.63, blue: 0.7).opacity(r.lab != nil ? 1 : 0.7)))
+                            .foregroundStyle(tinta.opacity(r.lab != nil ? 0.6 : 0.4)))
                         // solo si cabe en su pieza (los clósets y baños chicos quedan sin nombre en vez de pisar al vecino)
                         if txt.measure(in: CGSize(width: 400, height: 40)).width <= pisoDe(r, 0).boundingRect.width * 0.72 { ctx.draw(txt, at: c) }
                     }
@@ -204,10 +210,11 @@ struct PlanoIso: View {
                         HStack(spacing: 4) {
                             Text("\(n)").font(.system(size: 10, weight: .bold)).monospacedDigit().foregroundStyle(.black)
                                 .frame(minWidth: 15, minHeight: 15).background(c, in: Circle())
-                            Text(r.lab!).font(.system(size: 10.5, weight: .semibold)).foregroundStyle(.white).lineLimit(1).fixedSize()
+                            Text(r.lab!).font(.system(size: 10.5, weight: .semibold)).foregroundStyle(.primary).lineLimit(1).fixedSize()
                         }
                         .padding(.leading, 3).padding(.trailing, 7).padding(.vertical, 3)
-                        .background(Color(red: 0.07, green: 0.08, blue: 0.11).opacity(0.92), in: Capsule())
+                        .background(oscuro ? Color(red: 0.07, green: 0.08, blue: 0.11).opacity(0.92) : Color.white.opacity(0.95), in: Capsule())
+                        .shadow(color: .black.opacity(oscuro ? 0 : 0.12), radius: 3, y: 1)
                         .overlay(Capsule().strokeBorder(c.opacity(0.45), lineWidth: 1))
                         .position(x: q.x, y: q.y - 16)
                         .allowsHitTesting(false)
@@ -222,14 +229,8 @@ struct PlanoIso: View {
             }
         }
         .aspectRatio(bw / (bh * 1.1), contentMode: .fit)
-        .frame(maxWidth: 720)
+        .frame(maxWidth: 720, maxHeight: maxAlto)
         .frame(maxWidth: .infinity)
-        .padding(10)
-        .background(
-            RadialGradient(colors: [Color(red: 0.11, green: 0.13, blue: 0.19), Color(red: 0.05, green: 0.06, blue: 0.08)],
-                           center: .top, startRadius: 10, endRadius: 520),
-            in: RoundedRectangle(cornerRadius: 22, style: .continuous))
-        .environment(\.colorScheme, .dark)
     }
 }
 
@@ -251,7 +252,7 @@ struct RondaView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
                 if let pl = casa.manifiesto?.plano {
-                    PlanoIso(plano: pl,
+                    Tarjeta(padding: 10) { PlanoIso(plano: pl,
                              tinte: { id in
                                  let xs = todos.filter { $0.pieza == id }
                                  guard !xs.isEmpty else { return nil }
@@ -262,7 +263,7 @@ struct RondaView: View {
                                  return xs.isEmpty ? nil : (xs.count, xs.contains(where: \.alerta) ? ItemRonda.coral : .hogar("amber"))
                              },
                              seleccion: pieza,
-                             tocar: { id in abrir = id })
+                             tocar: { id in abrir = id }) }
                 }
                 resumen(todos)
                 if items.isEmpty {
@@ -380,5 +381,56 @@ struct FichaRonda: View {
         Ficha(icono: xs.isEmpty ? "mdi:home-circle-outline" : "mdi:home-search-outline",
               valor: xs.isEmpty ? "Todo apagado" : "\(xs.count) \(xs.count == 1 ? "pendiente" : "pendientes")",
               etiqueta: "Ronda", color: xs.isEmpty ? .hogar("green") : ab > 0 ? ItemRonda.coral : .hogar("amber"))
+    }
+}
+
+// MARK: vista general en el inicio (1.31.0, pedido del dueño: «agrega la vista general en el landing de la app en iPad y iOS»)
+
+/// Tarjeta «Casa» del inicio: el plano con lo que está encendido o abierto (como Ronda) y su cuenta; tocar el encabezado abre
+/// Ronda, tocar una pieza la abre en grande con sus equipos. En la pared, todo se abre en el panel lateral.
+struct PlanoCasa: View {
+    @Environment(Casa.self) private var casa
+    var abrirRonda: () -> Void
+    var abrirPieza: ((String) -> Void)? = nil
+    var maxAlto: CGFloat = .infinity
+    @State private var pieza: String?
+
+    var body: some View {
+        if let pl = casa.manifiesto?.plano {
+            let todos = casa.ronda()
+            let ab = todos.filter(\.alerta).count
+            VStack(alignment: .leading, spacing: 10) {
+                Button(action: abrirRonda) {
+                    HStack(spacing: 8) {
+                        Text("Casa").font(.title3.bold()).foregroundStyle(.primary)
+                        if todos.isEmpty {
+                            ChipDato(icono: "checkmark", texto: "Todo apagado", color: .hogar("green"))
+                        } else {
+                            ChipDato(icono: "power", texto: "\(todos.count) \(todos.count == 1 ? "pendiente" : "pendientes")",
+                                     color: ab > 0 ? ItemRonda.coral : .hogar("amber"))
+                        }
+                        Spacer(minLength: 4)
+                        Image(systemName: "chevron.right").font(.caption.weight(.semibold)).foregroundStyle(.tertiary)
+                    }
+                    .padding(.horizontal, 4)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.tocable)
+                PlanoIso(plano: pl,
+                         tinte: { id in
+                             let xs = todos.filter { $0.pieza == id }
+                             guard !xs.isEmpty else { return nil }
+                             return xs.contains(where: \.alerta) ? (ItemRonda.coral, 0.3) : (.hogar("amber"), 0.26)
+                         },
+                         insignia: { id in
+                             let xs = todos.filter { $0.pieza == id }
+                             return xs.isEmpty ? nil : (xs.count, xs.contains(where: \.alerta) ? ItemRonda.coral : .hogar("amber"))
+                         },
+                         tocar: { id in if let abrirPieza { abrirPieza(id) } else { pieza = id } }, maxAlto: maxAlto)
+            }
+            .navigationDestination(item: $pieza) { id in
+                if let p = casa.manifiesto?.piezas.first(where: { $0.id == id }) { PiezaPlanoView(pieza: p) }
+            }
+        }
     }
 }

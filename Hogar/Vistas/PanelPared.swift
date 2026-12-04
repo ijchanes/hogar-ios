@@ -262,6 +262,12 @@ struct CasaPared: View {
                         }
                         .grupo()
                     }
+                    // 1.31.0: la casa en el plano (pendientes de Ronda); todo se abre en el panel lateral
+                    PlanoCasa(abrirRonda: { abrirHoja(.ronda) }, abrirPieza: { id in
+                        guard let p = casa.manifiesto?.piezas.first(where: { $0.id == id }) else { return }
+                        Presentador.hoja(casa) { NavigationStack { PiezaPlanoView(pieza: p) }.environment(Navegador()) }
+                    }, maxAlto: 400)
+                    .grupo()
                     DatosPared(ir: ir)
                     VStack(alignment: .leading, spacing: 12) {
                         HStack(spacing: 8) {

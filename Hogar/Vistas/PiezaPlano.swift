@@ -239,14 +239,14 @@ struct PiezaPlanoView: View {
                     var gr = Path()
                     stride(from: 0, through: size.width, by: 16).forEach { gr.move(to: CGPoint(x: $0, y: 0)); gr.addLine(to: CGPoint(x: $0, y: size.height)) }
                     stride(from: 0, through: size.height, by: 16).forEach { gr.move(to: CGPoint(x: 0, y: $0)); gr.addLine(to: CGPoint(x: size.width, y: $0)) }
-                    ctx.stroke(gr, with: .color(.white.opacity(0.04)), lineWidth: 0.5)
+                    ctx.stroke(gr, with: .color(Color.primary.opacity(0.04)), lineWidth: 0.5)
                     for r in rs {
                         var p = Path(); p.addLines(r.puntos.map(f)); p.closeSubpath()
                         ctx.fill(p, with: .color(Color.hogar("green").opacity(r.lab != nil ? 0.07 : 0.035)))
-                        ctx.stroke(p, with: .color(.white.opacity(0.75)), lineWidth: r.terraza == true ? 1 : 2.2)
+                        ctx.stroke(p, with: .color(Color.primary.opacity(0.6)), lineWidth: r.terraza == true ? 1 : 2.2)
                         if r.lab == nil, let s = r.sub {
                             ctx.draw(Text(s.uppercased()).font(.system(size: 9, weight: .medium, design: .monospaced))
-                                .foregroundStyle(Color.white.opacity(0.35)), at: f(r.centro))
+                                .foregroundStyle(Color.primary.opacity(0.35)), at: f(r.centro))
                         }
                     }
                     // brillo de las luces encendidas
@@ -287,11 +287,7 @@ struct PiezaPlanoView: View {
         .frame(maxHeight: 520)
         .frame(maxWidth: .infinity)
         .padding(10)
-        .background(
-            RadialGradient(colors: [Color(red: 0.11, green: 0.13, blue: 0.19), Color(red: 0.05, green: 0.06, blue: 0.08)],
-                           center: .top, startRadius: 10, endRadius: 520),
-            in: RoundedRectangle(cornerRadius: 22, style: .continuous))
-        .environment(\.colorScheme, .dark)
+        .background(Color(uiColor: .secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 22, style: .continuous))
     }
 
     private func lista(_ eqs: [EquipoPlano]) -> some View {
@@ -338,10 +334,10 @@ struct BotonEquipo: View {
     var body: some View {
         let c: Color = q.clase == .apertura ? ItemRonda.coral : q.clase == .ac ? .hogar("blue") : .hogar("amber")
         Icono(nombre: q.icono, tam: 15)
-            .foregroundStyle(on ? c : Color.white.opacity(0.75))
+            .foregroundStyle(on ? c : Color.primary.opacity(0.7))
             .frame(width: 32, height: 32)
-            .background(Circle().fill(on ? c.opacity(0.22) : Color(red: 0.08, green: 0.09, blue: 0.12)))
-            .overlay(Circle().strokeBorder(editando ? Color.hogar("blue") : on ? c : Color.white.opacity(0.22),
+            .background(Circle().fill(on ? c.opacity(0.22) : Color(uiColor: .systemBackground)))
+            .overlay(Circle().strokeBorder(editando ? Color.hogar("blue") : on ? c : Color.primary.opacity(0.2),
                                            style: StrokeStyle(lineWidth: editando ? 1.6 : on ? 1.6 : 1, dash: editando ? [3, 3] : [])))
             .scaleEffect(editando ? 1.08 : 1)
             .contentShape(Circle().inset(by: -8))
