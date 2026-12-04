@@ -28,6 +28,9 @@ de verdad, no un envoltorio web). Distribución: Apple Developer Program → ins
   y sus controles por dominio; las fichas con `hogar_detalle` abren sus pestañas del web
 - Inicio nativo: saludo, fecha, familia (foto, en casa o fuera y desde cuándo), clima con pronóstico de 5 días
 
+## v1.29.1 (2026-12-04) — Crash del iPad de la pared
+- Abrir una pieza desde Ronda en la pared botaba la app (EXC_BREAKPOINT: `@Environment(Navegador.self)` sin valor en la vista empujada): el `Navegador` de las hojas de la pared va ahora fuera de su `NavigationStack` (Ronda, Ventanas, Música, Estación, Presencia, Avisos, Auto).
+
 ## v1.29.0 (2026-12-04) — Pieza en el plano
 - Desde Ronda, tocar una pieza del plano (o el nombre de su tarjeta) la abre **en grande desde arriba** (`PiezaPlanoView`), con sus baños y walk-in y cada equipo como botón en su lugar: ventanas y puertas en los muros exteriores, luces hacia el centro, el resto junto a los muros (`RepartoPlano`; F2: ubicación propia en `plano.ubic`). Tocar = prender/apagar (luces, interruptores, extractor, música, purificador) o su tarjeta; mantener = su tarjeta. Abajo, la lista con los nombres limpios y «Tarjeta completa» de la pieza.
 - Marbella con su planta (Edificio Icono A-106) y el clóset Datacenter en los dos sitios; los nombres del plano solo si caben; ventanas con nombre limpio («Ventana», «Ventana · Baño principal»).

@@ -704,7 +704,7 @@ struct ContenidoPieza: View {
                                 : (l.enLinea && fuera) ? ("En ruta" + ((l.velocidad ?? 0) > 3 ? " · \(Fmt.num(l.velocidad)) km/h" : ""), true)
                                 : l.enLinea ? ("Encendido", true)
                                 : enZona ? ("Estacionado", false) : ("Fuera de casa", false)
-                            Button { casa.autoSel = a.id ?? ""; Presentador.hoja(casa) { NavigationStack { AutoView().environment(Navegador()) } } } label: {
+                            Button { casa.autoSel = a.id ?? ""; Presentador.hoja(casa) { NavigationStack { AutoView() }.environment(Navegador()) } } label: {
                                 Ficha(icono: a.tipo == "gasolina" ? "mdi:car-side" : "mdi:car-electric", valor: txt, etiqueta: a.corto ?? a.nombre,
                                       color: l.cargando ? .hogar("green") : .hogar("blue"), activa: activo, equipo: true,
                                       reposo: !activo && enZona)

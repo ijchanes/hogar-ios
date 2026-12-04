@@ -304,6 +304,9 @@ struct CasaPared: View {
         }
         .padding(.horizontal, 24)
         .padding(.top, 4)
+        .task {   // DEBUG (capturas): HOGAR_HOJA=ronda abre Ronda en la pared
+            if ProcessInfo.processInfo.environment["HOGAR_HOJA"] == "ronda" { try? await Task.sleep(for: .seconds(2)); abrirHoja(.ronda) }
+        }
         .onChange(of: hoja) { _, h in
             guard let h else { return }
             abrirHoja(h)
@@ -326,21 +329,22 @@ struct CasaPared: View {
         case .clima: ir("clima")
         case .seguridad: ir("seguridad")
         case .ronda:
-            Presentador.hoja(casa) { NavigationStack { RondaView().environment(Navegador()) } }
+            // 1.29.1 (crash del iPad 1.29.0): el Navegador va FUERA de la pila; dentro, la pieza empujada (PiezaPlanoView) no lo veía
+            Presentador.hoja(casa) { NavigationStack { RondaView() }.environment(Navegador()) }
         case .ventanas:
-            Presentador.hoja(casa) { NavigationStack { VentanasAbiertas().environment(Navegador()) } }
+            Presentador.hoja(casa) { NavigationStack { VentanasAbiertas() }.environment(Navegador()) }
         case .alarma:
             Presentador.hoja(casa) { NavigationStack { ScrollView { PanelAlarma().padding() }.background(Color(uiColor: .systemGroupedBackground)).navigationTitle("Alarma") } }
         case .musica:
-            Presentador.hoja(casa) { NavigationStack { MusicaView().environment(Navegador()) } }
+            Presentador.hoja(casa) { NavigationStack { MusicaView() }.environment(Navegador()) }
         case .estacion:
-            Presentador.hoja(casa) { NavigationStack { EstacionView().environment(Navegador()) } }
+            Presentador.hoja(casa) { NavigationStack { EstacionView() }.environment(Navegador()) }
         case .wallbox:
             Presentador.hoja(casa) { NavigationStack { ScrollView { WallboxPanel().padding() }.background(Color(uiColor: .systemGroupedBackground)).navigationTitle("Wallbox") } }
         case .atencion:
             abrirAvisos()
         case .presencia:
-            Presentador.hoja(casa) { NavigationStack { PresenciaView().environment(Navegador()) } }
+            Presentador.hoja(casa) { NavigationStack { PresenciaView() }.environment(Navegador()) }
         }
     }
 
@@ -354,7 +358,7 @@ struct CasaPared: View {
 
     private func abrirAvisos() {
         if PanelLateral.posible {
-            Presentador.hoja(casa) { NavigationStack { ListaAtencion().environment(Navegador()).navigationTitle("Avisos") } }
+            Presentador.hoja(casa) { NavigationStack { ListaAtencion().navigationTitle("Avisos") }.environment(Navegador()) }
         } else { avisos = true }
     }
 }
