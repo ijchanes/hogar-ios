@@ -251,6 +251,13 @@ struct CasaPared: View {
                 VStack(alignment: .leading, spacing: 18) {
                     AvisosPared { abrirAvisos() }
                     AlertasAuto()
+                    // 1.44.0 (dueño: «explotarla más en el iPad, que sea el corazón del landing»): el plano arriba y grande;
+                    // ⤢ lo abre a pantalla completa (PlanoCompleto). Antes (1.31.0) iba bajo «Ahora» con 400 pt
+                    PlanoCasa(abrirRonda: { abrirHoja(.ronda) }, abrirPieza: { id in
+                        guard let p = casa.manifiesto?.piezas.first(where: { $0.id == id }) else { return }
+                        Presentador.hoja(casa) { NavigationStack { PiezaPlanoView(pieza: p) }.environment(Navegador()) }
+                    }, maxAlto: 600, maxAncho: 1100)
+                    .grupo()
                     if let m = casa.manifiesto {
                         VStack(alignment: .leading, spacing: 12) {
                             HStack(spacing: 8) {
@@ -266,12 +273,6 @@ struct CasaPared: View {
                         }
                         .grupo()
                     }
-                    // 1.31.0: la casa en el plano (pendientes de Ronda); todo se abre en el panel lateral
-                    PlanoCasa(abrirRonda: { abrirHoja(.ronda) }, abrirPieza: { id in
-                        guard let p = casa.manifiesto?.piezas.first(where: { $0.id == id }) else { return }
-                        Presentador.hoja(casa) { NavigationStack { PiezaPlanoView(pieza: p) }.environment(Navegador()) }
-                    }, maxAlto: 400)
-                    .grupo()
                     DatosPared(ir: ir)
                     VStack(alignment: .leading, spacing: 12) {
                         HStack(spacing: 8) {

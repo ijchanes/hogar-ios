@@ -133,9 +133,23 @@ enum RepartoPlano {
             for q in xs where q.clase == .luz { pos[q.id] = tomar(&centro) ?? tomar(&orilla) ?? c }
             for q in xs where q.clase != .luz && q.clase != .apertura { pos[q.id] = tomar(&fondo) ?? tomar(&orilla) ?? tomar(&centro) ?? c }
         }
-        if let u = plano.ubic { for (e, p) in u where p.count == 2 { pos[e] = CGPoint(x: p[0], y: p[1]) } }
-        for (e, p) in propias where p.count == 2 && pos[e] != nil { pos[e] = CGPoint(x: p[0], y: p[1]) }
+        // 1.46.3 (dueño: «siguen fantasmas; hice desaparecer el Sonos de la terraza»): un lugar guardado fuera de la pieza del
+        // equipo (arrastrado fuera de la casa o a la pieza vecina) no se usa: vuelve al reparto automático
+        let rec = Dictionary(eqs.map { ($0.id, $0.recinto) }, uniquingKeysWith: { a, _ in a })
+        let vale = { (e: String, pt: CGPoint) -> Bool in rec[e].map { dentro(pt, recinto: $0, plano: plano) } ?? true }
+        if let u = plano.ubic { for (e, p) in u where p.count == 2 && vale(e, CGPoint(x: p[0], y: p[1])) { pos[e] = CGPoint(x: p[0], y: p[1]) } }
+        for (e, p) in propias where p.count == 2 && pos[e] != nil && vale(e, CGPoint(x: p[0], y: p[1])) { pos[e] = CGPoint(x: p[0], y: p[1]) }
         return pos
+    }
+
+    /// ¿El punto cae en la pieza del recinto `k` (cualquiera de sus recintos, con 6 px de holgura en los bordes)?
+    static func dentro(_ pt: CGPoint, recinto k: String, plano: Manifiesto.Plano) -> Bool {
+        guard let r0 = plano.recintos.first(where: { $0.k == k }) else { return true }
+        let grupo = r0.p.map { p in plano.recintos.filter { $0.p == p } } ?? [r0]
+        return grupo.contains { r in
+            var pa = Path(); pa.addLines(r.puntos); pa.closeSubpath()
+            return pa.contains(pt) || [(-6, 0), (6, 0), (0, -6), (0, 6)].contains { pa.contains(CGPoint(x: pt.x + $0.0, y: pt.y + $0.1)) }
+        }
     }
 }
 
@@ -149,7 +163,16 @@ struct PiezaPlanoView: View {
     @State private var editando = ProcessInfo.processInfo.environment["HOGAR_DET"]?.hasSuffix(":ubicar") == true   // DEBUG: capturas
     @State private var mov: [String: CGPoint] = [:]
     /// 1.40.0: giros hechos en «Ubicar» sin guardar todavía
-    @State private var giroMov: [String: Int] = [:]
+    /// 1.46.0 (dueño: «la opción de cambiar el tamaño de los objetos y de hacer lock en su orientación; ahora los giro y gira
+    /// toda la vista»): en «Ubicar», tocar un equipo lo selecciona y abajo aparecen Girar · − · + · Fijar (ya no gira al
+    /// tocarlo, y el botón de girar la vista se esconde mientras se ubica). Fijado, no se arrastra, no gira ni cambia de tamaño.
+    @State private var sel: String?
+    @State private var fijoMov: [String: Bool] = [:]
+    /// zoom y desplazamiento de la maqueta en Ubicar
+    @State private var zEd: CGFloat = 1
+    @State private var pEd: CGSize = .zero
+    @GestureState private var pinEd: CGFloat = 1
+    @GestureState private var arrEd: CGSize = .zero
     /// 1.41.0 (dueño: «el calefón queda por fuera o rotado… salvo que pueda rotar el modelo para verlo»): giro de la vista de la
     /// maqueta en pasos de 90°; los equipos siempre miran hacia el interior de su pieza
     /// 1.42.0: ventana o puerta que se está editando (o una nueva)
@@ -168,6 +191,12 @@ struct PiezaPlanoView: View {
         return nil
     }()
     @Environment(\.colorScheme) private var esquema
+    /// 1.44.0: estilo de las luces en la maqueta (A corte · B techo · C pieza iluminada · 0 el de 1.43). DEBUG: «-planoLuz X»
+    static var estiloLuz: String {
+        let a = ProcessInfo.processInfo.arguments
+        if let i = a.firstIndex(of: "-planoLuz"), i + 1 < a.count { return a[i + 1] }
+        return UserDefaults.standard.string(forKey: "plano.luz") ?? "AC"   // 1.44.0: A + C por omisión
+    }
 
     enum TipoFiltro: String, CaseIterable, Identifiable {
         case activo, luces, clima, aberturas, equipos, todo
@@ -223,36 +252,62 @@ struct PiezaPlanoView: View {
             .background(Color(uiColor: .systemGroupedBackground))
             .navigationTitle(pieza.titulo)
             .navigationDestination(isPresented: $tarjeta) { PiezaView(pieza: pieza) }
-            .sheet(item: $editarVentana) { ed in
-                EditorVentana(ed: ed, muros: Self.muros(pl.recintos.filter { r in r.p == pieza.id || (casa.manifiesto?.piezas ?? []).contains(where: { h in h.dentro_de == pieza.id && h.id == r.p }) }))
-                    .environment(casa)
+            .task {
+                await casa.cargarUbicPlano(); await casa.cargarRegistro()
+                // DEBUG (capturas): «…:ubicar:sel» abre Ubicar con el primer equipo seleccionado
+                if ProcessInfo.processInfo.environment["HOGAR_DET"]?.hasSuffix(":ubicar:sel") == true {
+                    editando = true; sel = eqs.first { $0.clase == .luz }?.id
+                }
             }
-            .task { await casa.cargarUbicPlano(); await casa.cargarRegistro() }
             .toolbar {
-                if casa.esAdmin {
+                if casa.esAdmin && !editando {
                     ToolbarItem(placement: .topBarTrailing) {
-                        if editando {
-                            Menu {
-                                Button("Volver al reparto automático", systemImage: "arrow.uturn.backward") {
-                                    Task { _ = await casa.guardarUbicPlano(Dictionary(uniqueKeysWithValues: eqs.map { ($0.id, nil) }),
-                                                                            giros: Dictionary(uniqueKeysWithValues: eqs.map { ($0.id, nil) })); mov = [:]; giroMov = [:]; editando = false }
-                                }
-                                Button("Agregar ventana o puerta", systemImage: "plus.square.dashed") { editarVentana = EdicionVentana(v: nil) }
-                                Button("Descartar cambios", systemImage: "xmark", role: .destructive) { mov = [:]; editando = false }
-                            } label: { Image(systemName: "ellipsis.circle") }
-                        }
-                    }
-                    ToolbarItem(placement: .topBarTrailing) {
-                        Button(editando ? "Listo" : "Ubicar") {
-                            if editando { guardar() } else { withAnimation { editando = true } }
-                        }
-                        .fontWeight(editando ? .semibold : .regular)
-                        .disabled(guardando)
+                        Button("Ubicar") { sel = nil; zEd = 1; pEd = .zero; editando = true }
                     }
                 }
             }
+            // 1.46.3 (dueño: «muy difícil mover cosas con tan poco zoom, modo editar cuarto podría ser mejor»): Ubicar abre la
+            // pieza a pantalla completa (la maqueta ocupa todo el alto) con la barra del equipo elegido
+            .fullScreenCover(isPresented: $editando) {
+                NavigationStack {
+                    VStack(spacing: 10) {
+                        cabecera(eqs)
+                        lamina(rs, eqs, pos, paso: paso, alto: .infinity)
+                    }
+                    .padding(.horizontal, 12).padding(.bottom, 8)
+                    .background(Color(uiColor: .systemGroupedBackground))
+                    .navigationTitle("Ubicar · \(pieza.nombreCorto)")
+                    .navigationBarTitleDisplayMode(.inline)
+                    .toolbar {
+                        ToolbarItem(placement: .topBarLeading) {
+                            Menu {
+                                Button("Volver al reparto automático", systemImage: "arrow.uturn.backward") {
+                                    Task { _ = await casa.guardarUbicPlano(Dictionary(uniqueKeysWithValues: eqs.map { ($0.id, nil) }),
+                                                                            giros: Dictionary(uniqueKeysWithValues: eqs.map { ($0.id, nil) }),
+                                                                            tams: Dictionary(uniqueKeysWithValues: eqs.map { ($0.id, nil) }),
+                                                                            fijos: Dictionary(uniqueKeysWithValues: eqs.map { ($0.id, false) })); descartar(); editando = false }
+                                }
+                                Button("Agregar ventana o puerta", systemImage: "plus.square.dashed") { editarVentana = EdicionVentana(v: nil) }
+                                Button("Descartar cambios", systemImage: "xmark", role: .destructive) { descartar(); editando = false }
+                            } label: { Image(systemName: "ellipsis.circle") }
+                        }
+                        ToolbarItem(placement: .topBarTrailing) {
+                            Button("Listo") { guardar() }.fontWeight(.semibold).disabled(guardando)
+                        }
+                    }
+                    .sheet(item: $editarVentana) { ed in
+                        EditorVentana(ed: ed, muros: Self.muros(pl.recintos.filter { r in r.p == pieza.id || (casa.manifiesto?.piezas ?? []).contains(where: { h in h.dentro_de == pieza.id && h.id == r.p }) }))
+                            .environment(casa)
+                    }
+                }
+                .environment(casa).environment(nav)
+            }
         }
     }
+
+    private func fijo(_ id: String) -> Bool { fijoMov[id] ?? casa.fijoPlano.contains(id) }
+    private var hayCambios: Bool { !mov.isEmpty || !fijoMov.isEmpty }
+    private func descartar() { mov = [:]; fijoMov = [:]; sel = nil }
 
     /// Cápsulas por tipo con su cuenta; solo los tipos que la pieza tiene (Activo y Todo siempre)
     private func selector(_ eqs: [EquipoPlano], _ actual: TipoFiltro) -> some View {
@@ -285,13 +340,14 @@ struct PiezaPlanoView: View {
         let ab = eqs.filter { $0.clase == .apertura && casa.activo($0) }.count
         if editando {
             return AnyView(HStack(spacing: 6) {
-                ChipDato(icono: "hand.draw", texto: "Arrastra cada equipo", color: .hogar("blue"))
+                ChipDato(icono: "hand.draw", texto: "Arrastra o toca una luz", color: .hogar("blue"))
                 Button { grilla.toggle() } label: {
                     ChipDato(icono: grilla ? "square.grid.3x3.fill" : "square.grid.3x3", texto: grilla ? "Grilla" : "Libre", color: grilla ? .hogar("blue") : .secondary)
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel(grilla ? "Ajustar a grilla: activado" : "Ajustar a grilla: desactivado")
-                if !mov.isEmpty { ChipDato(icono: "pencil", texto: "\(mov.count) \(mov.count == 1 ? "movido" : "movidos")") }
+                let n = Set(mov.keys).union(fijoMov.keys).count
+                if n > 0 { ChipDato(icono: "pencil", texto: "\(n) \(n == 1 ? "cambio" : "cambios")") }
                 Spacer(minLength: 0)
             })
         }
@@ -323,14 +379,13 @@ struct PiezaPlanoView: View {
     }
 
     private func guardar() {
-        guard !mov.isEmpty || !giroMov.isEmpty else { withAnimation { editando = false }; return }
+        guard hayCambios else { sel = nil; withAnimation { editando = false }; return }
         guardando = true
         let cambios: [String: [Double]?] = mov.mapValues { [Double($0.x.rounded()), Double($0.y.rounded())] }
-        let giros: [String: Int?] = giroMov.mapValues { $0 }
         Task {
-            let ok = await casa.guardarUbicPlano(cambios, giros: giros)
+            let ok = await casa.guardarUbicPlano(cambios, fijos: fijoMov)
             guardando = false
-            if ok { mov = [:]; giroMov = [:]; withAnimation { editando = false } }
+            if ok { descartar(); withAnimation { editando = false } }
             else { Presentador.aviso("No se pudo guardar", "Ubicar los equipos necesita una cuenta de administrador de Home Assistant.") }
         }
     }
@@ -339,22 +394,99 @@ struct PiezaPlanoView: View {
 
     /// La pieza en isométrico, con las vecinas atenuadas como contexto, muros con caras, la corredera abierta sin muro y
     /// cada equipo como un pin parado en su lugar (ícono de HA; ámbar encendido, coral abierto). Luces encendidas = brillo.
-    private func lamina(_ rs: [Manifiesto.Plano.Recinto], _ eqs: [EquipoPlano], _ pos: [String: CGPoint], paso: CGFloat) -> some View {
+    private func lamina(_ rs: [Manifiesto.Plano.Recinto], _ eqs: [EquipoPlano], _ pos: [String: CGPoint], paso: CGFloat, alto: CGFloat? = nil) -> some View {
+        // 1.44.2 (dueño: «la rotación tan instantánea marea»): el giro se anima de forma continua (Girable interpola el ángulo)
+        let ed = alto != nil
+        return Girable(angulo: Double(vista)) { ang in laminaGirada(rs, eqs, pos, paso: paso, ang: ang) }
+        // 1.46.3: en Ubicar (pantalla completa) se acerca con pellizco o +/− y se mueve arrastrando el fondo; arrastrar un
+        // equipo lo mueve a él (el gesto del equipo gana al del fondo)
+        .scaleEffect(ed ? zEd * pinEd : 1)
+        .offset(ed ? CGSize(width: pEd.width + arrEd.width, height: pEd.height + arrEd.height) : .zero)
+        .frame(maxHeight: alto ?? (Pared.esIPad ? 640 : 460))   // 1.44.1: en el iPad la maqueta crece; Ubicar: todo el alto
+        .contentShape(Rectangle())
+        .gesture(DragGesture(minimumDistance: 10)
+            .updating($arrEd) { v, st, _ in st = v.translation }
+            .onEnded { v in pEd.width += v.translation.width; pEd.height += v.translation.height },
+                 including: ed ? .all : .subviews)
+        .simultaneousGesture(MagnifyGesture()
+            .updating($pinEd) { v, st, _ in st = v.magnification }
+            .onEnded { v in zEd = min(5, max(1, zEd * v.magnification)); if zEd == 1 { withAnimation(.snappy) { pEd = .zero } } },
+                             including: ed ? .all : .subviews)
+        // 1.41.0: girar la maqueta 90° para ver de frente lo que está en los muros de adelante
+        .overlay(alignment: .topTrailing) {
+            if ed {
+                VStack(spacing: 8) {
+                    ForEach([("plus.magnifyingglass", "Acercar", 1.5), ("minus.magnifyingglass", "Alejar", 1 / 1.5)], id: \.0) { ic, et, m in
+                        Button {
+                            withAnimation(.snappy) {
+                                zEd = min(5, max(1, zEd * m))
+                                pEd = zEd == 1 ? .zero : CGSize(width: pEd.width * m, height: pEd.height * m)
+                            }
+                        } label: {
+                            Image(systemName: ic).font(.system(size: 15, weight: .semibold))
+                                .frame(width: 40, height: 40).background(.regularMaterial, in: Circle())
+                        }
+                        .buttonStyle(.tocable)
+                        .accessibilityLabel(et)
+                    }
+                }
+                .padding(10)
+            } else if !editando {
+                Button { withAnimation(.easeInOut(duration: 0.7)) { vista += 1 } } label: {
+                    Image(systemName: "rotate.3d").font(.system(size: 15, weight: .semibold))
+                        .frame(width: 36, height: 36).background(.regularMaterial, in: Circle())
+                }
+                .buttonStyle(.tocable).padding(10)
+                .accessibilityLabel("Girar la vista")
+            }
+        }
+        // 1.47.0: lo que pasa en la pieza: el clima con su nombre y los demás efectos como íconos chicos
+        .overlay(alignment: .topLeading) {
+            let ef = casa.efectosPlano(pieza.id)
+            if !ef.vacio {
+                HStack(spacing: 6) {
+                    if let c = ef.clima { ChipDato(icono: c.icono, texto: c.texto, color: c.color) }
+                    ForEach(Array(ef.iconos.dropFirst(ef.clima == nil || ef.alerta ? 0 : 1).enumerated()), id: \.offset) { _, ic in
+                        if ic.0 != ef.clima?.icono {
+                            Image(systemName: ic.0).font(.system(size: 12, weight: .semibold)).foregroundStyle(ic.1)
+                                .frame(width: 26, height: 26).background(Color.black.opacity(0.28), in: Circle())
+                        }
+                    }
+                }
+                .padding(12)
+            }
+        }
+        .overlay(alignment: .bottom) {
+            if editando, let id = sel, let q = eqs.first(where: { $0.id == id }) { barraEquipo(q, rs: rs, pos: pos).padding(10) }
+        }
+        .frame(maxWidth: .infinity)
+        .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
+        .background(esquema == .dark
+                    ? AnyShapeStyle(RadialGradient(colors: [Color(red: 0.11, green: 0.13, blue: 0.19), Color(red: 0.07, green: 0.075, blue: 0.095)],
+                                                   center: .top, startRadius: 10, endRadius: 520))
+                    : AnyShapeStyle(Color(uiColor: .secondarySystemGroupedBackground)),
+                    in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+    }
+
+    private func laminaGirada(_ rs: [Manifiesto.Plano.Recinto], _ eqs: [EquipoPlano], _ pos: [String: CGPoint], paso: CGFloat, ang: Double) -> some View {
         let plano = casa.manifiesto?.plano
+        // DEBUG (capturas de noche): «-planoSimular» dibuja todas las luces de la pieza encendidas
+        let simular = ProcessInfo.processInfo.arguments.contains("-planoSimular")
+        let act: (EquipoPlano) -> Bool = { q in simular && q.clase == .luz ? true : casa.activo(q) }
         let propios = Set(rs.map(\.k))
         // giro de la vista (1.41.0): rota la planta 90° × vista alrededor del centro de la pieza antes de proyectarla
         let cps = rs.flatMap(\.puntos)
         let cen = CGPoint(x: cps.map(\.x).reduce(0, +) / CGFloat(max(1, cps.count)), y: cps.map(\.y).reduce(0, +) / CGFloat(max(1, cps.count)))
-        let vueltas = vista
+        // ángulo continuo (vista × 90°); los modelos toman la orientación entera más cercana
+        let vueltas = ((Int(ang.rounded()) % 4) + 4) % 4
+        let th = ang * .pi / 2, co = CGFloat(cos(th)), si = CGFloat(sin(th))
         let R: (CGPoint) -> CGPoint = { p in
-            var x = p.x - cen.x, y = p.y - cen.y
-            for _ in 0..<vueltas { (x, y) = (-y, x) }
-            return CGPoint(x: x + cen.x, y: y + cen.y)
+            let x = p.x - cen.x, y = p.y - cen.y
+            return CGPoint(x: x * co - y * si + cen.x, y: x * si + y * co + cen.y)
         }
         let Rinv: (CGPoint) -> CGPoint = { p in
-            var x = p.x - cen.x, y = p.y - cen.y
-            for _ in 0..<vueltas { (x, y) = (y, -x) }
-            return CGPoint(x: x + cen.x, y: y + cen.y)
+            let x = p.x - cen.x, y = p.y - cen.y
+            return CGPoint(x: x * co + y * si + cen.x, y: -x * si + y * co + cen.y)
         }
         let fondo: (CGPoint) -> CGFloat = { let q = R($0); return q.x + q.y }
         let iso: (CGPoint) -> CGPoint = { let q = R($0); return CGPoint(x: (q.x - q.y) * 0.866, y: (q.x + q.y) * 0.5) }
@@ -382,6 +514,47 @@ struct PiezaPlanoView: View {
             }
             // 1.42.0 (dueño: «dame mayor altura en los muros»): ~1,7× más altos
             let hMuro = min(48, max(20, 26 * k * 1.8))
+            // 1.44.0 (propuestas del 4-dic, «las luces parecen flotando en un limbo»): A = corte a ~1 m (muros bajos, la luz de
+            // techo como mancha en el piso), B = techo insinuado (borde de la losa con los focos colgados), C = pieza iluminada
+            // (piso teñido por pieza, sin conos ni halos por luz). «0» = como hasta 1.43
+            let estilo = PiezaPlanoView.estiloLuz
+            let hPared = ["A", "AC"].contains(estilo) ? hMuro * 0.42 : hMuro
+            let enTecho = estilo == "B" || estilo == "0"
+            // 1.44.2 (dueño: «resolver el stacking de cosas una encima de otra»): una luz en el piso que cae casi sobre un equipo
+            // se corre hacia el centro de la pieza; las tiras se alinean con su muro (antes iban siempre a −28° y cruzaban la TV)
+            let enPisoLuz: (EquipoPlano) -> Bool = { !enTecho && $0.clase == .luz && TipoLuz($0.icono) != .lampara }
+            let volumenes: [CGPoint] = []   // 1.47.0: sin equipos dibujados
+            let umbral = paso * 2.4
+            let posV: [String: CGPoint] = Dictionary(uniqueKeysWithValues: eqs.compactMap { q -> (String, CGPoint)? in
+                guard var p = pos[q.id] else { return nil }
+                if enPisoLuz(q) || (q.clase == .luz && TipoLuz(q.icono) == .lampara), !editando {
+                    for v in volumenes where hypot(p.x - v.x, p.y - v.y) < umbral {
+                        var dx = cen.x - v.x, dy = cen.y - v.y
+                        let l = max(hypot(dx, dy), 0.001); dx /= l; dy /= l
+                        p = CGPoint(x: v.x + dx * umbral, y: v.y + dy * umbral)
+                    }
+                }
+                return (q.id, p)
+            })
+            let anguloMuro: (CGPoint) -> Double = { p in
+                var mejor: (CGFloat, CGPoint, CGPoint)? = nil
+                for r in rs {
+                    let ps = r.puntos
+                    for i in ps.indices {
+                        let a = ps[i], b = ps[(i + 1) % ps.count]
+                        let dx = b.x - a.x, dy = b.y - a.y, l2 = dx * dx + dy * dy
+                        guard l2 > 0 else { continue }
+                        let t = max(0, min(1, ((p.x - a.x) * dx + (p.y - a.y) * dy) / l2))
+                        let d = hypot(p.x - (a.x + t * dx), p.y - (a.y + t * dy))
+                        if mejor == nil || d < mejor!.0 { mejor = (d, a, b) }
+                    }
+                }
+                guard let (_, a, b) = mejor else { return -28 }
+                let fa = f(a), fb = f(b)
+                var g = atan2(fb.y - fa.y, fb.x - fa.x) * 180 / .pi
+                if g > 90 { g -= 180 } else if g < -90 { g += 180 }
+                return g
+            }
             let oscuro = esquema == .dark
             let tinta = oscuro ? Color(red: 0.84, green: 0.86, blue: 0.92) : Color(red: 0.16, green: 0.18, blue: 0.24)
             ZStack(alignment: .topLeading) {
@@ -395,32 +568,50 @@ struct PiezaPlanoView: View {
                         ctx.fill(piso, with: .color(mio ? (oscuro ? Color(red: 0.2, green: 0.24, blue: 0.33).opacity(0.9) : Color(red: 0.86, green: 0.89, blue: 0.95)) : tinta.opacity(0.05)))
                         ctx.stroke(piso, with: .color(tinta.opacity(mio ? 0.35 : 0.12)), lineWidth: 0.8)
                     }
+                    // 1.47.0 (simple): el clima de la pieza tiñe su piso (frío azul, calor rojo, purificación verde agua)
+                    if let c = casa.climaPlano(pieza.id) {
+                        for r in rs where r.hueco != true {
+                            var piso = Path(); piso.addLines(r.puntos.map(f)); piso.closeSubpath()
+                            ctx.fill(piso, with: .color(c.color.opacity(oscuro ? 0.32 : 0.22)))
+                        }
+                    }
                     // brillo de las luces encendidas
                     // 1.36.0 (opción B): la luz en el piso crece con el brillo; una lámpara alumbra menos que un foco de techo
-                    for q in eqs where q.clase == .luz && casa.activo(q) {
-                        guard let p = pos[q.id] else { continue }
+                    let lucesOn = eqs.filter { $0.clase == .luz && act($0) }
+                    if ["C", "AC"].contains(estilo), !lucesOn.isEmpty {
+                        // C: la pieza entera se tiñe según cuánta luz hay (suma de brillos, con tope), sin un halo por luz
+                        let suma = lucesOn.reduce(0.0) { $0 + (casa.e($1.id)?.num("brightness").map { $0 / 255 } ?? 1) * (TipoLuz($1.icono) == .lampara ? 0.5 : 1) }
+                        let op = estilo == "AC" ? min(0.16, 0.05 + 0.03 * suma) : min(0.34, 0.12 + 0.07 * suma)
+                        for r in rs where r.hueco != true {
+                            var piso = Path(); piso.addLines(r.puntos.map(f)); piso.closeSubpath()
+                            ctx.fill(piso, with: .color(Color.hogar("amber").opacity(op)))
+                        }
+                    }
+                    // A y B: un halo por luz pero más chico y con tope (antes se sumaban hasta saturar la pieza)
+                    for q in lucesOn where estilo != "C" {
+                        guard let p = posV[q.id] else { continue }
                         let c = f(p)
                         let br = casa.e(q.id)?.num("brightness").map { 0.55 + 0.6 * $0 / 255 } ?? 1
-                        let esc = br * (TipoLuz(q.icono) == .lampara ? 0.6 : 1)
+                        let esc = br * (TipoLuz(q.icono) == .lampara ? 0.6 : 1) * (estilo == "0" ? 1 : 0.75)
                         ctx.drawLayer { l in
                             l.addFilter(.blur(radius: 22 * esc))
                             l.fill(Path(ellipseIn: CGRect(x: c.x - 70 * esc, y: c.y - 34 * esc, width: 140 * esc, height: 68 * esc)),
-                                   with: .color(Color.hogar("amber").opacity(0.5)))
+                                   with: .color(Color.hogar("amber").opacity(estilo == "0" ? 0.5 : min(0.5, 0.9 / Double(max(1, lucesOn.count)) + 0.15))))
                         }
                     }
                     // 1.37.0 (dueño: «pensé que las luces iban a quedar en un techo tipo modelo 3D»): focos y tiras cuelgan del techo
                     // (a la altura de los muros); encendidos, un cono de luz baja hasta el piso; apagados, una línea tenue marca
                     // dónde caen. Las lámparas de pie o de mesa siguen en el piso
-                    for q in eqs where q.clase == .luz && TipoLuz(q.icono) != .lampara {
-                        guard let p = pos[q.id] else { continue }
+                    for q in eqs where enTecho && q.clase == .luz && TipoLuz(q.icono) != .lampara {
+                        guard let p = posV[q.id] else { continue }
                         let c = f(p), arriba = CGPoint(x: c.x, y: c.y - 11 - hMuro)
-                        if casa.activo(q) {
+                        if act(q) {
                             let br = casa.e(q.id)?.num("brightness").map { 0.55 + 0.6 * $0 / 255 } ?? 1
                             var cono = Path()
                             cono.addLines([CGPoint(x: arriba.x - 5, y: arriba.y), CGPoint(x: arriba.x + 5, y: arriba.y),
                                            CGPoint(x: c.x + 30 * br, y: c.y), CGPoint(x: c.x - 30 * br, y: c.y)])
                             cono.closeSubpath()
-                            ctx.fill(cono, with: .linearGradient(Gradient(colors: [Color.hogar("amber").opacity(0.42), Color.hogar("amber").opacity(0.04)]),
+                            ctx.fill(cono, with: .linearGradient(Gradient(colors: [Color.hogar("amber").opacity(estilo == "B" ? 0.26 : 0.42), Color.hogar("amber").opacity(0.02)]),
                                                                  startPoint: arriba, endPoint: c))
                         } else {
                             var l = Path(); l.move(to: arriba); l.addLine(to: c)
@@ -449,7 +640,7 @@ struct PiezaPlanoView: View {
                     // 1.36.0: las ventanas, como vidrio en su muro (no como pines)
                     for v in vent {
                         let mio = rs.contains { PlanoIso.enBorde(v, $0) }
-                        caras.append(Cara(a: v.pa, b: v.pb, h: (mio ? 1 : 0.7) * hMuro, mio: mio, t: false,
+                        caras.append(Cara(a: v.pa, b: v.pb, h: (mio ? 1 : 0.7) * hPared, mio: mio, t: false,
                                           d: (fondo(v.pa) + fondo(v.pb)) / 2 + 0.6, v: v))
                     }
                     for r in todos where r.hueco != true {
@@ -460,16 +651,16 @@ struct PiezaPlanoView: View {
                             if conSensor.contains(where: { PlanoIso.mismoTramo($0, a, b) }) {
                                 if !caras.contains(where: { $0.cor != nil && PlanoIso.mismoTramo(($0.a, $0.b), a, b) }) {
                                     let ab = abiertas.contains(where: { PlanoIso.mismoTramo($0, a, b) })
-                                    caras.append(Cara(a: a, b: b, h: hMuro, mio: true, t: false, d: (fondo(a) + fondo(b)) / 2, cor: ab))
+                                    caras.append(Cara(a: a, b: b, h: hPared, mio: true, t: false, d: (fondo(a) + fondo(b)) / 2, cor: ab))
                                 }
                                 continue
                             }
                             if abiertas.contains(where: { PlanoIso.mismoTramo($0, a, b) }) { continue }
-                            caras.append(Cara(a: a, b: b, h: (r.terraza == true ? 0.3 : mio ? 1 : 0.7) * hMuro, mio: mio, t: r.terraza == true, d: (fondo(a) + fondo(b)) / 2))
+                            caras.append(Cara(a: a, b: b, h: (r.terraza == true ? 0.3 / max(0.42, hPared / hMuro) : mio ? 1 : 0.7) * hPared, mio: mio, t: r.terraza == true, d: (fondo(a) + fondo(b)) / 2))
                         }
                     }
                     for c in caras.sorted(by: { $0.d < $1.d }) {
-                        if let ab = c.cor { PlanoIso.correderaPiso(&ctx, f(c.a), f(c.b), h: c.h, abierta: ab, oscuro: oscuro); continue }
+                        if let ab = c.cor { PlanoIso.correderaPiso(&ctx, f(c.a), f(c.b), h: c.h, abierta: ab, oscuro: oscuro, madera: true); continue }   // 1.46.1: de madera, como en la casa
                         if let v = c.v {
                             var l = ctx
                             if !c.mio { l.opacity = 0.45 }
@@ -482,6 +673,14 @@ struct PiezaPlanoView: View {
                         var borde = Path(); borde.move(to: a2); borde.addLine(to: b2)
                         ctx.stroke(borde, with: .color(tinta.opacity(oscuro ? (c.mio ? 0.8 : 0.22) : (c.mio ? 0.6 : 0.18))), lineWidth: c.mio ? 1.3 : 0.8)
                     }
+                    // B: la losa insinuada sobre la pieza (solo su borde, a la altura de los muros) para que los focos cuelguen de algo
+                    if estilo == "B" {
+                        for r in rs where r.hueco != true && r.terraza != true {
+                            var losa = Path(); losa.addLines(r.puntos.map { let q = f($0); return CGPoint(x: q.x, y: q.y - hMuro) }); losa.closeSubpath()
+                            ctx.fill(losa, with: .color(tinta.opacity(oscuro ? 0.035 : 0.03)))
+                            ctx.stroke(losa, with: .color(tinta.opacity(oscuro ? 0.3 : 0.25)), style: StrokeStyle(lineWidth: 0.8, dash: [4, 3]))
+                        }
+                    }
                     // nombres de las vecinas
                     for r in todos where !propios.contains(r.k) {
                         guard let t = r.lab else { continue }
@@ -490,36 +689,50 @@ struct PiezaPlanoView: View {
                     }
                 }
                 // pines (los de atrás primero); las ventanas del plano no llevan pin: se dibujan en su muro
-                let enMuro = Set(vent.compactMap(\.e))
-                ForEach(eqs.filter { !enMuro.contains($0.id) }.sorted { (pos[$0.id].map(fondo) ?? 0) < (pos[$1.id].map(fondo) ?? 0) }) { q in
-                    if let p = pos[q.id] {
+                // 1.46.1 (dueño: «¿por qué la corredera del comedor es una caja si es un sensor de puerta?»): las puertas del plano
+                // con sensor (corredera Living–Comedor) ya se dibujan en su muro, abiertas o cerradas: sin pin ni caja
+                let enMuro = Set(vent.compactMap(\.e)).union((casa.manifiesto?.plano?.puertas ?? []).compactMap(\.e))
+                ForEach(eqs.filter { !enMuro.contains($0.id) && $0.clase == .luz }.sorted { a, b in
+                    // las luces del piso van primero (son planas): todo lo que tiene volumen queda parado sobre ellas
+                    if enPisoLuz(a) != enPisoLuz(b) { return enPisoLuz(a) }
+                    return (posV[a.id].map(fondo) ?? 0) < (posV[b.id].map(fondo) ?? 0)
+                }) { q in
+                    if let p = posV[q.id] {
                         let base = f(p)
                         // focos y tiras van en el techo (1.37.0): suben la altura del muro
-                        let elev: CGFloat = q.clase == .luz && TipoLuz(q.icono) != .lampara ? hMuro : 0
+                        let elev: CGFloat = enTecho && q.clase == .luz && TipoLuz(q.icono) != .lampara ? hMuro : 0
                         // desde el piso al centro del cuadro: luces como un pin; modelos según su cuadro (crece con el muro)
-                        let offY: CGFloat = q.clase == .luz ? 26 + elev : (58 + max(0, hMuro - 33)) / 2 - 3
-                        Group {
-                            // 1.36.0 (opción B elegida por el dueño el 4-dic: «en vez de pines, modelar la casa»): las luces se
-                            // dibujan según su tipo (foco de techo, lámpara, tira LED) parados en su lugar
-                            if q.clase == .luz { LuzPlano(q: q, on: casa.activo(q), editando: editando) }
-                            // 1.37.0 (opción A «Volúmenes», elegida por el dueño el 4-dic): lo que no se mueve, como maqueta
-                            // 1.40.0 (lámina 6): modelos con diseño, mirando hacia afuera de su muro (o como lo giró el dueño)
-                            else { VolumenPlano(q: q, on: casa.activo(q), altoMuro: hMuro, dir: ((giroMov[q.id] ?? casa.giroPlano[q.id] ?? ModeloEquipo.dirAuto(p, recintos: rs)) + 3 * vueltas) % 4,
-                                                editando: editando) }
+                        let offY: CGFloat = 26 + elev
+                        // 1.36.0: cada luz según su tipo (foco de techo, lámpara, tira LED) parada en su lugar.
+                        // 1.47.0 (dueño: «keep it simple, eliminemos los dispositivos, dejemos las luces»): solo luces
+                        LuzPlano(q: q, on: act(q), editando: editando, enPiso: !enTecho, angulo: anguloMuro(p))
+                        .overlay(alignment: .topTrailing) {
+                            if editando && fijo(q.id) {
+                                Image(systemName: "lock.fill").font(.system(size: 9, weight: .bold)).foregroundStyle(.black)
+                                    .frame(width: 16, height: 16).background(Color.hogar("amber"), in: Circle())
+                            }
+                        }
+                        .background {
+                            if editando && sel == q.id {
+                                Ellipse().fill(Color.hogar("blue").opacity(0.18)).overlay(Ellipse().strokeBorder(Color.hogar("blue"), lineWidth: 1.5))
+                                    .frame(width: 56, height: 28).offset(y: offY - 4)
+                            }
                         }
                         .position(x: base.x, y: base.y - offY)
                             .onTapGesture { if !editando { tocar(q) } }
                             .onLongPressGesture(minimumDuration: 0.4) { if !editando { nav.entidad = q.id } }
                             .gesture(editando ? DragGesture(minimumDistance: 0, coordinateSpace: .named("lamina")).onChanged { v in
+                                guard !fijo(q.id), hypot(v.translation.width, v.translation.height) >= 4 else { return }
                                 var c = inv(CGPoint(x: v.location.x, y: v.location.y + offY))
                                 if grilla { c = CGPoint(x: (c.x / paso).rounded() * paso, y: (c.y / paso).rounded() * paso) }
+                                // 1.46.3: no sale de su pieza (antes se podía soltar fuera de la casa y quedaba guardado ahí)
+                                if let plano, !RepartoPlano.dentro(c, recinto: q.recinto, plano: plano) { return }
                                 mov[q.id] = c
+                                sel = q.id
                             }.onEnded { v in
-                                // 1.40.0: un toque (sin arrastrar) mientras se ubica gira el equipo 90° hacia el siguiente muro
-                                guard q.clase != .luz, hypot(v.translation.width, v.translation.height) < 4 else { return }
-                                mov[q.id] = nil
-                                let ahora = giroMov[q.id] ?? casa.giroPlano[q.id] ?? ModeloEquipo.dirAuto(p, recintos: rs)
-                                withAnimation(.snappy) { giroMov[q.id] = (ahora + 1) % 4 }
+                                // 1.46.0: un toque (sin arrastrar) selecciona el equipo; girar, tamaño y fijar van en la barra
+                                guard hypot(v.translation.width, v.translation.height) < 4 else { return }
+                                withAnimation(.snappy) { sel = sel == q.id ? nil : q.id }
                             } : nil)
                     }
                 }
@@ -533,7 +746,7 @@ struct PiezaPlanoView: View {
                                 .overlay(Circle().strokeBorder(.white, lineWidth: 1.5))
                         }
                         .buttonStyle(.tocable)
-                        .position(x: m.x, y: m.y - hMuro * (v.z1 + v.z2) / 2)
+                        .position(x: m.x, y: m.y - hPared * (v.z1 + v.z2) / 2)
                         .accessibilityLabel("Editar \(v.n ?? "ventana")")
                     }
                 }
@@ -541,23 +754,26 @@ struct PiezaPlanoView: View {
             .coordinateSpace(name: "lamina")
         }
         .aspectRatio(bw / bh, contentMode: .fit)
-        .frame(maxHeight: 460)
-        // 1.41.0: girar la maqueta 90° para ver de frente lo que está en los muros de adelante
-        .overlay(alignment: .topTrailing) {
-            Button { withAnimation(.snappy) { vista = (vista + 1) % 4 } } label: {
-                Image(systemName: "rotate.3d").font(.system(size: 15, weight: .semibold))
-                    .frame(width: 36, height: 36).background(.regularMaterial, in: Circle())
+    }
+
+    /// 1.46.0: lo que se puede hacer con la luz seleccionada en «Ubicar» (1.47.0: solo fijarla; girar y tamaño eran de los equipos)
+    private func barraEquipo(_ q: EquipoPlano, rs: [Manifiesto.Plano.Recinto], pos: [String: CGPoint]) -> some View {
+        let fj = fijo(q.id)
+        func b(_ icono: String, _ etiqueta: String, activo: Bool = true, _ accion: @escaping () -> Void) -> some View {
+            Button(action: accion) {
+                Image(systemName: icono).font(.system(size: 15, weight: .semibold)).frame(width: 40, height: 36)
             }
-            .buttonStyle(.tocable).padding(10)
-            .accessibilityLabel("Girar la vista")
+            .buttonStyle(.tocable).disabled(!activo).opacity(activo ? 1 : 0.35)
+            .accessibilityLabel(etiqueta)
         }
-        .frame(maxWidth: .infinity)
-        .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
-        .background(esquema == .dark
-                    ? AnyShapeStyle(RadialGradient(colors: [Color(red: 0.11, green: 0.13, blue: 0.19), Color(red: 0.07, green: 0.075, blue: 0.095)],
-                                                   center: .top, startRadius: 10, endRadius: 520))
-                    : AnyShapeStyle(Color(uiColor: .secondarySystemGroupedBackground)),
-                    in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+        return HStack(spacing: 2) {
+            Text(q.nombre).font(.footnote.weight(.semibold)).lineLimit(1).padding(.leading, 10).frame(maxWidth: 140, alignment: .leading)
+            b(fj ? "lock.fill" : "lock.open", fj ? "Soltar" : "Fijar") { fijoMov[q.id] = !fj }
+                .foregroundStyle(fj ? Color.hogar("amber") : .primary)
+            b("xmark", "Listo con este equipo") { sel = nil }
+        }
+        .padding(4)
+        .background(.regularMaterial, in: Capsule())
     }
 
     /// Fichas agrupadas por lo que pasa: «Abierto» (ventanas y puertas abiertas) y el resto («Luces y clima» / «Equipos»)
@@ -621,398 +837,6 @@ struct BotonEquipo: View {
 }
 
 
-/// Pin de un equipo en la maqueta: sombra, palito y el círculo con el ícono de HA (ámbar encendido, coral abierto)
-/// Un equipo fijo como modelo de maqueta (1.40.0, lámina 6 «Equipos con diseño y giro», aprobada por el dueño el 4-dic; reemplaza
-/// los cubos de la 1.37): TV con panel y pie, A/C split con aleta y luz, lavadora/secadora con panel, perilla y puerta de vidrio,
-/// refri de dos puertas con manillas, calefón con visor, parlante con rejilla, purificador cilíndrico con anillo de luz.
-/// `dir` = hacia dónde mira su frente: 0 = +y (muro de atrás a la izquierda), 1 = +x, 2 = −y y 3 = −x (de espaldas al
-/// observador: se ve su dorso). Encendido = la pantalla brilla, el A/C echa aire, la lavadora se ve con agua, etc.
-/// La base (el punto del piso) queda abajo al centro del cuadro de 60 × 58, como un pin.
-struct VolumenPlano: View {
-    @Environment(\.colorScheme) private var esquema
-    let q: EquipoPlano
-    let on: Bool
-    /// 1.42.0: alto del muro en pt (el A/C va cerca del techo, el calefón y la placa a media altura)
-    var altoMuro: CGFloat = 26
-    var dir = 0
-    var editando = false
-
-    enum Forma { case tv, ac, parlante, purificador, lavadora, secadora, refri, calefon, placa, cubo,
-                 ducha, espejo, encimera, horno, artefacto, lavavajillas, hub, nas, servidor, ups, rack, nvr, roomba, impresora, wallbox, cargador }
-    var forma: Forma {
-        let i = q.icono.lowercased()
-        switch q.clase {
-        case .tv: return .tv
-        case .ac: return .ac
-        case .parlante: return .parlante
-        case .purificador: return .purificador
-        case .termostato, .extractor: return .placa
-        default:
-            // 1.43.0 (dueño: «las duchas aparecen como un cubo, termina lo que no terminaste de dibujar»): un modelo por equipo
-            if i.contains("shower") { return .ducha }
-            if i.contains("mirror") { return .espejo }
-            if i.contains("stove") || i.contains("induction") { return .encimera }
-            if i.contains("oven") || i.contains("microwave") { return .horno }
-            if i.contains("blender") || i.contains("coffee") || i.contains("kettle") { return .artefacto }
-            if i.contains("dishwasher") { return .lavavajillas }
-            if i.contains("shield") || i.contains("alarm") { return .hub }
-            if i.contains("nas") { return .nas }
-            if i.contains("server-network") || i.contains("router") || i.contains("switch") { return .rack }
-            if i.contains("server") { return .servidor }
-            if i.contains("battery") || i.contains("ups") { return .ups }
-            if i.contains("cctv") || i.contains("harddisk") { return .nvr }
-            if i.contains("robot-vacuum") { return .roomba }
-            if i.contains("printer") { return .impresora }
-            if i.contains("ev-station") || i.contains("ev-plug") { return .wallbox }
-            if i.contains("bicycle") || i.contains("power-plug") || i.contains("charger") { return .cargador }
-            if i.contains("tumble") { return .secadora }
-            if i.contains("washing") { return .lavadora }
-            if i.contains("fridge") || i.contains("freezer") || i.contains("snowflake") { return .refri }
-            if i.contains("boiler") || i.contains("water-heater") || i.contains("water-thermometer") || i.contains("thermometer-water") || i.contains("radiator") || i.contains("fire") { return .calefon }
-            if i.contains("speaker") { return .parlante }
-            if i.contains("television") || i.contains("tv") || i.contains("monitor") { return .tv }
-            if i.contains("air-purifier") || i.contains("dehumidifier") { return .purificador }
-            return .cubo
-        }
-    }
-
-    var body: some View {
-        let osc = esquema == .dark
-        let f = forma, prendido = on, d = dir, muro = altoMuro / ModeloEquipo.K
-        Canvas { ctx, size in
-            var c = ctx
-            if d % 2 == 1 { c.translateBy(x: size.width, y: 0); c.scaleBy(x: -1, y: 1) }   // reflejo isométrico: mira al otro muro
-            ModeloEquipo.dibujar(&c, forma: f, on: prendido, dorso: d >= 2, oscuro: osc,
-                                 base: CGPoint(x: size.width / 2, y: size.height - 3), muro: muro)
-        }
-        .frame(width: 60, height: 58 + max(0, altoMuro - 33))
-        .overlay(alignment: .bottom) {
-            if editando {
-                Text(q.nombre).font(.system(size: 9, weight: .semibold)).foregroundStyle(.white).lineLimit(1).fixedSize()
-                    .padding(.horizontal, 4).background(Color.black.opacity(0.6), in: Capsule()).offset(y: 14)
-            }
-        }
-        .overlay {
-            if editando { Circle().strokeBorder(Color.hogar("blue"), style: StrokeStyle(lineWidth: 1.4, dash: [3, 3])).frame(width: 34, height: 34).offset(y: 12) }
-        }
-        .contentShape(Rectangle())
-        .accessibilityElement()
-        .accessibilityLabel("\(q.nombre), \(on ? "activo" : "inactivo")")
-        .accessibilityAddTraits(.isButton)
-    }
-}
-
-/// El dibujo de cada modelo (misma geometría que stacks/…/modelos/gen.py de la propuesta): eje x del plano → (0,866; 0,5),
-/// eje y → (−0,866; 0,5), z hacia arriba; K = pt por unidad. El frente de cada equipo mira a +y.
-enum ModeloEquipo {
-    static let K: CGFloat = 1.25
-
-    static func dibujar(_ ctx: inout GraphicsContext, forma: VolumenPlano.Forma, on: Bool, dorso: Bool, oscuro: Bool, base: CGPoint, muro: CGFloat = 26) {
-        let zAC = max(14, muro - 9), zCal = max(6, muro * 0.3), zPla = max(10, muro * 0.42)   // en unidades del modelo
-        let cara = oscuro ? Color(red: 0.30, green: 0.31, blue: 0.36) : Color(red: 0.97, green: 0.97, blue: 0.98)
-        let lado = oscuro ? Color(red: 0.22, green: 0.23, blue: 0.27) : Color(red: 0.89, green: 0.90, blue: 0.93)
-        let tapa = oscuro ? Color(red: 0.38, green: 0.39, blue: 0.44) : .white
-        let linea = oscuro ? Color.white.opacity(0.35) : Color(red: 0.36, green: 0.38, blue: 0.44)
-        let negro = (Color(red: 0.09, green: 0.09, blue: 0.11), Color(red: 0.06, green: 0.06, blue: 0.08), Color(red: 0.16, green: 0.17, blue: 0.19))
-        func p(_ x: CGFloat, _ y: CGFloat, _ z: CGFloat) -> CGPoint {
-            CGPoint(x: base.x + (x - y) * 0.866 * K, y: base.y + (x + y) * 0.5 * K - z * K)
-        }
-        func poli(_ ps: [CGPoint], _ fill: Color, _ stroke: Color? = nil, _ w: CGFloat = 0.8) {
-            var r = Path(); r.addLines(ps); r.closeSubpath()
-            ctx.fill(r, with: .color(fill))
-            if let stroke { ctx.stroke(r, with: .color(stroke), style: StrokeStyle(lineWidth: w, lineJoin: .round)) }
-        }
-        func caja(_ x0: CGFloat, _ y0: CGFloat, _ z0: CGFloat, _ w: CGFloat, _ d: CGFloat, _ h: CGFloat,
-                  _ cs: (Color, Color, Color)? = nil, frente: Color? = nil) {
-            let (cf, cl, ct) = cs ?? (cara, lado, tapa)
-            let x1 = x0 + w, y1 = y0 + d, z1 = z0 + h
-            poli([p(x0, y1, z0), p(x1, y1, z0), p(x1, y1, z1), p(x0, y1, z1)], frente ?? (dorso ? cl : cf), linea)
-            poli([p(x1, y0, z0), p(x1, y1, z0), p(x1, y1, z1), p(x1, y0, z1)], cl, linea)
-            poli([p(x0, y0, z1), p(x1, y0, z1), p(x1, y1, z1), p(x0, y1, z1)], ct, linea)
-        }
-        func rect(_ x0: CGFloat, _ yf: CGFloat, _ u0: CGFloat, _ v0: CGFloat, _ u1: CGFloat, _ v1: CGFloat, _ fill: Color, _ stroke: Color? = nil) {
-            poli([p(x0 + u0, yf, v0), p(x0 + u1, yf, v0), p(x0 + u1, yf, v1), p(x0 + u0, yf, v1)], fill, stroke, 0.5)
-        }
-        func circ(_ cx: CGFloat, _ yf: CGFloat, _ cz: CGFloat, _ r: CGFloat, _ fill: Color, _ stroke: Color? = nil) {
-            poli((0..<28).map { i in let t = CGFloat(i) / 28 * 2 * .pi; return p(cx + r * cos(t), yf, cz + r * sin(t)) }, fill, stroke, 0.7)
-        }
-        func sombra(_ rx: CGFloat, _ ry: CGFloat) {
-            ctx.fill(Path(ellipseIn: CGRect(x: base.x - rx, y: base.y - ry + 2, width: 2 * rx, height: 2 * ry)), with: .color(.black.opacity(oscuro ? 0.3 : 0.1)))
-        }
-        switch forma {
-        case .tv:
-            sombra(16, 4)
-            if on && !dorso {
-                ctx.drawLayer { l in l.addFilter(.blur(radius: 9)); l.fill(Path(ellipseIn: CGRect(x: base.x - 26, y: base.y - 8, width: 52, height: 16)), with: .color(Color(red: 0.5, green: 0.72, blue: 1).opacity(0.45))) }
-            }
-            caja(-3, -1, 0, 6, 3, 1, negro)
-            caja(-0.6, -0.2, 1, 1.2, 0.6, 5, negro)
-            caja(-13, -0.6, 5, 26, 1.2, 15, negro)
-            if !dorso {
-                let pant = on ? Color(red: 0.36, green: 0.58, blue: 0.9) : Color(red: 0.12, green: 0.15, blue: 0.2)
-                rect(-13, 0.6, 0.7, 5.7, 25.3, 19.3, pant, negro.1)
-                if on { rect(-13, 0.6, 0.7, 13, 12, 19.3, Color.white.opacity(0.16)) }   // reflejo
-            }
-        case .ac:
-            caja(-12, -3, zAC, 24, 4, 7)
-            if !dorso {
-                rect(-12, 1, 1.5, zAC + 0.8, 22.5, zAC + 1.8, Color(red: 0.79, green: 0.81, blue: 0.85))
-                rect(-12, 1, 19.5, zAC + 4.5, 21.5, zAC + 5.5, on ? Color.hogar("green") : Color(red: 0.78, green: 0.8, blue: 0.83))
-                if on {
-                    var aire = Path()
-                    for u in [CGFloat(-7), 0, 7] { aire.move(to: p(u, 1, zAC)); aire.addQuadCurve(to: p(u + 1, 7, zAC - 8), control: p(u - 1, 5, zAC - 3)) }
-                    ctx.stroke(aire, with: .color(Color.hogar("blue").opacity(0.75)), style: StrokeStyle(lineWidth: 1.3, lineCap: .round))
-                }
-            }
-        case .lavadora, .secadora:
-            sombra(11, 3.5)
-            caja(-6, -6, 0, 12, 12, 14)
-            if !dorso {
-                rect(-6, 6, 0.6, 11.6, 11.4, 13.4, lado, linea)
-                circ(-6 + 8.8, 6, 12.5, 0.8, Color(red: 0.42, green: 0.45, blue: 0.5))
-                circ(0, 6, 6, 4.3, Color(red: 0.85, green: 0.87, blue: 0.9), linea)
-                let vidrio: Color = on ? (forma == .secadora ? Color(red: 1, green: 0.7, blue: 0.36) : Color(red: 0.25, green: 0.72, blue: 0.36))
-                                       : Color(red: 0.62, green: 0.71, blue: 0.81)
-                circ(0, 6, 6, 3.2, vidrio, linea)
-            }
-        case .refri:
-            sombra(11, 3.5)
-            caja(-6, -5, 0, 12, 10, 26)
-            if !dorso {
-                rect(-6, 5, 0.3, 9.2, 11.7, 9.6, Color(red: 0.79, green: 0.81, blue: 0.85))
-                rect(-6, 5, 1.2, 11, 1.9, 17, Color(red: 0.6, green: 0.63, blue: 0.68))
-                rect(-6, 5, 1.2, 4, 1.9, 8, Color(red: 0.6, green: 0.63, blue: 0.68))
-            }
-        case .calefon:
-            caja(-5, -3, zCal, 10, 4, 16)
-            if !dorso {
-                rect(-5, 1, 2, zCal + 8, 8, zCal + 13, Color(red: 0.12, green: 0.12, blue: 0.14))
-                rect(-5, 1, 3, zCal + 2, 7, zCal + 3, Color(red: 0.79, green: 0.81, blue: 0.85))
-                if on {
-                    let a = p(0, 1, zCal + 9.5)
-                    var llama = Path(); llama.move(to: CGPoint(x: a.x, y: a.y + 3))
-                    llama.addQuadCurve(to: CGPoint(x: a.x, y: a.y - 4), control: CGPoint(x: a.x - 3, y: a.y))
-                    llama.addQuadCurve(to: CGPoint(x: a.x, y: a.y + 3), control: CGPoint(x: a.x + 3, y: a.y))
-                    ctx.fill(llama, with: .color(.orange))
-                }
-            }
-        case .parlante:
-            sombra(6, 2)
-            let cuerpo = on ? (Color(red: 0.29, green: 0.23, blue: 0.4), Color(red: 0.23, green: 0.18, blue: 0.32), Color(red: 0.36, green: 0.28, blue: 0.48))
-                            : (Color(red: 0.18, green: 0.19, blue: 0.22), Color(red: 0.14, green: 0.15, blue: 0.16), Color(red: 0.24, green: 0.25, blue: 0.28))
-            caja(-3, -3, 0, 6, 6, 12, cuerpo)
-            if !dorso {
-                for v in stride(from: CGFloat(3), through: 9, by: 2) { for u in stride(from: CGFloat(1.2), through: 4.8, by: 1.2) {
-                    let c = p(-3 + u, 3, v); ctx.fill(Path(ellipseIn: CGRect(x: c.x - 0.45, y: c.y - 0.45, width: 0.9, height: 0.9)), with: .color(.black.opacity(0.6)))
-                } }
-            }
-            let t = p(0, 0, 12)
-            ctx.fill(Path(ellipseIn: CGRect(x: t.x - 1.5, y: t.y - 0.9, width: 3, height: 1.8)), with: .color(on ? Color(red: 0.77, green: 0.55, blue: 1) : Color(white: 0.4)))
-        case .purificador:
-            sombra(7, 2.5)
-            let r = 5 * K * 0.866, arriba = base.y - 18 * K
-            ctx.fill(Path(CGRect(x: base.x - r, y: arriba, width: 2 * r, height: base.y - arriba)),
-                     with: .linearGradient(Gradient(colors: [tapa, cara, lado]), startPoint: CGPoint(x: base.x - r, y: 0), endPoint: CGPoint(x: base.x + r, y: 0)))
-            var bordes = Path(); bordes.move(to: CGPoint(x: base.x - r, y: arriba)); bordes.addLine(to: CGPoint(x: base.x - r, y: base.y))
-            bordes.move(to: CGPoint(x: base.x + r, y: arriba)); bordes.addLine(to: CGPoint(x: base.x + r, y: base.y))
-            ctx.stroke(bordes, with: .color(linea), lineWidth: 0.8)
-            ctx.fill(Path(ellipseIn: CGRect(x: base.x - r, y: base.y - r * 0.55, width: 2 * r, height: r * 1.1)), with: .color(lado))
-            var rej = Path()
-            for i in -3...3 { let x = base.x + CGFloat(i) * r / 4; rej.move(to: CGPoint(x: x, y: arriba + 5)); rej.addLine(to: CGPoint(x: x, y: base.y - 3)) }
-            ctx.stroke(rej, with: .color(linea.opacity(0.5)), lineWidth: 0.5)
-            let tp = Path(ellipseIn: CGRect(x: base.x - r, y: arriba - r * 0.55, width: 2 * r, height: r * 1.1))
-            ctx.fill(tp, with: .color(tapa)); ctx.stroke(tp, with: .color(linea), lineWidth: 0.8)
-            ctx.stroke(Path(ellipseIn: CGRect(x: base.x - r * 0.7, y: arriba - r * 0.38, width: r * 1.4, height: r * 0.76)),
-                       with: .color(on ? Color.hogar("green") : Color(white: 0.78)), lineWidth: 1.6)
-        case .placa:
-            caja(-4, -1, zPla, 8, 1.2, 8, frente: on ? Color.hogar("amber") : nil)
-            if !dorso { circ(0, 0.2, zPla + 4, 2.2, on ? Color.orange : Color(white: 0.82), linea) }
-        case .ducha:
-            // plato, mampara de vidrio en dos caras, barra y regadera; con agua: gotas y vapor
-            let hv = max(18, muro * 0.82)
-            sombra(10, 3)
-            caja(-7, -7, 0, 14, 14, 1.2, (Color(red: 0.93, green: 0.94, blue: 0.96), Color(red: 0.82, green: 0.84, blue: 0.88), .white))
-            let vid = Color(red: 0.55, green: 0.78, blue: 0.95)
-            poli([p(-7, 7, 1.2), p(7, 7, 1.2), p(7, 7, hv), p(-7, 7, hv)], vid.opacity(dorso ? 0.12 : 0.18), vid.opacity(0.8), 0.9)
-            poli([p(7, -7, 1.2), p(7, 7, 1.2), p(7, 7, hv), p(7, -7, hv)], vid.opacity(0.14), vid.opacity(0.8), 0.9)
-            var barra = Path(); barra.move(to: p(0, -6.6, 6)); barra.addLine(to: p(0, -6.6, hv - 3)); barra.addLine(to: p(0, -3, hv - 3))
-            ctx.stroke(barra, with: .color(Color(white: 0.6)), style: StrokeStyle(lineWidth: 1.2, lineCap: .round))
-            let reg = p(0, -3, hv - 3.6)
-            ctx.fill(Path(ellipseIn: CGRect(x: reg.x - 3.2, y: reg.y - 1.2, width: 6.4, height: 2.4)), with: .color(Color(white: 0.7)))
-            if on {
-                var agua = Path()
-                for u in stride(from: CGFloat(-2), through: 2, by: 1) { agua.move(to: p(u, -3 + u * 0.4, hv - 5)); agua.addLine(to: p(u * 1.6, -2 + u * 0.6, 3)) }
-                ctx.stroke(agua, with: .color(Color.hogar("blue").opacity(0.7)), style: StrokeStyle(lineWidth: 0.8, lineCap: .round, dash: [2, 2]))
-                ctx.drawLayer { l in l.addFilter(.blur(radius: 5)); let c = p(0, 0, hv * 0.6)
-                    l.fill(Path(ellipseIn: CGRect(x: c.x - 12, y: c.y - 8, width: 24, height: 16)), with: .color(.white.opacity(oscuro ? 0.25 : 0.7))) }
-            }
-        case .espejo:
-            let z0 = max(8, muro * 0.35)
-            caja(-6, -1, z0, 12, 0.8, 13)
-            if !dorso {
-                rect(-6, -0.2, 0.6, z0 + 0.6, 11.4, z0 + 12.4, on ? Color(red: 0.86, green: 0.93, blue: 1) : Color(red: 0.7, green: 0.8, blue: 0.88), linea)
-                rect(-6, -0.2, 1.5, z0 + 7, 4, z0 + 11, .white.opacity(0.45))
-                if on { ctx.drawLayer { l in l.addFilter(.blur(radius: 6)); let c = p(0, 0, z0 + 6)
-                    l.fill(Path(ellipseIn: CGRect(x: c.x - 14, y: c.y - 9, width: 28, height: 18)), with: .color(Color.hogar("amber").opacity(0.35))) } }
-            }
-        case .encimera:
-            // mesón con la placa negra y cuatro zonas (rojas al cocinar)
-            sombra(12, 3.5)
-            caja(-8, -5, 0, 16, 10, 11)
-            caja(-7, -4, 11, 14, 8, 0.6, negro)
-            for (u, v) in [(-3.5, -1.5), (3.5, -1.5), (-3.5, 2), (3.5, 2)] as [(CGFloat, CGFloat)] {
-                let c = p(u, v, 11.7)
-                ctx.stroke(Path(ellipseIn: CGRect(x: c.x - 3.4, y: c.y - 1.8, width: 6.8, height: 3.6)),
-                           with: .color(on ? Color(red: 1, green: 0.35, blue: 0.2) : Color(white: 0.45)), lineWidth: on ? 1.4 : 0.7)
-            }
-            if !dorso { rect(-8, 5, 1, 2, 15, 9.5, lado, linea) }
-        case .horno:
-            // empotrado a media altura, puerta de vidrio oscura con manilla; encendido = interior naranjo
-            let z0: CGFloat = 9
-            sombra(9, 3)
-            caja(-7, -5, 0, 14, 10, z0)
-            caja(-7, -5, z0, 14, 10, 11, negro)
-            if !dorso {
-                rect(-7, 5, 1.5, z0 + 1.5, 12.5, z0 + 7.5, on ? Color(red: 1, green: 0.55, blue: 0.2) : Color(red: 0.2, green: 0.22, blue: 0.26))
-                rect(-7, 5, 2, z0 + 8.5, 12, z0 + 9.2, Color(white: 0.7))
-            }
-        case .artefacto:
-            // mesón con una licuadora y un hervidor (los enchufes de la cocina)
-            sombra(10, 3)
-            caja(-7, -4, 0, 14, 8, 11)
-            caja(-5, -2, 11, 4, 4, 2, negro)
-            poli([p(-4.6, -1.6, 13), p(-1.4, -1.6, 13), p(-1.8, -1.6, 20), p(-4.2, -1.6, 20)], Color(red: 0.7, green: 0.85, blue: 0.95).opacity(0.7), linea, 0.6)
-            caja(1.5, -2, 11, 4, 4, 5, (Color(red: 0.75, green: 0.77, blue: 0.8), Color(red: 0.62, green: 0.64, blue: 0.68), Color(red: 0.85, green: 0.86, blue: 0.88)))
-            if on { circ(3.5, 2, 12.5, 0.7, .orange) }
-        case .lavavajillas:
-            sombra(11, 3.5)
-            caja(-6, -6, 0, 12, 12, 14)
-            if !dorso {
-                rect(-6, 6, 0.6, 11.8, 11.4, 13.4, lado, linea)
-                rect(-6, 6, 1.5, 10.8, 10.5, 11.2, Color(white: 0.6))
-                circ(-6 + 9.5, 6, 12.6, 0.6, on ? Color.hogar("green") : Color(white: 0.55))
-            }
-        case .hub:
-            // hub de alarma: placa blanca con el logo en luz
-            let z0 = max(10, muro * 0.45)
-            caja(-3.5, -1.4, z0, 7, 1.4, 9)
-            if !dorso { circ(0, 0.05, z0 + 4.5, 1.5, on ? Color.hogar("green") : Color(white: 0.75), linea) }
-        case .nas:
-            // torre negra con bahías de disco y luces de actividad
-            sombra(7, 2.5)
-            caja(-4, -5, 0, 8, 10, 11, negro)
-            if !dorso {
-                for i in 0..<4 {
-                    let u = -4 + 1 + CGFloat(i) * 1.6
-                    rect(-4, 5, u + 4, 1.2, u + 5.3, 9, Color(red: 0.22, green: 0.23, blue: 0.26), Color.black)
-                    circ(u + 0.65, 5, 8.2, 0.3, on ? Color.hogar("green") : Color(white: 0.4))
-                }
-            }
-        case .servidor:
-            sombra(6, 2)
-            caja(-4, -4, 0, 8, 8, 3, negro)
-            if !dorso { rect(-4, 4, 1, 1, 7, 2, Color(red: 0.2, green: 0.21, blue: 0.24)); circ(-4 + 6.5, 4, 1.5, 0.35, on ? Color.hogar("blue") : Color(white: 0.4)) }
-        case .ups:
-            sombra(6, 2)
-            caja(-3, -5, 0, 6, 10, 9, negro)
-            if !dorso {
-                rect(-3, 5, 1, 5.5, 5, 7.5, on ? Color(red: 0.35, green: 0.7, blue: 1) : Color(red: 0.15, green: 0.2, blue: 0.25))
-                circ(0, 5, 3, 0.9, on ? Color.hogar("green") : Color(white: 0.4))
-            }
-        case .rack:
-            // rack de red: UDM y switch con puertas iluminadas
-            sombra(9, 3)
-            caja(-6, -5, 0, 12, 10, 18, negro)
-            if !dorso {
-                for (i, z) in [CGFloat(12.5), 9, 5.5].enumerated() {
-                    rect(-6, 5, 1, z, 11, z + 2.4, Color(red: 0.85, green: 0.86, blue: 0.88), linea)
-                    for k in 0..<6 { circ(-6 + 3 + CGFloat(k) * 1.2, 5, z + 1.2, 0.25, on && (k + i) % 2 == 0 ? Color.hogar("green") : Color(white: 0.55)) }
-                }
-            }
-        case .nvr:
-            sombra(7, 2)
-            caja(-5, -4, 0, 10, 8, 2.5, (cara, lado, tapa))
-            if !dorso { circ(-5 + 8.5, 4, 1.25, 0.4, on ? Color.hogar("blue") : Color(white: 0.6)) }
-        case .roomba:
-            // disco bajo con su base de carga detrás
-            sombra(7, 3)
-            caja(-3, -6, 0, 6, 1.5, 5, negro)
-            let c = p(0, 0.5, 1.8), r = 5.5 * K
-            ctx.fill(Path(ellipseIn: CGRect(x: c.x - r, y: c.y - r * 0.55 + 1.6, width: 2 * r, height: r * 1.1)), with: .color(negro.1))
-            ctx.fill(Path(ellipseIn: CGRect(x: c.x - r, y: c.y - r * 0.55, width: 2 * r, height: r * 1.1)), with: .color(negro.2))
-            ctx.stroke(Path(ellipseIn: CGRect(x: c.x - r * 0.45, y: c.y - r * 0.25, width: r * 0.9, height: r * 0.5)),
-                       with: .color(on ? Color.hogar("blue") : Color(white: 0.45)), lineWidth: 1.1)
-        case .impresora:
-            sombra(10, 3)
-            caja(-7, -5, 0, 14, 10, 8)
-            caja(-5, -4, 8, 10, 6, 0.6, (lado, lado, Color(white: 0.75)))
-            if !dorso { rect(-7, 5, 2, 2, 12, 3, Color(white: 0.55)); rect(-7, 5, 10.5, 5.5, 12.5, 6.8, on ? Color.hogar("green") : Color(white: 0.5)) }
-        case .wallbox:
-            let z0 = max(10, muro * 0.4)
-            caja(-4, -1.6, z0, 8, 1.6, 10, negro)
-            if !dorso {
-                circ(0, 0, z0 + 5.5, 2.4, Color(red: 0.12, green: 0.13, blue: 0.15), Color(white: 0.4))
-                ctx.stroke(Path(ellipseIn: { let c = p(0, 0, z0 + 5.5); return CGRect(x: c.x - 2.4, y: c.y - 2.4, width: 4.8, height: 4.8) }()),
-                           with: .color(on ? Color.hogar("green") : Color(white: 0.5)), lineWidth: 1.2)
-            }
-            var cable = Path(); cable.move(to: p(0, 0, z0)); cable.addQuadCurve(to: p(3, 5, 1), control: p(0, 3, 0))
-            ctx.stroke(cable, with: .color(negro.0), lineWidth: 1.4)
-        case .cargador:
-            let z0: CGFloat = 4
-            caja(-2.5, -1.2, z0, 5, 1.2, 3.5)
-            if !dorso { circ(0, 0, z0 + 1.75, 0.6, on ? Color.hogar("green") : Color(white: 0.6)) }
-            var cable = Path(); cable.move(to: p(0, 0, z0)); cable.addQuadCurve(to: p(2, 6, 0.3), control: p(0, 4, 0))
-            ctx.stroke(cable, with: .color(linea), lineWidth: 1)
-        case .cubo:
-            sombra(8, 2.5)
-            caja(-5, -5, 0, 10, 10, 9, frente: on ? Color.hogar("amber").opacity(0.55) : nil)
-            if !dorso { rect(-5, 5, 1.5, 6.5, 3, 7.5, on ? Color.hogar("green") : Color(white: 0.7)) }
-        }
-    }
-
-    /// Hacia dónde mira un equipo sin giro guardado: de espaldas al muro más cercano (frente hacia el interior de la pieza)
-    static func dirAuto(_ p: CGPoint, recintos: [Manifiesto.Plano.Recinto]) -> Int {
-        var mejor: (CGFloat, CGPoint)? = nil
-        for r in recintos {
-            let ps = r.puntos
-            for i in ps.indices {
-                let a = ps[i], b = ps[(i + 1) % ps.count]
-                let dx = b.x - a.x, dy = b.y - a.y, l2 = dx * dx + dy * dy
-                guard l2 > 0 else { continue }
-                let t = max(0, min(1, ((p.x - a.x) * dx + (p.y - a.y) * dy) / l2))
-                let q = CGPoint(x: a.x + t * dx, y: a.y + t * dy)
-                let dist = hypot(p.x - q.x, p.y - q.y)
-                if mejor == nil || dist < mejor!.0 { mejor = (dist, q) }
-            }
-        }
-        guard let (_, q) = mejor else { return 0 }
-        let n = CGPoint(x: p.x - q.x, y: p.y - q.y)   // del muro hacia el equipo = hacia adentro
-        if abs(n.x) > abs(n.y) { return n.x > 0 ? 1 : 3 }
-        return n.y > 0 ? 0 : 2
-    }
-
-    /// Lo mismo, pero solo entre los muros del fondo (el frente queda hacia el observador): el giro automático
-    static func dirVisible(_ p: CGPoint, recintos: [Manifiesto.Plano.Recinto]) -> Int {
-        var mejor: (CGFloat, Int)? = nil
-        for r in recintos {
-            let ps = r.puntos
-            for i in ps.indices {
-                let a = ps[i], b = ps[(i + 1) % ps.count]
-                let dx = b.x - a.x, dy = b.y - a.y, l2 = dx * dx + dy * dy
-                guard l2 > 0 else { continue }
-                let t = max(0, min(1, ((p.x - a.x) * dx + (p.y - a.y) * dy) / l2))
-                let q = CGPoint(x: a.x + t * dx, y: a.y + t * dy)
-                let n = CGPoint(x: p.x - q.x, y: p.y - q.y)
-                let dir = abs(n.x) > abs(n.y) ? (n.x > 0 ? 1 : 3) : (n.y > 0 ? 0 : 2)
-                guard dir <= 1 else { continue }
-                let dist = hypot(n.x, n.y)
-                if mejor == nil || dist < mejor!.0 { mejor = (dist, dir) }
-            }
-        }
-        return mejor?.1 ?? dirAuto(p, recintos: recintos)
-    }
-}
-
 /// Tipo de luz según su ícono en HA (1.36.0)
 enum TipoLuz {
     case techo, lampara, tira
@@ -1031,6 +855,10 @@ struct LuzPlano: View {
     let q: EquipoPlano
     let on: Bool
     var editando = false
+    /// 1.44.0 (A y C): la luz de techo marcada en el piso, como la huella de su foco (un anillo chato), sin colgar del aire
+    var enPiso = false
+    /// 1.44.2: ángulo en pantalla del muro más cercano (las tiras van a lo largo de él)
+    var angulo: Double = -28
     var body: some View {
         let amb = Color.hogar("amber")
         let apag = esquema == .dark ? Color(red: 0.2, green: 0.21, blue: 0.26) : Color.white
@@ -1038,24 +866,39 @@ struct LuzPlano: View {
         ZStack(alignment: .bottom) {
             Color.clear
             switch TipoLuz(q.icono) {
+            case .techo where enPiso:
+                ZStack {
+                    Ellipse().strokeBorder((on ? amb : Color.primary).opacity(on ? 0.9 : 0.3), lineWidth: 1.2).frame(width: 20, height: 10)
+                    Ellipse().fill(on ? amb : apag).frame(width: 7, height: 3.5)
+                }
+                .shadow(color: on ? amb.opacity(0.8) : .clear, radius: 4)
+                .padding(.bottom, 2)
+            case .tira where enPiso:
+                Capsule().fill(on ? amb : apag).overlay(Capsule().strokeBorder(borde, lineWidth: 1))
+                    .frame(width: 30, height: 3.5)
+                    .rotationEffect(.degrees(angulo))
+                    .shadow(color: on ? amb.opacity(0.8) : .clear, radius: 4)
+                    .padding(.bottom, 6)
             case .techo:
                 Ellipse().fill(on ? amb : apag).overlay(Ellipse().strokeBorder(borde, lineWidth: 1.2))
                     .frame(width: 18, height: 9)
                     .shadow(color: on ? amb.opacity(0.9) : .clear, radius: 6)
                     .padding(.bottom, 2)
-            case .lampara:
+            case .lampara:   // 1.45.0: vidrio (pie fino y globo)
+                // vidrio: pie fino y un globo; encendida, el globo se llena de luz
+                let vid = esquema == .dark ? Color(red: 0.84, green: 0.86, blue: 0.92) : Color(red: 0.16, green: 0.18, blue: 0.24)
                 VStack(spacing: 0) {
-                    Path { p in p.move(to: CGPoint(x: 4, y: 0)); p.addLine(to: CGPoint(x: 14, y: 0)); p.addLine(to: CGPoint(x: 18, y: 10)); p.addLine(to: CGPoint(x: 0, y: 10)); p.closeSubpath() }
-                        .fill(on ? amb : apag).overlay(Path { p in p.move(to: CGPoint(x: 4, y: 0)); p.addLine(to: CGPoint(x: 14, y: 0)); p.addLine(to: CGPoint(x: 18, y: 10)); p.addLine(to: CGPoint(x: 0, y: 10)); p.closeSubpath() }.stroke(borde, lineWidth: 1))
-                        .frame(width: 18, height: 10)
-                        .shadow(color: on ? amb.opacity(0.9) : .clear, radius: 6)
-                    Rectangle().fill(Color.primary.opacity(0.55)).frame(width: 1.6, height: 16)
-                    Ellipse().fill(Color.primary.opacity(0.45)).frame(width: 10, height: 4)
+                    Circle().fill(on ? amb.opacity(0.9) : vid.opacity(0.08))
+                        .overlay(Circle().strokeBorder(on ? amb : vid.opacity(0.5), lineWidth: 0.9))
+                        .frame(width: 11, height: 11)
+                        .shadow(color: on ? amb.opacity(0.9) : .clear, radius: 7)
+                    Rectangle().fill(vid.opacity(0.45)).frame(width: 1, height: 17)
+                    Ellipse().strokeBorder(vid.opacity(0.45), lineWidth: 0.8).frame(width: 9, height: 4)
                 }
             case .tira:
                 Capsule().fill(on ? amb : apag).overlay(Capsule().strokeBorder(borde, lineWidth: 1))
                     .frame(width: 34, height: 5)
-                    .rotationEffect(.degrees(-28))
+                    .rotationEffect(.degrees(angulo))
                     .shadow(color: on ? amb.opacity(0.9) : .clear, radius: 5)
                     .padding(.bottom, 6)
             }
@@ -1259,4 +1102,15 @@ struct EditorVentana: View {
             if ok { dismiss() } else { Presentador.aviso("No se pudo guardar", "Editar el plano necesita una cuenta de administrador de Home Assistant.") }
         }
     }
+}
+
+/// Vista que interpola un ángulo (1.44.2): el contenido se redibuja en cada cuadro de la animación del giro
+struct Girable<C: View>: View, Animatable {
+    var angulo: Double
+    @ViewBuilder let contenido: (Double) -> C
+    var animatableData: Double {
+        get { angulo }
+        set { angulo = newValue }
+    }
+    var body: some View { contenido(angulo) }
 }

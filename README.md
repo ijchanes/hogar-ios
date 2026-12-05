@@ -28,6 +28,76 @@ de verdad, no un envoltorio web). Distribución: Apple Developer Program → ins
   y sus controles por dominio; las fichas con `hogar_detalle` abren sus pestañas del web
 - Inicio nativo: saludo, fecha, familia (foto, en casa o fuera y desde cuándo), clima con pronóstico de 5 días
 
+## v1.47.0 (2026-12-05) — Plano simple: luces + efectos de cada pieza
+- Pedido del dueño («keep it simple: eliminemos los dispositivos, dejemos las luces y en efecto de color los equipos de calor,
+  frío y purificación»; «duchas también»; «agrega las 5 categorías, mientras más sutil mejor»).
+- Fuera del plano todos los equipos dibujados (TV, refri, Sonos…): se borraron `VolumenPlano`, `ModeloEquipo` y los estilos
+  vidrio/símbolo; Ubicar queda para mover y fijar luces (sin girar ni tamaño). La lista de fichas bajo la maqueta sigue.
+- Piso de la pieza = su clima (`Casa.efectosPlano`): frío azul (A/C enfriando), calor rojo (A/C en calor, termostato con
+  calefacción, caldera o calefón quemando), purificación verde agua (purificador encendido), ducha celeste vapor
+  (`binary_sensor.ducha_*`; gana en su baño). Sin clima, el ámbar de las luces como antes; una ventana abierta ya no tiñe el piso
+  (se ve coral en su muro).
+- Racimo de íconos chicos en el rincón del fondo de cada pieza (landing, pantalla completa y maqueta): clima, música (parlante
+  sonando), TV, lavado (lavadora/secadora/lavavajillas en ciclo), presencia (sensor de la pieza) y alerta (detector de humo/CO/agua
+  de su área o la puerta principal abierta > 2 min; además borde rojo de la pieza). DEBUG `-planoClimaDemo pieza:frio+musica,…`.
+
+## v1.46.3 (2026-12-05) — Equipos fuera de su pieza, Ubicar a pantalla completa
+- Un lugar guardado fuera de la pieza del equipo (arrastrado fuera de la casa o a la vecina) se ignora y vuelve al reparto
+  automático (`RepartoPlano.dentro`): reaparece el Sonos de la terraza (guardado en [962, 1408]) y los del baño de Antonia que
+  estaban en la sala. Al arrastrar en Ubicar el equipo ya no sale de su pieza.
+- Ubicar abre la pieza a pantalla completa (Listo / ⋯ arriba), con zoom por pellizco o +/− y el fondo se arrastra para moverse.
+  Tamaño del equipo con flechas (la lupa queda para el zoom).
+
+## v1.46.2 (2026-12-05) — Plano en vivo al desplazarse, lo activo siempre, botón en todas las piezas
+- Se revierte la «imagen congelada» de 1.46.0 (al desplazarse acercado se veía cortado y luego dibujaba): el plano vuelve a
+  redibujarse cuadro a cuadro; la capa no tiene animaciones propias (`.transaction`), así no deja fantasmas.
+- Lo encendido se ve a cualquier zoom: luces prendidas y equipos activos (refri, secadora, A/C, TV, servidor…); acercado se
+  suman las luces apagadas.
+- Un botón por pieza (también las sin nombre en el plano: baño del Master, etc.); tocar el piso acerca y centra esa pieza
+  (si ya está acercado, no aleja).
+
+## v1.46.1 (2026-12-05) — Corredera del comedor sin caja
+- La corredera Living–Comedor (`binary_sensor.corredera_comedor`) ya no lleva caja/pin en la maqueta: es la puerta dibujada en
+  su muro (abierta o cerrada), de madera también en la maqueta de la pieza.
+
+## v1.46.0 (2026-12-05) — Zoom sin fantasmas, nombres como botón, tamaño y fijar en Ubicar
+- Pantalla completa: durante un pellizco, arrastre o animación el plano se mueve como una sola imagen (plano, luces y nombres
+  juntos: sin fantasmas ni cosas que quedan en otro lugar) y al soltar se redibuja nítido en el mismo sitio (`PlanoRender`
+  Equatable a zoom de base + `scaleEffect`/`offset`). Arreglado el salto al soltar el arrastre con el pellizco en curso.
+- Ningún toque cuenta durante un gesto ni 0,35 s después (ya no se prenden luces al hacer zoom).
+- Acercado solo quedan las luces (tocar = prender/apagar, zona de toque 48×40) y el nombre de cada pieza como botón para
+  abrirla, junto a su muro de adelante; tocar el piso acercado ya no abre nada (abría la pieza del lado). Sin equipos.
+- Ubicar (maqueta de pieza): tocar un equipo lo selecciona; barra con Girar · − % + (50–200 %) · Fijar (candado: no se mueve,
+  gira ni cambia de tamaño). El botón de girar la vista se esconde mientras se ubica. Se guarda en «hogar_plano» (`tam`, `fijo`).
+
+## v1.45.0 (2026-12-05) — Equipos de vidrio y zoom natural
+- Equipos de la maqueta en «vidrio» (el material de los muros, translúcidos con aristas claras; color y brillo en el piso solo
+  encendidos; lámparas = pie fino + globo). Elegido por el dueño sobre «símbolo» (huella en el piso + ícono de HA);
+  DEBUG `-planoEquipo vidrio|simbolo|0` (0 = modelos 1.43).
+- Pantalla completa: el plano se redibuja a la escala del zoom (sin agrandar imagen); pellizco anclado bajo los dedos; los
+  equipos y la luz de cada foco aparecen con el zoom en el mismo plano (ya no salta a la maqueta). Tocar una pieza de lejos la
+  acerca; acercada, abre su ficha; tocar una luz o enchufe la alterna; doble toque acerca o vuelve.
+- Corredera Living–Comedor dibujada en madera (dueño).
+
+## v1.44.2 (2026-12-05) — Giro suave y sin cosas apiladas
+- Giro animado y continuo (0,7–0,8 s) en la casa (`PlanoIso` Animatable) y en la maqueta de la pieza (`Girable`); antes saltaba 90°.
+- Una luz del piso o una lámpara que cae casi sobre un equipo se corre hacia el centro de la pieza; las luces planas se dibujan
+  antes que los volúmenes; las tiras LED van a lo largo de su muro (antes a −28° fijo, cruzaban la TV).
+- Plano Terralta: puerta del baño del Master en el muro hacia la TV (t26, `plano.json`).
+
+## v1.44.1 (2026-12-05) — Zoom de la casa a la pieza
+- Pantalla completa: tocar, doble toque o pellizcar hacia adentro sobre una pieza acerca el plano hasta ella y abre su maqueta
+  en el mismo lugar (`PiezasPlanoKey` reporta el rectángulo de cada pieza); «Toda la casa» o pellizcar hacia afuera vuelve.
+- Maqueta de pieza más alta en el iPad (640 pt). DEBUG `-planoCompleto <pieza>`.
+
+## v1.44.0 (2026-12-05) — Plano: luces en el piso (A + C) y el plano como corazón del iPad
+- Maqueta de pieza: muros cortados a ~1 m; las luces de techo como huella en el piso (anillo + halo con tope), sin conos ni
+  focos flotando; tinte leve de la pieza. Lámparas de pie siguen en 3D. `-planoLuz A|B|C|AC|0` (DEBUG) o `plano.luz` en UserDefaults.
+- Vista de la casa: muros a media altura; la luz se lee por pieza (tinte según cuántas luces hay, con tope) — `Casa.tintePlano`.
+- iPad (pared): el plano arriba y grande (600 pt) antes de «Ahora».
+- Pantalla completa (`PlanoCompleto`, botón ⤢ en «Casa», también en iPhone): pellizcar, arrastrar, doble toque para acercarse
+  ahí o volver, girar 90° (`PlanoIso.giro`), tocar una pieza abre su maqueta; pendientes en cápsulas abajo. DEBUG `-planoCompleto`.
+
 ## v1.43.0 (2026-12-04) — Plano de Terralta corregido y equipos con modelo
 - Dueño: «no interpretaste las plantas… las duchas aparecen como un cubo, termina lo que no terminaste de dibujar». `plano.json` corregido con el dueño (su norte = izquierda de la lámina; «oeste» = abajo): puerta principal abajo del palier con el hall abierto al Living (pilares), a la Cocina, la Sala de estar y el Comedor de diario; Master = antesala desde el hall (muro del baño al frente, **corredera del walk-in** a la derecha, dormitorio libre a la izquierda) y baño desde la antesala; ventana del baño en el muro oeste; Baño 5 abre al hall; Home Office desde la logia y Baño 4 hacia el Home Office.
 - **Correderas de piso a techo** (`PlanoIso.correderaPiso`): la Living–Comedor (con sensor) es vidrio en dos hojas, cerrada cubriendo el vano y abierta apilada a un lado (antes: línea coral en el piso y el muro cortado); un vano `corredera` con `z` desde 0 (walk-in) se dibuja igual, de madera.
