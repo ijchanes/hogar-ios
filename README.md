@@ -28,6 +28,10 @@ de verdad, no un envoltorio web). Distribución: Apple Developer Program → ins
   y sus controles por dominio; las fichas con `hogar_detalle` abren sus pestañas del web
 - Inicio nativo: saludo, fecha, familia (foto, en casa o fuera y desde cuándo), clima con pronóstico de 5 días
 
+## v1.49.1 (2026-12-05) — Sin ventanas fantasma al cambiar de sitio
+- `cargarUbicPlano` vacía ubicaciones, giros, tamaños y ventanas editadas que el sitio no trae (antes las ventanas agregadas
+  en Terralta —Sala de estar, Baño Antonia, Baño Visitas— se dibujaban flotando sobre el plano de Marbella).
+
 ## v1.49.0 (2026-12-05) — Casa en vivo (antes Ronda)
 - Pedido del dueño: «no la quiero para qué falta para salir sino como un visualizador de estado»; propuesta «Casa en vivo»
   (artifact), opción A elegida + capas + línea de tiempo + reposo del iPad (`CasaEnVivo.swift`).

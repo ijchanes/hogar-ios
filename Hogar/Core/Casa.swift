@@ -357,8 +357,12 @@ final class Casa {
     }
 
     func cargarUbicPlano() async {
-        guard let r = try? await conexion?.comando(["type": "frontend/get_system_data", "key": "hogar_plano"]) as? [String: Any],
-              let v = r["value"] as? [String: Any], let u = v["ubic"] as? [String: Any] else { return }
+        // 1.49.1 (dueño: «ventanas fantasma en Marbella»): lo que no trae el sitio se vacía; antes quedaban las ventanas
+        // editadas de Terralta (sus coordenadas, flotando fuera de la casa) al cambiar a Marbella, que no tenía `ventanas`
+        guard let r = try? await conexion?.comando(["type": "frontend/get_system_data", "key": "hogar_plano"]) as? [String: Any] else { return }
+        let v = r["value"] as? [String: Any] ?? [:]
+        ventanasEdit = [:]
+        let u = v["ubic"] as? [String: Any] ?? [:]
         ubicPlano = u.compactMapValues { ($0 as? [Any])?.compactMap { ($0 as? NSNumber)?.doubleValue } }.filter { $0.value.count == 2 }
         giroPlano = (v["giro"] as? [String: Any] ?? [:]).compactMapValues { ($0 as? NSNumber)?.intValue }
         tamPlano = (v["tam"] as? [String: Any] ?? [:]).compactMapValues { ($0 as? NSNumber)?.doubleValue }
