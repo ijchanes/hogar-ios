@@ -11,6 +11,8 @@ extension Manifiesto {
         let recintos: [Recinto]
         /// F2: ubicación propia de cada equipo (entidad → [x, y] en la lámina); sin esto, reparto automático
         let ubic: [String: [Double]]?
+        /// 1.47.1: pieza → señales de quema de gas (caldera, su agua, calefón): la pieza se tiñe de calor (hogar_app.plano_app)
+        let calor: [String: [String]]?
         /// 1.32.0: tramos de muro que se abren: con `e`, abierto si el sensor está «on» (corredera Living–Comedor de
         /// Terralta: cerrada = muro entero; abierta = muro hasta la mitad); sin `e`, siempre abiertos (Marbella sin muro)
         let puertas: [Puerta]?
@@ -39,10 +41,42 @@ extension Manifiesto {
             let ancla: [Double]?
             var id: String { k }
             var puntos: [CGPoint] { pts.map { CGPoint(x: $0[0], y: $0[1]) } }
+            /// 1.47.1 (dueño: «hay textos como hall tapados por muros; en dormitorio el ícono de presencia está lejísimos»): el
+            /// ancla de la pieza (nombre, botón, íconos) es un punto bien adentro del polígono, cerca de su centro; el promedio
+            /// de los vértices caía fuera o pegado a un muro en las piezas en L (Hall, Master)
             var centro: CGPoint {
                 if let a = ancla, a.count == 2 { return CGPoint(x: a[0], y: a[1]) }
-                let ps = puntos
-                return CGPoint(x: ps.map(\.x).reduce(0, +) / CGFloat(ps.count), y: ps.map(\.y).reduce(0, +) / CGFloat(ps.count))
+                return Self.polo(puntos)
+            }
+
+            nonisolated(unsafe) private static var polos: [String: CGPoint] = [:]   // solo se usa desde las vistas (hilo principal)
+            static func polo(_ ps: [CGPoint]) -> CGPoint {
+                let clave = ps.map { "\(Int($0.x)),\(Int($0.y))" }.joined(separator: ";")
+                if let c = polos[clave] { return c }
+                let n = CGFloat(max(1, ps.count))
+                let prom = CGPoint(x: ps.map(\.x).reduce(0, +) / n, y: ps.map(\.y).reduce(0, +) / n)
+                var path = Path(); path.addLines(ps); path.closeSubpath()
+                let dBorde: (CGPoint) -> CGFloat = { p in
+                    var m = CGFloat.greatestFiniteMagnitude
+                    for i in ps.indices {
+                        let a = ps[i], b = ps[(i + 1) % ps.count]
+                        let dx = b.x - a.x, dy = b.y - a.y, l2 = dx * dx + dy * dy
+                        let t = l2 > 0 ? max(0, min(1, ((p.x - a.x) * dx + (p.y - a.y) * dy) / l2)) : 0
+                        m = min(m, hypot(p.x - (a.x + t * dx), p.y - (a.y + t * dy)))
+                    }
+                    return m
+                }
+                let b = path.boundingRect
+                var mejor = prom, nota = path.contains(prom) ? dBorde(prom) : -.greatestFiniteMagnitude
+                for i in 0...24 { for j in 0...24 {
+                    let p = CGPoint(x: b.minX + b.width * CGFloat(i) / 24, y: b.minY + b.height * CGFloat(j) / 24)
+                    guard path.contains(p) else { continue }
+                    // lo más adentro posible, con una leve preferencia por el centro
+                    let s = dBorde(p) - 0.12 * hypot(p.x - prom.x, p.y - prom.y)
+                    if s > nota { nota = s; mejor = p }
+                } }
+                polos[clave] = mejor
+                return mejor
             }
         }
     }
@@ -155,6 +189,14 @@ extension Casa {
         var clima: ClimaPlano?
         var musica = false, tv = false, presencia = false, lavado = false, alerta = false
         static let rojo = Color(red: 0.95, green: 0.27, blue: 0.24)
+        static let lavanda = Color(red: 0.64, green: 0.61, blue: 0.86)
+        /// el color del piso: la ducha manda en su baño; después lavado/secado (lavanda, pedido del dueño 5-dic: en la Logia
+        /// gana al calor del calefón); después el clima
+        var colorPiso: Color? {
+            if clima == .ducha { return clima?.color }
+            if lavado { return Self.lavanda }
+            return clima?.color
+        }
         /// los íconos del racimo, en orden (el clima primero)
         var iconos: [(String, Color)] {
             var xs: [(String, Color)] = []
@@ -162,7 +204,7 @@ extension Casa {
             if let clima { xs.append((clima.icono, clima.color)) }
             if musica { xs.append(("music.note", Color(red: 0.74, green: 0.62, blue: 0.98))) }
             if tv { xs.append(("tv", Color(red: 0.6, green: 0.72, blue: 1))) }
-            if lavado { xs.append(("arrow.triangle.2.circlepath", Color(red: 0.45, green: 0.78, blue: 1))) }
+            if lavado { xs.append(("arrow.triangle.2.circlepath", Self.lavanda)) }
             if presencia { xs.append(("figure.stand", Color.white.opacity(0.85))) }
             return xs
         }
@@ -199,7 +241,8 @@ extension Casa {
         if let d = efectosDemo(id) { return d }
         guard let pl = manifiesto?.plano, let pz = manifiesto?.piezas.first(where: { $0.id == id }) else { return EfectosPlano() }
         var ef = EfectosPlano()
-        let eqs = equiposPlano(pz, plano: pl)
+        // solo lo de la pieza misma: el Master no hereda la ducha de su baño ni el clóset (subpiezas con sus propios efectos)
+        let eqs = equiposPlano(pz, plano: pl, conHijas: false)
         // clima: una ducha en curso manda en su baño; frío y calor ganan a la purificación
         var puro = false
         if eqs.contains(where: { $0.id.hasPrefix("binary_sensor.ducha_") && e($0.id)?.estado == "on" }) { ef.clima = .ducha }
@@ -214,12 +257,11 @@ extension Casa {
                 if accion == "heating" { ef.clima = .calor }
             case .purificador:
                 if en.estado == "on" { puro = true }
-            default:
-                for g in ["caldera", "calefon"] where q.id.contains(g) {
-                    if e("binary_sensor.gas_\(sitio.id)_\(g)_quemando")?.estado == "on" { ef.clima = .calor }
-                }
+            default: break
             }
         }
+        // caldera o calefón quemando (calefacción o agua caliente: dueño, «Logia está calentando el agua y no se ve encendida»)
+        if ef.clima == nil, (pl.calor?[id] ?? []).contains(where: { e($0)?.estado == "on" }) { ef.clima = .calor }
         if ef.clima == nil && puro { ef.clima = .puro }
         // música y TV
         ef.musica = (pz.parlante.map { e($0.e)?.estado == "playing" } ?? false)
@@ -245,7 +287,7 @@ extension Casa {
     func climaPlano(_ id: String) -> ClimaPlano? { efectosPlano(id).clima }
 
     func tintePlano(_ id: String, _ todos: [ItemRonda]) -> (Color, Double)? {
-        if let c = climaPlano(id) { return (c.color, 0.36) }
+        if let c = efectosPlano(id).colorPiso { return (c, 0.36) }
         let xs = todos.filter { $0.pieza == id }
         let simular = ProcessInfo.processInfo.arguments.contains("-planoSimular")   // DEBUG (capturas de noche)
         let luces = simular ? (manifiesto?.piezas.first { $0.id == id }?.luces.count ?? 0) : xs.filter { $0.tipo == .luz }.count
@@ -795,7 +837,11 @@ struct PlanoCompleto: View {
     /// pellizco en curso: magnitud y dónde empezó (el zoom queda anclado bajo los dedos)
     @GestureState private var pin: (m: CGFloat, s: CGPoint) = (1, .zero)
     @GestureState private var arrastre: CGSize = .zero
-    @State private var giro = 0
+    @State private var giro: Int = {   // DEBUG (capturas): «-planoGiro N» abre la casa girada
+        let a = ProcessInfo.processInfo.arguments
+        if let i = a.firstIndex(of: "-planoGiro"), i + 1 < a.count, let n = Int(a[i + 1]) { return n }
+        return 0
+    }()
     @State private var pieza: Manifiesto.Pieza?
     @State private var rects: [String: CGRect] = [:]
     @State private var ronda = false
@@ -1006,7 +1052,7 @@ private struct PlanoRender: View {
         for pz in casa.manifiesto?.piezas ?? [] {
             let rs = pl.recintos.filter { $0.p == pz.id }
             guard !rs.isEmpty else { continue }
-            let eqs = casa.equiposPlano(pz, plano: pl).filter { $0.clase == .luz && !enMuro.contains($0.id) }
+            let eqs = casa.equiposPlano(pz, plano: pl, conHijas: false).filter { $0.clase == .luz && !enMuro.contains($0.id) }
             let xs = rs.flatMap(\.puntos).map(\.x), ys = rs.flatMap(\.puntos).map(\.y)
             let ancho = max((xs.max() ?? 1) - (xs.min() ?? 0) + 28, ((ys.max() ?? 1) - (ys.min() ?? 0) + 28) * 0.7)
             let pos = RepartoPlano.posiciones(eqs, plano: pl, sep: ancho * 52 / 350, propias: casa.ubicPlano)
@@ -1018,8 +1064,9 @@ private struct PlanoRender: View {
         return out
     }
 
-    /// Un botón por pieza (todas: con o sin nombre en el plano), junto a su muro de adelante, corrido hacia adentro (el
-    /// centro es de las luces). Si dos chocan, queda el de la pieza más grande; fuera de la franja visible, no se pone.
+    /// Un botón por pieza (todas: con o sin nombre en el plano), bajo el ancla de la pieza (el centro es de las luces).
+    /// 1.47.1 (dueño: «no puedo entrar a baño, cocinas»): ninguno se esconde; si dos chocan, el de la pieza chica se corre
+    /// hacia abajo. Fuera de la franja visible no se pone.
     private func nombres(_ pl: Manifiesto.Plano, f: (CGPoint) -> CGPoint) -> [Nombre] {
         let area: (Manifiesto.Plano.Recinto) -> CGFloat = { r in
             let xs = r.puntos.map(\.x), ys = r.puntos.map(\.y)
@@ -1033,16 +1080,43 @@ private struct PlanoRender: View {
         }
         var out: [(Nombre, CGFloat)] = []
         for (id, t, r) in cands.sorted(by: { area($0.2) > area($1.2) }) {
-            let fr = r.puntos.map(f).max { $0.y < $1.y } ?? f(r.centro), cc = f(r.centro)
-            var c = CGPoint(x: fr.x + (cc.x - fr.x) * 0.35, y: fr.y + (cc.y - fr.y) * 0.35 - 14)
-            let visible = { (p: CGPoint) in p.y > 110 && p.y < tam.height - 100 && p.x > 40 && p.x < tam.width - 40 }
-            if !visible(c) { c = cc }
-            guard visible(c) else { continue }
-            let w = CGFloat(t.count) * 7 + 34
-            if out.contains(where: { abs($0.0.c.x - c.x) < ($0.1 + w) / 2 + 6 && abs($0.0.c.y - c.y) < 30 }) { continue }
+            let c0 = f(r.centro)
+            let visible = { (p: CGPoint) in p.y > 110 && p.y < tam.height - 100 && p.x > 30 && p.x < tam.width - 30 }
+            guard visible(c0) else { continue }
+            let ef = casa.efectosPlano(id)
+            let w = CGFloat(t.count) * 7 + 34 + CGFloat(ef.iconos.count) * 17
+            var c = CGPoint(x: c0.x, y: c0.y + 18)
+            for _ in 0..<4 where out.contains(where: { abs($0.0.c.x - c.x) < ($0.1 + w) / 2 + 4 && abs($0.0.c.y - c.y) < 28 }) { c.y += 28 }
             out.append((Nombre(pieza: id, texto: t, c: c), w))
         }
         return out.map(\.0)
+    }
+
+    /// 1.47.2 (dueño, por cuarta vez: «al rotar el plano general los LED también rotan»): una tira LED es un tramo del
+    /// muro más cercano, en coordenadas del plano (pegada al muro si está a menos de 24 px); se proyecta como el muro, así
+    /// que gira con la casa y nunca queda cruzada
+    private func tramoMuro(_ pl: Manifiesto.Plano, _ p: CGPoint) -> (CGPoint, CGPoint) {
+        var mejor: (d: CGFloat, q: CGPoint, u: CGPoint)?
+        for r in pl.recintos where r.hueco != true {
+            let ps = r.puntos
+            var path = Path(); path.addLines(ps); path.closeSubpath()
+            guard path.contains(p) else { continue }
+            for i in ps.indices {
+                let a = ps[i], b = ps[(i + 1) % ps.count]
+                let dx = b.x - a.x, dy = b.y - a.y, l = hypot(dx, dy)
+                guard l > 4 else { continue }
+                let t = max(0, min(1, ((p.x - a.x) * dx + (p.y - a.y) * dy) / (l * l)))
+                let q = CGPoint(x: a.x + t * dx, y: a.y + t * dy)
+                let d = hypot(p.x - q.x, p.y - q.y)
+                if mejor == nil || d < mejor!.d { mejor = (d, q, CGPoint(x: dx / l, y: dy / l)) }
+            }
+        }
+        guard let m = mejor else { return (CGPoint(x: p.x - 9, y: p.y), CGPoint(x: p.x + 9, y: p.y)) }
+        // pegada al muro (3 px hacia adentro) si está cerca; si no, en su lugar pero paralela al muro
+        let c: CGPoint
+        if m.d < 24 { let n = CGPoint(x: p.x - m.q.x, y: p.y - m.q.y), nl = max(hypot(n.x, n.y), 0.001)
+                      c = CGPoint(x: m.q.x + n.x / nl * 3, y: m.q.y + n.y / nl * 3) } else { c = p }
+        return (CGPoint(x: c.x - m.u.x * 9, y: c.y - m.u.y * 9), CGPoint(x: c.x + m.u.x * 9, y: c.y + m.u.y * 9))
     }
 
     private func capa(_ pl: Manifiesto.Plano, _ items: [Item], f: @escaping (CGPoint) -> CGPoint, vueltas: Int, cerca: Bool) -> some View {
@@ -1068,21 +1142,39 @@ private struct PlanoRender: View {
             }
             .allowsHitTesting(false)
             ForEach(vis) { it in
-                let b = f(it.p)
-                LuzPlano(q: it.q, on: casa.activo(it.q), enPiso: true)
-                    .scaleEffect(esc, anchor: .center)
-                    .frame(width: 48, height: 40)
-                    .contentShape(Rectangle())
-                    .position(x: b.x, y: b.y)
+                let b = f(it.p), on = casa.activo(it.q)
+                if TipoLuz(it.q.icono) == .tira {
+                    let (a0, b0) = tramoMuro(pl, it.p)
+                    let linea = Path { $0.move(to: f(a0)); $0.addLine(to: f(b0)) }
+                    ZStack {
+                        linea.stroke(Color.black.opacity(0.35), style: StrokeStyle(lineWidth: 2.4 * esc + 1.6, lineCap: .round))
+                        linea.stroke(on ? Color.hogar("amber") : Color(white: 0.55), style: StrokeStyle(lineWidth: 2.4 * esc, lineCap: .round))
+                            .shadow(color: on ? Color.hogar("amber").opacity(0.9) : .clear, radius: 5)
+                    }
+                    .contentShape(linea.strokedPath(StrokeStyle(lineWidth: 30, lineCap: .round)))
                     .onTapGesture { if ctl.libre { casa.alternar(it.q.id) } }
                     .accessibilityLabel(it.q.nombre)
                     .accessibilityAddTraits(.isButton)
+                } else {
+                    LuzPlano(q: it.q, on: on, enPiso: true)
+                        .scaleEffect(esc, anchor: .center)
+                        .frame(width: 48, height: 40)
+                        .contentShape(Rectangle())
+                        .position(x: b.x, y: b.y)
+                        .onTapGesture { if ctl.libre { casa.alternar(it.q.id) } }
+                        .accessibilityLabel(it.q.nombre)
+                        .accessibilityAddTraits(.isButton)
+                }
             }
             EfectosPlanoCapa(plano: pl, f: f, grande: cerca)
             if cerca {
                 ForEach(nombres(pl, f: f)) { n in
                     Button { if ctl.libre { abrir(n.pieza) } } label: {
                         HStack(spacing: 4) {
+                            // 1.47.1: un solo estilo en todas las piezas: los efectos van dentro del botón, junto al nombre
+                            ForEach(Array(casa.efectosPlano(n.pieza).iconos.enumerated()), id: \.offset) { _, ic in
+                                Image(systemName: ic.0).font(.system(size: 11, weight: .semibold)).foregroundStyle(ic.1)
+                            }
                             Text(n.texto).font(.caption.weight(.semibold)).lineLimit(1).fixedSize()
                             Image(systemName: "chevron.right").font(.system(size: 9, weight: .bold)).opacity(0.6)
                         }
@@ -1126,9 +1218,10 @@ struct EfectosPlanoCapa: View {
                 }
             }
             .allowsHitTesting(false)
-            ForEach(piezas, id: \.0.id) { pz, ef, rs in
-                let r = rs.first(where: { $0.lab != nil }) ?? rs[0]
-                let atras = r.puntos.map(f).min { $0.y < $1.y } ?? f(r.centro), cc = f(r.centro)
+            // acercado, los íconos van dentro del botón de cada pieza (PlanoRender); de lejos, bajo el nombre
+            ForEach(grande ? [] : piezas, id: \.0.id) { pz, ef, rs in
+                let r = rs.first(where: { $0.lab != nil }) ?? rs.max(by: { $0.puntos.count < $1.puntos.count }) ?? rs[0]
+                let cc = f(r.centro)
                 HStack(spacing: grande ? 5 : 3) {
                     ForEach(Array(ef.iconos.enumerated()), id: \.offset) { _, ic in
                         // en claro, la presencia (blanca) pasa a gris oscuro
@@ -1140,7 +1233,7 @@ struct EfectosPlanoCapa: View {
                 .padding(.horizontal, grande ? 7 : 5).padding(.vertical, grande ? 4 : 3)
                 .background(oscuro ? Color.black.opacity(0.28) : Color.white.opacity(0.88), in: Capsule())
                 .shadow(color: .black.opacity(oscuro ? 0 : 0.12), radius: 2, y: 1)
-                .position(x: atras.x + (cc.x - atras.x) * 0.42, y: atras.y + (cc.y - atras.y) * 0.42)
+                .position(x: cc.x, y: cc.y + 13)
                 .allowsHitTesting(false)
                 .accessibilityHidden(true)
             }

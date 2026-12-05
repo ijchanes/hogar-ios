@@ -18,8 +18,9 @@ struct EquipoPlano: Identifiable, Hashable {
 
 extension Casa {
     /// Equipos de una pieza y de sus piezas internas (baño, walk-in), con el recinto del plano donde van
-    func equiposPlano(_ pieza: Manifiesto.Pieza, plano: Manifiesto.Plano) -> [EquipoPlano] {
-        let hijas = (manifiesto?.piezas ?? []).filter { $0.dentro_de == pieza.id }
+    /// `conHijas`: con lo de sus subpiezas (baño, clóset). El plano y la maqueta piden solo lo de la pieza (1.47.2)
+    func equiposPlano(_ pieza: Manifiesto.Pieza, plano: Manifiesto.Plano, conHijas: Bool = true) -> [EquipoPlano] {
+        let hijas = conHijas ? (manifiesto?.piezas ?? []).filter { $0.dentro_de == pieza.id } : []
         var out: [EquipoPlano] = []
         for p in [pieza] + hijas {
             let rs = plano.recintos.filter { $0.p == p.id }
@@ -219,8 +220,10 @@ struct PiezaPlanoView: View {
 
     var body: some View {
         if let pl = casa.manifiesto?.plano {
-            let eqs = casa.equiposPlano(pieza, plano: pl)
-            let hijas = (casa.manifiesto?.piezas ?? []).filter { $0.dentro_de == pieza.id }.map(\.id)
+            // 1.47.2 (dueño: «al hacer click en Dorm Principal me muestra dormitorio + baño + clóset, creo que eso está mal»):
+            // la maqueta es solo la pieza; sus subpiezas tienen la suya
+            let eqs = casa.equiposPlano(pieza, plano: pl, conHijas: false)
+            let hijas: [String] = []
             let rs = pl.recintos.filter { $0.p == pieza.id || hijas.contains($0.p ?? "") }
             // separación: ~44 pt con la lámina a ~360 pt de ancho
             let xs = rs.flatMap(\.puntos).map(\.x), ys = rs.flatMap(\.puntos).map(\.y)
@@ -569,10 +572,10 @@ struct PiezaPlanoView: View {
                         ctx.stroke(piso, with: .color(tinta.opacity(mio ? 0.35 : 0.12)), lineWidth: 0.8)
                     }
                     // 1.47.0 (simple): el clima de la pieza tiñe su piso (frío azul, calor rojo, purificación verde agua)
-                    if let c = casa.climaPlano(pieza.id) {
+                    if let c = casa.efectosPlano(pieza.id).colorPiso {
                         for r in rs where r.hueco != true {
                             var piso = Path(); piso.addLines(r.puntos.map(f)); piso.closeSubpath()
-                            ctx.fill(piso, with: .color(c.color.opacity(oscuro ? 0.32 : 0.22)))
+                            ctx.fill(piso, with: .color(c.opacity(oscuro ? 0.32 : 0.22)))
                         }
                     }
                     // brillo de las luces encendidas

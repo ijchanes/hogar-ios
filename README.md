@@ -28,6 +28,23 @@ de verdad, no un envoltorio web). Distribución: Apple Developer Program → ins
   y sus controles por dominio; las fichas con `hogar_detalle` abren sus pestañas del web
 - Inicio nativo: saludo, fecha, familia (foto, en casa o fuera y desde cuándo), clima con pronóstico de 5 días
 
+## v1.47.2 (2026-12-05) — Subpiezas, tiras LED en su muro, lavado en lavanda
+- Tiras LED de la casa = tramo del muro más cercano en coordenadas del plano (`tramoMuro`): giran con la casa y quedan
+  pegadas a su muro (antes una cápsula con un ángulo aparte quedaba cruzada al girar). DEBUG `-planoGiro N`.
+- La maqueta de una pieza es solo la pieza (`equiposPlano(conHijas: false)`): el Master ya no muestra baño y clóset; cada
+  subpieza (baños del Master, de Antonia, de Visitas y del Home Office; clóset del Master) tiene la suya.
+- Lavadora, secadora o lavavajillas en ciclo: piso lavanda (gana al calor del calefón en la Logia; la ducha manda en su baño).
+
+## v1.47.1 (2026-12-05) — Repaso visual del plano simple
+- Ancla de cada pieza = punto bien adentro del polígono (`Recinto.polo`): el nombre del Hall y los íconos del Master ya no
+  caen sobre un muro ni lejos de la pieza. Un solo estilo: de lejos, los íconos bajo el nombre; acercado, dentro del botón.
+- Botones de pieza: ninguno se esconde (antes el de la pieza chica desaparecía si chocaba: no se podía entrar al baño o la
+  cocina); se corre hacia abajo.
+- Tiras LED a lo largo de su muro también en la vista de la casa.
+- Cada pieza muestra solo lo suyo: el Master no hereda la ducha de su baño. Walk-in closet = subpieza `walkin` del Master
+  (hogar_sitios + plano.json), como el baño.
+- Calor también con el agua caliente: `plano.calor` del manifiesto (señales de quema de caldera, su agua y calefón → Logia).
+
 ## v1.47.0 (2026-12-05) — Plano simple: luces + efectos de cada pieza
 - Pedido del dueño («keep it simple: eliminemos los dispositivos, dejemos las luces y en efecto de color los equipos de calor,
   frío y purificación»; «duchas también»; «agrega las 5 categorías, mientras más sutil mejor»).
