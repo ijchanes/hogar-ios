@@ -351,7 +351,7 @@ struct AutoDetalle: View {
                             case BloqueAuto.wallbox:
                                 VStack(alignment: .leading, spacing: 10) {
                                     if let p = casa.manifiesto?.ahora?.cargador_previo, casa.manifiesto?.ahora?.wallbox == nil {
-                                        EncabezadoSeccion(titulo: "Cargador", icono: "mdi:ev-station")
+                                        EncabezadoSeccion(titulo: "Wallbox", icono: "mdi:ev-station")   // 1.48.0: mismo título que Terralta
                                         CargadorPrevioVista(c: p)
                                     } else {
                                         EncabezadoSeccion(titulo: "Wallbox", icono: "mdi:ev-station")

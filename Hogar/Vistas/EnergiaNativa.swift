@@ -587,7 +587,10 @@ struct WallboxVista: View {
             if let wb = casa.manifiesto?.ahora?.wallbox { ControlCarga(wb: wb) }
             if lapso == .anio {
                 // el año: un renglón por mes con su gasto día a día (las cargas sueltas viven en «Todas las cargas»)
-                if listo { mesesDelAnio(ini, fin, ahora) }
+                if casa.manifiesto?.ahora?.wallbox == nil, casa.manifiesto?.ahora?.cargador_previo != nil {
+                    // 1.48.0: Marbella con el VIARIS por conectar: sin 12 meses en 0 kWh
+                    FilaDato(icono: "mdi:ev-station", color: Idioma.auto, titulo: "Sin cargas todavía", sub: "Empieza a contar al conectar el cargador", valor: "")
+                } else if listo { mesesDelAnio(ini, fin, ahora) }
             } else {
                 TituloGrupo(titulo: desfase == 0 ? (lapso == .dia ? "Cargas de hoy" : "Cargas del mes") : "Cargas · \(lapso.titulo(desfase, ahora: ahora))",
                             icono: "mdi:ev-station", color: Idioma.auto)
@@ -615,7 +618,9 @@ struct WallboxVista: View {
                 }
             }
             TituloGrupo(titulo: "Cargador en vivo", icono: "mdi:flash", color: .hogar("amber"))
-            WallboxPanel()
+            if casa.manifiesto?.ahora?.wallbox == nil, let p = casa.manifiesto?.ahora?.cargador_previo {
+                CargadorPrevioVista(c: p)   // 1.48.0: Marbella hasta que el VIARIS hable OCPP con HA
+            } else { WallboxPanel() }
         }
         .sheet(item: $sesion) { s in
             NavigationStack { SesionCargaHoja(s: s, datos: datos).toolbar { Button("Listo") { sesion = nil } } }

@@ -343,7 +343,9 @@ struct EnergiaTab: View {
             switch p.0 {
             case "consumos": return casa.manifiesto?.consumos != nil
             case "energia": return true
-            case "energia-plus-wallbox": return nativo ? casa.manifiesto?.energia2?.costo_wallbox != nil : casa.vistas[p.0] != nil
+            // 1.48.0 (dueño: «los sitios espejados en lo que es igual»): Marbella también, con el VIARIS por conectar
+            case "energia-plus-wallbox": return nativo ? (casa.manifiesto?.energia2?.costo_wallbox != nil || casa.manifiesto?.ahora?.cargador_previo != nil)
+                                                       : casa.vistas[p.0] != nil
             default: return nativo || casa.vistas[p.0] != nil
             }
         }

@@ -28,6 +28,13 @@ de verdad, no un envoltorio web). Distribución: Apple Developer Program → ins
   y sus controles por dominio; las fichas con `hogar_detalle` abren sus pestañas del web
 - Inicio nativo: saludo, fecha, familia (foto, en casa o fuera y desde cuándo), clima con pronóstico de 5 días
 
+## v1.48.0 (2026-12-05) — Wallbox de Marbella con la estructura de Terralta
+- Auto › Wallbox en Marbella (VIARIS por conectar, `CargadorPrevioVista`): el mismo orden que `WallboxPanel` —estado con la ⓘ,
+  fichas Potencia · Corriente · Sesión, filas Límite · Horario · OCPP, Máximo del cargador, Potencia 6 h y kWh por día— con «—»
+  y gráficos vacíos hasta que el VIARIS hable OCPP con HA Marbella; título «Wallbox» como Terralta (antes una sola fila).
+- Energía › **Wallbox** también en Marbella (antes solo Terralta): la misma `WallboxVista`, con «Sin cargas todavía» en Año y la
+  vista previa en «Cargador en vivo».
+
 ## v1.47.2 (2026-12-05) — Subpiezas, tiras LED en su muro, lavado en lavanda
 - Tiras LED de la casa = tramo del muro más cercano en coordenadas del plano (`tramoMuro`): giran con la casa y quedan
   pegadas a su muro (antes una cápsula con un ángulo aparte quedaba cruzada al girar). DEBUG `-planoGiro N`.
