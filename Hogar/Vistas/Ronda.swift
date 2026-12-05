@@ -13,6 +13,8 @@ extension Manifiesto {
         let ubic: [String: [Double]]?
         /// 1.47.1: pieza → señales de quema de gas (caldera, su agua, calefón): la pieza se tiñe de calor (hogar_app.plano_app)
         let calor: [String: [String]]?
+        /// 1.49.0 (Casa en vivo, capa Energía): pieza → su sensor de potencia (sensor.hogar_potencia_*)
+        let potencia: [String: String]?
         /// 1.32.0: tramos de muro que se abren: con `e`, abierto si el sensor está «on» (corredera Living–Comedor de
         /// Terralta: cerrada = muro entero; abierta = muro hasta la mitad); sin `e`, siempre abiertos (Marbella sin muro)
         let puertas: [Puerta]?
@@ -596,148 +598,20 @@ struct PlanoIso: View, Animatable {
 
 // MARK: pantalla Ronda
 
+/// 1.49.0: Ronda pasó a ser «Casa en vivo» (CasaEnVivo.swift); el nombre del tipo queda para no tocar las hojas que la abren
 struct RondaView: View {
-    @Environment(Casa.self) private var casa
-    @Environment(Navegador.self) private var nav
-    @State private var pieza: String?
-    @State private var confirmar = false
-    /// 1.29.0: tocar una pieza del plano (o su tarjeta) la abre en grande con sus equipos
-    @State private var abrir: String? = ProcessInfo.processInfo.environment["HOGAR_DET"].flatMap { $0.hasPrefix("plano:") ? String($0.dropFirst(6).split(separator: ":").first ?? "") : nil }   // DEBUG: capturas (DET=plano:master)
-
-    var body: some View {
-        let todos = casa.ronda()
-        let items = pieza.map { p in todos.filter { $0.pieza == p } } ?? todos
-        let grupos = Array(NSOrderedSet(array: items.map(\.pieza))) as? [String] ?? []
-        let apagables = items.filter(\.apagable).filter { $0.tipo != .ac }
-        ScrollView {
-            VStack(alignment: .leading, spacing: 14) {
-                if let pl = casa.manifiesto?.plano {
-                    Tarjeta(padding: 10) { PlanoIso(plano: pl, ventanas: casa.ventanasEfectivas(pl), abierta: { casa.e($0)?.estado == "on" },
-                             tinte: { id in casa.tintePlano(id, todos) },
-                             insignia: { id in
-                                 let xs = todos.filter { $0.pieza == id }
-                                 return xs.isEmpty ? nil : (xs.count, xs.contains(where: \.alerta) ? ItemRonda.coral : .hogar("amber"))
-                             },
-                             seleccion: pieza,
-                             tocar: { id in abrir = id }) }
-                }
-                resumen(todos)
-                if items.isEmpty {
-                    VStack(spacing: 8) {
-                        Image(systemName: "checkmark.seal.fill").font(.system(size: 38)).foregroundStyle(.green)
-                        Text(pieza == nil ? "Todo apagado y cerrado" : "Nada pendiente aquí").font(.headline)
-                    }
-                    .frame(maxWidth: .infinity).padding(.vertical, 30)
-                }
-                ForEach(grupos, id: \.self) { g in
-                    let xs = items.filter { $0.pieza == g }.sorted { $0.tipo < $1.tipo }
-                    Tarjeta(padding: 12) {
-                        VStack(alignment: .leading, spacing: 10) {
-                            HStack {
-                                Button { abrir = g } label: {
-                                    HStack(spacing: 4) {
-                                        Text(xs.first?.piezaNombre ?? g).font(.subheadline.weight(.semibold)).foregroundStyle(.primary)
-                                        Image(systemName: "chevron.right").font(.caption2.weight(.semibold)).foregroundStyle(.tertiary)
-                                    }
-                                }
-                                .buttonStyle(.plain)
-                                .disabled(casa.manifiesto?.plano?.recintos.contains { $0.p == g } != true)
-                                Spacer()
-                                if xs.contains(where: { $0.apagable && $0.tipo != .ac }) {
-                                    Button { casa.apagar(xs.filter { $0.tipo != .ac }) } label: {
-                                        Label("Apagar", systemImage: "power").font(.caption.weight(.semibold))
-                                    }
-                                    .buttonStyle(.bordered).controlSize(.small).tint(.secondary)
-                                }
-                            }
-                            ForEach(xs) { it in fila(it) }
-                        }
-                    }
-                }
-            }
-            .padding(16)
-            .padding(.bottom, apagables.isEmpty ? 0 : 70)
-        }
-        .background(Color(uiColor: .systemGroupedBackground))
-        .overlay(alignment: .bottom) {
-            if !apagables.isEmpty {
-                Button { confirmar = true } label: {
-                    Label(pieza == nil ? "Apagar todo" : "Apagar todo aquí", systemImage: "power")
-                        .font(.headline).frame(maxWidth: .infinity).padding(.vertical, 14)
-                }
-                .buttonStyle(.borderedProminent).tint(.primary).foregroundStyle(Color(uiColor: .systemBackground))
-                .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
-                .padding(.horizontal, 16).padding(.bottom, 8)
-            }
-        }
-        .confirmationDialog("¿Apagar \(apagables.count) \(apagables.count == 1 ? "cosa" : "cosas")?", isPresented: $confirmar, titleVisibility: .visible) {
-            Button("Apagar") { casa.apagar(apagables) }
-        } message: {
-            Text("Luces, TV, música e interruptores. El A/C y las ventanas no se tocan.")
-        }
-        .navigationTitle("Ronda")
-        .task { await casa.cargarRegistro() }
-        .navigationDestination(item: $abrir) { id in
-            if let p = casa.manifiesto?.piezas.first(where: { $0.id == id }) { PiezaPlanoView(pieza: p) }
-        }
-        .toolbar {
-            ToolbarItem(placement: .topBarLeading) {
-                InfoBoton(texto: "Lo que quedó encendido o abierto, pieza por pieza. Toca una pieza del plano para abrirla con sus equipos en su lugar. «Apagar todo» apaga luces, TV, música e interruptores; el A/C se apaga desde su fila y las ventanas solo se avisan.")
-            }
-        }
-    }
-
-    private func resumen(_ xs: [ItemRonda]) -> some View {
-        let luces = xs.filter { $0.tipo == .luz }.count, ab = xs.filter(\.alerta).count
-        let tv = xs.filter { $0.tipo == .tv }.count, ac = xs.filter { $0.tipo == .ac }.count
-        let otros = xs.count - luces - ab - tv - ac
-        return HStack(spacing: 6) {
-            if luces > 0 { ChipDato(icono: "lightbulb.fill", texto: "\(luces) \(luces == 1 ? "luz" : "luces")", color: .hogar("amber")) }
-            if ab > 0 { ChipDato(icono: "window.casement", texto: "\(ab) \(ab == 1 ? "abierta" : "abiertas")", color: ItemRonda.coral) }
-            if tv > 0 { ChipDato(icono: "tv.fill", texto: tv == 1 ? "1 TV" : "\(tv) TV", color: .hogar("amber")) }
-            if ac > 0 { ChipDato(icono: "snowflake", texto: ac == 1 ? "1 A/C" : "\(ac) A/C", color: .hogar("blue")) }
-            if otros > 0 { ChipDato(icono: "power", texto: "\(otros) más", color: .secondary) }
-            Spacer(minLength: 0)
-            if pieza != nil {
-                Button { withAnimation { pieza = nil } } label: { ChipDato(icono: "xmark", texto: "Toda la casa") }.buttonStyle(.plain)
-            }
-        }
-    }
-
-    private func fila(_ it: ItemRonda) -> some View {
-        HStack(spacing: 10) {
-            Button { nav.entidad = it.id } label: {
-                HStack(spacing: 10) {
-                    Icono(nombre: it.icono, tam: 18).foregroundStyle(it.color)
-                        .frame(width: 34, height: 34).background(it.color.opacity(0.15), in: Circle())
-                    Text(it.nombre).font(.subheadline).foregroundStyle(.primary).lineLimit(1)
-                    Spacer(minLength: 4)
-                    Text(it.estado).font(.caption.weight(.semibold)).foregroundStyle(it.alerta ? it.color : .secondary)
-                }
-                .contentShape(Rectangle())
-            }
-            .buttonStyle(.tocable)
-            if it.apagable {
-                Button { casa.apagar([it]) } label: {
-                    Image(systemName: "power").font(.subheadline.weight(.semibold)).foregroundStyle(.secondary)
-                        .frame(width: 34, height: 34).background(Color.secondary.opacity(0.12), in: Circle())
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel("Apagar \(it.nombre)")
-            }
-        }
-    }
+    var body: some View { CasaEnVivoView() }
 }
 
-/// Ficha de «Ahora»: cuántas cosas quedan (o «Todo apagado»); abre Ronda.
+/// Ficha de «Ahora»: el estado general de la casa (1.49.0: «Todo en orden» o «N para mirar»); abre Casa en vivo.
 struct FichaRonda: View {
     @Environment(Casa.self) private var casa
     var body: some View {
-        let xs = casa.ronda()
-        let ab = xs.filter(\.alerta).count
-        Ficha(icono: xs.isEmpty ? "mdi:home-circle-outline" : "mdi:home-search-outline",
-              valor: xs.isEmpty ? "Todo apagado" : "\(xs.count) \(xs.count == 1 ? "pendiente" : "pendientes")",
-              etiqueta: "Ronda", color: xs.isEmpty ? .hogar("green") : ab > 0 ? ItemRonda.coral : .hogar("amber"))
+        let m = casa.paraMirar()
+        let n = m.abiertas + m.alertas.count
+        Ficha(icono: n == 0 ? "mdi:home-circle-outline" : "mdi:home-alert-outline",
+              valor: n == 0 ? "Todo en orden" : "\(n) para mirar",
+              etiqueta: "Casa en vivo", color: n == 0 ? .hogar("green") : m.alertas.isEmpty ? ItemRonda.coral : Casa.EfectosPlano.rojo)
     }
 }
 
@@ -763,11 +637,13 @@ struct PlanoCasa: View {
                 Button(action: abrirRonda) {
                     HStack(spacing: 8) {
                         Text("Casa").font(.title3.bold()).foregroundStyle(.primary)
-                        if todos.isEmpty {
-                            ChipDato(icono: "checkmark", texto: "Todo apagado", color: .hogar("green"))
+                        // 1.49.0: el estado general (como Casa en vivo), ya no los pendientes para salir
+                        let m = casa.paraMirar(), n = m.abiertas + m.alertas.count
+                        if n == 0 {
+                            ChipDato(icono: "checkmark", texto: "Todo en orden", color: .hogar("green"))
                         } else {
-                            ChipDato(icono: "power", texto: "\(todos.count) \(todos.count == 1 ? "pendiente" : "pendientes")",
-                                     color: ab > 0 ? ItemRonda.coral : .hogar("amber"))
+                            ChipDato(icono: m.alertas.isEmpty ? "eye" : "exclamationmark.triangle.fill", texto: "\(n) para mirar",
+                                     color: m.alertas.isEmpty ? ItemRonda.coral : Casa.EfectosPlano.rojo)
                         }
                         Spacer(minLength: 4)
                         Image(systemName: "chevron.right").font(.caption.weight(.semibold)).foregroundStyle(.tertiary)
@@ -787,10 +663,6 @@ struct PlanoCasa: View {
                 }
                 PlanoIso(plano: pl, ventanas: casa.ventanasEfectivas(pl), abierta: { casa.e($0)?.estado == "on" },
                          tinte: { id in casa.tintePlano(id, todos) },
-                         insignia: { id in
-                             let xs = todos.filter { $0.pieza == id }
-                             return xs.isEmpty ? nil : (xs.count, xs.contains(where: \.alerta) ? ItemRonda.coral : .hogar("amber"))
-                         },
                          tocar: { id in if let abrirPieza { abrirPieza(id) } else { pieza = id } }, maxAlto: maxAlto, maxAncho: maxAncho,
                          capa: { f, _ in AnyView(EfectosPlanoCapa(plano: pl, f: f)) })
             }
@@ -921,14 +793,14 @@ struct PlanoCompleto: View {
         .overlay(alignment: .top) {
             HStack(spacing: 10) {
                 Text(casa.sitio.nombre).font(.title2.bold()).lineLimit(1).minimumScaleFactor(0.7)
-                if todos.isEmpty {
-                    ChipDato(icono: "checkmark", texto: "Todo apagado", color: .hogar("green"))
-                } else {
-                    Button { ronda = true } label: {
-                        ChipDato(icono: "power", texto: "\(todos.count) \(todos.count == 1 ? "pendiente" : "pendientes")", color: ab > 0 ? ItemRonda.coral : .hogar("amber"))
-                    }
-                    .buttonStyle(.tocable)
+                // 1.49.0: el estado general; abre Casa en vivo
+                let m = casa.paraMirar(), n = m.abiertas + m.alertas.count
+                Button { ronda = true } label: {
+                    ChipDato(icono: n == 0 ? "checkmark" : m.alertas.isEmpty ? "eye" : "exclamationmark.triangle.fill",
+                             texto: n == 0 ? "Todo en orden" : "\(n) para mirar",
+                             color: n == 0 ? .hogar("green") : m.alertas.isEmpty ? ItemRonda.coral : Casa.EfectosPlano.rojo)
                 }
+                .buttonStyle(.tocable)
                 Spacer()
                 boton("rotate.3d", "Girar la vista") { withAnimation(.easeInOut(duration: 0.8)) { giro += 1 } }
                 if z > 1 { boton("arrow.down.right.and.arrow.up.left", "Ver toda la casa") { animar(1, .zero) } }

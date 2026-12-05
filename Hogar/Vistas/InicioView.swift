@@ -281,9 +281,10 @@ struct FichasAhora: View {
         }
         // 1.28.0: Ronda (lo que quedó encendido o abierto, sobre el plano); sube de noche si hay algo pendiente
         if m.plano != nil {
-            let n = casa.ronda().count, h = Calendar.current.component(.hour, from: Date())
+            // 1.49.0: Casa en vivo; sube con algo para mirar (alertas arriba de todo)
+            let m = casa.paraMirar(), n = m.abiertas + m.alertas.count
             boton(.ronda) { FichaRonda() }
-                .prioridad(n == 0 ? 2 : (h >= 21 || h < 2) ? 90 + Double(n) : 18 + Double(n) / 2)
+                .prioridad(!m.alertas.isEmpty ? 96 : n == 0 ? 2 : 18 + Double(n) / 2)
         }
         if let n = casa.e(r.luces)?.numero, n > 0 {
             boton(.luces) {

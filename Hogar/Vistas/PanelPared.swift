@@ -19,6 +19,8 @@ struct PanelPared: View {
     @State private var seccion = ProcessInfo.processInfo.environment["HOGAR_TAB"].flatMap { $0.isEmpty || $0 == "inicio" ? nil : $0 } ?? "casa"
     @State private var ajustes = false
     @State private var timbre = false
+    /// 1.49.0 (dueño: «pantalla en reposo, probémosla»): en reposo, la casa en el plano (por omisión) o el reloj grande
+    @AppStorage("pared.reposo.estilo") private var estiloReposo = "plano"
     @State private var panel = PanelLateral.shared
 
     private var timbreId: String? { casa.manifiesto?.seguridad?.timbre }
@@ -48,7 +50,7 @@ struct PanelPared: View {
             .background(InstaladorToques())
             .overlay {
                 if control.estado == .reposo {
-                    ReposoPared().transition(.opacity)
+                    Group { if estiloReposo == "reloj" { ReposoPared() } else { ReposoPlano() } }.transition(.opacity)
                         .onTapGesture { withAnimation(.easeOut(duration: 0.3)) { control.despertar() } }
                 }
             }
@@ -585,6 +587,7 @@ struct AjustesPared: View {
     @AppStorage("pared.brillo.noche") private var noche = 0.30
     @AppStorage("pared.brillo.reposo") private var reposo = 0.02
     @AppStorage("pared.reposo.min") private var minReposo = 2.0
+    @AppStorage("pared.reposo.estilo") private var estiloReposo = "plano"
     @AppStorage("pared.inicio.min") private var minInicio = 5.0
     @State private var camara = ControlPared.shared.usarCamara
 
@@ -594,6 +597,14 @@ struct AjustesPared: View {
                 Toggle("Modo pared", isOn: Binding(get: { !apagado }, set: { apagado = !$0 }))
             } footer: {
                 NotaInfo(texto: "Menú lateral, pantalla siempre encendida y vuelta al inicio. Se aplica al volver a abrir la app.")
+            }
+            Section {
+                Picker("En reposo", selection: $estiloReposo) {
+                    Text("La casa").tag("plano")
+                    Text("Reloj").tag("reloj")
+                }
+            } footer: {
+                NotaInfo(texto: "La casa: el plano con las luces y el clima de cada pieza y la hora chica. Reloj: la hora grande.")
             }
             Section("Brillo") {
                 deslizador("De día", $dia, 0.2...1)

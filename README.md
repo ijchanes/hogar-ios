@@ -28,6 +28,21 @@ de verdad, no un envoltorio web). Distribución: Apple Developer Program → ins
   y sus controles por dominio; las fichas con `hogar_detalle` abren sus pestañas del web
 - Inicio nativo: saludo, fecha, familia (foto, en casa o fuera y desde cuándo), clima con pronóstico de 5 días
 
+## v1.49.0 (2026-12-05) — Casa en vivo (antes Ronda)
+- Pedido del dueño: «no la quiero para qué falta para salir sino como un visualizador de estado»; propuesta «Casa en vivo»
+  (artifact), opción A elegida + capas + línea de tiempo + reposo del iPad (`CasaEnVivo.swift`).
+- Capas sobre el plano: **Ahora** (luces, clima, ducha, lavado), **Clima** (temperatura, escala fija 18–27 °C), **Aire**
+  (humedad; CO₂ escrito solo ≥ 800 ppm), **Energía** (`plano.potencia` → `sensor.hogar_potencia_*`, ≥ 5 W; un sensor
+  compartido cuenta una vez), **Presencia** (ahora / hace N min) y **Seguridad** (abiertas, alertas). Piezas técnicas fuera
+  de Clima y Aire. Tres fichas por capa.
+- Cabecera: «Todo en orden» o «N para mirar» (abiertas + alertas); el mismo chip en el plano del Inicio, pantalla completa y la
+  ficha de Ahora («Casa en vivo», sube solo con alertas).
+- **Últimas 24 h**: cinta por media hora (luces encendidas; puntos celestes = ducha), arrastrar repinta el plano como estaba
+  (luces, A/C, duchas, ventanas); −1 h · Reproducir (24 h en ~16 s) · Ahora. **Lo que cambió** en la última hora (logbook).
+- Sale la lista «Apagar» y el «Apagar todo» (queda en Modo casa › Antes de salir).
+- Pared: **reposo «La casa»** por omisión (plano capa Ahora sin nombres + hora chica, se corre cada minuto); Ajustes › Pared ›
+  En reposo: La casa | Reloj.
+
 ## v1.48.1 (2026-12-05) — Marbella: tarifa plana, la carga parte al enchufar
 - Vista previa del VIARIS: «Parte al enchufar · Tarifa plana» (antes «22:00», el horario de Terralta). Con el cargador activo,
   `al_enchufar` del manifiesto oculta el botón «Horario» (no hay hora de todos los días; «Programar» sigue para ocasiones especiales).
