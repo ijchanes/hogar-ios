@@ -20,7 +20,7 @@ struct CargadorPrevioVista: View {
             // las filas de WallboxLocal: límite por balanceo, horario de HA y conexión OCPP
             VStack(spacing: 8) {
                 fila("mdi:scale-balance", "≤ \(Int(c.limite_a)) A", "Límite · empalme y C40 de la bodega", .hogar("green"))
-                fila("mdi:clock-outline", "Parte a las \(c.hora)", "Horario de HA · Cargar ahora y Programar", .hogar("blue"))
+                fila("mdi:clock-outline", parte, plana ? "Tarifa plana · sin esperar horario" : "Horario de HA · Cargar ahora y Programar", .hogar("blue"))
                 fila("mdi:lan-disconnect", "Por conectar", "Cargador local (OCPP)", .hogar("amber"))
             }
             Tarjeta(padding: 12) {
@@ -35,6 +35,9 @@ struct CargadorPrevioVista: View {
         }
     }
 
+    /// 2026-12-05 (dueño: «Marbella tiene tarifa plana, la carga no espera las 22:00»): `hora` = «al enchufar»
+    private var plana: Bool { !c.hora.contains(":") }
+    private var parte: String { plana ? "Parte \(c.hora)" : "Parte a las \(c.hora)" }
     /// 7,4 (Fmt.num redondeaba a 7)
     private var kw: String { String(format: "%.1f", c.kw).replacingOccurrences(of: ".", with: ",") }
 
@@ -50,7 +53,7 @@ struct CargadorPrevioVista: View {
             }
             .layoutPriority(1)
             Spacer(minLength: 4)
-            InfoBoton(texto: "Parte solo a las \(c.hora) al enchufar, con «Cargar ahora» y «Programar» para ocasiones especiales. Baja la corriente para no pasar \(Fmt.num(c.limite_a)) A del empalme ni del C40 de la bodega. Lo que carga el auto en Marbella se cuenta aparte del departamento. En un corte no carga: cuelga de la red de la bodega, antes del respaldo. Falta apuntar el cargador a Home Assistant (OCPP \(c.ocpp)) el día de la instalación; los datos aparecen solos.", titulo: c.modelo)
+            InfoBoton(texto: (plana ? "Tarifa plana: parte apenas se enchufa, sin esperar horario; «Programar» queda para ocasiones especiales. " : "Parte solo a las \(c.hora) al enchufar, con «Cargar ahora» y «Programar» para ocasiones especiales. ") + "Baja la corriente para no pasar \(Fmt.num(c.limite_a)) A del empalme ni del C40 de la bodega. Lo que carga el auto en Marbella se cuenta aparte del departamento. En un corte no carga: cuelga de la red de la bodega, antes del respaldo. Falta apuntar el cargador a Home Assistant (OCPP \(c.ocpp)) el día de la instalación; los datos aparecen solos.", titulo: c.modelo)
         }
         .padding(10)
         .background(Color.hogar("amber").opacity(0.08), in: RoundedRectangle(cornerRadius: 14, style: .continuous))

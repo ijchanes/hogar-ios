@@ -1044,7 +1044,7 @@ struct ControlCarga: View {
                                 }
                             }
                         }
-                        if let horario = wb.horario, cargando || estado == "Paused by user" {
+                        if let horario = wb.horario, wb.al_enchufar != true, cargando || estado == "Paused by user" {
                             boton("Horario", "clock.arrow.circlepath", .hogar("blue"), ocupado: enCurso != nil) { pedir("horario", horario) }
                         }
                     }

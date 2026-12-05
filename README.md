@@ -28,6 +28,10 @@ de verdad, no un envoltorio web). Distribución: Apple Developer Program → ins
   y sus controles por dominio; las fichas con `hogar_detalle` abren sus pestañas del web
 - Inicio nativo: saludo, fecha, familia (foto, en casa o fuera y desde cuándo), clima con pronóstico de 5 días
 
+## v1.48.1 (2026-12-05) — Marbella: tarifa plana, la carga parte al enchufar
+- Vista previa del VIARIS: «Parte al enchufar · Tarifa plana» (antes «22:00», el horario de Terralta). Con el cargador activo,
+  `al_enchufar` del manifiesto oculta el botón «Horario» (no hay hora de todos los días; «Programar» sigue para ocasiones especiales).
+
 ## v1.48.0 (2026-12-05) — Wallbox de Marbella con la estructura de Terralta
 - Auto › Wallbox en Marbella (VIARIS por conectar, `CargadorPrevioVista`): el mismo orden que `WallboxPanel` —estado con la ⓘ,
   fichas Potencia · Corriente · Sesión, filas Límite · Horario · OCPP, Máximo del cargador, Potencia 6 h y kWh por día— con «—»
