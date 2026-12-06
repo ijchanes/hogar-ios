@@ -347,7 +347,7 @@ struct FichasAhora: View {
                 }
             }
             if casa.e(a.lavavajillas)?.estado == "on", let lv = a.lavavajillas {
-                detalle(lv) { Ficha(icono: "mdi:dishwasher", valor: "Lavando", etiqueta: "Lavavajillas", color: .hogar("blue")) }.prioridad(50)
+                detalle(lv) { Ficha(icono: "mdi:dishwasher", valor: Self.lavavajillas(casa, lv), etiqueta: "Lavavajillas", color: .hogar("blue")) }.prioridad(50)
             }
             if let rb = casa.e(a.aspiradora), !["docked", "unavailable", "unknown"].contains(rb.estado) {
                 detalle(rb.id) { Ficha(icono: "mdi:robot-vacuum", valor: ["cleaning": "Limpia", "returning": "Vuelve", "idle": "En pausa",
@@ -464,6 +464,15 @@ struct FichasAhora: View {
     }
 
     /// Puntos por consumo (0–30): más watts, más arriba (6 kW o más = 30).
+    /// «Hasta 17:52» con la hora de término estimada (Terralta, 2026-12-06: lavavajillas_fin_ciclo.py en el repo de stacks
+    /// estima por el programa —2:50 / 3:35 / corto— y la ajusta en cada calentamiento); sin programa, «Lavando»
+    static func lavavajillas(_ casa: Casa, _ lv: String) -> String {
+        let base = lv.replacingOccurrences(of: "input_boolean.", with: "").replacingOccurrences(of: "_en_ciclo", with: "")
+        guard ["2:50", "3:35", "Corto"].contains(casa.e("input_select.\(base)_programa")?.estado ?? ""),
+              let ts = casa.e("input_datetime.\(base)_termina")?.attrs["timestamp"] as? NSNumber else { return "Lavando" }
+        return "Hasta " + Fmt.hora24(Date(timeIntervalSince1970: ts.doubleValue))
+    }
+
     static func consumo(_ w: Double) -> Double { min(max(w, 0), 6000) / 200 }
 
     /// Ficha que abre el detalle universal de su entidad (gráfico, extremos, controles o registro).
