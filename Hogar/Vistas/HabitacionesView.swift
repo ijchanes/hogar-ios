@@ -879,7 +879,7 @@ struct Termostato: View {
                 BotonDetalleClima(entidad: entidad, icono: "mdi:radiator", color: calentando ? Climatizacion.calor : .secondary)
                 VStack(alignment: .leading, spacing: 1) {
                     Text(titulo)
-                    Text("Ahora \(Fmt.grados(e?.num("current_temperature")))" + (calentando ? " · " + (casa.lineaTado(entidad) ?? "calentando") : ""))
+                    Text("Ahora \(Fmt.grados(casa.tempAhora(entidad)))" + (calentando ? " · " + (casa.lineaTado(entidad) ?? "calentando") : ""))
                         .font(.caption).foregroundStyle(calentando ? Climatizacion.calor : .secondary)
                 }
                 Spacer()
@@ -987,7 +987,7 @@ struct AireAcondicionado: View {
                     BotonDetalleClima(entidad: entidad, icono: "mdi:air-conditioner", color: Climatizacion.color(e) ?? .secondary)
                     VStack(alignment: .leading, spacing: 1) {
                         Text("Aire acondicionado")
-                        Text("Ahora \(Fmt.grados(e?.num("current_temperature")))").font(.caption).foregroundStyle(.secondary)
+                        Text("Ahora \(Fmt.grados(casa.tempAhora(entidad)))").font(.caption).foregroundStyle(.secondary)
                     }
                     Spacer()
                     if e?.estado != "off", let t = e?.num("temperature") {

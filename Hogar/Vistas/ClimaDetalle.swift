@@ -251,7 +251,7 @@ struct ClimaDetalle: View {
         let color = Self.colorEstado(clave, ac: equipo.esAC)
         let e = climate.flatMap { casa.e($0) }
         let temp: Double? = equipo.esAC ? (est?.num("temperatura") ?? e?.num("current_temperature"))
-            : (circ?.temp.flatMap { casa.e($0)?.numero } ?? e?.num("current_temperature"))
+            : (circ?.temp.flatMap { casa.e($0)?.numero } ?? casa.tempAhora(climate))
         let consigna: Double? = equipo.esAC ? est?.num("consigna") : e?.num("temperature")
         let umbral: Double? = equipo.esAC ? est?.num("umbral") : nil
         return Tarjeta(padding: 16) {
@@ -329,7 +329,7 @@ struct ClimaDetalle: View {
                         HStack(spacing: 5) {
                             if pide { Image(systemName: "flame.fill").font(.caption2).foregroundStyle(Climatizacion.calor) }
                             Text(c.nombre).lineLimit(1)
-                            Text(Fmt.grados(casa.e(c.e)?.num("current_temperature"))).foregroundStyle(.secondary).monospacedDigit()
+                            Text(Fmt.grados(casa.tempAhora(c.e))).foregroundStyle(.secondary).monospacedDigit()
                         }
                         .font(.subheadline.weight(sel ? .semibold : .regular))
                         .padding(.horizontal, 12).padding(.vertical, 8)

@@ -475,7 +475,7 @@ struct ItemDispositivo: Identifiable {
         case "switch", "fan", "humidifier": return s == "on" ? "Encendido" : "Apagado"
         case "climate":
             let modos = ["off": "Apagado", "heat": "Calor", "cool": "Frío", "auto": "Automático", "heat_cool": "Automático", "dry": "Seco", "fan_only": "Ventilador"]
-            let t = (a["current_temperature"] as? Double).map { " · \(Fmt.num($0, 1))°" } ?? ""
+            let t = ((Thread.isMainThread ? MainActor.assumeIsolated { Casa.actual?.tempAhora(id) } : nil) ?? a["current_temperature"] as? Double).map { " · \(Fmt.num($0, 1))°" } ?? ""
             return (modos[s] ?? s) + t
         case "media_player":
             return ["playing": "Sonando", "paused": "En pausa", "idle": "En espera", "standby": "En espera", "off": "Apagado", "on": "Encendido"][s] ?? s

@@ -234,8 +234,9 @@ struct TileNodo: View {
         case "climate":
             // calefacción con presets (Netatmo): «Programa», «Ausente», «Turbo»… dicen más que «Auto»
             let modo = e.texto("preset_mode").flatMap { $0 == "none" ? nil : Rasgo.traducir($0) } ?? AireAcondicionado.modos[e.estado] ?? e.estado
-            return e.estado == "off" ? Fmt.grados(e.num("current_temperature"))
-                : "\(modo) · \(Fmt.grados(e.num("temperature"))) (ahora \(Fmt.grados(e.num("current_temperature"))))"
+            let ahora = (Thread.isMainThread ? MainActor.assumeIsolated { Casa.actual?.tempAhora(e.id) } : nil) ?? e.num("current_temperature")
+            return e.estado == "off" ? Fmt.grados(ahora)
+                : "\(modo) · \(Fmt.grados(e.num("temperature"))) (ahora \(Fmt.grados(ahora)))"
         case "media_player":
             return ["playing": "Sonando", "paused": "En pausa", "off": "Apagado", "standby": "En espera", "idle": "En espera", "on": "En espera"][e.estado]
         case "binary_sensor":

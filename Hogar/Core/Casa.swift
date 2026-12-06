@@ -524,6 +524,12 @@ final class Casa {
     // MARK: lectura
 
     func e(_ id: String?) -> Entidad? { id.flatMap { caja($0).e } }
+    /// temperatura «ahora» de un climate: la de su pieza si el manifiesto la mapea (`temp_clima`), si no su current_temperature
+    func tempAhora(_ id: String?) -> Double? {
+        guard let id else { return nil }
+        if let s = manifiesto?.temp_clima?[id], let v = e(s)?.numero { return v }
+        return e(id)?.num("current_temperature")
+    }
 
     /// Consumo en W de un equipo funcionando, o nil si está apagado, sin medidor o bajo 1 W (2026-10-25, pedido del
     /// dueño: «si hay un dispositivo funcionando quiero que muestre su consumo en watts»).

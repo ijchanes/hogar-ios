@@ -63,7 +63,7 @@ extension Casa {
         case .apertura: return s == "on" ? "abierta" : "cerrada"
         case .ac: return ["off": "apagado", "cool": "frío", "heat": "calor", "dry": "seco", "fan_only": "ventilador", "auto": "auto", "heat_cool": "auto"][s] ?? s
         case .termostato:
-            if let t = en.attrs["current_temperature"] as? Double { return "\(Fmt.num(t, 1))°" }
+            if let t = (Thread.isMainThread ? MainActor.assumeIsolated({ Casa.actual?.tempAhora(q.id) }) : nil) ?? en.attrs["current_temperature"] as? Double { return "\(Fmt.num(t, 1))°" }
             return s
         case .tv: return activo(q) ? "encendida" : "apagada"
         case .parlante: return s == "playing" ? "sonando" : "en pausa"

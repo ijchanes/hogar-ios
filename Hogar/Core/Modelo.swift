@@ -77,6 +77,9 @@ struct Manifiesto: Decodable {
     let potencias: [String: String]?
     /// equipos que calientan (2026-12-06: espejo antiempañante): prendidos se tiñen de rojo como la calefacción
     let calor: [String]?
+    /// climate → temperatura de su pieza (2026-12-06, pedido del dueño): el A/C y el termostato del Master muestran el promedio
+    /// ajustado (T1 + Netatmo + Qingping, sin el Qingping en windFree), no el sensor del propio equipo
+    let temp_clima: [String: String]?
     /// Pestaña «Consumos» de Energía (2026-11-14): categorías y equipos de consumos.json + gas.json (ha_dashboards/consumos.py)
     let consumos: Consumos?
     /// aspiradoras (2026-11-14): sus entidades hermanas (batería, depósito, carga, última misión) para el detalle con controles

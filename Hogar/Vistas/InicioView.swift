@@ -639,7 +639,7 @@ struct FichaEntidad: View {
             if dom == "sensor", let v = e.numero {
                 return "\(Fmt.num(v, casa.registro[entidad]?.dp.map { min($0, 2) } ?? (v < 10 && v != v.rounded() ? 1 : 0))) \(e.unidad)"
             }
-            if dom == "climate" { return Fmt.grados(e.num("current_temperature")) }
+            if dom == "climate" { return Fmt.grados(casa.tempAhora(e.id)) }
             // ni «Encendido» ni «Apagado» (2026-10-26, pedido del dueño): el color de la ficha ya lo dice
             if dom == "media_player" { return e.estado == "playing" ? "Sonando" : e.estado == "paused" ? "En pausa" : " " }
             if alternable { return " " }
