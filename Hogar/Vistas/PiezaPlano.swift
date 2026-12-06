@@ -705,7 +705,9 @@ struct PiezaPlanoView: View {
                                 continue
                             }
                             if abiertas.contains(where: { PlanoIso.mismoTramo($0, a, b) }) { continue }
-                            caras.append(Cara(a: a, b: b, h: (r.terraza == true ? 0.3 / max(0.42, hPared / hMuro) : mio ? 1 : 0.7) * hPared, mio: mio, t: r.terraza == true, d: (fondo(a) + fondo(b)) / 2))
+                            for (u, w) in PlanoIso.cortarVanos(a, b, PlanoIso.vanosPiso(vent)) {
+                                caras.append(Cara(a: u, b: w, h: (r.terraza == true ? 0.3 / max(0.42, hPared / hMuro) : mio ? 1 : 0.7) * hPared, mio: mio, t: r.terraza == true, d: (fondo(u) + fondo(w)) / 2))
+                            }
                         }
                     }
                     for c in caras.sorted(by: { $0.d < $1.d }) {
@@ -801,7 +803,11 @@ struct PiezaPlanoView: View {
                 }
                 // 1.42.0: en Ubicar, un lápiz sobre cada ventana o puerta de la pieza para editarla
                 if editando {
-                    ForEach(vent.filter { v in rs.contains { PlanoIso.enBorde(v, $0) } }) { v in
+                    // 1.49.3: también la corredera Living–Comedor (tramo abierto del plano con `id`), como corredera de piso a techo
+                    let pvs: [Manifiesto.Plano.Ventana] = (plano?.puertas ?? []).compactMap { p in
+                        p.id.map { Manifiesto.Plano.Ventana(a: p.a, b: p.b, e: p.e, n: p.n ?? "Corredera", tipo: "corredera", id: $0, z: [0, 0.95]) }
+                    }
+                    ForEach((vent + pvs).filter { v in rs.contains { PlanoIso.enBorde(v, $0) } }) { v in
                         let m = f(CGPoint(x: (v.pa.x + v.pb.x) / 2, y: (v.pa.y + v.pb.y) / 2))
                         Button { editarVentana = EdicionVentana(v: v) } label: {
                             Image(systemName: "pencil").font(.system(size: 11, weight: .bold)).foregroundStyle(.white)

@@ -48,4 +48,25 @@ final class PlanoQA: XCTestCase {
         }
         app.terminate()
     }
+
+    /// 1.49.3 (dueño: «la corredera de Living–Comedor no se puede editar en ninguna de las dos»): el lápiz aparece en las dos
+    func testCorrederaEditable() {
+        for pieza in ["living", "comedor"] {
+            let env = ProcessInfo.processInfo.environment
+            let app = XCUIApplication()
+            app.launchEnvironment = ["HOGAR_LLAT": env["HOGAR_LLAT"] ?? "", "HOGAR_HOJA": "ronda", "HOGAR_DET": "plano:\(pieza):ubicar"]
+            app.launchArguments = ["-sitio", "terralta"]
+            app.launch()
+            sleep(10)
+            let lapiz = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Editar Corredera'")).firstMatch
+            try? XCUIScreen.main.screenshot().pngRepresentation.write(to: URL(fileURLWithPath: dir).appendingPathComponent("corredera-\(pieza).png"))
+            let hay = lapiz.waitForExistence(timeout: 8)
+            XCTAssertTrue(hay, "\(pieza): sin lápiz en la corredera; botones: \(app.buttons.allElementsBoundByIndex.map(\.label).filter { $0.hasPrefix("Editar") })")
+            if !hay { app.terminate(); continue }
+            lapiz.tap(); sleep(2)
+            XCTAssertTrue(app.buttons["Guardar"].firstMatch.waitForExistence(timeout: 5), "\(pieza): no abrió el editor")
+            try? XCUIScreen.main.screenshot().pngRepresentation.write(to: URL(fileURLWithPath: dir).appendingPathComponent("corredera-\(pieza)-editor.png"))
+            app.terminate()
+        }
+    }
 }

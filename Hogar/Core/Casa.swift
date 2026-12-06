@@ -52,6 +52,21 @@ final class Casa {
     }
 
     /// Las ventanas del plano con las ediciones aplicadas (borradas fuera, agregadas al final)
+    /// 1.49.3: puertas del plano tal como vienen del manifiesto (sin ediciones); `manifiesto.plano.puertas` lleva las editadas
+    @ObservationIgnored private var puertasPlano: [Manifiesto.Plano.Puerta]?
+    /// Aplica a los tramos abiertos con `id` (corredera Living–Comedor) lo que el dueño editó en Ubicar (mismo «hogar_plano» →
+    /// `ventanas` que las ventanas): muro, posición, ancho y nombre; borrada = vuelve el muro
+    private func aplicarPuertas() {
+        guard manifiesto?.plano != nil else { return }
+        manifiesto?.plano?.puertas = puertasPlano?.compactMap { p in
+            guard let id = p.id, let ed = ventanasEdit[id] else { return p }
+            if ed.borrada == true { return nil }
+            var q = p
+            q.a = ed.a ?? q.a; q.b = ed.b ?? q.b; q.n = ed.n ?? q.n
+            return q
+        }
+    }
+
     func ventanasEfectivas(_ pl: Manifiesto.Plano) -> [Manifiesto.Plano.Ventana] {
         typealias V = Manifiesto.Plano.Ventana
         var out: [V] = []
@@ -62,7 +77,9 @@ final class Casa {
             if ed.borrada == true { continue }
             out.append(V(a: ed.a ?? v.a, b: ed.b ?? v.b, e: v.e, n: ed.n ?? v.n, tipo: ed.tipo ?? v.tipo, id: id, z: ed.z ?? v.z))
         }
-        for (id, ed) in ventanasEdit.sorted(by: { $0.key < $1.key }) where !vistos.contains(id) && ed.borrada != true {
+        // las ediciones de una puerta del plano (1.49.3) no son ventanas nuevas
+        let dePuertas = Set((puertasPlano ?? []).compactMap(\.id))
+        for (id, ed) in ventanasEdit.sorted(by: { $0.key < $1.key }) where !vistos.contains(id) && !dePuertas.contains(id) && ed.borrada != true {
             guard let a = ed.a, let b = ed.b else { continue }
             out.append(V(a: a, b: b, e: nil, n: ed.n ?? "Ventana", tipo: ed.tipo ?? "corredera", id: id, z: ed.z))
         }
@@ -83,6 +100,7 @@ final class Casa {
             _ = try await conexion?.comando(["type": "frontend/set_system_data", "key": "hogar_plano",
                                              "value": ["ubic": u, "giro": g, "ventanas": vj, "tam": t, "fijo": fj.sorted()] as [String: Any]])
             ubicPlano = u; giroPlano = g; ventanasEdit = v; tamPlano = t; fijoPlano = fj
+            aplicarPuertas()
             return true
         } catch { return false }
     }
@@ -325,6 +343,7 @@ final class Casa {
             throw Conexion.Falla.ha("Falta el manifiesto de la app en HA (ha_dashboards/hogar_app.py).")
         }
         manifiesto = try JSONDecoder().decode(Manifiesto.self, from: data)
+        puertasPlano = manifiesto?.plano?.puertas; aplicarPuertas()
         guardarEnCache(data, "manifest")
         // pedidos OBD del Audi (AutoQ6): iOS puede lanzar la app en segundo plano por el Bluetooth sin la interfaz
         if !autos.isEmpty { AutoQ6.compartido.configurar(autos: autos.compactMap { a in a.obd.map { AutoQ6.Cfg(id: a.id ?? "q6", vin: a.vin, nombre: a.nombre, obd: $0) } }, sitio: sitio.id) }
@@ -346,6 +365,7 @@ final class Casa {
               let m = try? JSONDecoder().decode(Manifiesto.self, from: d) else { return }
         if let u = archivoCache("vistas"), let v = try? Data(contentsOf: u) { aplicarVistas(v) }
         manifiesto = m
+        puertasPlano = manifiesto?.plano?.puertas; aplicarPuertas()
     }
 
     /// Coordenadas de la casa (zone.home) y la persona del usuario de la app, para la geocerca de este sitio.
@@ -369,6 +389,7 @@ final class Casa {
         fijoPlano = Set(v["fijo"] as? [String] ?? [])
         if let vj = v["ventanas"], let d = try? JSONSerialization.data(withJSONObject: vj),
            let ed = try? JSONDecoder().decode([String: VentanaEdit].self, from: d) { ventanasEdit = ed }
+        aplicarPuertas()
     }
 
     /// Guarda cambios (nil = vuelve al reparto automático). Escribir system_data exige administrador.

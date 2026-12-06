@@ -17,8 +17,9 @@ extension Manifiesto {
         let potencia: [String: String]?
         /// 1.32.0: tramos de muro que se abren: con `e`, abierto si el sensor está «on» (corredera Living–Comedor de
         /// Terralta: cerrada = muro entero; abierta = muro hasta la mitad); sin `e`, siempre abiertos (Marbella sin muro)
-        let puertas: [Puerta]?
-        struct Puerta: Decodable, Hashable { let a, b: [Double]; let e: String?; let n: String? }
+        var puertas: [Puerta]?
+        /// 1.49.3 (dueño: «la corredera de Living–Comedor no se puede editar»): `id` fijo → se edita como una ventana
+        struct Puerta: Decodable, Hashable { var a, b: [Double]; let e: String?; var n: String?; var id: String? = nil }
         /// 1.36.0 (pedido del dueño 4-dic: «las ventanas marcadas en la vista general y en la de detalle, que cambien de color
         /// según su estado; no son dispositivos que se muevan»): todas las ventanas de los planos, como vidrio en su muro.
         /// `tipo` abatible | corredera; sin `e` (sin sensor) = cerrada
@@ -411,8 +412,22 @@ struct PlanoIso: View, Animatable {
         let marcoC = oscuro ? Color(white: 0.75) : Color(red: 0.36, green: 0.38, blue: 0.44)
         let hojaC: Color = madera ? Color(red: 0.62, green: 0.45, blue: 0.3) : Color(red: 0.35, green: 0.68, blue: 0.95)
         // riel y dintel
-        var riel = Path(); riel.move(to: p(a, 0)); riel.addLine(to: p(b, 0)); riel.move(to: p(a, tope)); riel.addLine(to: p(b, tope))
-        ctx.stroke(riel, with: .color(marcoC.opacity(0.8)), lineWidth: 1)
+        if !madera {
+            var riel = Path(); riel.move(to: p(a, 0)); riel.addLine(to: p(b, 0)); riel.move(to: p(a, tope)); riel.addLine(to: p(b, tope))
+            ctx.stroke(riel, with: .color(marcoC.opacity(0.8)), lineWidth: 1)
+        }
+        // 1.49.3 (dueño: «el ideal: si está cerrada usa todo el espacio con una puerta de madera; si está abierta no queda
+        // nada», clóset y comedor): la de madera es una sola hoja de lado a lado, y abierta no se dibuja (el muro está cortado)
+        if madera {
+            guard !abierta else { return }
+            var hoja = Path(); hoja.addLines([p(a, 0), p(b, 0), p(b, tope), p(a, tope)]); hoja.closeSubpath()
+            ctx.fill(hoja, with: .color(hojaC.opacity(oscuro ? 0.8 : 0.66)))
+            ctx.stroke(hoja, with: .color(hojaC.opacity(0.95)), lineWidth: 1)
+            let m = lerp(0.9)
+            var tir = Path(); tir.move(to: p(m, h * 0.4)); tir.addLine(to: p(m, h * 0.55))
+            ctx.stroke(tir, with: .color(marcoC), style: StrokeStyle(lineWidth: 1.4, lineCap: .round))
+            return
+        }
         let hojas: [(CGFloat, CGFloat)] = abierta ? [(0, 0.42), (0.04, 0.46)] : [(0, 0.54), (0.46, 1)]
         for (i, (t0, t1)) in hojas.enumerated() {
             let u = lerp(t0), v = lerp(t1)
@@ -428,6 +443,34 @@ struct PlanoIso: View, Animatable {
             var libre = Path(); libre.move(to: p(lerp(0.48), 0)); libre.addLine(to: p(b, 0))
             ctx.stroke(libre, with: .color(ItemRonda.coral.opacity(0.8)), style: StrokeStyle(lineWidth: 1.6, lineCap: .round))
         }
+    }
+
+    /// 1.49.3: correderas de piso a techo (clóset): su tramo de muro se corta para que, abierta, el vano quede vacío
+    static func vanosPiso(_ vs: [Manifiesto.Plano.Ventana]) -> [(CGPoint, CGPoint)] {
+        vs.filter { $0.tipo == "corredera" && $0.z1 < 0.15 }.map { ($0.pa, $0.pb) }
+    }
+
+    /// El muro a→b sin los vanos que caen sobre él (colineales, a < 3 px de la recta): devuelve los tramos que quedan
+    static func cortarVanos(_ a: CGPoint, _ b: CGPoint, _ vanos: [(CGPoint, CGPoint)]) -> [(CGPoint, CGPoint)] {
+        let dx = b.x - a.x, dy = b.y - a.y, l2 = dx * dx + dy * dy
+        guard l2 > 0 else { return [(a, b)] }
+        let l = l2.squareRoot()
+        let t = { (q: CGPoint) in ((q.x - a.x) * dx + (q.y - a.y) * dy) / l2 }
+        let dist = { (q: CGPoint) in abs((q.x - a.x) * dy - (q.y - a.y) * dx) / l }
+        var cortes: [(CGFloat, CGFloat)] = []
+        for (u, v) in vanos where dist(u) < 3 && dist(v) < 3 {
+            let t0 = max(0, min(t(u), t(v))), t1 = min(1, max(t(u), t(v)))
+            if t1 - t0 > 0.001 { cortes.append((t0, t1)) }
+        }
+        guard !cortes.isEmpty else { return [(a, b)] }
+        var out: [(CGPoint, CGPoint)] = [], desde: CGFloat = 0
+        let pt = { (s: CGFloat) in CGPoint(x: a.x + dx * s, y: a.y + dy * s) }
+        for (t0, t1) in cortes.sorted(by: { $0.0 < $1.0 }) {
+            if t0 > desde + 0.001 { out.append((pt(desde), pt(t0))) }
+            desde = max(desde, t1)
+        }
+        if desde < 0.999 { out.append((pt(desde), b)) }
+        return out
     }
 
     /// ¿la ventana cae sobre un borde de este recinto? (para saber de qué pieza es)
@@ -517,6 +560,7 @@ struct PlanoIso: View, Animatable {
                     var caras: [Cara] = []
                     let abiertos = abiertas
                     let correderas = (plano.puertas ?? []).filter { $0.e != nil }
+                    let vanos = Self.vanosPiso(ventanas ?? plano.ventanas ?? [])
                     let hMuro = 21 * corte * min(1.4, max(0.7, k0 * 1.6)) * zoom
                     for r in plano.recintos {
                         let ps = r.puntos, h = alto(r) * min(1.4, max(0.7, k0 * 1.6)) * zoom
@@ -529,7 +573,7 @@ struct PlanoIso: View, Animatable {
                                 continue
                             }
                             if abiertos.contains(where: { Self.mismoTramo($0, a, b) }) { continue }
-                            caras.append(Cara(a: a, b: b, h: h, t: r.terraza == true, d: prof(a, b)))
+                            for (u, w) in Self.cortarVanos(a, b, vanos) { caras.append(Cara(a: u, b: w, h: h, t: r.terraza == true, d: prof(u, w))) }
                         }
                     }
                     // ventanas: justo después de su muro (mismo fondo + un poco)

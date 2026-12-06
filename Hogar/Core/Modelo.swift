@@ -151,7 +151,7 @@ struct Manifiesto: Decodable {
     /// 1.26.0: Consumos › Iluminación por habitación (ha_automations/luces_uso.py): energía (Powercalc) y horas encendida por luz
     let luces_uso: [PiezaLuces]?
     /// 1.28.0: planta de la casa (plano.json) para Ronda y el detalle por pieza; solo Terralta por ahora
-    let plano: Plano?
+    var plano: Plano?   // var (1.49.3): Casa aplica a `puertas` las ediciones del dueño
     struct PiezaLuces: Decodable, Hashable, Identifiable {
         let id, n: String
         let luces: [Luz]
