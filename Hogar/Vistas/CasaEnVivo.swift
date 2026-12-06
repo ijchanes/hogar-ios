@@ -149,7 +149,7 @@ struct CasaEnVivoView: View {
                     Button { cerrar() } label: { Image(systemName: "arrow.down.right.and.arrow.up.left") }
                         .accessibilityLabel("Salir de pantalla completa")
                 }
-            } else if Pared.esIPad {
+            } else {
                 ToolbarItem(placement: .topBarTrailing) {
                     Button { pantallaCompleta = true } label: { Image(systemName: "arrow.up.left.and.arrow.down.right") }
                         .accessibilityLabel("Pantalla completa")
@@ -196,15 +196,41 @@ struct CasaEnVivoView: View {
 
     /// 1.52.0: pantalla completa del iPad. Izquierda (2/3): capas, el plano tan grande como quepa y la línea de 24 h; derecha:
     /// estado, fichas de la capa, lista de Wi-Fi, lo que cambió y el calendario (desplazable)
+    /// 1.52.2: el plano de la pantalla completa. En la capa Ahora (sin momento elegido) es el de la vista sola, interactivo
+    /// (pellizco, arrastre, giro, doble toque, luces al acercarse); en las demás capas, el plano con la capa
+    @ViewBuilder private func planoGrande(_ pl: Manifiesto.Plano, _ todos: [ItemRonda]) -> some View {
+        if capa == .ahora && momento == nil {
+            Tarjeta(padding: 0) { PlanoCompleto(incrustado: true).frame(maxWidth: .infinity, maxHeight: .infinity) }
+                .frame(maxHeight: .infinity)
+        } else {
+            Tarjeta(padding: 10) { plano(pl, todos).frame(maxWidth: .infinity, maxHeight: .infinity) }
+                .frame(maxHeight: .infinity)
+        }
+    }
+
     @ViewBuilder private func apaisada(_ todos: [ItemRonda], _ mirar: (abiertas: Int, alertas: [String])) -> some View {
         GeometryReader { g in
+          if g.size.width < 700 {
+            // iPhone: el plano grande arriba y lo demás debajo, desplazable
+            VStack(alignment: .leading, spacing: 10) {
+                selectorCapas
+                if let pl = casa.manifiesto?.plano { planoGrande(pl, todos).frame(height: g.size.height * 0.55) }
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 14) {
+                        cabecera(mirar)
+                        if momento == nil { fichas(todos, mirar) }
+                        if momento == nil && capa == .wifi { WifiLista(tocar: { apAbierto = $0 }) }
+                        lineaTiempo
+                        if momento == nil { loQueCambio }
+                    }
+                }
+            }
+            .padding(.horizontal, 14).padding(.vertical, 8)
+          } else {
             HStack(alignment: .top, spacing: 18) {
                 VStack(alignment: .leading, spacing: 12) {
                     HStack { cabecera(mirar); selectorCapas }
-                    if let pl = casa.manifiesto?.plano {
-                        Tarjeta(padding: 10) { plano(pl, todos).frame(maxWidth: .infinity, maxHeight: .infinity) }
-                            .frame(maxHeight: .infinity)
-                    }
+                    if let pl = casa.manifiesto?.plano { planoGrande(pl, todos) }
                     lineaTiempo
                 }
                 .frame(width: g.size.width * 0.66)
@@ -227,6 +253,7 @@ struct CasaEnVivoView: View {
                 .frame(maxWidth: .infinity)
             }
             .padding(20)
+          }
         }
     }
 

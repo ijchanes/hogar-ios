@@ -728,7 +728,7 @@ struct PlanoCasa: View {
                             .frame(width: 34, height: 34).background(Color.primary.opacity(0.08), in: Circle())
                     }
                     .buttonStyle(.tocable)
-                    .accessibilityLabel("Ver el plano a pantalla completa")
+                    .accessibilityLabel("Casa en vivo a pantalla completa")
                 }
                 PlanoIso(plano: pl, ventanas: casa.ventanasEfectivas(pl), abierta: { casa.e($0)?.estado == "on" },
                          tinte: { id in casa.tintePlano(id, todos) },
@@ -738,7 +738,10 @@ struct PlanoCasa: View {
             .navigationDestination(item: $pieza) { id in
                 if let p = casa.manifiesto?.piezas.first(where: { $0.id == id }) { PiezaPlanoView(pieza: p) }
             }
-            .fullScreenCover(isPresented: $completo) { PlanoCompleto().environment(casa) }
+            // 1.52.2 (dueño: «Casa en vivo debiera reemplazar a la vista sola en iOS y iPad»)
+            .fullScreenCover(isPresented: $completo) {
+                NavigationStack { CasaEnVivoView(completa: true) }.environment(casa).environment(Navegador())
+            }
             .task {   // DEBUG (capturas): argumento «-planoPieza <id>» abre esa pieza en el plano
                 let a = ProcessInfo.processInfo.arguments
                 if let i = a.firstIndex(of: "-planoPieza"), i + 1 < a.count, pieza == nil, abrirPieza == nil {
@@ -772,6 +775,9 @@ struct PlanoCompleto: View {
     @Environment(Casa.self) private var casa
     @Environment(\.dismiss) private var cerrar
     @Environment(\.colorScheme) private var esquema
+    /// 1.52.2 (dueño: «Casa en vivo debiera reemplazar a la vista sola»): dentro de Casa en vivo (capa Ahora) sin su barra, sin el
+    /// resumen de abajo y sin ocupar la pantalla; conserva pellizco, arrastre, giro, doble toque y las luces al acercarse
+    var incrustado = false
     /// zoom y desplazamiento (sin el gesto en curso)
     @State private var z: CGFloat = 1
     @State private var d: CGSize = .zero
@@ -814,11 +820,11 @@ struct PlanoCompleto: View {
             let p0 = centro(g.size)
             let (e, o) = vista(p0)
             ZStack(alignment: .topLeading) {
-                Rectangle().fill(esquema == .dark
+                if !incrustado { Rectangle().fill(esquema == .dark
                     ? AnyShapeStyle(RadialGradient(colors: [Color(red: 0.11, green: 0.13, blue: 0.19), Color(red: 0.05, green: 0.055, blue: 0.075)],
                                                    center: .center, startRadius: 20, endRadius: max(g.size.width, g.size.height) * 0.7))
                     : AnyShapeStyle(Color(uiColor: .systemGroupedBackground)))
-                    .ignoresSafeArea()
+                    .ignoresSafeArea() }
                 PlanoRender(zoom: e, o: o, giro: giro, tam: g.size, ctl: ctl,
                             entrar: { entrar($0) }, abrir: { id in pieza = casa.manifiesto?.piezas.first { $0.id == id } },
                             rects: $rects)
@@ -858,8 +864,18 @@ struct PlanoCompleto: View {
             .onAppear { lienzo = g.size }
             .onChange(of: g.size) { _, n in lienzo = n }
         }
-        .ignoresSafeArea()
+        .ignoresSafeArea(edges: incrustado ? [] : .all)
+        .overlay(alignment: .topTrailing) {
+            if incrustado {
+                HStack(spacing: 8) {
+                    if z > 1 { boton("arrow.down.right.and.arrow.up.left", "Ver toda la casa") { animar(1, .zero) } }
+                    boton("rotate.3d", "Girar la vista") { withAnimation(.easeInOut(duration: 0.8)) { giro += 1 } }
+                }
+                .padding(10)
+            }
+        }
         .overlay(alignment: .top) {
+          if !incrustado {
             HStack(spacing: 10) {
                 Text(casa.sitio.nombre).font(.title2.bold()).lineLimit(1).minimumScaleFactor(0.7)
                 // 1.49.0: el estado general; abre Casa en vivo
@@ -876,8 +892,9 @@ struct PlanoCompleto: View {
                 boton("xmark", "Cerrar") { cerrar() }
             }
             .padding(.horizontal, 20).padding(.top, 12)
+          }
         }
-        .overlay(alignment: .bottom) { resumen(todos).padding(.bottom, 18) }
+        .overlay(alignment: .bottom) { if !incrustado { resumen(todos).padding(.bottom, 18) } }
         .sheet(item: $pieza) { p in
             NavigationStack { PiezaPlanoView(pieza: p).toolbar { Button("Listo") { pieza = nil } } }
                 .environment(casa).environment(Navegador())
@@ -886,7 +903,7 @@ struct PlanoCompleto: View {
             NavigationStack { RondaView().toolbar { Button("Listo") { ronda = false } } }
                 .environment(casa).environment(Navegador())
         }
-        .statusBarHidden()
+        .statusBarHidden(!incrustado)
         .task {   // DEBUG (capturas): «-planoCompleto <pieza>» se acerca a esa pieza
             await casa.cargarUbicPlano()
             let a = ProcessInfo.processInfo.arguments

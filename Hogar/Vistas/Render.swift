@@ -612,7 +612,12 @@ struct GrillaFichas<C: View>: View {
 /// Grilla de fichas en fila: 2 columnas y, si queda una sola en la última fila, a todo el ancho (iPhone).
 struct GrillaFichasLayout: Layout {
     var espacio: CGFloat = 10
-    private func columnas(_ ancho: CGFloat) -> Int { Pared.activo ? max(1, Int((ancho + espacio) / (200 + espacio))) : 2 }
+    /// 1.52.2 (caída de la 1.52.0 en el iPad: SwiftUI mide la grilla con ancho infinito dentro de la columna de Casa en vivo
+    /// a pantalla completa → Int(∞) detenía la app): sin ancho finito, 2 columnas
+    private func columnas(_ ancho: CGFloat) -> Int {
+        guard Pared.activo, ancho.isFinite else { return 2 }
+        return max(1, min(8, Int((ancho + espacio) / (200 + espacio))))
+    }
     private func ubicar(_ ancho: CGFloat, _ s: Subviews) -> ([CGRect], CGFloat) {
         let vis = s.indices.filter { s[$0].sizeThatFits(ProposedViewSize(width: ancho, height: nil)).height > 0 }
         let n = columnas(ancho)
@@ -629,7 +634,7 @@ struct GrillaFichasLayout: Layout {
         return (marcos, max(0, y - espacio))
     }
     func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
-        let w = proposal.width ?? 360
+        let w = proposal.width.flatMap { $0.isFinite ? $0 : nil } ?? 360
         return CGSize(width: w, height: ubicar(w, subviews).1)
     }
     func placeSubviews(in b: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
