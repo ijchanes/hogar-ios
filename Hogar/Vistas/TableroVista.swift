@@ -7,6 +7,9 @@ import SwiftUI
 struct TableroVista: View {
     @Environment(Casa.self) private var casa
     @State private var abierto: CircuitoSel?
+    /// 1.50.2 (dueño: «los tableros quedaron ok pero anchos para la pantalla», opción A): por omisión cada tablero cabe en el
+    /// ancho (automáticos angostos con su número y su barra); «Detalle» vuelve al dibujo ancho con texto, desplazable
+    @AppStorage("tablero.detalle") private var detalle = false
 
     struct CircuitoSel: Identifiable, Hashable { let id: String; let calibre: String }
 
@@ -25,7 +28,10 @@ struct TableroVista: View {
         .navigationTitle("Tableros")
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
-                InfoBoton(texto: "Cada tablero de la casa como es (o como quedó diseñado), riel por riel. Cada automático muestra su consumo ahora: la barra llena es lo máximo que aguanta su calibre. Número sólo = el circuito tiene medidor propio; «≈» = suma de los equipos medidos que cuelgan de él; «—» = todavía sin medir (su ficha dice qué medidor está previsto). Rojo = sus equipos no responden: puede haber saltado. Toca un automático para ver qué alimenta.")
+                Button(detalle ? "Ajustar" : "Detalle") { withAnimation(.snappy) { detalle.toggle() } }
+            }
+            ToolbarItem(placement: .topBarLeading) {
+                InfoBoton(texto: "Cada tablero de la casa como es (o como quedó diseñado), riel por riel. Cada automático muestra su consumo ahora: la barra llena es lo máximo que aguanta su calibre. Número sólo = el circuito tiene medidor propio; «≈» = suma de los equipos medidos que cuelgan de él; «—» = todavía sin medir (su ficha dice qué medidor está previsto). Rojo = sus equipos no responden: puede haber saltado. Toca un automático para ver qué alimenta. «Detalle» muestra el tablero ancho con los textos de cada módulo.")
             }
         }
         .task(id: casa.sitio) {
@@ -84,11 +90,23 @@ struct TableroVista: View {
                     }
                 }
                 let maxMod = p.rieles.map { $0.m.reduce(0) { $0 + $1.ancho } }.max() ?? 12
-                ScrollView(.horizontal, showsIndicators: false) {
-                    VStack(alignment: .leading, spacing: 8) {
-                        ForEach(Array(p.rieles.enumerated()), id: \.offset) { _, r in riel(r, t, maxMod: maxMod) }
+                if detalle {
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        VStack(alignment: .leading, spacing: 8) {
+                            ForEach(Array(p.rieles.enumerated()), id: \.offset) { _, r in riel(r, t, maxMod: maxMod) }
+                        }
+                        .padding(.vertical, 2)
                     }
-                    .padding(.vertical, 2)
+                } else {
+                    // ajustado: el riel más largo ocupa el ancho; los demás, a la misma escala (como en el tablero)
+                    let alto: CGFloat = 58
+                    GeometryReader { g in
+                        let u = (g.size.width - 6) / CGFloat(maxMod)
+                        VStack(alignment: .leading, spacing: 6) {
+                            ForEach(Array(p.rieles.enumerated()), id: \.offset) { _, r in rielAjustado(r, t, u: u, alto: alto) }
+                        }
+                    }
+                    .frame(height: CGFloat(p.rieles.count) * (12 + 2 + alto + 6 + 6) - 6)   // rótulo + espacio + módulo + relleno del riel + separación
                 }
                 // los circuitos del tablero, del que más consume al que menos
                 let ids = p.rieles.flatMap(\.m).compactMap(\.c)
@@ -103,6 +121,56 @@ struct TableroVista: View {
                     }
                 }
             }
+        }
+    }
+
+    private func rielAjustado(_ r: Manifiesto.Tablero.Riel, _ t: Manifiesto.Tablero, u: CGFloat, alto: CGFloat) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(r.n.uppercased()).font(.system(size: 8.5, weight: .semibold, design: .monospaced)).foregroundStyle(.secondary)
+                .frame(height: 12)
+            HStack(spacing: 1) {
+                ForEach(Array(r.m.enumerated()), id: \.offset) { _, m in
+                    moduloAjustado(m, t, alto: alto).frame(width: max(1, u * CGFloat(m.ancho) - 1), height: alto)
+                }
+            }
+            .padding(3)
+            .background(Color.secondary.opacity(0.16), in: RoundedRectangle(cornerRadius: 5, style: .continuous))
+        }
+    }
+
+    /// Un módulo angosto: el automático con su número arriba y la barra de su consumo; lo demás, un bloque liso del color de su tipo
+    @ViewBuilder private func moduloAjustado(_ m: Manifiesto.Tablero.Modulo, _ t: Manifiesto.Tablero, alto: CGFloat) -> some View {
+        let base = Self.color(m.tipo)
+        let forma = RoundedRectangle(cornerRadius: 2.5, style: .continuous)
+        if m.tipo == "libre" {
+            forma.strokeBorder(Color.secondary.opacity(0.3), style: StrokeStyle(lineWidth: 0.8, dash: [2, 2]))
+        } else if let id = m.c, let c = t.circuitos[id] {
+            let v = w(c), cae = caido(c)
+            let frac = min(1, max(0, (v ?? 0) / ((Self.amperes(m.texto) ?? 16) * 230)))
+            let tinte: Color = cae ? Casa.EfectosPlano.rojo : (v ?? 0) > 20 ? .hogar("amber") : base
+            Button { abierto = CircuitoSel(id: id, calibre: m.texto) } label: {
+                ZStack(alignment: .bottom) {
+                    forma.fill(Color(uiColor: .tertiarySystemGroupedBackground))
+                    // un mínimo visible si consume algo
+                    forma.fill(tinte.opacity(0.75)).frame(height: (v ?? 0) > 1 ? max(3, alto * frac) : 0)
+                    VStack(spacing: 0) {
+                        Text(numero(id)).font(.system(size: 9, weight: .bold, design: .monospaced))
+                            .lineLimit(1).minimumScaleFactor(0.5)
+                            .foregroundStyle(cae ? Casa.EfectosPlano.rojo : c.w.isEmpty || c.vacante == true ? Color.secondary : Color.primary)
+                        Spacer(minLength: 0)
+                    }
+                    .padding(.top, 3)
+                }
+                .overlay(forma.strokeBorder(cae ? Casa.EfectosPlano.rojo : base.opacity(0.55), lineWidth: cae ? 1.3 : 0.8))
+                .overlay(alignment: .top) {
+                    if c.nunca == true { Rectangle().fill(Color.hogar("green")).frame(height: 2) }
+                }
+                .clipShape(forma)
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("\(c.n), \(v.map { Fmt.watts($0) } ?? "sin medir")")
+        } else {
+            forma.fill(base.opacity(m.tipo == "gen" || m.tipo == "pil" || m.tipo == "mcb" ? 0.18 : 0.32))
         }
     }
 
