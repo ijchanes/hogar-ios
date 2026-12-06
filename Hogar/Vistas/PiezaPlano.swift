@@ -696,16 +696,16 @@ struct PiezaPlanoView: View {
                         let ps = r.puntos, mio = propios.contains(r.k)
                         for i in ps.indices {
                             let a = ps[i], b = ps[(i + 1) % ps.count]
-                            // 1.43.0: la puerta con sensor (corredera Living–Comedor) se dibuja como corredera de vidrio, abierta o cerrada
-                            if conSensor.contains(where: { PlanoIso.mismoTramo($0, a, b) }) {
-                                if !caras.contains(where: { $0.cor != nil && PlanoIso.mismoTramo(($0.a, $0.b), a, b) }) {
-                                    let ab = abiertas.contains(where: { PlanoIso.mismoTramo($0, a, b) })
-                                    caras.append(Cara(a: a, b: b, h: hPared, mio: true, t: false, d: (fondo(a) + fondo(b)) / 2, cor: ab))
+                            // 1.43.0: la puerta con sensor (corredera Living–Comedor) se dibuja como corredera, abierta o cerrada.
+                            // 1.52.1: en su propio tramo y todo tramo de `puertas` corta el muro donde cae (no solo si calza con un borde)
+                            for t in conSensor where PlanoIso.sobre(t, a, b) {
+                                if !caras.contains(where: { $0.cor != nil && PlanoIso.mismoTramo(($0.a, $0.b), t.0, t.1) }) {
+                                    let ab = abiertas.contains(where: { PlanoIso.mismoTramo($0, t.0, t.1) })
+                                    caras.append(Cara(a: t.0, b: t.1, h: hPared, mio: true, t: false, d: (fondo(t.0) + fondo(t.1)) / 2, cor: ab))
                                 }
-                                continue
                             }
-                            if abiertas.contains(where: { PlanoIso.mismoTramo($0, a, b) }) { continue }
-                            for (u, w) in PlanoIso.cortarVanos(a, b, PlanoIso.vanosPiso(vent)) {
+                            let tramos = (plano?.puertas ?? []).map { (CGPoint(x: $0.a[0], y: $0.a[1]), CGPoint(x: $0.b[0], y: $0.b[1])) }
+                            for (u, w) in PlanoIso.cortarVanos(a, b, PlanoIso.vanosPiso(vent) + tramos) {
                                 caras.append(Cara(a: u, b: w, h: (r.terraza == true ? 0.3 / max(0.42, hPared / hMuro) : mio ? 1 : 0.7) * hPared, mio: mio, t: r.terraza == true, d: (fondo(u) + fondo(w)) / 2))
                             }
                         }

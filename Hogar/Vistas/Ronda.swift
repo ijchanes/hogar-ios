@@ -466,7 +466,9 @@ struct PlanoIso: View, Animatable {
         let t = { (q: CGPoint) in ((q.x - a.x) * dx + (q.y - a.y) * dy) / l2 }
         let dist = { (q: CGPoint) in abs((q.x - a.x) * dy - (q.y - a.y) * dx) / l }
         var cortes: [(CGFloat, CGFloat)] = []
-        for (u, v) in vanos where dist(u) < 3 && dist(v) < 3 {
+        // 1.52.1: 6 (antes 3): las piezas vecinas quedan a 4–5 unidades (el grosor del muro) y la puerta de una no cortaba el muro
+        // de la otra (dueño: «faltan muchísimas puertas»)
+        for (u, v) in vanos where dist(u) < 6 && dist(v) < 6 {
             let t0 = max(0, min(t(u), t(v))), t1 = min(1, max(t(u), t(v)))
             if t1 - t0 > 0.001 { cortes.append((t0, t1)) }
         }
@@ -479,6 +481,12 @@ struct PlanoIso: View, Animatable {
         }
         if desde < 0.999 { out.append((pt(desde), b)) }
         return out
+    }
+
+    /// 1.52.1: ¿el tramo cae sobre el muro a→b (colineal y superpuesto)?
+    static func sobre(_ t: (CGPoint, CGPoint), _ a: CGPoint, _ b: CGPoint) -> Bool {
+        let r = cortarVanos(a, b, [t])
+        return !(r.count == 1 && hypot(r[0].0.x - a.x, r[0].0.y - a.y) < 0.5 && hypot(r[0].1.x - b.x, r[0].1.y - b.y) < 0.5)
     }
 
     /// ¿la ventana cae sobre un borde de este recinto? (para saber de qué pieza es)
@@ -566,22 +574,24 @@ struct PlanoIso: View, Animatable {
                     // muros con caras, de atrás hacia adelante
                     struct Cara { let a, b: CGPoint; let h: CGFloat; let t: Bool; let d: CGFloat; var v: Manifiesto.Plano.Ventana? = nil; var cor: Bool? = nil }
                     var caras: [Cara] = []
-                    let abiertos = abiertas
                     let correderas = (plano.puertas ?? []).filter { $0.e != nil }
+                    let tramos = (plano.puertas ?? []).map { (CGPoint(x: $0.a[0], y: $0.a[1]), CGPoint(x: $0.b[0], y: $0.b[1])) }
                     let vanos = Self.vanosPiso(ventanas ?? plano.ventanas ?? [])
                     let hMuro = 21 * corte * min(1.4, max(0.7, k0 * 1.6)) * zoom
                     for r in plano.recintos {
                         let ps = r.puntos, h = alto(r) * min(1.4, max(0.7, k0 * 1.6)) * zoom
                         for i in ps.indices {
                             let a = ps[i], b = ps[(i + 1) % ps.count]
-                            if let c = correderas.first(where: { Self.mismoTramo((CGPoint(x: $0.a[0], y: $0.a[1]), CGPoint(x: $0.b[0], y: $0.b[1])), a, b) }) {
-                                if !caras.contains(where: { $0.cor != nil && Self.mismoTramo(($0.a, $0.b), a, b) }) {
-                                    caras.append(Cara(a: a, b: b, h: h, t: false, d: prof(a, b), cor: c.e.map(abierta) ?? true))
+                            // 1.52.1 (dueño: «dibujaste muros que no existen; del hall al living es abierto»): antes un tramo abierto solo
+                            // quitaba el muro si coincidía exacto con un borde entero de la pieza; ahora todo tramo de `puertas` corta el
+                            // muro donde cae (en cualquiera de las dos piezas) y la corredera con sensor se dibuja en su propio tramo
+                            for c in correderas {
+                                let t = (CGPoint(x: c.a[0], y: c.a[1]), CGPoint(x: c.b[0], y: c.b[1]))
+                                if Self.sobre(t, a, b), !caras.contains(where: { $0.cor != nil && Self.mismoTramo(($0.a, $0.b), t.0, t.1) }) {
+                                    caras.append(Cara(a: t.0, b: t.1, h: h, t: false, d: prof(t.0, t.1), cor: c.e.map(abierta) ?? true))
                                 }
-                                continue
                             }
-                            if abiertos.contains(where: { Self.mismoTramo($0, a, b) }) { continue }
-                            for (u, w) in Self.cortarVanos(a, b, vanos) { caras.append(Cara(a: u, b: w, h: h, t: r.terraza == true, d: prof(u, w))) }
+                            for (u, w) in Self.cortarVanos(a, b, vanos + tramos) { caras.append(Cara(a: u, b: w, h: h, t: r.terraza == true, d: prof(u, w))) }
                         }
                     }
                     // ventanas: justo después de su muro (mismo fondo + un poco)
