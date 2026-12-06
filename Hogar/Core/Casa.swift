@@ -345,6 +345,14 @@ final class Casa {
         return data
     }
 
+    /// 1.51.0: un archivo de /local/hogar-app/ del HA del sitio (calendario.json…), sin caché
+    func bajarLocal(_ nombre: String) async -> (Data, URLResponse)? {
+        var r = URLRequest(url: base.appendingPathComponent("local/hogar-app/\(nombre)"))
+        r.cachePolicy = .reloadIgnoringLocalCacheData
+        guard let (d, resp) = try? await sesion.data(for: r), (resp as? HTTPURLResponse)?.statusCode == 200 else { return nil }
+        return (d, resp)
+    }
+
     private func cargarManifiesto() async throws {
         // DEBUG / simulador: HOGAR_MANIFIESTO=manifest-prueba.json (hogar_app.py --prueba) sin tocar el publicado
         let archivo = ProcessInfo.processInfo.environment["HOGAR_MANIFIESTO"].flatMap { $0.isEmpty ? nil : $0 } ?? "manifest.json"

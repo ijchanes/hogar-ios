@@ -105,6 +105,8 @@ struct CasaEnVivoView: View {
     @Environment(Casa.self) private var casa
     @Environment(Navegador.self) private var nav
     @AppStorage("casaVivo.capa") private var capaRaw = CapaCasa.ahora.rawValue
+    /// DEBUG (capturas/QA): HOGAR_DET=calendario abre el calendario
+    @State private var abrirCalendario = ProcessInfo.processInfo.environment["HOGAR_DET"] == "calendario"
     /// 1.50.0: access point abierto en la capa Wi-Fi
     @State private var apAbierto: Manifiesto.Plano.AP?
     @State private var abrir: String? = ProcessInfo.processInfo.environment["HOGAR_DET"].flatMap { $0.hasPrefix("plano:") ? String($0.dropFirst(6).split(separator: ":").first ?? "") : nil }
@@ -130,12 +132,23 @@ struct CasaEnVivoView: View {
                 if momento == nil && capa == .wifi { WifiLista(tocar: { apAbierto = $0 }) }
                 lineaTiempo
                 if momento == nil { loQueCambio }
+                // 1.51.0: el largo plazo (cortes, uso, humedad…) en el calendario de la casa
+                if momento == nil {
+                    NavigationLink { CalendarioVista() } label: {
+                        Tarjeta(padding: 12) {
+                            FilaDato(icono: "mdi:calendar-month", color: .hogar("blue"), titulo: "Calendario de la casa",
+                                     sub: "Cortes, uso, humedad y energía día a día", valor: "", flecha: true)
+                        }
+                    }
+                    .buttonStyle(.tocable)
+                }
             }
             .padding(16)
         }
         .background(Color(uiColor: .systemGroupedBackground))
         .navigationTitle("Casa en vivo")
         .task { await casa.cargarRegistro() }
+        .navigationDestination(isPresented: $abrirCalendario) { CalendarioVista() }
         .sheet(item: $apAbierto) { a in WifiAPHoja(ap: a).presentationDetents([.medium, .large]).hojaOpaca() }
         .task(id: casa.sitio) { await cargar() }
         .navigationDestination(item: $abrir) { id in
