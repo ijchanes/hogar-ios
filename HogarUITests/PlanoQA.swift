@@ -25,4 +25,27 @@ final class PlanoQA: XCTestCase {
         sleep(3)
         XCTAssertTrue(app.buttons["Ubicar"].firstMatch.waitForExistence(timeout: 5), "no guardó (sigue en modo Ubicar)")
     }
+
+    /// 1.49.2 (dueño: «5 de cada 10 veces dejo de poder arrastrar»): apretar 0,7 s ANTES de mover (el «mantener» de 0,4 s le
+    /// ganaba al arrastre) y arrastrar dos veces seguidas. No guarda: cierra la app sin «Listo» (el plano en HA no cambia).
+    func testUbicarArrastraConPausa() {
+        XCUIDevice.shared.appearance = .dark
+        let env = ProcessInfo.processInfo.environment
+        let app = XCUIApplication()
+        app.launchEnvironment = ["HOGAR_LLAT": env["HOGAR_LLAT"] ?? "", "HOGAR_HOJA": "ronda", "HOGAR_DET": "plano:master:ubicar"]
+        app.launchArguments = ["-sitio", "terralta"]
+        app.launch()
+        sleep(10)
+        let v = app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH[cd] 'velador mama'")).firstMatch
+        XCTAssertTrue(v.waitForExistence(timeout: 10), "no está Velador mamá")
+        for (i, d) in [CGVector(dx: -1.5, dy: 2.5), CGVector(dx: 2.0, dy: -1.0)].enumerated() {
+            let ini = v.frame
+            v.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+                .press(forDuration: 0.7, thenDragTo: v.coordinate(withNormalizedOffset: d))
+            sleep(1)
+            try? XCUIScreen.main.screenshot().pngRepresentation.write(to: URL(fileURLWithPath: dir).appendingPathComponent("plano-pausa-\(i).png"))
+            XCTAssertNotEqual(v.frame.midX, ini.midX, "arrastre \(i + 1) con pausa: no se movió")
+        }
+        app.terminate()
+    }
 }

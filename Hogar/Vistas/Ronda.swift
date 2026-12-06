@@ -380,7 +380,8 @@ struct PlanoIso: View, Animatable {
             ctx.fill(Path(ellipseIn: CGRect(x: m.x - 1.2, y: m.y - h * 0.48 - 1.2, width: 2.4, height: 2.4)), with: .color(.white.opacity(0.9)))
             return
         }
-        if tipo == "corredera", (zi ?? 0.3) == 0 {   // puerta corredera de piso a techo (walk-in del Master)
+        // 1.49.2 (dueño: «la corredera del clóset es de madera»): al editarla quedó en 0,03 y pasaba a vidrio: < 0,15 = puerta
+        if tipo == "corredera", (zi ?? 0.3) < 0.15 {   // puerta corredera de piso a techo (walk-in del Master)
             correderaPiso(&ctx, a, b, h: h, abierta: abierta, oscuro: oscuro, madera: true); return
         }
         let z1 = h * (zi ?? 0.3), z2 = h * (zs ?? 0.85)
@@ -490,6 +491,12 @@ struct PlanoIso: View, Animatable {
                     for r in plano.recintos {
                         let piso = pisoDe(r, 0)
                         if r.hueco == true { ctx.fill(piso, with: .color(oscuro ? Color(red: 0.02, green: 0.03, blue: 0.04).opacity(0.9) : tinta.opacity(0.35))); continue }
+                        // 1.49.2 (dueño: «el palier marca un color permanente distinto»): no es pieza de HA y nunca se teñía, así
+                        // que quedaba como la única mancha gris fija. Espacio común del edificio: sin relleno, contorno punteado
+                        if r.p == nil {
+                            ctx.stroke(piso, with: .color(tinta.opacity(oscuro ? 0.3 : 0.2)), style: StrokeStyle(lineWidth: 0.8, dash: [3, 3]))
+                            continue
+                        }
                         let t = r.p.flatMap(tinte)
                         ctx.fill(piso, with: .color(t.map { $0.0.opacity($0.1 * (oscuro ? 1 : 1.15)) } ?? tinta.opacity(oscuro ? 0.06 : 0.05)))
                         if let t, r.lab != nil {

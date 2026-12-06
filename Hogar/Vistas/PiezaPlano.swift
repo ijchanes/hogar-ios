@@ -144,6 +144,39 @@ enum RepartoPlano {
     }
 
     /// ¿El punto cae en la pieza del recinto `k` (cualquiera de sus recintos, con 6 px de holgura en los bordes)?
+    /// 1.49.2 (dueño: «muy difícil alinear luces y pasillos»): al arrastrar, la luz se imanta (a menos de ~0,6 paso) a la x o
+    /// la y de otra luz de la pieza y al centro del pasillo en ese punto (punto medio entre los muros más cercanos a cada lado);
+    /// si no hay nada cerca, a la grilla. Devuelve el punto y las guías que se imantaron (para dibujarlas).
+    static func ajustar(_ c: CGPoint, otras: [CGPoint], recintos: [Manifiesto.Plano.Recinto], paso: CGFloat, grilla: Bool)
+        -> (CGPoint, CGFloat?, CGFloat?) {
+        // centro del pasillo: cortes de una recta horizontal (o vertical) por c con los muros de la pieza
+        func medio(horizontal: Bool) -> CGFloat? {
+            var menor: CGFloat?, mayor: CGFloat?
+            let v = horizontal ? c.x : c.y
+            for r in recintos {
+                let ps = r.puntos
+                for i in ps.indices {
+                    let a = ps[i], b = ps[(i + 1) % ps.count]
+                    let (a1, b1, a2, b2, w) = horizontal ? (a.y, b.y, a.x, b.x, c.y) : (a.x, b.x, a.y, b.y, c.x)
+                    guard a1 != b1, min(a1, b1) <= w, w <= max(a1, b1) else { continue }
+                    let corte = a2 + (w - a1) * (b2 - a2) / (b1 - a1)
+                    if corte < v { menor = max(menor ?? -.infinity, corte) } else if corte > v { mayor = min(mayor ?? .infinity, corte) }
+                }
+            }
+            guard let menor, let mayor else { return nil }
+            return (menor + mayor) / 2
+        }
+        let tol = paso * 0.6
+        func imantar(_ v: CGFloat, _ cands: [CGFloat]) -> CGFloat? {
+            cands.filter { abs($0 - v) <= tol }.min { abs($0 - v) < abs($1 - v) }
+        }
+        let gx = imantar(c.x, otras.map(\.x) + [medio(horizontal: true)].compactMap { $0 })
+        let gy = imantar(c.y, otras.map(\.y) + [medio(horizontal: false)].compactMap { $0 })
+        let x = gx ?? (grilla ? (c.x / paso).rounded() * paso : c.x)
+        let y = gy ?? (grilla ? (c.y / paso).rounded() * paso : c.y)
+        return (CGPoint(x: x, y: y), gx, gy)
+    }
+
     static func dentro(_ pt: CGPoint, recinto k: String, plano: Manifiesto.Plano) -> Bool {
         guard let r0 = plano.recintos.first(where: { $0.k == k }) else { return true }
         let grupo = r0.p.map { p in plano.recintos.filter { $0.p == p } } ?? [r0]
@@ -169,6 +202,9 @@ struct PiezaPlanoView: View {
     /// tocarlo, y el botón de girar la vista se esconde mientras se ubica). Fijado, no se arrastra, no gira ni cambia de tamaño.
     @State private var sel: String?
     @State private var fijoMov: [String: Bool] = [:]
+    /// 1.49.2 (dueño: «me es muy difícil alinear luces y pasillos»): guías de alineación mientras se arrastra (x / y del plano)
+    @State private var guiaX: CGFloat?
+    @State private var guiaY: CGFloat?
     /// zoom y desplazamiento de la maqueta en Ubicar
     @State private var zEd: CGFloat = 1
     @State private var pEd: CGSize = .zero
@@ -637,6 +673,16 @@ struct PiezaPlanoView: View {
                         }
                         ctx.fill(pt, with: .color(Color.hogar("blue").opacity(0.45)))
                     }
+                    // 1.49.2: guías de alineación (con otra luz o con el centro del pasillo) mientras se arrastra
+                    if editando, guiaX != nil || guiaY != nil {
+                        let ps = rs.flatMap(\.puntos)
+                        let gx0 = ps.map(\.x).min() ?? 0, gx1 = ps.map(\.x).max() ?? 0
+                        let gy0 = ps.map(\.y).min() ?? 0, gy1 = ps.map(\.y).max() ?? 0
+                        var g = Path()
+                        if let x = guiaX { g.move(to: f(CGPoint(x: x, y: gy0))); g.addLine(to: f(CGPoint(x: x, y: gy1))) }
+                        if let y = guiaY { g.move(to: f(CGPoint(x: gx0, y: y))); g.addLine(to: f(CGPoint(x: gx1, y: y))) }
+                        ctx.stroke(g, with: .color(Color.hogar("amber")), style: StrokeStyle(lineWidth: 1.2, dash: [5, 3]))
+                    }
                     // muros con caras, de atrás hacia adelante; los tramos abiertos (corredera) no llevan muro
                     struct Cara { let a, b: CGPoint; let h: CGFloat; let mio: Bool; let t: Bool; let d: CGFloat; var v: Manifiesto.Plano.Ventana? = nil; var cor: Bool? = nil }
                     var caras: [Cara] = []
@@ -722,21 +768,35 @@ struct PiezaPlanoView: View {
                             }
                         }
                         .position(x: base.x, y: base.y - offY)
-                            .onTapGesture { if !editando { tocar(q) } }
-                            .onLongPressGesture(minimumDuration: 0.4) { if !editando { nav.entidad = q.id } }
-                            .gesture(editando ? DragGesture(minimumDistance: 0, coordinateSpace: .named("lamina")).onChanged { v in
+                            // 1.49.2 (dueño: «5 de cada 10 veces dejo de poder arrastrar»): en Ubicar el toque y el «mantener
+                            // apretado» de la luz quedaban instalados (solo ignoraban la acción): si el dedo tardaba 0,4 s en
+                            // moverse, ganaba el mantener y cancelaba el arrastre. Ahora en Ubicar solo existe el arrastre, con
+                            // prioridad sobre el desplazamiento del fondo
+                            .gesture(TapGesture().onEnded { tocar(q) }, including: editando ? .subviews : .all)
+                            .gesture(LongPressGesture(minimumDuration: 0.4).onEnded { _ in nav.entidad = q.id }, including: editando ? .subviews : .all)
+                            .highPriorityGesture(DragGesture(minimumDistance: 0, coordinateSpace: .named("lamina")).onChanged { v in
                                 guard !fijo(q.id), hypot(v.translation.width, v.translation.height) >= 4 else { return }
-                                var c = inv(CGPoint(x: v.location.x, y: v.location.y + offY))
-                                if grilla { c = CGPoint(x: (c.x / paso).rounded() * paso, y: (c.y / paso).rounded() * paso) }
-                                // 1.46.3: no sale de su pieza (antes se podía soltar fuera de la casa y quedaba guardado ahí)
-                                if let plano, !RepartoPlano.dentro(c, recinto: q.recinto, plano: plano) { return }
+                                let crudo = inv(CGPoint(x: v.location.x, y: v.location.y + offY))
+                                let otras = eqs.filter { $0.id != q.id && $0.clase == .luz }.compactMap { posV[$0.id] }
+                                var (c, gx, gy) = RepartoPlano.ajustar(crudo, otras: otras, recintos: rs, paso: paso, grilla: grilla)
+                                // 1.46.3: no sale de su pieza. 1.49.2: en vez de quedarse pegada al tocar un muro, resbala por él
+                                if let plano, !RepartoPlano.dentro(c, recinto: q.recinto, plano: plano) {
+                                    let prev = mov[q.id] ?? posV[q.id] ?? c
+                                    if RepartoPlano.dentro(CGPoint(x: c.x, y: prev.y), recinto: q.recinto, plano: plano) {
+                                        c = CGPoint(x: c.x, y: prev.y); gy = nil
+                                    } else if RepartoPlano.dentro(CGPoint(x: prev.x, y: c.y), recinto: q.recinto, plano: plano) {
+                                        c = CGPoint(x: prev.x, y: c.y); gx = nil
+                                    } else { return }
+                                }
                                 mov[q.id] = c
                                 sel = q.id
+                                guiaX = gx; guiaY = gy
                             }.onEnded { v in
+                                guiaX = nil; guiaY = nil
                                 // 1.46.0: un toque (sin arrastrar) selecciona el equipo; girar, tamaño y fijar van en la barra
                                 guard hypot(v.translation.width, v.translation.height) < 4 else { return }
                                 withAnimation(.snappy) { sel = sel == q.id ? nil : q.id }
-                            } : nil)
+                            }, including: editando ? .all : .subviews)
                     }
                 }
                 // 1.42.0: en Ubicar, un lápiz sobre cada ventana o puerta de la pieza para editarla
