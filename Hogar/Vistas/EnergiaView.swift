@@ -327,6 +327,8 @@ struct EnergiaTab: View {
     /// DEBUG (capturas/QA): HOGAR_DET=respaldo:<flujo|uso|equipo> abre la pantalla del respaldo
     @State private var flujoHoja = (ProcessInfo.processInfo.environment["HOGAR_DET"] ?? "").hasPrefix("flujo")
     @State private var abrirRespaldo = (ProcessInfo.processInfo.environment["HOGAR_DET"] ?? "").hasPrefix("respaldo")
+    /// DEBUG (capturas/QA): HOGAR_DET=tablero abre los tableros
+    @State private var abrirTablero = ProcessInfo.processInfo.environment["HOGAR_DET"] == "tablero"
     @ViewBuilder private var pantallaAhora: some View {
         if casa.manifiesto?.respaldo != nil { RespaldoPantalla() } else { FlujoPantalla() }
     }
@@ -363,6 +365,11 @@ struct EnergiaTab: View {
                         } else if casa.manifiesto?.energia2 != nil {
                             // 1.27.2 (dueño: «Flujo se ve poco terminado; podría ser solo una vista flotante y no una sección»)
                             Button { flujoHoja = true } label: { AhoraTarjeta() }.buttonStyle(.tocable)
+                        }
+                        // 1.50.0 (dueño: «tablero eléctrico en vivo»): todos los tableros de la casa, riel por riel
+                        if casa.manifiesto?.tablero != nil {
+                            Button { abrirTablero = true } label: { TableroTarjeta() }.buttonStyle(.tocable)
+                                .navigationDestination(isPresented: $abrirTablero) { TableroVista() }
                         }
                         if let selector { selector }
                         // 1.8.1 (pedido del dueño: «quedó algo grande»): compacto y centrado, subordinado a las pestañas

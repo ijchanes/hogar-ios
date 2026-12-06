@@ -7,7 +7,7 @@ import SwiftUI
 // 24 h que repinta el plano como estaba. «Apagar todo» vive en Modo casa (Antes de salir).
 
 enum CapaCasa: String, CaseIterable, Identifiable {
-    case ahora, clima, aire, energia, presencia, seguridad
+    case ahora, clima, aire, energia, presencia, seguridad, wifi
     var id: String { rawValue }
     var titulo: String {
         switch self {
@@ -17,6 +17,7 @@ enum CapaCasa: String, CaseIterable, Identifiable {
         case .energia: return "Energía"
         case .presencia: return "Presencia"
         case .seguridad: return "Seguridad"
+        case .wifi: return "Wi-Fi"
         }
     }
 }
@@ -104,6 +105,8 @@ struct CasaEnVivoView: View {
     @Environment(Casa.self) private var casa
     @Environment(Navegador.self) private var nav
     @AppStorage("casaVivo.capa") private var capaRaw = CapaCasa.ahora.rawValue
+    /// 1.50.0: access point abierto en la capa Wi-Fi
+    @State private var apAbierto: Manifiesto.Plano.AP?
     @State private var abrir: String? = ProcessInfo.processInfo.environment["HOGAR_DET"].flatMap { $0.hasPrefix("plano:") ? String($0.dropFirst(6).split(separator: ":").first ?? "") : nil }
     @State private var linea = LineaCasa()
     /// momento elegido en la línea de tiempo (nil = ahora)
@@ -124,6 +127,7 @@ struct CasaEnVivoView: View {
                     Tarjeta(padding: 10) { plano(pl, todos) }
                 }
                 if momento == nil { fichas(todos, mirar) }
+                if momento == nil && capa == .wifi { WifiLista(tocar: { apAbierto = $0 }) }
                 lineaTiempo
                 if momento == nil { loQueCambio }
             }
@@ -132,13 +136,14 @@ struct CasaEnVivoView: View {
         .background(Color(uiColor: .systemGroupedBackground))
         .navigationTitle("Casa en vivo")
         .task { await casa.cargarRegistro() }
+        .sheet(item: $apAbierto) { a in WifiAPHoja(ap: a).presentationDetents([.medium, .large]).hojaOpaca() }
         .task(id: casa.sitio) { await cargar() }
         .navigationDestination(item: $abrir) { id in
             if let p = casa.manifiesto?.piezas.first(where: { $0.id == id }) { PiezaPlanoView(pieza: p) }
         }
         .toolbar {
             ToolbarItem(placement: .topBarLeading) {
-                InfoBoton(texto: "La casa en el plano. Cada capa pinta el piso de las piezas con lo suyo: Ahora (luces, clima, ducha y lavado), Clima (temperatura), Aire (humedad y CO₂), Energía (consumo), Presencia (dónde hay alguien) y Seguridad (lo abierto y las alertas). La línea de tiempo muestra cómo estaba la casa en las últimas 24 h. Toca una pieza para abrirla con sus equipos.")
+                InfoBoton(texto: "La casa en el plano. Cada capa pinta el piso de las piezas con lo suyo: Ahora (luces, clima, ducha y lavado), Clima (temperatura), Aire (humedad y CO₂), Energía (consumo), Presencia (dónde hay alguien), Seguridad (lo abierto y las alertas) y Wi-Fi (cada access point en su pieza con sus equipos conectados y la señal: verde buena, ámbar justa, rojo débil). La línea de tiempo muestra cómo estaba la casa en las últimas 24 h. Toca una pieza para abrirla con sus equipos.")
             }
         }
         .onAppear {   // DEBUG (capturas): HOGAR_CAPA=clima abre esa capa
@@ -162,7 +167,7 @@ struct CasaEnVivoView: View {
 
     private func cargar() async {
         let pl = casa.manifiesto?.plano
-        let extra = casa.piezasPlano.flatMap { p in [p.temp, p.hum, p.co2, p.presencia, pl?.potencia?[p.id]].compactMap { $0 } }
+        let extra = casa.piezasPlano.flatMap { p in [p.temp, p.hum, p.co2, p.presencia, pl?.potencia?[p.id]].compactMap { $0 } } + (pl?.aps ?? []).map(\.e)
         await casa.suscribirExtra(extra)
         async let l: Void = linea.cargar(casa, ids: idsLinea)
         cambios = await casa.registro(idsLinea, horas: 1)
@@ -218,6 +223,10 @@ struct CasaEnVivoView: View {
                 PlanoIso(plano: pl, ventanas: casa.ventanasEfectivas(pl), abierta: { casa.e($0)?.estado == "on" },
                          tinte: { id in casa.tintePlano(id, todos) }, tocar: { abrir = $0 },
                          capa: { f, _ in AnyView(EfectosPlanoCapa(plano: pl, f: f)) })
+            case .wifi:
+                PlanoIso(plano: pl, ventanas: casa.ventanasEfectivas(pl), abierta: { casa.e($0)?.estado == "on" },
+                         tinte: { id in valor(id)?.tinte }, tocar: { abrir = $0 },
+                         capa: { f, _ in AnyView(WifiPlano(plano: pl, f: f, tocar: { apAbierto = $0 })) })
             default:
                 PlanoIso(plano: pl, ventanas: casa.ventanasEfectivas(pl), abierta: { casa.e($0)?.estado == "on" },
                          tinte: { id in valor(id)?.tinte }, tocar: { abrir = $0 },
@@ -259,6 +268,12 @@ struct CasaEnVivoView: View {
             let ab = casa.ronda().filter { $0.pieza == id && $0.alerta }.count
             guard ab > 0 else { return nil }
             return ((ItemRonda.coral, 0.3), ab == 1 ? "abierta" : "\(ab) abiertas", ItemRonda.coral)
+        case .wifi:
+            // 1.50.0: la pieza con su access point se tiñe con la señal de sus clientes
+            guard let ap = (casa.manifiesto?.plano?.aps ?? []).first(where: { a in a.k.map { k in casa.manifiesto?.plano?.recintos.first { $0.k == k }?.p == id } ?? false }),
+                  let s = casa.e(ap.e).flatMap({ WifiAP($0).senal }) else { return nil }
+            let c = WifiAP.color(s)
+            return ((c, 0.32), "", c)
         }
     }
 
@@ -323,6 +338,15 @@ struct CasaEnVivoView: View {
                 Ficha(icono: m.alertas.isEmpty ? "mdi:smoke-detector-variant" : "mdi:smoke-detector-variant-alert",
                       valor: m.alertas.isEmpty ? "Sin alertas" : "\(m.alertas.count)", etiqueta: "detectores",
                       color: m.alertas.isEmpty ? .hogar("green") : Casa.EfectosPlano.rojo)
+            case .wifi:
+                let aps = (casa.manifiesto?.plano?.aps ?? []).compactMap { a in casa.e(a.e).map { (a, WifiAP($0)) } }
+                let total = aps.reduce(0) { $0 + $1.1.clientes }, deb = aps.reduce(0) { $0 + $1.1.debiles }
+                Ficha(icono: "mdi:devices", valor: "\(total)", etiqueta: "conectados", color: .hogar("blue"))
+                Ficha(icono: "mdi:wifi-strength-1-alert", valor: "\(deb)", etiqueta: "con señal débil",
+                      color: deb > 0 ? .hogar("amber") : .hogar("green"), activa: deb > 0)
+                if let peor = aps.filter({ $0.1.senal != nil }).min(by: { ($0.1.senal ?? 0) < ($1.1.senal ?? 0) }) {
+                    Ficha(icono: "mdi:access-point", valor: "\(Int(peor.1.senal ?? 0)) dBm", etiqueta: peor.0.n, color: WifiAP.color(peor.1.senal ?? -50))
+                }
             }
         }
     }

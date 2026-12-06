@@ -152,6 +152,35 @@ struct Manifiesto: Decodable {
     let luces_uso: [PiezaLuces]?
     /// 1.28.0: planta de la casa (plano.json) para Ronda y el detalle por pieza; solo Terralta por ahora
     var plano: Plano?   // var (1.49.3): Casa aplica a `puertas` las ediciones del dueño
+    /// 1.50.0 (dueño: «tablero en vivo», todos los tableros de cada casa): stacks/ha_dashboards/tablero.json resuelto
+    let tablero: Tablero?
+    struct Tablero: Decodable, Hashable {
+        let tableros: [Panel]
+        let circuitos: [String: Circuito]
+        struct Panel: Decodable, Hashable, Identifiable {
+            let id, n: String
+            let sub: String?
+            let total: String?
+            let rieles: [Riel]
+        }
+        struct Riel: Decodable, Hashable { let n: String; let m: [Modulo] }
+        /// [texto, ancho en módulos DIN, tipo, circuito?]
+        struct Modulo: Decodable, Hashable {
+            let texto: String; let ancho: Int; let tipo: String; let c: String?
+            init(from d: Decoder) throws {
+                var u = try d.unkeyedContainer()
+                texto = try u.decode(String.self); ancho = try u.decode(Int.self); tipo = try u.decode(String.self)
+                c = u.isAtEnd ? nil : try u.decodeIfPresent(String.self)
+            }
+        }
+        struct Circuito: Decodable, Hashable {
+            let n: String
+            let w: [String]
+            let completo: Bool?
+            let plan, nota, corte: String?
+            let nunca, vacante: Bool?
+        }
+    }
     struct PiezaLuces: Decodable, Hashable, Identifiable {
         let id, n: String
         let luces: [Luz]
