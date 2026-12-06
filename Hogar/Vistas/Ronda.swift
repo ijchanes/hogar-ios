@@ -330,6 +330,8 @@ struct PlanoIso: View, Animatable {
     var tinte: (String) -> (Color, Double)? = { _ in nil }
     /// insignia de una pieza: cuenta y color (nil = solo el nombre)
     var insignia: (String) -> (Int, Color)? = { _ in nil }
+    /// 1.53.0: piezas cuyo nombre dibuja la capa (Casa en vivo lo acuesta en el piso junto a su cifra)
+    var nombreAparte: (String) -> Bool = { _ in false }
     var seleccion: String? = nil
     var tocar: ((String) -> Void)? = nil
     /// alto máximo (la pared: el plano no crece más que su tarjeta)
@@ -363,6 +365,24 @@ struct PlanoIso: View, Animatable {
         (plano.puertas ?? []).filter { p in p.e.map(abierta) ?? true }
             .map { (CGPoint(x: $0.a[0], y: $0.a[1]), CGPoint(x: $0.b[0], y: $0.b[1])) }
     }
+    /// 1.53.0 (dueño, opción «solo piezas grandes»): sin nombre los baños, walk-in, clósets, hall, pallier y terrazas; su forma ya los dice
+    static func piezaMenor(_ r: Manifiesto.Plano.Recinto) -> Bool {
+        if r.terraza == true || r.p == nil { return true }
+        let k = (r.k + " " + (r.lab ?? r.sub ?? "")).folding(options: .diacriticInsensitive, locale: nil).lowercased()
+        return ["bano", "walk", "closet", "clóset", "hall", "palier", "pallier", "terraza", "datacenter", "ascensor", "pasillo"].contains { k.contains($0) }
+    }
+
+    /// 1.53.0: la puerta de acceso (exterior con sensor) que toca el piso de este recinto, abierta
+    static func accesoAbierto(_ r: Manifiesto.Plano.Recinto, _ vs: [Manifiesto.Plano.Ventana], _ abierta: (String) -> Bool) -> Bool {
+        let xs = r.puntos.map(\.x), ys = r.puntos.map(\.y)
+        let caja = CGRect(x: xs.min()! - 6, y: ys.min()! - 6, width: xs.max()! - xs.min()! + 12, height: ys.max()! - ys.min()! + 12)
+        return vs.contains { v in
+            guard v.exterior == true, v.tipo == "puerta", let e = v.e else { return false }
+            let m = CGPoint(x: (v.pa.x + v.pb.x) / 2, y: (v.pa.y + v.pb.y) / 2)
+            return caja.contains(m) && abierta(e)
+        }
+    }
+
     /// Una ventana dibujada como vidrio en la cara de su muro (entre 30 % y 85 % del alto): celeste cerrada, coral abierta.
     /// Corredera = dos hojas (parante al medio); abatible = una hoja con la «V» de su bisagra.
     static func vidrio(_ ctx: inout GraphicsContext, _ a: CGPoint, _ b: CGPoint, h: CGFloat, tipo: String?, abierta: Bool, oscuro: Bool, sinSensor: Bool = false,
@@ -550,17 +570,38 @@ struct PlanoIso: View, Animatable {
                     for r in plano.recintos {
                         let piso = pisoDe(r, 0)
                         if r.hueco == true { ctx.fill(piso, with: .color(oscuro ? Color(red: 0.02, green: 0.03, blue: 0.04).opacity(0.9) : tinta.opacity(0.35))); continue }
-                        // 1.49.2 (dueño: «el palier marca un color permanente distinto»): no es pieza de HA y nunca se teñía, así
-                        // que quedaba como la única mancha gris fija. Espacio común del edificio: sin relleno, contorno punteado
+                        // 1.53.0 (dueño: «quiero que sea distinto porque marca el centro de la casa y por donde se accede; si la
+                        // puerta de acceso está abierta se ilumina, cerrada queda apagada»): el pallier con piso propio (piedra
+                        // con trama fina); con la puerta de acceso abierta, luz cálida contenida en su piso
                         if r.p == nil {
-                            ctx.stroke(piso, with: .color(tinta.opacity(oscuro ? 0.3 : 0.2)), style: StrokeStyle(lineWidth: 0.8, dash: [3, 3]))
+                            let luz = Self.accesoAbierto(r, ventanas ?? plano.ventanas ?? [], abierta)
+                            let piedra = Color(red: 0.42, green: 0.40, blue: 0.37)
+                            let calida = Color(red: 1, green: 0.78, blue: 0.45)
+                            ctx.fill(piso, with: .color(luz ? calida.opacity(oscuro ? 0.32 : 0.4) : piedra.opacity(oscuro ? 0.28 : 0.22)))
+                            ctx.drawLayer { l in
+                                l.clip(to: piso)
+                                let caja = piso.boundingRect
+                                var trama = Path()
+                                var x = caja.minX - caja.height
+                                while x < caja.maxX { trama.move(to: CGPoint(x: x, y: caja.maxY)); trama.addLine(to: CGPoint(x: x + caja.height * 0.6, y: caja.minY)); x += 5 }
+                                l.stroke(trama, with: .color((luz ? calida : tinta).opacity(luz ? 0.55 : (oscuro ? 0.16 : 0.14))), lineWidth: 0.6)
+                                if luz {
+                                    l.addFilter(.blur(radius: 12))
+                                    let c = CGPoint(x: caja.midX, y: caja.midY)
+                                    l.fill(Path(ellipseIn: CGRect(x: c.x - caja.width * 0.45, y: c.y - caja.height * 0.45, width: caja.width * 0.9, height: caja.height * 0.9)),
+                                           with: .color(calida.opacity(oscuro ? 0.6 : 0.45)))
+                                }
+                            }
+                            ctx.stroke(piso, with: .color(luz ? calida : tinta.opacity(oscuro ? 0.45 : 0.3)), lineWidth: luz ? 1.2 : 0.8)
                             continue
                         }
                         let t = r.p.flatMap(tinte)
                         ctx.fill(piso, with: .color(t.map { $0.0.opacity($0.1 * (oscuro ? 1 : 1.15)) } ?? tinta.opacity(oscuro ? 0.06 : 0.05)))
                         if let t, r.lab != nil {
                             let c = f(r.centro, 0)
+                            // 1.53.0: el brillo queda dentro de los muros de su pieza (antes se derramaba a las vecinas)
                             ctx.drawLayer { l in
+                                l.clip(to: piso)
                                 l.addFilter(.blur(radius: 14))
                                 l.fill(Path(ellipseIn: CGRect(x: c.x - 40, y: c.y - 18, width: 80, height: 36)), with: .color(t.0.opacity(oscuro ? 0.35 : 0.25)))
                             }
@@ -613,8 +654,8 @@ struct PlanoIso: View, Animatable {
                     }
                     // nombres de las piezas sin insignia
                     for r in plano.recintos where nombres {
-                        guard let t = r.lab ?? r.sub else { continue }
-                        if r.lab != nil, let p = r.p, insignia(p) != nil { continue }
+                        guard let t = r.lab ?? r.sub, !Self.piezaMenor(r) else { continue }
+                        if r.lab != nil, let p = r.p, insignia(p) != nil || nombreAparte(p) { continue }
                         let c = f(r.centro, 0)
                         let txt = ctx.resolve(Text(t.uppercased()).font(.system(size: r.lab != nil ? 9 : 7.5, weight: .medium, design: .monospaced))
                             .foregroundStyle(tinta.opacity(r.lab != nil ? 0.6 : 0.4)))

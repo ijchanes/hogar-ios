@@ -9,6 +9,17 @@ import SwiftUI
 enum CapaCasa: String, CaseIterable, Identifiable {
     case ahora, clima, aire, energia, presencia, seguridad, wifi
     var id: String { rawValue }
+    /// 1.53.0 (dueño: «solo el nombre de las piezas en la vista general y solo datos en las capas»): la unidad de la capa se dice
+    /// una vez, en la esquina del plano, no en cada pieza
+    var unidad: String? {
+        switch self {
+        case .clima: return "°C"
+        case .aire: return "% humedad"
+        case .energia: return "W"
+        case .presencia: return "minutos"
+        default: return nil
+        }
+    }
     var titulo: String {
         switch self {
         case .ahora: return "Ahora"
@@ -331,14 +342,28 @@ struct CasaEnVivoView: View {
                          capa: { f, _ in AnyView(EfectosPlanoCapa(plano: pl, f: f)) })
             case .wifi:
                 PlanoIso(plano: pl, ventanas: casa.ventanasEfectivas(pl), abierta: { casa.e($0)?.estado == "on" },
-                         tinte: { id in valor(id)?.tinte }, tocar: { abrir = $0 }, maxAncho: maxPlano,
+                         tinte: { id in valor(id)?.tinte }, tocar: { abrir = $0 }, maxAncho: maxPlano, nombres: false,
                          capa: { f, _ in AnyView(WifiPlano(plano: pl, f: f, tocar: { apAbierto = $0 })) })
             default:
                 PlanoIso(plano: pl, ventanas: casa.ventanasEfectivas(pl), abierta: { casa.e($0)?.estado == "on" },
-                         tinte: { id in valor(id)?.tinte }, tocar: { abrir = $0 }, maxAncho: maxPlano,
-                         capa: { f, _ in AnyView(CifrasPlano(plano: pl, f: f, cifra: { id in valor(id).map { ($0.texto, $0.color) } })) })
+                         tinte: { id in valor(id)?.tinte }, tocar: { abrir = $0 }, maxAncho: maxPlano, nombres: false,
+                         capa: { f, _ in AnyView(CifrasPlano(plano: pl, f: f, cifra: { id in valor(id).flatMap { v in Self.soloCifra(v.texto).map { ($0, v.color) } } })) })
+                    .overlay(alignment: .topLeading) {
+                        if let u = capa.unidad {
+                            Text(u.uppercased()).font(.system(size: 10, weight: .medium, design: .monospaced)).tracking(1.4)
+                                .foregroundStyle(.secondary).padding(10).allowsHitTesting(false)
+                        }
+                    }
             }
         }
+    }
+
+    /// 1.53.0: en el plano de una capa va solo el número (la unidad está en la esquina); lo que no es número no se escribe
+    /// (Seguridad y «ahora» en Presencia: el color de la pieza lo dice) y «hace 12 min» queda «12»
+    static func soloCifra(_ t: String) -> String? {
+        let s = t.hasPrefix("hace ") ? String(t.dropFirst(5)) : t
+        guard let primero = s.split(separator: " ").first.map(String.init), primero.first?.isNumber == true else { return nil }
+        return primero
     }
 
     /// Valor de la capa en una pieza: color del piso (con su opacidad), cifra y color de la cifra
@@ -628,21 +653,48 @@ struct CifrasPlano: View {
     var body: some View {
         let oscuro = esquema == .dark
         let piezas = Array(Set(plano.recintos.compactMap(\.p))).sorted()
-        ZStack(alignment: .topLeading) {
-            ForEach(piezas, id: \.self) { id in
+        // 1.53.0 (dueño, propuesta B + «solo datos en las capas»): la cifra sola pintada en el piso de su pieza, en la perspectiva
+        // del plano, sin cápsula, sin nombre y sin unidad; grande y delgada en las piezas grandes, chica en las chicas
+        Canvas { ctx, _ in
+            for id in piezas {
                 let rs = plano.recintos.filter { $0.p == id && $0.hueco != true }
-                if let (t, c) = cifra(id), let r = rs.first(where: { $0.lab != nil }) ?? rs.max(by: { $0.puntos.count < $1.puntos.count }) {
-                    let cc = f(r.centro)
-                    Text(t).font(.system(size: 11, weight: .bold).monospacedDigit()).foregroundStyle(oscuro ? c : c.opacity(0.95))
-                        .padding(.horizontal, 6).padding(.vertical, 2)
-                        .background(oscuro ? Color.black.opacity(0.35) : Color.white.opacity(0.9), in: Capsule())
-                        .fixedSize()
-                        .position(x: cc.x, y: cc.y + 14)
-                        .allowsHitTesting(false)
-                }
+                guard let (t, c) = cifra(id), let r = rs.first(where: { $0.lab != nil }) ?? rs.max(by: { $0.puntos.count < $1.puntos.count }) else { continue }
+                let piso = Self.piso(r, f)
+                let tam = max(11, min(44, piso.lado * 0.3))
+                let tinta = oscuro ? Color.white.opacity(0.92) : Color(red: 0.16, green: 0.18, blue: 0.24)
+                let txt = ctx.resolve(Text(t).font(.system(size: tam, weight: .light).monospacedDigit()).foregroundStyle(tinta))
+                // largo de la pieza a lo largo del texto: lo que no cabe se omite (dueño: «prefiero que se omitan»); la pieza
+                // queda con su tono y el valor sigue en las fichas y al tocarla
+                let us = r.puntos.map { p -> CGFloat in let q = f(p); return (q.x - piso.c.x) * piso.u.x + (q.y - piso.c.y) * piso.u.y }
+                let largo = (us.max() ?? 0) - (us.min() ?? 0)
+                let ancho = txt.measure(in: CGSize(width: 1000, height: 200)).width
+                guard ancho <= largo * 0.85 else { continue }
+                var l = ctx
+                l.translateBy(x: piso.c.x, y: piso.c.y)
+                l.concatenate(piso.t)
+                if oscuro { l.addFilter(.shadow(color: c.opacity(0.55), radius: 6)) }
+                l.draw(txt, at: .zero, anchor: .center)
             }
         }
+        .allowsHitTesting(false)
         .transaction { $0.animation = nil }
+    }
+
+    /// el plano del piso de una pieza en pantalla: centro, ejes unitarios (u a lo largo del texto, v hacia abajo del texto),
+    /// la transformación que acuesta el texto en el piso (sin espejar ni dejarlo de cabeza, con cualquier giro) y su lado menor
+    static func piso(_ r: Manifiesto.Plano.Recinto, _ f: (CGPoint) -> CGPoint) -> (c: CGPoint, u: CGPoint, v: CGPoint, t: CGAffineTransform, lado: CGFloat) {
+        let c0 = r.centro, c = f(c0)
+        func eje(_ d: CGPoint) -> CGPoint { let q = f(CGPoint(x: c0.x + d.x * 10, y: c0.y + d.y * 10)); return CGPoint(x: (q.x - c.x) / 10, y: (q.y - c.y) / 10) }
+        let ex = eje(CGPoint(x: 1, y: 0)), ey = eje(CGPoint(x: 0, y: 1))
+        let k = max(0.0001, hypot(ex.x, ex.y))
+        // u: el eje de la planta que más avanza hacia la derecha en pantalla; v: el otro, hacia abajo
+        let cand = [ex, CGPoint(x: -ex.x, y: -ex.y), ey, CGPoint(x: -ey.x, y: -ey.y)].map { CGPoint(x: $0.x / k, y: $0.y / k) }
+        let u = cand.max(by: { $0.x < $1.x })!
+        let otros = cand.filter { abs($0.x * u.x + $0.y * u.y) < 0.5 }
+        let v = otros.first(where: { u.x * $0.y - u.y * $0.x > 0 }) ?? otros[0]
+        let xs = r.puntos.map(\.x), ys = r.puntos.map(\.y)
+        let lado = CGFloat(min(xs.max()! - xs.min()!, ys.max()! - ys.min()!)) * k
+        return (c, u, v, CGAffineTransform(a: u.x, b: u.y, c: v.x, d: v.y, tx: 0, ty: 0), lado)
     }
 }
 
