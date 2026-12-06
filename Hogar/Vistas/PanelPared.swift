@@ -590,6 +590,8 @@ struct AjustesPared: View {
     @AppStorage("pared.reposo.estilo") private var estiloReposo = "plano"
     @AppStorage("pared.inicio.min") private var minInicio = 5.0
     @State private var camara = ControlPared.shared.usarCamara
+    @State private var sensibilidad = ControlPared.shared.sensibilidad
+    @State private var verReposo = false
 
     var body: some View {
         Form {
@@ -603,8 +605,10 @@ struct AjustesPared: View {
                     Text("La casa").tag("plano")
                     Text("Reloj").tag("reloj")
                 }
+                // 1.51.2 (dueño: «me hubiese encantado poder ver cómo se veía en reposo»)
+                Button("Ver reposo") { verReposo = true }
             } footer: {
-                NotaInfo(texto: "La casa: el plano con las luces y el clima de cada pieza y la hora chica. Reloj: la hora grande.")
+                NotaInfo(texto: "La casa: el plano con las luces y el clima de cada pieza y la hora chica. Reloj: la hora grande. «Ver reposo» lo muestra ahora; tócalo para volver.")
             }
             Section("Brillo") {
                 deslizador("De día", $dia, 0.2...1)
@@ -616,10 +620,15 @@ struct AjustesPared: View {
                 Stepper("Volver al inicio tras \(Int(minInicio)) min", value: $minInicio, in: 1...30)
                 Toggle("Despertar con la cámara frontal", isOn: $camara)
                     .onChange(of: camara) { _, v in ControlPared.shared.cambiarCamara(v) }
+                Picker("Sensibilidad al movimiento", selection: $sensibilidad) {
+                    Text("Alta").tag("alta"); Text("Media").tag("media"); Text("Baja").tag("baja")
+                }
+                .onChange(of: sensibilidad) { _, v in ControlPared.shared.cambiarSensibilidad(v) }
+                MedidorMovimiento(sensibilidad: sensibilidad)
             } header: {
                 Text("Reposo")
             } footer: {
-                NotaInfo(texto: "La cámara detecta movimiento o una cara para encender la pantalla. Las imágenes no se guardan ni salen del iPad.")
+                NotaInfo(texto: "La cámara detecta movimiento o una cara para encender la pantalla. Las imágenes no se guardan ni salen del iPad. Sensibilidad: Alta = basta un cuadro con más del 4 % de la imagen cambiando (como antes); Media = 6 % en 2 cuadros seguidos (~0,7 s); Baja = 10 % en 3 cuadros seguidos (~1 s). Media y Baja ignoran los cuadros en que cambia el brillo de toda la imagen (sol, una luz que se prende, la cámara reajustándose). El medidor muestra en vivo cuánto cambia la imagen: mueve la mano o una cortina para ver qué lo dispara.")
             }
             Section("Sensores del iPad → HAOS") {
                 let c = ControlPared.shared
@@ -634,6 +643,11 @@ struct AjustesPared: View {
             }
         }
         .navigationTitle("Pared")
+        .fullScreenCover(isPresented: $verReposo) {
+            Group { if estiloReposo == "reloj" { ReposoPared() } else { ReposoPlano() } }
+                .onTapGesture { verReposo = false }
+                .statusBarHidden()
+        }
         .onChange(of: [dia, noche, reposo]) { _, _ in ControlPared.shared.preferenciasCambiaron() }
     }
 
@@ -835,5 +849,40 @@ struct FlujoInicioPared: View {
             }
             .buttonStyle(.tocable)
         }
+    }
+}
+
+/// 1.51.2: cuánto cambia la imagen de la cámara ahora contra el umbral de la sensibilidad elegida, y qué causó el último despertar
+struct MedidorMovimiento: View {
+    let sensibilidad: String
+    private let c = ControlPared.shared
+
+    var body: some View {
+        let p = DetectorPresencia.parametros(sensibilidad)
+        VStack(alignment: .leading, spacing: 6) {
+            HStack {
+                Text("Cambio en la imagen")
+                Spacer()
+                Text(c.camaraActiva ? "\(Fmt.num(c.cambioVivo * 100, 1)) % · umbral \(Fmt.num(p.pct * 100, 0)) %" : "cámara inactiva")
+                    .monospacedDigit().foregroundStyle(.secondary)
+            }
+            GeometryReader { g in
+                ZStack(alignment: .leading) {
+                    Capsule().fill(Color.secondary.opacity(0.15))
+                    Capsule().fill(c.cambioVivo > p.pct ? Color.hogar("amber") : Color.hogar("green"))
+                        .frame(width: g.size.width * min(1, c.cambioVivo / max(0.01, p.pct * 2)))
+                    Rectangle().fill(Color.primary.opacity(0.6)).frame(width: 2).offset(x: g.size.width * 0.5 - 1)
+                }
+            }
+            .frame(height: 8)
+            if c.luzGlobalViva > p.global {
+                Text("Cambio de brillo de toda la imagen (\(Fmt.num(c.luzGlobalViva, 0))): este cuadro no cuenta").font(.caption).foregroundStyle(.secondary)
+            }
+            if let t = c.ultimoDisparoT, let pct = c.ultimoDisparoPct {
+                Text("Último despertar por movimiento: \(Fmt.hace(t)) · \(Fmt.num(pct * 100, 1)) % de la imagen" + (c.ultimoDisparoLuz.map { " · brillo general \(Fmt.num($0, 0))" } ?? ""))
+                    .font(.caption).foregroundStyle(.secondary)
+            }
+        }
+        .padding(.vertical, 2)
     }
 }

@@ -558,19 +558,11 @@ struct CifrasPlano: View {
 struct ReposoPlano: View {
     @Environment(Casa.self) private var casa
     private let control = ControlPared.shared
-    /// 1.51.1 (dueño: «siento que perdió el sensor de presencia, no apaga»): el sensor estaba bien; el plano al 90 % sobre el brillo
-    /// mínimo (que en el iPad Pro nunca es negro) hacía que la pantalla pareciera encendida. Ahora el plano dura 3 min y después
-    /// negro total; de noche, negro desde el primer momento. Despierta igual (cámara o toque).
-    @State private var desde = Date.now
-    static let minutosPlano: Double = 3
 
     var body: some View {
         ZStack {
             Color.black.ignoresSafeArea()
             TimelineView(.periodic(from: .now, by: 20)) { t in
-              if control.esNoche || t.date.timeIntervalSince(desde) > Self.minutosPlano * 60 {
-                Color.black
-              } else {
                 let m = Calendar.current.component(.minute, from: t.date)
                 ZStack(alignment: .bottomLeading) {
                     if let pl = casa.manifiesto?.plano {
@@ -589,9 +581,7 @@ struct ReposoPlano: View {
                     .padding(40)
                 }
                 .offset(x: CGFloat(m % 7 - 3) * 6, y: CGFloat(m % 5 - 2) * 6)
-              }
             }
-            .animation(.easeInOut(duration: 2), value: control.esNoche)
             .foregroundStyle(.white)
             .environment(\.colorScheme, .dark)
             .opacity(control.esNoche ? 0.5 : 0.9)

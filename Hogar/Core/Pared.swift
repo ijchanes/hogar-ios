@@ -30,6 +30,14 @@ final class ControlPared {
     private(set) var luzLux: Double?
     private(set) var movimientoActivo = false
     private(set) var caraActiva = false
+    /// 1.51.2 (dueño: «la vi prendida mucho rato… ¿se puede ajustar el umbral?»): diagnóstico del detector. `cambioVivo` = % de
+    /// la imagen que cambia ahora (cada ~0,5 s), `luzGlobalViva` = salto de brillo de todo el cuadro; `ultimoDisparo` = lo que
+    /// causó el último movimiento (también va a HA: disparo_pct, disparo_luz)
+    private(set) var cambioVivo: Double = 0
+    private(set) var luzGlobalViva: Double = 0
+    private(set) var ultimoDisparoPct: Double?
+    private(set) var ultimoDisparoLuz: Double?
+    private(set) var ultimoDisparoT: Date?
     @ObservationIgnored private var volvioAlInicio = true
     @ObservationIgnored private var reloj: Task<Void, Never>?
     @ObservationIgnored private var ultimoReporte = Date.distantPast
@@ -48,6 +56,16 @@ final class ControlPared {
     var brilloReposo: Double { Self.pref("pared.brillo.reposo", 0.02) }
     var minutosReposo: Double { Self.pref("pared.reposo.min", 2) }
     var minutosInicio: Double { Self.pref("pared.inicio.min", 5) }
+    /// alta (como hasta 1.51.1: un cuadro con > 4 % de la imagen) · media (por omisión) · baja; ver DetectorPresencia.parametros
+    var sensibilidad: String { UserDefaults.standard.string(forKey: "pared.sensibilidad") ?? "media" }
+    func cambiarSensibilidad(_ s: String) {
+        UserDefaults.standard.set(s, forKey: "pared.sensibilidad")
+        detector.ajustar(s)
+    }
+    func medir(_ pct: Double, _ luz: Double) { cambioVivo = pct; luzGlobalViva = luz }
+    func disparo(_ pct: Double, _ luz: Double) {
+        ultimoDisparoPct = pct; ultimoDisparoLuz = luz; ultimoDisparoT = .now
+    }
     var usarCamara: Bool {
         get { UserDefaults.standard.object(forKey: "pared.camara") as? Bool ?? true }
         set { UserDefaults.standard.set(newValue, forKey: "pared.camara") }
@@ -101,6 +119,13 @@ final class ControlPared {
         }
         NotificationCenter.default.addObserver(forName: UIDevice.batteryLevelDidChangeNotification, object: nil, queue: .main) { _ in
             Task { @MainActor in ControlPared.shared.cambioBateria() }
+        }
+        detector.ajustar(sensibilidad)
+        detector.alMedir = { pct, luz in
+            Task { @MainActor in ControlPared.shared.medir(pct, luz) }
+        }
+        detector.alDisparo = { pct, luz in
+            Task { @MainActor in ControlPared.shared.disparo(pct, luz) }
         }
         detector.alDetectar = { motivo in
             Task { @MainActor in ControlPared.shared.presencia(motivo) }
@@ -255,6 +280,10 @@ final class ControlPared {
             "version": Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "?"
         ]
         if let lx = luzLux { datos["luz"] = (lx * 10).rounded() / 10 }
+        // 1.51.2: diagnóstico del último despertar por movimiento
+        datos["sensibilidad"] = sensibilidad
+        if let p = ultimoDisparoPct { datos["disparo_pct"] = (p * 1000).rounded() / 10 }
+        if let l = ultimoDisparoLuz { datos["disparo_luz"] = (l * 10).rounded() / 10 }
         casa.servicio("script", "hogar_pared_estado", datos: datos)
     }
 }
@@ -265,6 +294,22 @@ final class ControlPared {
 final class DetectorPresencia: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate, @unchecked Sendable {
     var alDetectar: (@Sendable (String) -> Void)?
     var alMedirLuz: (@Sendable (Double) -> Void)?
+    /// 1.51.2: % de la imagen que cambia (cada ~0,5 s, para el medidor de Ajustes) y lo que causó un movimiento
+    var alMedir: (@Sendable (Double, Double) -> Void)?
+    var alDisparo: (@Sendable (Double, Double) -> Void)?
+    /// cuadros seguidos que tienen que cambiar, fracción de celdas, cambio mínimo de una celda (niveles de luminancia) y salto
+    /// de brillo de todo el cuadro sobre el cual el cuadro no cuenta (la cámara reajustando la exposición, sol, una luz)
+    private var sens = DetectorPresencia.parametros("media")
+    private var racha = 0
+    private var ultimaMedicion: CFTimeInterval = 0
+    static func parametros(_ s: String) -> (frames: Int, pct: Double, nivel: Int, global: Double) {
+        switch s {
+        case "alta": return (1, 0.04, 18, 999)   // como hasta 1.51.1
+        case "baja": return (3, 0.10, 28, 8)
+        default: return (2, 0.06, 22, 10)        // media
+        }
+    }
+    func ajustar(_ s: String) { cola.async { self.sens = Self.parametros(s); self.racha = 0 } }
     private let sesion = AVCaptureSession()
     private let cola = DispatchQueue(label: "cl.terralta.hogar.pared.camara")
     private var configurada = false
@@ -322,8 +367,14 @@ final class DetectorPresencia: NSObject, AVCaptureVideoDataOutputSampleBufferDel
         let t = CACurrentMediaTime()
         guard t - ultimoCuadro > 0.3, let pb = CMSampleBufferGetImageBuffer(sampleBuffer) else { return }
         ultimoCuadro = t
-        let (movio, mediaY) = analizar(pb)
-        if movio { alDetectar?("movimiento") }
+        let (pct, mediaY, salto) = analizar(pb)
+        if pct > sens.pct && salto <= sens.global { racha += 1 } else { racha = 0 }
+        if racha >= sens.frames {
+            racha = 0
+            alDisparo?(pct, salto)
+            alDetectar?("movimiento")
+        }
+        if t - ultimaMedicion > 0.5 { ultimaMedicion = t; alMedir?(pct, salto) }
         if t - ultimaLuz > 2.0, let cam = camara {
             ultimaLuz = t
             let iso = Double(cam.iso), exp = cam.exposureDuration.seconds, f = Double(cam.lensAperture)
@@ -345,11 +396,12 @@ final class DetectorPresencia: NSObject, AVCaptureVideoDataOutputSampleBufferDel
     }
 
     /// Luminancia media por celda; cuenta las celdas que cambian más de 18 niveles respecto del cuadro anterior
-    /// (restando el cambio medio de todo el cuadro). Movimiento = más del 4 % de las celdas. Devuelve también luminancia media.
-    private func analizar(_ pb: CVPixelBuffer) -> (Bool, Double) {
+    /// (restando el cambio medio de todo el cuadro). 1.51.2: devuelve la fracción de celdas que cambian más de `sens.nivel`, la
+    /// luminancia media y el salto medio de todo el cuadro (el umbral y los cuadros seguidos los aplica captureOutput).
+    private func analizar(_ pb: CVPixelBuffer) -> (Double, Double, Double) {
         CVPixelBufferLockBaseAddress(pb, .readOnly)
         defer { CVPixelBufferUnlockBaseAddress(pb, .readOnly) }
-        guard let base = CVPixelBufferGetBaseAddressOfPlane(pb, 0) else { return (false, 0) }
+        guard let base = CVPixelBufferGetBaseAddressOfPlane(pb, 0) else { return (0, 0, 0) }
         let w = CVPixelBufferGetWidthOfPlane(pb, 0), h = CVPixelBufferGetHeightOfPlane(pb, 0)
         let fila = CVPixelBufferGetBytesPerRowOfPlane(pb, 0)
         let y = base.assumingMemoryBound(to: UInt8.self)
@@ -370,10 +422,10 @@ final class DetectorPresencia: NSObject, AVCaptureVideoDataOutputSampleBufferDel
         }
         let mediaY = Double(sumaTotal) / Double(celdas.count)
         defer { previo = celdas }
-        guard previo.count == celdas.count else { return (false, mediaY) }
+        guard previo.count == celdas.count else { return (0, mediaY, 0) }
         let medio = zip(celdas, previo).reduce(0) { $0 + ($1.0 - $1.1) } / celdas.count
-        let cambian = zip(celdas, previo).filter { abs($0.0 - $0.1 - medio) > 18 }.count
-        return (Double(cambian) / Double(celdas.count) > 0.04, mediaY)
+        let cambian = zip(celdas, previo).filter { abs($0.0 - $0.1 - medio) > sens.nivel }.count
+        return (Double(cambian) / Double(celdas.count), mediaY, Double(abs(medio)))
     }
 }
 
