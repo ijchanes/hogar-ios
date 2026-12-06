@@ -20,7 +20,7 @@ extension Manifiesto {
         var puertas: [Puerta]?
         /// 1.50.0: access points (Wi-Fi sobre el plano): `k` = recinto donde está o `fuera` = no está en la planta
         let aps: [AP]?
-        struct AP: Decodable, Hashable, Identifiable { let n, e: String; let k, fuera: String?; var id: String { e } }
+        struct AP: Decodable, Hashable, Identifiable { let n, e: String; let k, fuera: String?; let pos: [Double]?; var id: String { e } }
         /// 1.49.3 (dueño: «la corredera de Living–Comedor no se puede editar»): `id` fijo → se edita como una ventana
         struct Puerta: Decodable, Hashable { var a, b: [Double]; let e: String?; var n: String?; var id: String? = nil }
         /// 1.36.0 (pedido del dueño 4-dic: «las ventanas marcadas en la vista general y en la de detalle, que cambien de color

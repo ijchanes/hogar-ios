@@ -37,8 +37,8 @@ struct WifiPlano: View {
     var body: some View {
         ZStack(alignment: .topLeading) {
             ForEach(plano.aps ?? []) { a in
-                if let k = a.k, let r = plano.recintos.first(where: { $0.k == k }) {
-                    let p = f(r.centro)
+                if let q = casa.posAP(a, plano) {
+                    let p = f(q)
                     let d = casa.e(a.e).map(WifiAP.init)
                     let c = d.flatMap(\.senal).map(WifiAP.color) ?? .secondary
                     Button { tocar(a) } label: {

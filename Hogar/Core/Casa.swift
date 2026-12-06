@@ -67,6 +67,13 @@ final class Casa {
         }
     }
 
+    /// 1.50.1: dónde va un access point en la planta: lo que el dueño ubicó en Ubicar > `pos` del plano > centro de su recinto
+    func posAP(_ a: Manifiesto.Plano.AP, _ pl: Manifiesto.Plano) -> CGPoint? {
+        if let u = ubicPlano[a.e], u.count == 2 { return CGPoint(x: u[0], y: u[1]) }
+        if let p = a.pos, p.count == 2 { return CGPoint(x: p[0], y: p[1]) }
+        return a.k.flatMap { k in pl.recintos.first { $0.k == k }?.centro }
+    }
+
     func ventanasEfectivas(_ pl: Manifiesto.Plano) -> [Manifiesto.Plano.Ventana] {
         typealias V = Manifiesto.Plano.Ventana
         var out: [V] = []

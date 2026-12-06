@@ -801,6 +801,32 @@ struct PiezaPlanoView: View {
                             }, including: editando ? .all : .subviews)
                     }
                 }
+                // 1.50.1 (dueño: «no puedo editar la posición en el plano»): en Ubicar, los access points de la pieza se arrastran
+                // como las luces (se guardan en «hogar_plano» → ubic[<sensor del AP>]; la capa Wi-Fi los dibuja ahí)
+                if editando, let plano {
+                    ForEach((plano.aps ?? []).filter { a in a.k.map { k in propios.contains(k) } ?? false }) { a in
+                        if let p0 = mov[a.e] ?? casa.posAP(a, plano) {
+                            let base = f(p0)
+                            HStack(spacing: 3) {
+                                Image(systemName: "wifi").font(.system(size: 10, weight: .bold))
+                                Text(a.n).font(.system(size: 10, weight: .semibold)).lineLimit(1).fixedSize()
+                            }
+                            .foregroundStyle(.white).padding(.horizontal, 7).padding(.vertical, 4)
+                            .background(Color.hogar("blue"), in: Capsule())
+                            .overlay(Capsule().strokeBorder(.white.opacity(sel == a.e ? 1 : 0), lineWidth: 1.5))
+                            .position(x: base.x, y: base.y - 14)
+                            .highPriorityGesture(DragGesture(minimumDistance: 0, coordinateSpace: .named("lamina")).onChanged { v in
+                                guard hypot(v.translation.width, v.translation.height) >= 4 else { return }
+                                let c = inv(CGPoint(x: v.location.x, y: v.location.y + 14))
+                                let k = a.k ?? ""
+                                if !RepartoPlano.dentro(c, recinto: k, plano: plano) { return }
+                                mov[a.e] = CGPoint(x: c.x.rounded(), y: c.y.rounded())
+                                sel = a.e
+                            })
+                            .accessibilityLabel("Access point \(a.n)")
+                        }
+                    }
+                }
                 // 1.42.0: en Ubicar, un lápiz sobre cada ventana o puerta de la pieza para editarla
                 if editando {
                     // 1.49.3: también la corredera Living–Comedor (tramo abierto del plano con `id`), como corredera de piso a techo
