@@ -228,7 +228,9 @@ struct CasaEnVivoView: View {
 
     @ViewBuilder private func apaisada(_ todos: [ItemRonda], _ mirar: (abiertas: Int, alertas: [String])) -> some View {
         GeometryReader { g in
-          if g.size.width < 700 {
+          // 1.53.2 (dueño, foto del iPad en vertical: el plano y la columna derecha cortados): bajo 1000 pt (iPad vertical,
+          // iPhone) va apilado; en horizontal, dos columnas de ancho fijo que suman exactamente la pantalla
+          if g.size.width < 1000 {
             // iPhone: el plano grande arriba y lo demás debajo, desplazable
             VStack(alignment: .leading, spacing: 10) {
                 selectorCapas
@@ -251,7 +253,7 @@ struct CasaEnVivoView: View {
                     if let pl = casa.manifiesto?.plano { planoGrande(pl, todos) }
                     lineaTiempo
                 }
-                .frame(width: g.size.width * 0.66)
+                .frame(width: (g.size.width - 58) * 0.66)
                 ScrollView {
                     VStack(alignment: .leading, spacing: 14) {
                         if momento == nil { fichas(todos, mirar) }
@@ -268,7 +270,7 @@ struct CasaEnVivoView: View {
                         }
                     }
                 }
-                .frame(maxWidth: .infinity)
+                .frame(width: (g.size.width - 58) * 0.34)
             }
             .padding(20)
           }
@@ -687,8 +689,14 @@ struct CifrasPlano: View {
                     let nombre = plano.recintos.first { $0.p == id && $0.lab != nil }?.lab ?? r.lab ?? ""
                     fuera.append((piso.c, nombre, t, c, piso.c.x < size.width / 2)); continue
                 }
+                // 1.53.2: si la cifra se sale del borde del plano (pieza pegada al borde), se corre hacia adentro
+                let w2 = medida.width * escala / 2, h2 = medida.height * escala / 2
+                let xs = [-1.0, 1.0].flatMap { a in [-1.0, 1.0].map { b in piso.c.x + piso.u.x * w2 * a + piso.v.x * h2 * b } }
+                let ys = [-1.0, 1.0].flatMap { a in [-1.0, 1.0].map { b in piso.c.y + piso.u.y * w2 * a + piso.v.y * h2 * b } }
+                let corre = CGPoint(x: max(0, 4 - xs.min()!) - max(0, xs.max()! - (size.width - 4)),
+                                    y: max(0, 4 - ys.min()!) - max(0, ys.max()! - (size.height - 4)))
                 var l = ctx
-                l.translateBy(x: piso.c.x, y: piso.c.y)
+                l.translateBy(x: piso.c.x + corre.x, y: piso.c.y + corre.y)
                 l.concatenate(piso.t)
                 l.scaleBy(x: escala, y: escala)
                 if oscuro { l.addFilter(.shadow(color: c.opacity(0.55), radius: 6)) }
@@ -697,7 +705,6 @@ struct CifrasPlano: View {
             // rótulos al margen, en las esquinas de arriba (el plano en diamante las deja libres), uno bajo otro
             let gris = oscuro ? Color.white.opacity(0.45) : Color.black.opacity(0.4)
             let tinta = oscuro ? Color.white.opacity(0.92) : Color(red: 0.16, green: 0.18, blue: 0.24)
-            let fondo = oscuro ? Color.black : Color(uiColor: .secondarySystemGroupedBackground)
             for izq in [true, false] {
                 var ly: CGFloat = 4
                 for f in fuera.filter({ $0.izq == izq }).sorted(by: { $0.p.y < $1.p.y }) {
@@ -714,8 +721,6 @@ struct CifrasPlano: View {
                     linea.addLine(to: CGPoint(x: x, y: ly + 2))
                     ctx.stroke(linea, with: .color(gris), lineWidth: 0.7)
                     ctx.fill(Path(ellipseIn: CGRect(x: f.p.x - 2.5, y: f.p.y - 2.5, width: 5, height: 5)), with: .color(f.c))
-                    let caja = CGRect(x: izq ? x - 2 : x - ancho - 2, y: ly - 22, width: ancho + 4, height: 22)
-                    ctx.fill(Path(roundedRect: caja, cornerRadius: 3), with: .color(fondo))
                     ctx.draw(nom, at: CGPoint(x: x, y: ly - 15), anchor: izq ? .leading : .trailing)
                     ctx.draw(val, at: CGPoint(x: x, y: ly - 4), anchor: izq ? .leading : .trailing)
                 }
