@@ -29,6 +29,8 @@ extension Manifiesto {
             /// 1.42.0: id fijo (las ediciones de la app lo usan) y `z` = [antepecho, dintel] en fracción del alto del muro
             let id: String?
             let z: [Double]?
+            /// 1.49.5: puerta de entrada (acceso, escalera); las demás puertas son interiores y se dejan abiertas
+            var exterior: Bool? = nil
             var pa: CGPoint { CGPoint(x: a[0], y: a[1]) }
             var pb: CGPoint { CGPoint(x: b[0], y: b[1]) }
             /// alto por omisión: ventana 30–85 %, puerta 0–95 %
@@ -361,9 +363,12 @@ struct PlanoIso: View, Animatable {
     /// Una ventana dibujada como vidrio en la cara de su muro (entre 30 % y 85 % del alto): celeste cerrada, coral abierta.
     /// Corredera = dos hojas (parante al medio); abatible = una hoja con la «V» de su bisagra.
     static func vidrio(_ ctx: inout GraphicsContext, _ a: CGPoint, _ b: CGPoint, h: CGFloat, tipo: String?, abierta: Bool, oscuro: Bool, sinSensor: Bool = false,
-                       z1 zi: CGFloat? = nil, z2 zs: CGFloat? = nil) {
+                       z1 zi: CGFloat? = nil, z2 zs: CGFloat? = nil, interior: Bool = false) {
         // puerta con sensor (1.36.0): hoja a todo el alto, madera cerrada, coral abierta, con su manilla
         if tipo == "puerta" {
+            // 1.49.5 (dueño: «todas las puertas interiores que hoy eran dibujadas déjalas abiertas, sin nada», las dos casas):
+            // el muro va cortado; sin sensor o abierta no se dibuja; con sensor y cerrada, la hoja de madera
+            if interior && (sinSensor || abierta) { return }
             let p = { (q: CGPoint, z: CGFloat) in CGPoint(x: q.x, y: q.y - z) }
             // sin sensor (1.36.0, dueño: «deja abiertas las sin sensor»): vano abierto neutro, solo el marco punteado
             let tope = h * (zs ?? 0.95)
@@ -447,7 +452,7 @@ struct PlanoIso: View, Animatable {
 
     /// 1.49.3: correderas de piso a techo (clóset): su tramo de muro se corta para que, abierta, el vano quede vacío
     static func vanosPiso(_ vs: [Manifiesto.Plano.Ventana]) -> [(CGPoint, CGPoint)] {
-        vs.filter { $0.tipo == "corredera" && $0.z1 < 0.15 }.map { ($0.pa, $0.pb) }
+        vs.filter { ($0.tipo == "corredera" && $0.z1 < 0.15) || ($0.tipo == "puerta" && $0.exterior != true) }.map { ($0.pa, $0.pb) }
     }
 
     /// El muro a→b sin los vanos que caen sobre él (colineales, a < 3 px de la recta): devuelve los tramos que quedan
@@ -583,7 +588,7 @@ struct PlanoIso: View, Animatable {
                     for c in caras.sorted(by: { $0.d < $1.d }) {
                         if let ab = c.cor { Self.correderaPiso(&ctx, f(c.a, 0), f(c.b, 0), h: c.h, abierta: ab, oscuro: oscuro, madera: true); continue }   // 1.45.0: la Living–Comedor es de madera (dueño)
                         if let v = c.v {
-                            Self.vidrio(&ctx, f(c.a, 0), f(c.b, 0), h: c.h, tipo: v.tipo, abierta: v.e.map(abierta) ?? false, oscuro: oscuro, sinSensor: v.e == nil, z1: v.z1, z2: v.z2)
+                            Self.vidrio(&ctx, f(c.a, 0), f(c.b, 0), h: c.h, tipo: v.tipo, abierta: v.e.map(abierta) ?? false, oscuro: oscuro, sinSensor: v.e == nil, z1: v.z1, z2: v.z2, interior: v.exterior != true)
                             continue
                         }
                         let a = f(c.a, 0), b = f(c.b, 0)

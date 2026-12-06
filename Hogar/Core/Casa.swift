@@ -75,7 +75,7 @@ final class Casa {
             if let id = v.id { vistos.insert(id) }
             guard let id = v.id, let ed = ventanasEdit[id] else { out.append(v); continue }
             if ed.borrada == true { continue }
-            out.append(V(a: ed.a ?? v.a, b: ed.b ?? v.b, e: v.e, n: ed.n ?? v.n, tipo: ed.tipo ?? v.tipo, id: id, z: ed.z ?? v.z))
+            out.append(V(a: ed.a ?? v.a, b: ed.b ?? v.b, e: v.e, n: ed.n ?? v.n, tipo: ed.tipo ?? v.tipo, id: id, z: ed.z ?? v.z, exterior: v.exterior))
         }
         // las ediciones de una puerta del plano (1.49.3) no son ventanas nuevas
         let dePuertas = Set((puertasPlano ?? []).compactMap(\.id))

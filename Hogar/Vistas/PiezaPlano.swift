@@ -715,7 +715,7 @@ struct PiezaPlanoView: View {
                         if let v = c.v {
                             var l = ctx
                             if !c.mio { l.opacity = 0.45 }
-                            PlanoIso.vidrio(&l, f(c.a), f(c.b), h: c.h, tipo: v.tipo, abierta: v.e.map { casa.e($0)?.estado == "on" } ?? false, oscuro: oscuro, sinSensor: v.e == nil, z1: v.z1, z2: v.z2)
+                            PlanoIso.vidrio(&l, f(c.a), f(c.b), h: c.h, tipo: v.tipo, abierta: v.e.map { casa.e($0)?.estado == "on" } ?? false, oscuro: oscuro, sinSensor: v.e == nil, z1: v.z1, z2: v.z2, interior: v.exterior != true)
                             continue
                         }
                         let a = f(c.a), b = f(c.b), a2 = CGPoint(x: a.x, y: a.y - c.h), b2 = CGPoint(x: b.x, y: b.y - c.h)
