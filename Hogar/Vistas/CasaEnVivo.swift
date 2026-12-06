@@ -104,6 +104,12 @@ enum EscalaCapa {
 struct CasaEnVivoView: View {
     @Environment(Casa.self) private var casa
     @Environment(Navegador.self) private var nav
+    @Environment(\.dismiss) private var cerrar
+    /// 1.52.0 (dueño: «en el iPad solo se muestra vertical; aprovechemos la pantalla con un botón de full screen»): apaisada, el
+    /// plano grande a la izquierda (capas arriba, línea de 24 h abajo) y la columna de estado, fichas y cambios a la derecha
+    var completa = false
+    @State private var pantallaCompleta = ProcessInfo.processInfo.environment["HOGAR_DET"] == "casa-completa"
+    private var maxPlano: CGFloat { completa ? 1600 : 720 }
     @AppStorage("casaVivo.capa") private var capaRaw = CapaCasa.ahora.rawValue
     /// DEBUG (capturas/QA): HOGAR_DET=calendario abre el calendario
     @State private var abrirCalendario = ProcessInfo.processInfo.environment["HOGAR_DET"] == "calendario"
@@ -121,6 +127,47 @@ struct CasaEnVivoView: View {
     var body: some View {
         let todos = casa.ronda()
         let mirar = casa.paraMirar()
+        Group {
+            if completa { apaisada(todos, mirar) } else { vertical(todos, mirar) }
+        }
+        .background(Color(uiColor: .systemGroupedBackground))
+        .navigationTitle("Casa en vivo")
+        .navigationBarTitleDisplayMode(completa ? .inline : .automatic)
+        .fullScreenCover(isPresented: $pantallaCompleta) {
+            NavigationStack { CasaEnVivoView(completa: true) }.environment(casa).environment(nav)
+        }
+        .task { await casa.cargarRegistro() }
+        .navigationDestination(isPresented: $abrirCalendario) { CalendarioVista() }
+        .sheet(item: $apAbierto) { a in WifiAPHoja(ap: a).presentationDetents([.medium, .large]).hojaOpaca() }
+        .task(id: casa.sitio) { await cargar() }
+        .navigationDestination(item: $abrir) { id in
+            if let p = casa.manifiesto?.piezas.first(where: { $0.id == id }) { PiezaPlanoView(pieza: p) }
+        }
+        .toolbar {
+            if completa {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button { cerrar() } label: { Image(systemName: "arrow.down.right.and.arrow.up.left") }
+                        .accessibilityLabel("Salir de pantalla completa")
+                }
+            } else if Pared.esIPad {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button { pantallaCompleta = true } label: { Image(systemName: "arrow.up.left.and.arrow.down.right") }
+                        .accessibilityLabel("Pantalla completa")
+                }
+            }
+            ToolbarItem(placement: .topBarLeading) {
+                InfoBoton(texto: "La casa en el plano. Cada capa pinta el piso de las piezas con lo suyo: Ahora (luces, clima, ducha y lavado), Clima (temperatura), Aire (humedad y CO₂), Energía (consumo), Presencia (dónde hay alguien), Seguridad (lo abierto y las alertas) y Wi-Fi (cada access point en su pieza con sus equipos conectados y la señal: verde buena, ámbar justa, rojo débil). La línea de tiempo muestra cómo estaba la casa en las últimas 24 h. Toca una pieza para abrirla con sus equipos.")
+            }
+        }
+        .onAppear {   // DEBUG (capturas): HOGAR_CAPA=clima abre esa capa
+            if let c = ProcessInfo.processInfo.environment["HOGAR_CAPA"], CapaCasa(rawValue: c) != nil { capaRaw = c }
+        }
+    }
+
+
+    // MARK: disposición
+
+    @ViewBuilder private func vertical(_ todos: [ItemRonda], _ mirar: (abiertas: Int, alertas: [String])) -> some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
                 cabecera(mirar)
@@ -145,22 +192,41 @@ struct CasaEnVivoView: View {
             }
             .padding(16)
         }
-        .background(Color(uiColor: .systemGroupedBackground))
-        .navigationTitle("Casa en vivo")
-        .task { await casa.cargarRegistro() }
-        .navigationDestination(isPresented: $abrirCalendario) { CalendarioVista() }
-        .sheet(item: $apAbierto) { a in WifiAPHoja(ap: a).presentationDetents([.medium, .large]).hojaOpaca() }
-        .task(id: casa.sitio) { await cargar() }
-        .navigationDestination(item: $abrir) { id in
-            if let p = casa.manifiesto?.piezas.first(where: { $0.id == id }) { PiezaPlanoView(pieza: p) }
-        }
-        .toolbar {
-            ToolbarItem(placement: .topBarLeading) {
-                InfoBoton(texto: "La casa en el plano. Cada capa pinta el piso de las piezas con lo suyo: Ahora (luces, clima, ducha y lavado), Clima (temperatura), Aire (humedad y CO₂), Energía (consumo), Presencia (dónde hay alguien), Seguridad (lo abierto y las alertas) y Wi-Fi (cada access point en su pieza con sus equipos conectados y la señal: verde buena, ámbar justa, rojo débil). La línea de tiempo muestra cómo estaba la casa en las últimas 24 h. Toca una pieza para abrirla con sus equipos.")
+    }
+
+    /// 1.52.0: pantalla completa del iPad. Izquierda (2/3): capas, el plano tan grande como quepa y la línea de 24 h; derecha:
+    /// estado, fichas de la capa, lista de Wi-Fi, lo que cambió y el calendario (desplazable)
+    @ViewBuilder private func apaisada(_ todos: [ItemRonda], _ mirar: (abiertas: Int, alertas: [String])) -> some View {
+        GeometryReader { g in
+            HStack(alignment: .top, spacing: 18) {
+                VStack(alignment: .leading, spacing: 12) {
+                    HStack { cabecera(mirar); selectorCapas }
+                    if let pl = casa.manifiesto?.plano {
+                        Tarjeta(padding: 10) { plano(pl, todos).frame(maxWidth: .infinity, maxHeight: .infinity) }
+                            .frame(maxHeight: .infinity)
+                    }
+                    lineaTiempo
+                }
+                .frame(width: g.size.width * 0.66)
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 14) {
+                        if momento == nil { fichas(todos, mirar) }
+                        if momento == nil && capa == .wifi { WifiLista(tocar: { apAbierto = $0 }) }
+                        if momento == nil { loQueCambio }
+                        if momento == nil {
+                            NavigationLink { CalendarioVista() } label: {
+                                Tarjeta(padding: 12) {
+                                    FilaDato(icono: "mdi:calendar-month", color: .hogar("blue"), titulo: "Calendario de la casa",
+                                             sub: "Cortes, uso, humedad y energía día a día", valor: "", flecha: true)
+                                }
+                            }
+                            .buttonStyle(.tocable)
+                        }
+                    }
+                }
+                .frame(maxWidth: .infinity)
             }
-        }
-        .onAppear {   // DEBUG (capturas): HOGAR_CAPA=clima abre esa capa
-            if let c = ProcessInfo.processInfo.environment["HOGAR_CAPA"], CapaCasa(rawValue: c) != nil { capaRaw = c }
+            .padding(20)
         }
     }
 
@@ -229,20 +295,20 @@ struct CasaEnVivoView: View {
     @ViewBuilder private func plano(_ pl: Manifiesto.Plano, _ todos: [ItemRonda]) -> some View {
         if let t = momento {
             PlanoIso(plano: pl, ventanas: casa.ventanasEfectivas(pl), abierta: { linea.estado($0, t) == "on" },
-                     tinte: { id in tinteEn(id, t, pl) }, tocar: { abrir = $0 })
+                     tinte: { id in tinteEn(id, t, pl) }, tocar: { abrir = $0 }, maxAncho: maxPlano)
         } else {
             switch capa {
             case .ahora:
                 PlanoIso(plano: pl, ventanas: casa.ventanasEfectivas(pl), abierta: { casa.e($0)?.estado == "on" },
-                         tinte: { id in casa.tintePlano(id, todos) }, tocar: { abrir = $0 },
+                         tinte: { id in casa.tintePlano(id, todos) }, tocar: { abrir = $0 }, maxAncho: maxPlano,
                          capa: { f, _ in AnyView(EfectosPlanoCapa(plano: pl, f: f)) })
             case .wifi:
                 PlanoIso(plano: pl, ventanas: casa.ventanasEfectivas(pl), abierta: { casa.e($0)?.estado == "on" },
-                         tinte: { id in valor(id)?.tinte }, tocar: { abrir = $0 },
+                         tinte: { id in valor(id)?.tinte }, tocar: { abrir = $0 }, maxAncho: maxPlano,
                          capa: { f, _ in AnyView(WifiPlano(plano: pl, f: f, tocar: { apAbierto = $0 })) })
             default:
                 PlanoIso(plano: pl, ventanas: casa.ventanasEfectivas(pl), abierta: { casa.e($0)?.estado == "on" },
-                         tinte: { id in valor(id)?.tinte }, tocar: { abrir = $0 },
+                         tinte: { id in valor(id)?.tinte }, tocar: { abrir = $0 }, maxAncho: maxPlano,
                          capa: { f, _ in AnyView(CifrasPlano(plano: pl, f: f, cifra: { id in valor(id).map { ($0.texto, $0.color) } })) })
             }
         }
