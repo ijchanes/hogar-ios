@@ -90,6 +90,8 @@ enum Climatizacion {
     static let ventilacion = Color(red: 0.204, green: 0.780, blue: 0.349)   // #34C759
     static let frio = Color(red: 0, green: 0.478, blue: 1)                  // #007AFF
     static let calor = Color(red: 1, green: 0.231, blue: 0.188)             // #FF3B30
+    /// equipos que calientan (manifiesto `calor`, 2026-12-06: espejo antiempañante del baño): rojos al estar prendidos
+    nonisolated(unsafe) static var calefactores: Set<String> = []
 
     /// Un termostato pide calor: hvac_action heating/preheating o, si no lo informa (Tado X por Matter en Marbella), modo heat
     /// con la pieza bajo la consigna (2026-11-21: antes bastaba el modo heat y todo el invierno salía «calentando»).
@@ -104,6 +106,7 @@ enum Climatizacion {
     /// Color de un equipo de clima o ventilación según lo que hace ahora; nil si la entidad no es de clima.
     static func color(_ e: Entidad?) -> Color? {
         guard let e else { return nil }
+        if calefactores.contains(e.id) { return e.encendido ? calor : .secondary }
         switch e.dominio {
         case "fan": return e.encendido ? ventilacion : .secondary
         case "climate":

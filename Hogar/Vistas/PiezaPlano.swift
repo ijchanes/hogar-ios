@@ -914,7 +914,7 @@ struct BotonEquipo: View {
     let tocar: () -> Void
     let mantener: () -> Void
     var body: some View {
-        let c: Color = q.clase == .apertura ? ItemRonda.coral : q.clase == .ac ? .hogar("blue") : .hogar("amber")
+        let c: Color = q.clase == .apertura ? ItemRonda.coral : q.clase == .ac ? .hogar("blue") : Climatizacion.calefactores.contains(q.id) ? Climatizacion.calor : .hogar("amber")
         Icono(nombre: q.icono, tam: 15)
             .foregroundStyle(on ? c : Color.primary.opacity(0.7))
             .frame(width: 32, height: 32)
@@ -1022,7 +1022,7 @@ struct PinEquipo: View {
     var editando = false
     var alto: CGFloat = 26
     var body: some View {
-        let c: Color = q.clase == .apertura ? ItemRonda.coral : q.clase == .ac ? .hogar("blue") : .hogar("amber")
+        let c: Color = q.clase == .apertura ? ItemRonda.coral : q.clase == .ac ? .hogar("blue") : Climatizacion.calefactores.contains(q.id) ? Climatizacion.calor : .hogar("amber")
         VStack(spacing: 0) {
             Icono(nombre: q.icono, tam: 14)
                 .foregroundStyle(on ? Color.black : Color.primary.opacity(0.9))
@@ -1055,7 +1055,7 @@ struct FichaEquipoPlano: View {
     let on: Bool
     let estado: String
     var body: some View {
-        let c: Color = q.clase == .apertura ? ItemRonda.coral : q.clase == .ac ? .hogar("blue") : .hogar("amber")
+        let c: Color = q.clase == .apertura ? ItemRonda.coral : q.clase == .ac ? .hogar("blue") : Climatizacion.calefactores.contains(q.id) ? Climatizacion.calor : .hogar("amber")
         HStack(spacing: 10) {
             Icono(nombre: q.icono, tam: 17).foregroundStyle(on ? Color.black : Color.primary.opacity(0.85))
                 .frame(width: 34, height: 34).background(Circle().fill(on ? c : Color.primary.opacity(0.1)))

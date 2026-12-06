@@ -364,6 +364,7 @@ final class Casa {
         }
         manifiesto = try JSONDecoder().decode(Manifiesto.self, from: data)
         puertasPlano = manifiesto?.plano?.puertas; aplicarPuertas()
+        Climatizacion.calefactores = Set(manifiesto?.calor ?? [])
         guardarEnCache(data, "manifest")
         // pedidos OBD del Audi (AutoQ6): iOS puede lanzar la app en segundo plano por el Bluetooth sin la interfaz
         if !autos.isEmpty { AutoQ6.compartido.configurar(autos: autos.compactMap { a in a.obd.map { AutoQ6.Cfg(id: a.id ?? "q6", vin: a.vin, nombre: a.nombre, obd: $0) } }, sitio: sitio.id) }
@@ -386,6 +387,7 @@ final class Casa {
         if let u = archivoCache("vistas"), let v = try? Data(contentsOf: u) { aplicarVistas(v) }
         manifiesto = m
         puertasPlano = manifiesto?.plano?.puertas; aplicarPuertas()
+        Climatizacion.calefactores = Set(manifiesto?.calor ?? [])
     }
 
     /// Coordenadas de la casa (zone.home) y la persona del usuario de la app, para la geocerca de este sitio.

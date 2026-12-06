@@ -75,6 +75,8 @@ struct Manifiesto: Decodable {
     let atencion: String?
     /// equipo → su sensor de potencia (ha_dashboards/potencias.py): «Encendida · 45 W» en fichas y tiles
     let potencias: [String: String]?
+    /// equipos que calientan (2026-12-06: espejo antiempañante): prendidos se tiñen de rojo como la calefacción
+    let calor: [String]?
     /// Pestaña «Consumos» de Energía (2026-11-14): categorías y equipos de consumos.json + gas.json (ha_dashboards/consumos.py)
     let consumos: Consumos?
     /// aspiradoras (2026-11-14): sus entidades hermanas (batería, depósito, carga, última misión) para el detalle con controles
