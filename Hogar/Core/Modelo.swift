@@ -453,6 +453,8 @@ struct Manifiesto: Decodable {
             let e, temp, consigna, energia, costo, precio, exterior, modo, enchufe, enchufe_w, llama, anticipo: String?
             /// bitácora de cambios del A/C (sensor.clima_ac_bitacora, ≥ 1.17.0)
             let bitacora: String?
+            /// input_number de Confort y «prende a» del A/C (2026-12-06, ≥ 1.53.6): se ajustan tocando la cápsula del detalle
+            let consigna_h, umbral_h: String?
             let on_w: Double
             let llama_w, bomba_w: Double?
             let nube: [String]?

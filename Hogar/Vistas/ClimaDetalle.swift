@@ -174,6 +174,7 @@ struct ClimaDetalle: View {
     let equipo: Manifiesto.Clima.Equipo
     let inicial: String
     @State private var circuito: String = ""
+    @State private var ajustando = false
     @State private var serie: SerieEquipo?
     @State private var detalle: SerieEquipo.Metrica?
     @State private var vivo: [Casa.Punto] = []
@@ -279,7 +280,8 @@ struct ClimaDetalle: View {
                 }
                 HStack(alignment: .lastTextBaseline) {
                     VStack(alignment: .leading, spacing: 2) {
-                        Text(equipo.esAC ? (equipo.id == "ac_master" ? "Pieza (Qingping + Netatmo)" : "Pieza") : "Pieza · \(circ?.nombre ?? "")")
+                        // 2026-12-06: qué sensores entraron, del propio cálculo de HA (atributo `fuente` del estado del A/C)
+                        Text(equipo.esAC ? "Pieza" + (est?.texto("fuente").map { " (\($0))" } ?? "") : "Pieza · \(circ?.nombre ?? "")")
                             .font(.caption).foregroundStyle(.secondary)
                         HStack(alignment: .firstTextBaseline, spacing: 2) {
                             Text(temp.map { Fmt.num($0, 1) } ?? "–").font(.system(size: 42, weight: .bold, design: .rounded)).monospacedDigit()
@@ -290,11 +292,18 @@ struct ClimaDetalle: View {
                     if let consigna {
                         VStack(alignment: .trailing, spacing: 4) {
                             Text(equipo.esAC ? "Confort · prende a" : "Consigna").font(.caption).foregroundStyle(.secondary)
-                            Text(umbral.map { "\(Fmt.num(consigna, 1)) · \(Fmt.num($0, 1))°" } ?? "\(Fmt.num(consigna, 1))°")
+                            Button { ajustando = true } label: {
+                                HStack(spacing: 5) {
+                                    Text(umbral.map { "\(Fmt.num(consigna, 1)) · \(Fmt.num($0, 1))°" } ?? "\(Fmt.num(consigna, 1))°")
+                                    if equipo.consigna_h != nil { Image(systemName: "slider.horizontal.3").font(.caption2) }
+                                }
                                 .font(.subheadline.bold())
                                 .padding(.horizontal, 13).padding(.vertical, 7)
                                 .background(color.opacity(0.15), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
                                 .foregroundStyle(equipo.esAC ? Climatizacion.frio : Climatizacion.calor)
+                            }
+                            .buttonStyle(.plain).disabled(equipo.consigna_h == nil)
+                            .sheet(isPresented: $ajustando) { AjusteConfort(equipo: equipo).environment(casa).presentationDetents([.height(260)]) }
                         }
                     }
                 }
@@ -1043,6 +1052,53 @@ struct EquipoDetalle: View {
             .chartXSelection(value: $seleccion)
             .chartXAxis { AxisMarks(values: .automatic(desiredCount: 6)) { _ in AxisGridLine(); AxisValueLabel(format: formato) } }
             .frame(height: 240)
+        }
+    }
+}
+
+
+/// Confort y «prende a» de un A/C (2026-12-06, pedido del dueño: cambiarlos de forma permanente sin pedirlo): los input_number de
+/// HA (sin `initial`: el valor queda guardado), de a 0,5 °C. «Prende a» nunca queda bajo el Confort.
+struct AjusteConfort: View {
+    @Environment(Casa.self) private var casa
+    @Environment(\.dismiss) private var cerrar
+    let equipo: Manifiesto.Clima.Equipo
+    var body: some View {
+        NavigationStack {
+            VStack(spacing: 14) {
+                if let c = equipo.consigna_h { fila("Confort", "Temperatura a la que lo mantiene", c, otro: nil) }
+                if let u = equipo.umbral_h { fila("Prende a", "Se enciende solo desde esta temperatura", u, otro: equipo.consigna_h) }
+                Spacer(minLength: 0)
+            }
+            .padding()
+            .navigationTitle(equipo.n).navigationBarTitleDisplayMode(.inline)
+            .toolbar { Button("Listo") { cerrar() } }
+        }
+    }
+    private func fila(_ titulo: String, _ ayuda: String, _ id: String, otro: String?) -> some View {
+        let v = casa.e(id)?.numero ?? 0
+        let minimo = otro.flatMap { casa.e($0)?.numero } ?? (casa.e(id)?.num("min") ?? 16)
+        return Tarjeta(padding: 12) {
+            HStack {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(titulo).font(.subheadline.weight(.semibold))
+                    Text(ayuda).font(.caption).foregroundStyle(.secondary)
+                }
+                Spacer()
+                Button { poner(id, v - 0.5, min: minimo) } label: { Image(systemName: "minus.circle.fill").font(.title2) }
+                Text("\(Fmt.num(v, 1))°").font(.title3.bold()).monospacedDigit().frame(minWidth: 56)
+                Button { poner(id, v + 0.5, min: minimo) } label: { Image(systemName: "plus.circle.fill").font(.title2) }
+            }
+            .buttonStyle(.plain).foregroundStyle(Climatizacion.frio)
+        }
+    }
+    private func poner(_ id: String, _ nv: Double, min minimo: Double) {
+        let maximo = casa.e(id)?.num("max") ?? 30
+        let v = Swift.min(Swift.max(nv, minimo), maximo)
+        casa.servicio("input_number", "set_value", entidad: id, datos: ["value": v])
+        // si sube el Confort por sobre «prende a», «prende a» sube con él
+        if id == equipo.consigna_h, let u = equipo.umbral_h, let vu = casa.e(u)?.numero, vu < v {
+            casa.servicio("input_number", "set_value", entidad: u, datos: ["value": v])
         }
     }
 }
