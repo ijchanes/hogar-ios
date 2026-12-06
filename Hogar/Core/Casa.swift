@@ -198,6 +198,10 @@ final class Casa {
         registro = [:]
         areasHA = []
         cargaRegistro = nil
+        // 1.49.4 (dueño: «al entrar por primera vez a Marbella aparece así; luego se arregla»): las ventanas editadas y los
+        // lugares del plano son del sitio anterior (coordenadas de Terralta flotando fuera de la casa de Marbella) hasta que
+        // algo recargaba «hogar_plano»; se olvidan acá y se piden al conectar
+        ventanasEdit = [:]; ubicPlano = [:]; giroPlano = [:]; tamPlano = [:]; fijoPlano = []; puertasPlano = nil
         await arrancar()
     }
 
@@ -258,6 +262,7 @@ final class Casa {
             try await c.conectar(token: tokens!.access)
             conexion = c
             try await cargarManifiesto()
+            await cargarUbicPlano()   // 1.49.4: las ediciones del plano de ESTE sitio antes de dibujarlo
             await cargarVistas()
             try await suscribirEntidades()
             if usuario == nil, let u = try? await c.comando(["type": "auth/current_user"]) as? [String: Any] {
