@@ -28,6 +28,25 @@ de verdad, no un envoltorio web). Distribución: Apple Developer Program → ins
   y sus controles por dominio; las fichas con `hogar_detalle` abren sus pestañas del web
 - Inicio nativo: saludo, fecha, familia (foto, en casa o fuera y desde cuándo), clima con pronóstico de 5 días
 
+## v1.55.0 (2026-12-07) — Tableros editables y jerárquicos
+- Pedido del dueño: «tiene bastantes inconsistencias; dame la posibilidad de editar nombre, posiciones, tableros… como lo tiene Home
+  Assistant: jerárquicamente desde el empalme a los dispositivos que van reportando aguas abajo». Decisiones: se guarda en HA y se
+  comparte; se sincroniza Energía de HA; el B42 de Terralta parte del tablero ACTUAL (foto); Marbella queda con el propuesto y el
+  dueño lo ajusta; «mantener la vista de tablero que ya teníamos».
+- Todo sale de un árbol (`Core/Tableros.swift`, `ArbolT`): Empalme → tableros → diferenciales → automáticos → equipos. Semilla en el
+  manifiesto (`tablero.arbol`, `stacks/ha_dashboards/tablero_arbol.py`); lo editado vive en `frontend/system_data` «hogar_tableros».
+  Valor de un nodo = su medidor (y «sin identificar» = medidor − lo medido debajo) o la suma de lo medido debajo (≈); los «grupos»
+  (sumas Powercalc, consumo base) no suman: solo ordenan Energía de HA.
+- `TableroVista`: pestañas **Tableros** (la vista de siempre, riel por riel, mismo orden) | **Jerarquía** (lista plegable con barra
+  y W de cada nivel, diferenciales con los automáticos que protegen). Tocar cualquier módulo o fila abre `NodoHoja` (protección, uso
+  del calibre, alimentado desde, lo de debajo, sensores).
+- ✏️ (solo administrador) → `TableroEditor`: árbol completo con buscador; por nodo nombre, tipo, aguas arriba, orden, protección,
+  número, ancho, riel y posición (◀ ▶ con el riel en chico), rieles del tablero, sensores W/kWh (sugiere el kWh), «Agregar a Energía
+  de HA», notas; agregar dentro, borrar (lo de debajo sube), volver al diseño original. Guardar escribe en HA y (opcional) pone el
+  `included_in_stat` de cada dispositivo de Energía de HA = el ancestro con kWh más cercano; agrega los nodos marcados. La primera
+  vez respalda las preferencias en `system_data` «hogar_tableros_energia_previa».
+- DEBUG: `HOGAR_DET=tablero-editar`, `tablero-jerarquia`, `tablero-nodo:<id>`; `HOGAR_ABAJO=1`.
+
 ## v1.54.0 (2026-12-06) — Empalme: historia, peaks y alerta de umbral
 - Pedido del dueño: «no tengo una manera fácil de ver el empalme… al tocarlo un detalle con los peaks, filtro por minutos, hora,
   día, mes; y si pasamos de un umbral, en el inicio y como push». Propuesta aprobada (umbrales 80 %/2 min y 95 %/30 s, push en los dos).

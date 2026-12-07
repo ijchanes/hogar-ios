@@ -162,6 +162,8 @@ struct Manifiesto: Decodable {
     struct Tablero: Decodable, Hashable {
         let tableros: [Panel]
         let circuitos: [String: Circuito]
+        /// 1.55.0: el árbol editable (semilla; lo editado vive en HA, `hogar_tableros`)
+        let arbol: ArbolT?
         struct Panel: Decodable, Hashable, Identifiable {
             let id, n: String
             let sub: String?

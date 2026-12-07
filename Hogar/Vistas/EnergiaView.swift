@@ -328,7 +328,7 @@ struct EnergiaTab: View {
     @State private var flujoHoja = (ProcessInfo.processInfo.environment["HOGAR_DET"] ?? "").hasPrefix("flujo")
     @State private var abrirRespaldo = (ProcessInfo.processInfo.environment["HOGAR_DET"] ?? "").hasPrefix("respaldo")
     /// DEBUG (capturas/QA): HOGAR_DET=tablero abre los tableros
-    @State private var abrirTablero = ProcessInfo.processInfo.environment["HOGAR_DET"] == "tablero"
+    @State private var abrirTablero = (ProcessInfo.processInfo.environment["HOGAR_DET"] ?? "").hasPrefix("tablero")
     @ViewBuilder private var pantallaAhora: some View {
         if casa.manifiesto?.respaldo != nil { RespaldoPantalla() } else { FlujoPantalla() }
     }
