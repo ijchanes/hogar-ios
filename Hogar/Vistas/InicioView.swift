@@ -112,7 +112,7 @@ struct InicioView: View {
             switch u.id {
             case "cabecera": Cabecera(cfg: cabeceraWeb, cielo: false)
             case "atencion":   // 1.58.0: quien viene llegando, arriba de las alertas
-                VStack(spacing: 10) { LlegadasInicio(); Atencion { hoja = .atencion } }
+                VStack(spacing: 10) { LlegadasInicio(); BitacoraCerrada(); Atencion { hoja = .atencion } }   // 1.59.0: bitácora de Marbella
             case "ahora":
                     VStack(alignment: .leading, spacing: 10) {
                         Text("Ahora").font(.title3.bold()).padding(.horizontal, 4)

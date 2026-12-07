@@ -10,7 +10,7 @@ capturas del simulador iPad antes de TestFlight.
 | 5 | Reloj de la energía: anillo 24 h con el kWh de la red por hora (en los dos reposos) | 1 · 1.57.0 | hecho |
 | 4 | Cuadro vivo: foto de Immich «este día otros años» en el reposo (estilo por omisión) | 2 · 1.58.0 | hecho: servicio `cuadro-vivo` (stacks/hogar-push) → /media/cuadro de HA; la app lee por media_source |
 | 8 | Llegada: foto + minutos al entrar al anillo de 25 km, se va al llegar | 2 · 1.58.0 | hecho en la app (coordenadas de person.*, sin cambios en HA) |
-| 14 | Bitácora de Marbella: qué pasó con la casa cerrada (cortes, humedad, deshumidificador, puerta) | 2 | ESPERA: Marbella sin internet (GTD) el 7-dic; hace falta su HA para las entidades |
+| 14 | Bitácora de Marbella: qué pasó con la casa cerrada (cortes, humedad, deshumidificador, puerta) | 2 · 1.59.0 | hecho: primer día tras abrir, en el Inicio del iPhone y en la pared (DEBUG `-bitacoraDebug YES`) |
 | 1 | Plano que respira: tinte por presencia, consumo y ventana abierta con A/C | 3 | extiende `tintePlano` (Ronda.swift) |
 | 2 | Rastro del día: deslizador 24 h sobre el plano (presencia y luces) | 3 | historial de HA |
 | 3 | Marbella en miniatura en la esquina del plano de Terralta | 3 | segunda conexión a HA (solo lectura) |

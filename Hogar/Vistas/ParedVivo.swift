@@ -421,3 +421,107 @@ struct RelojEnergiaTarjeta: View {
             .padding(.vertical, 6)
     }
 }
+
+// MARK: - Bitácora de Marbella (idea 14, 1.59.0)
+
+/// Lo que pasó mientras la casa estuvo Cerrada: se muestra el primer día después de abrirla (casa_modo deja de ser
+/// «Cerrada» hace < 24 h). Datos de HA Marbella: UPS del closet (cortes = pasar a «OB»), humedad promedio (máx.), energía
+/// del deshumidificador y aperturas de la puerta principal. En el iPhone (Inicio) y en la pared (columna de avisos).
+struct BitacoraCerrada: View {
+    @Environment(Casa.self) private var casa
+    @State private var datos: Datos?
+
+    struct Datos: Equatable {
+        let desde: Date, hasta: Date
+        let cortes: Int?, humedadMax: Double?, humedadHoy: Double?, deshumKwh: Double?, puerta: Int?
+        var dias: Int { max(1, Int((hasta.timeIntervalSince(desde) / 86400).rounded())) }
+    }
+
+    static let modo = "input_select.casa_modo"
+    static let ups = "sensor.qnapups_status_data_2"
+    static let humedad = "sensor.hogar_humedad_promedio"
+    static let deshum = "sensor.deshumificador_energy"
+    static let puerta = "binary_sensor.hall_acceso_puerta_principal_door"
+
+    var body: some View {
+        Group {
+            if let d = datos {
+                VStack(alignment: .leading, spacing: 10) {
+                    HStack(spacing: 8) {
+                        Icono(nombre: "mdi:book-clock-outline", tam: 22).foregroundStyle(Color.hogar("indigo"))
+                        Text("Mientras estuvo cerrada").font(.title3.bold())
+                        Spacer()
+                        Text("\(d.dias) d").font(.headline).monospacedDigit().foregroundStyle(.secondary)
+                    }
+                    GrillaFichas {
+                        if let c = d.cortes {
+                            Ficha(icono: c == 0 ? "mdi:flash" : "mdi:flash-alert", valor: c == 0 ? "Sin cortes" : "\(c)",
+                                  etiqueta: c == 1 ? "corte de luz" : (c == 0 ? "de luz" : "cortes de luz"),
+                                  color: c == 0 ? .hogar("green") : .hogar("red"))
+                        }
+                        if let h = d.humedadMax {
+                            Ficha(icono: "mdi:water-percent", valor: "\(Int(h.rounded())) %",
+                                  etiqueta: d.humedadHoy.map { "máx. · hoy \(Int($0.rounded())) %" } ?? "humedad máx.",
+                                  color: h >= 70 ? .hogar("amber") : .hogar("blue"))
+                        }
+                        if let k = d.deshumKwh {
+                            Ficha(icono: "mdi:air-humidifier", valor: Fmt.kwh(k), etiqueta: "deshumidificador", color: .hogar("cyan"))
+                        }
+                        if let p = d.puerta {
+                            Ficha(icono: p == 0 ? "mdi:door-closed-lock" : "mdi:door-open", valor: p == 0 ? "Nadie" : "\(p)",
+                                  etiqueta: p == 0 ? "abrió la puerta" : (p == 1 ? "vez se abrió" : "veces se abrió"),
+                                  color: p == 0 ? .hogar("green") : .hogar("amber"))
+                        }
+                    }
+                }
+                .padding(14)
+                .background(Color(uiColor: .secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+            } else {
+                Color.clear.frame(height: 0)   // sin esto la vista queda vacía y SwiftUI nunca corre el .task
+            }
+        }
+        .task(id: casa.e(Self.modo)?.estado) { await cargar() }
+    }
+
+    private func cargar() async {
+        guard casa.sitio.id == "marbella", let m = casa.e(Self.modo) else { datos = nil; return }
+        let debug = UserDefaults.standard.bool(forKey: "bitacoraDebug")   // DEBUG: muestra el cierre en curso
+        // recién abierta (< 24 h) o, en depuración, el cierre de ahora
+        guard debug || (m.estado != "Cerrada" && m.cambio > .now.addingTimeInterval(-86400)) else { datos = nil; return }
+        let estados = await cambios(Self.modo, dias: 120)
+        // el último tramo «Cerrada»: desde que pasó a Cerrada hasta que dejó de estarlo (o ahora)
+        guard let i = estados.lastIndex(where: { $0.1 == "Cerrada" }) else { datos = nil; return }
+        // un reinicio de HA o un corte deja filas «unavailable» o repite «Cerrada»: el cierre empieza en la primera de la racha
+        var j = i
+        while j > 0, ["Cerrada", "unavailable", "unknown"].contains(estados[j - 1].1) { j -= 1 }
+        while j < i, estados[j].1 != "Cerrada" { j += 1 }
+        let desde = estados[j].0
+        let hasta = i + 1 < estados.count ? estados[i + 1].0 : Date()
+        guard hasta.timeIntervalSince(desde) > 6 * 3600 else { datos = nil; return }   // un cierre de horas no amerita bitácora
+        let dias = hasta.timeIntervalSince(desde) / 86400 + 1
+        async let ups = cambios(Self.ups, dias: dias, desde: desde, hasta: hasta)
+        async let pta = cambios(Self.puerta, dias: dias, desde: desde, hasta: hasta)
+        async let hum = casa.estadisticas([Self.humedad], desde: desde, periodo: "day", tipo: "max", crudo: true)
+        async let ene = casa.estadisticas([Self.deshum], desde: desde, periodo: "hour", tipo: "change", crudo: true)
+        let (u, p, h, e) = await (ups, pta, hum, ene)
+        let cortes = casa.e(Self.ups) == nil ? nil : u.filter { $0.1.hasPrefix("OB") }.count
+        let hMax = h[Self.humedad]?.filter { $0.t < hasta }.map(\.v).max()
+        let kwh = e[Self.deshum].map { $0.filter { $0.t < hasta }.reduce(0) { $0 + max(0, $1.v) } }
+        let puerta = casa.e(Self.puerta) == nil ? nil : p.filter { $0.1 == "on" }.count
+        datos = Datos(desde: desde, hasta: hasta, cortes: cortes, humedadMax: hMax, humedadHoy: casa.e(Self.humedad)?.numero,
+                      deshumKwh: kwh, puerta: puerta)
+    }
+
+    /// Cambios de estado de `id` entre `desde` y `hasta` (solo cambios: pocas filas aunque sean meses).
+    private func cambios(_ id: String, dias: Double, desde: Date? = nil, hasta: Date? = nil) async -> [(Date, String)] {
+        guard let c = await casa.conexionLista() else { return [] }
+        let f = ISO8601DateFormatter()
+        var msg: [String: Any] = ["type": "history/history_during_period", "entity_ids": [id], "minimal_response": true,
+                                  "no_attributes": true, "significant_changes_only": true,
+                                  "start_time": f.string(from: desde ?? Date().addingTimeInterval(-dias * 86400))]
+        if let hasta { msg["end_time"] = f.string(from: hasta) }
+        let r = try? await c.comando(msg)
+        let filas = ((r as? [String: Any])?[id] as? [[String: Any]]) ?? []
+        return filas.map { (Date(timeIntervalSince1970: ($0["lc"] as? Double) ?? ($0["lu"] as? Double) ?? 0), $0["s"] as? String ?? "") }
+    }
+}

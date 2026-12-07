@@ -261,6 +261,7 @@ struct CasaPared: View {
         HStack(alignment: .top, spacing: 20) {
             ScrollView {
                 VStack(alignment: .leading, spacing: 18) {
+                    BitacoraCerrada()   // 1.59.0: Marbella recién abierta, qué pasó mientras estuvo cerrada
                     AvisosPared { abrirAvisos() }
                     AlertasAuto()
                     // 1.44.0 (dueño: «explotarla más en el iPad, que sea el corazón del landing»): el plano arriba y grande;
