@@ -297,8 +297,17 @@ final class Casa {
             conexion?.alCerrar = nil
             conexion?.cerrar()
             conexion = nil
-            fase = .error(error.localizedDescription)
+            fase = .error(await motivoCaida(error))
             programarReintento()
+        }
+    }
+
+    /// Un solo cartel con la causa real en vez del error técnico del paso que falló (2026-12-07).
+    private func motivoCaida(_ error: Error) async -> String {
+        switch await Red.diagnosticar(base, sesion: sesion) {
+        case .casaSinInternet: return "\(sitio.nombre) sin internet · la app muestra lo último que vio"
+        case .iphoneSinInternet: return "El iPhone no tiene internet"
+        case .otra: return error.localizedDescription
         }
     }
 

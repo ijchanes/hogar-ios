@@ -44,6 +44,28 @@ enum Red {
         return (resp as? HTTPURLResponse)?.statusCode == 200
     }
 
+    /// Por qué no se llega a una casa (2026-12-07, pedido del dueño: con GTD caído en Marbella la app decía «HA rechazó el
+    /// token (530)» y Terralta «Servicio web caído · HA Marbella»). Fuera de casa se entra por Cloudflare: si Cloudflare
+    /// contesta 502/521–524/530 es que el túnel de la casa no llega (la casa sin internet, o su HA y su UDM caídos); si
+    /// el iPhone no tiene red, el problema es el iPhone. Cualquier otra respuesta = HA contesta y el problema es otro.
+    enum Caida { case casaSinInternet, iphoneSinInternet, otra }
+    static let codigosTunel: Set<Int> = [502, 521, 522, 523, 524, 530]
+
+    static func diagnosticar(_ base: URL, sesion: URLSession) async -> Caida {
+        var r = URLRequest(url: base.appendingPathComponent("manifest.json"))
+        r.timeoutInterval = 6
+        do {
+            let (_, resp) = try await sesion.data(for: r)
+            return codigosTunel.contains((resp as? HTTPURLResponse)?.statusCode ?? 0) ? .casaSinInternet : .otra
+        } catch let e as URLError where [.notConnectedToInternet, .dataNotAllowed, .internationalRoamingOff].contains(e.code) {
+            return .iphoneSinInternet
+        } catch let e as URLError where [.timedOut, .cannotConnectToHost, .cannotFindHost, .dnsLookupFailed].contains(e.code) {
+            return .casaSinInternet
+        } catch {
+            return .otra
+        }
+    }
+
     static func json(_ data: Data) -> [String: Any] {
         (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] ?? [:]
     }

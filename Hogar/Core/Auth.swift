@@ -49,8 +49,11 @@ enum Auth {
         let (data, resp) = try await sesion.data(for: r)
         let j = Red.json(data)
         guard (resp as? HTTPURLResponse)?.statusCode == 200, let access = j["access_token"] as? String else {
-            if (resp as? HTTPURLResponse)?.statusCode == 400 { throw Falla.credenciales }
-            throw Falla.servidor("HA rechazó el token (\((resp as? HTTPURLResponse)?.statusCode ?? 0)).")
+            let code = (resp as? HTTPURLResponse)?.statusCode ?? 0
+            if code == 400 { throw Falla.credenciales }
+            // 5xx = no llegó a HA (Cloudflare sin túnel, HA reiniciando): no es un token rechazado (2026-12-07)
+            if code >= 500 { throw Falla.servidor("HA no responde (\(code)).") }
+            throw Falla.servidor("HA rechazó el token (\(code)).")
         }
         let vida = (j["expires_in"] as? Double) ?? 1800
         return Tokens(access: access, refresh: (j["refresh_token"] as? String) ?? refresh ?? "",
