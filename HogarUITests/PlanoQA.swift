@@ -13,7 +13,7 @@ final class PlanoQA: XCTestCase {
         app.launchArguments = ["-sitio", "terralta"]
         app.launch()
         sleep(10)
-        let v = app.descendants(matching: .any).matching(NSPredicate(format: "label == 'Velador mamá, inactivo' OR label == 'Velador mamá, activo'")).firstMatch
+        let v = app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH[cd] 'velador mama'")).firstMatch
         XCTAssertTrue(v.waitForExistence(timeout: 10), "no está Velador mamá")
         let ini = v.frame
         v.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
