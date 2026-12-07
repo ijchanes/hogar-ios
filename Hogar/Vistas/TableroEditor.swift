@@ -15,11 +15,13 @@ struct TableroEditor: View {
     @State private var energia = true
     @State private var confirmarSemilla = false
     @State private var busqueda = ""
+    @State private var mover: String?
     private let original: ArbolT
+    private let inicio: [String]
 
-    init(inicial: ArbolT, semilla: ArbolT?, alGuardar: @escaping (ArbolT) async -> Void) {
+    init(inicial: ArbolT, semilla: ArbolT?, ruta: [String] = [], alGuardar: @escaping (ArbolT) async -> Void) {
         self.semilla = semilla; self.alGuardar = alGuardar
-        _a = State(initialValue: inicial); original = inicial
+        _a = State(initialValue: inicial); original = inicial; inicio = ruta
     }
 
     var body: some View {
@@ -42,8 +44,10 @@ struct TableroEditor: View {
                         NavigationLink(value: n.id) { FilaArbol(n: n, nivel: nivel, a: a) }
                             .swipeActions {
                                 Button(role: .destructive) { a.borrar(n.id) } label: { Label("Borrar", systemImage: "trash") }
+                                Button { mover = n.id } label: { Label("Mover", systemImage: "arrow.turn.down.right") }.tint(.blue)
                             }
                             .contextMenu {
+                                Button { mover = n.id } label: { Label("Mover a otro circuito o tablero…", systemImage: "arrow.turn.down.right") }
                                 Button { a.correr(n.id, -1) } label: { Label("Subir", systemImage: "arrow.up") }
                                 Button { a.correr(n.id, 1) } label: { Label("Bajar", systemImage: "arrow.down") }
                                 Button { ruta.append(agregarHijo(de: n)) } label: { Label("Agregar dentro", systemImage: "plus") }
@@ -59,6 +63,11 @@ struct TableroEditor: View {
                 }
             }
             .searchable(text: $busqueda, prompt: "Buscar")
+            .task {   // abrir directo en el nodo pedido (desde «Editar» de su ficha), ya montada la pila
+                guard !inicio.isEmpty, ruta.isEmpty else { return }
+                try? await Task.sleep(for: .milliseconds(350))
+                ruta = inicio
+            }
             .navigationTitle("Editar tableros")
             .navigationBarTitleDisplayMode(.inline)
             .navigationDestination(for: String.self) { id in NodoEditor(id: id, a: $a, ruta: $ruta) }
@@ -67,6 +76,14 @@ struct TableroEditor: View {
                 ToolbarItem(placement: .confirmationAction) {
                     if guardando { ProgressView() } else { Button("Guardar") { Task { await guardar() } }.bold().disabled(a == original) }
                 }
+                ToolbarItem(placement: .principal) {
+                    if a != original, ProcessInfo.processInfo.environment["HOGAR_DET"] != nil {
+                        Text(Self.diferencia(a, original)).font(.caption2).lineLimit(2)
+                    }
+                }
+            }
+            .sheet(item: Binding(get: { mover.map { TableroVista.NodoSel(id: $0) } }, set: { mover = $0?.id })) { s in
+                PadreElegir(a: a, id: s.id) { p in a.mover(s.id, aPadre: p) }
             }
             .confirmationDialog("¿Volver al diseño original (tablero.json)? Se pierde lo editado al guardar.", isPresented: $confirmarSemilla, titleVisibility: .visible) {
                 Button("Volver al original", role: .destructive) { if let s = semilla { a = s } }
@@ -78,6 +95,13 @@ struct TableroEditor: View {
                 Button("OK") { error = nil }
             } message: { Text(error ?? "") }
         }
+    }
+
+    /// DEBUG: primer nodo que difiere
+    static func diferencia(_ x: ArbolT, _ y: ArbolT) -> String {
+        if x.nodos.count != y.nodos.count { return "cantidad \(x.nodos.count)≠\(y.nodos.count)" }
+        for (p, q) in zip(x.nodos, y.nodos) where p != q { return "\(p.id): \(String(describing: p).prefix(60)) / \(String(describing: q).prefix(60))" }
+        return "v"
     }
 
     private var filtradas: [(NodoT, Int)] {
@@ -163,9 +187,16 @@ struct NodoEditor: View {
                         ForEach(["empalme", "tablero"] + ArbolT.din + ["equipo", "grupo"], id: \.self) { Text(ArbolT.nombreTipo[$0] ?? $0).tag($0) }
                     }
                 }
-                Section("Alimentado desde") {
+                Section {
                     Button { elegirPadre = true } label: {
-                        LabeledContent("Aguas arriba", value: a.nodo(nodo.p)?.n ?? "— (raíz)")
+                        HStack {
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text("Conectado a").font(.caption).foregroundStyle(.secondary)
+                                Text([a.nodo(nodo.p)?.num, a.nodo(nodo.p)?.n].compactMap { $0 }.joined(separator: " · ").ifEmpty("— (raíz)"))
+                            }
+                            Spacer()
+                            Text("Mover…").foregroundStyle(Color.accentColor)
+                        }
                     }
                     .foregroundStyle(.primary)
                     HStack {
@@ -174,6 +205,8 @@ struct NodoEditor: View {
                         Spacer()
                         Text("orden entre hermanos").font(.caption).foregroundStyle(.secondary)
                     }
+                } header: { Text("Alimentado desde") } footer: {
+                    Text("Si cambiaste un equipo de circuito en el tablero, «Mover…» y elige el circuito nuevo. Después «Guardar».")
                 }
                 if nodo.esDin { seccionModulo(nodo) }
                 if nodo.t == "tablero" { seccionRieles(nodo) }
@@ -373,7 +406,7 @@ private struct PadreElegir: View {
                 }
             }
             .searchable(text: $busqueda)
-            .navigationTitle("Aguas arriba").navigationBarTitleDisplayMode(.inline)
+            .navigationTitle("Conectado a").navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Cancelar") { cerrar() } } }
         }
         .hojaOpaca()

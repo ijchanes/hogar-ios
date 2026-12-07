@@ -28,6 +28,15 @@ de verdad, no un envoltorio web). Distribución: Apple Developer Program → ins
   y sus controles por dominio; las fichas con `hogar_detalle` abren sus pestañas del web
 - Inicio nativo: saludo, fecha, familia (foto, en casa o fuera y desde cuándo), clima con pronóstico de 5 días
 
+## v1.55.1 (2026-12-07) — Tableros: mover un equipo de circuito
+- Dueño: «moví el calefón del circuito del HO al de emergencia; eso no lo puedo hacer desde la app (o no entendí cómo)».
+- La ficha de cualquier nodo (tocar un módulo o una fila) tiene **Editar** (administrador) → abre el editor directo en ese nodo.
+- En el editor: «Conectado a … **Mover…**» (antes «Aguas arriba»), deslizar = **Mover** / Borrar, y el menú contextual «Mover a
+  otro circuito o tablero…».
+- 🚨 Arreglo: la vista leía `hogar_tableros` antes de que la conexión estuviera lista y, si fallaba, mostraba la semilla; editar y
+  guardar ahí pisaba lo guardado. Ahora reintenta y el ✏️/Editar esperan a saber qué hay en HA (`Casa.leerTableros`).
+- DEBUG: `HOGAR_DET=tablero-editar:<id>`.
+
 ## v1.55.0 (2026-12-07) — Tableros editables y jerárquicos
 - Pedido del dueño: «tiene bastantes inconsistencias; dame la posibilidad de editar nombre, posiciones, tableros… como lo tiene Home
   Assistant: jerárquicamente desde el empalme a los dispositivos que van reportando aguas abajo». Decisiones: se guarda en HA y se

@@ -11,8 +11,10 @@ struct TableroVista: View {
     @Environment(Casa.self) private var casa
     @State private var guardado: ArbolT?          // lo editado en HA (nil = semilla del manifiesto)
     @State private var cargado = false
+    @State private var leido = false               // se sabe qué hay guardado en HA (sin esto no se edita)
     @State private var abierto: NodoSel?
     @State private var editando = false
+    @State private var editarNodo: String?        // 1.55.1: «Editar» desde la ficha abre el editor en ese nodo
     @State private var plegados: Set<String> = []
     @AppStorage("tablero.detalle") private var detalle = false
     @AppStorage("tablero.modo") private var modo = "tableros"
@@ -56,12 +58,21 @@ struct TableroVista: View {
             ToolbarItemGroup(placement: .topBarTrailing) {
                 if modo == "tableros" { Button(detalle ? "Ajustar" : "Detalle") { withAnimation(.snappy) { detalle.toggle() } } }
                 if casa.esAdmin, arbol != nil {
-                    Button { editando = true } label: { Image(systemName: "pencil") }.accessibilityLabel("Editar tableros")
+                    Button { editarNodo = nil; editando = true } label: { Image(systemName: "pencil") }.disabled(!leido).accessibilityLabel("Editar tableros")
                 }
             }
         }
         .task(id: casa.sitio) {
-            guardado = await casa.cargarTableros()
+            // reintenta mientras la conexión no esté lista; el ✏️ espera a saber qué hay guardado en HA
+            leido = false
+            for intento in 0..<20 {
+                switch await casa.leerTableros() {
+                case .editado(let a): guardado = a; leido = true
+                case .sinEdiciones: guardado = nil; leido = true
+                case .fallo: try? await Task.sleep(for: .seconds(intento < 5 ? 1 : 3))
+                }
+                if leido || Task.isCancelled { break }
+            }
             cargado = true
             if let a = arbol {
                 await casa.suscribirExtra(ValoresT.entidades(a))
@@ -72,12 +83,18 @@ struct TableroVista: View {
         }
         .sheet(item: $abierto) { s in
             if let a = arbol {
-                NavigationStack { NodoHoja(id: s.id, arbol: a) }.presentationDetents([.medium, .large]).hojaOpaca()
+                NavigationStack {
+                    NodoHoja(id: s.id, arbol: a, editar: casa.esAdmin && leido ? { id in
+                        abierto = nil; editarNodo = id
+                        Task { try? await Task.sleep(for: .milliseconds(450)); editando = true }
+                    } : nil)
+                }
+                .presentationDetents([.medium, .large]).hojaOpaca()
             }
         }
         .sheet(isPresented: $editando) {
             if let a = arbol {
-                TableroEditor(inicial: a, semilla: casa.manifiesto?.tablero?.arbol) { nuevo in
+                TableroEditor(inicial: a, semilla: casa.manifiesto?.tablero?.arbol, ruta: editarNodo.map { [$0] } ?? []) { nuevo in
                     guardado = nuevo
                     await casa.suscribirExtra(ValoresT.entidades(nuevo))
                 }
@@ -87,7 +104,10 @@ struct TableroVista: View {
         .onAppear {
             // DEBUG (capturas): HOGAR_DET=tablero-editar abre el editor; tablero-nodo:<id> la ficha de un nodo
             let det = ProcessInfo.processInfo.environment["HOGAR_DET"] ?? ""
-            if det == "tablero-editar" { editando = true }
+            if det.hasPrefix("tablero-editar") {
+                if det.hasPrefix("tablero-editar:") { editarNodo = String(det.dropFirst(15)) }
+                Task { while !leido { try? await Task.sleep(for: .milliseconds(300)) }; editando = true }
+            }
             if det == "tablero-jerarquia" { modo = "jerarquia" }
             if det.hasPrefix("tablero-nodo:") { abierto = NodoSel(id: String(det.dropFirst(13))) }
         }
@@ -442,6 +462,8 @@ struct NodoHoja: View {
     @Environment(Navegador.self) private var nav
     let id: String
     let arbol: ArbolT
+    /// administrador: abre el editor en este nodo
+    var editar: ((String) -> Void)? = nil
 
     var body: some View {
         let v = ValoresT(arbol: arbol, lectura: { casa.e($0)?.numero },
@@ -504,7 +526,12 @@ struct NodoHoja: View {
             }
             .navigationTitle(n.n)
             .navigationBarTitleDisplayMode(.inline)
-            .navigationDestination(for: String.self) { NodoHoja(id: $0, arbol: arbol) }
+            .navigationDestination(for: String.self) { NodoHoja(id: $0, arbol: arbol, editar: editar) }
+            .toolbar {
+                if let editar {
+                    ToolbarItem(placement: .topBarTrailing) { Button("Editar") { editar(n.id) } }
+                }
+            }
         }
     }
 

@@ -159,12 +159,14 @@ struct NodoT: Codable, Hashable, Identifiable {
 }
 
 extension Casa {
-    /// Lo editado en HA; nil = sin ediciones (se usa la semilla del manifiesto)
-    func cargarTableros() async -> ArbolT? {
-        guard let r = try? await comando(["type": "frontend/get_system_data", "key": "hogar_tableros"]) as? [String: Any],
-              let v = r["value"] as? [String: Any], v["nodos"] != nil,
-              let d = try? JSONSerialization.data(withJSONObject: v) else { return nil }
-        return try? JSONDecoder().decode(ArbolT.self, from: d)
+    enum LecturaTableros { case editado(ArbolT), sinEdiciones, fallo }
+    /// Lo editado en HA. `fallo` = no se pudo leer (sin conexión aún): NO es lo mismo que «sin ediciones»; editar sobre la
+    /// semilla en ese caso pisaría lo guardado (1.55.1)
+    func leerTableros() async -> LecturaTableros {
+        guard let r = try? await comando(["type": "frontend/get_system_data", "key": "hogar_tableros"]) as? [String: Any] else { return .fallo }
+        guard let v = r["value"] as? [String: Any], v["nodos"] != nil else { return .sinEdiciones }
+        guard let d = try? JSONSerialization.data(withJSONObject: v), let a = try? JSONDecoder().decode(ArbolT.self, from: d) else { return .fallo }
+        return .editado(a)
     }
 
     /// Guarda el árbol en HA (compartido) y sincroniza Energía de HA. Devuelve el resumen de la sincronización o lanza.
