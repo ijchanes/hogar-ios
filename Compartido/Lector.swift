@@ -143,6 +143,21 @@ enum Lector {
         return AiresEstado(equipos: filas.map { aire($0, e, exterior: ext) }, unidadW: e.f(r.aire_unidad_w), exterior: ext)
     }
 
+    /// 1.60.0 (idea 3, el otro sitio en miniatura): el manifiesto crudo del sitio (la app lo decodifica) y el estado de una
+    /// lista de entidades, con la misma conexión de los widgets (refresh token del llavero, local o Cloudflare con mTLS)
+    static func manifiestoCrudo(_ s: Sitio) async -> Data? {
+        guard let c = await conectar(s) else { return nil }
+        var pedido = URLRequest(url: c.base.appendingPathComponent("local/hogar-app/manifest.json"))
+        pedido.cachePolicy = .reloadIgnoringLocalCacheData
+        guard let (d, r) = try? await c.sesion.data(for: pedido), (r as? HTTPURLResponse)?.statusCode == 200 else { return nil }
+        return d
+    }
+
+    static func estadosDe(_ s: Sitio, _ ids: [String]) async -> [String: String]? {
+        guard let c = await conectar(s), let e = await estados(c, ids) else { return nil }
+        return e.m.mapValues(\.estado)
+    }
+
     static func leerCasa(_ s: Sitio) async -> CasaEstado? {
         guard let c = await conectar(s), let r = await resumen(s, c),
               let e = await estados(c, [r.alarma, r.personas, r.luces, r.ventanas, r.puerta, r.temp, r.hum]) else { return nil }

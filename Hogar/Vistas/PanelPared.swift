@@ -186,6 +186,7 @@ struct RaizPared: View {
 /// Franja de arriba, siempre a la vista: hora y fecha · la familia · afuera y adentro.
 struct CabezalPared: View {
     @Environment(Casa.self) private var casa
+    @State private var pregunta = UserDefaults.standard.bool(forKey: "preguntaDebug")   // 1.60.0 (idea 11)
 
     var body: some View {
         // 1.35.0 (opción A elegida por el dueño el 4-dic: «cabecera A»): todo en una línea (~64 pt en vez de ~140): hora y fecha ·
@@ -209,6 +210,14 @@ struct CabezalPared: View {
                 if let t = casa.e(casa.manifiesto?.resumen.temp) {
                     dato("mdi:home-thermometer-outline", Fmt.grados(t.numero), "adentro")
                 }
+                Button { pregunta = true } label: {   // 1.60.0 (idea 11): pregúntale a la casa
+                    Image(systemName: "bubble.left.and.text.bubble.right").font(.title3)
+                        .padding(.horizontal, 14).padding(.vertical, 8)
+                        .background(Color(uiColor: .secondarySystemGroupedBackground), in: Capsule())
+                }
+                .buttonStyle(.tocable)
+                .accessibilityLabel("Pregúntale a la casa")
+                .sheet(isPresented: $pregunta) { PreguntaCasa().environment(casa) }
                 BateriaPared()   // 1.22.0 (pedido del dueño: «la batería del iPad en el landing, sutil pero visible»)
                     .padding(.horizontal, 12).padding(.vertical, 8)
                     .background(Color(uiColor: .secondarySystemGroupedBackground), in: Capsule())
@@ -262,6 +271,7 @@ struct CasaPared: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 18) {
                     BitacoraCerrada()   // 1.59.0: Marbella recién abierta, qué pasó mientras estuvo cerrada
+                    TarjetaMes()        // 1.60.0: del 1 al 7, el mes que terminó contra el del año anterior
                     AvisosPared { abrirAvisos() }
                     AlertasAuto()
                     // 1.44.0 (dueño: «explotarla más en el iPad, que sea el corazón del landing»): el plano arriba y grande;

@@ -11,12 +11,12 @@ capturas del simulador iPad antes de TestFlight.
 | 4 | Cuadro vivo: foto de Immich «este día otros años» en el reposo (estilo por omisión) | 2 · 1.58.0 | hecho: servicio `cuadro-vivo` (stacks/hogar-push) → /media/cuadro de HA; la app lee por media_source |
 | 8 | Llegada: foto + minutos al entrar al anillo de 25 km, se va al llegar | 2 · 1.58.0 | hecho en la app (coordenadas de person.*, sin cambios en HA) |
 | 14 | Bitácora de Marbella: qué pasó con la casa cerrada (cortes, humedad, deshumidificador, puerta) | 2 · 1.59.0 | hecho: primer día tras abrir, en el Inicio del iPhone y en la pared (DEBUG `-bitacoraDebug YES`) |
-| 1 | Plano que respira: tinte por presencia, consumo y ventana abierta con A/C | 3 | extiende `tintePlano` (Ronda.swift) |
-| 2 | Rastro del día: deslizador 24 h sobre el plano (presencia y luces) | 3 | historial de HA |
-| 3 | Marbella en miniatura en la esquina del plano de Terralta | 3 | segunda conexión a HA (solo lectura) |
-| 9 | Gestos: dos dedos abajo apaga la pieza, arriba la deja en «leer» | 4 | |
-| 11 | Pregúntale a la casa: voz → `casa-texto` (stack ia) → respuesta en tarjeta | 4 | clave propia del cliente en LiteLLM |
-| 12 | Tarjeta del mes: kWh, gas, A/C vs. mismo mes del año anterior (boletas), compartible | 4 | |
+| 1 | Plano que respira: tinte por presencia y ventana abierta con A/C | 3 · 1.60.0 | hecho en `tintePlano` (pared e iPhone); el consumo ya es la capa Energía de Casa en vivo |
+| 2 | Rastro del día: deslizador 24 h sobre el plano (presencia y luces) | 3 · 1.60.0 | hecho: la línea de 24 h de Casa en vivo suma la presencia (verde ahora, huella 30 min) |
+| 3 | El otro sitio en miniatura en la esquina del plano | 3 · 1.60.0 | hecho con el Lector de los widgets (manifiesto + estados); no se ve en el simulador (sin refresh token del otro sitio) |
+| 9 | Gestos: dos dedos abajo apaga la pieza, arriba la deja en «leer» | 4 · 1.60.0 | hecho en el plano del Inicio y la pared (80 %, 3000 K) |
+| 11 | Pregúntale a la casa | 4 · 1.60.0 | hecho: agente `conversation.casa_gpu_mac` de HA (Ollama del Mac, datos de la casa en el prompt); voz = dictado del teclado; ~18 s por respuesta |
+| 12 | Tarjeta del mes vs. el año anterior, compartible | 4 · 1.60.0 | hecho: días 1–7; luz por estadística (año anterior por boletas), gas/agua por boletas prorrateadas cuando cubren el mes |
 
 Capturas DEBUG: `DISPOSITIVO=ipad ARGS="-reposoDebug plano|reloj|noche" ./mac.sh simulador`.
 

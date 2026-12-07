@@ -286,6 +286,7 @@ struct CasaEnVivoView: View {
             ids += p.luces.map(\.e)
             ids += p.vanos.map(\.e).filter { !$0.isEmpty }
             if let a = p.ac { ids.append(a) }
+            if let pr = p.presencia { ids.append(pr) }   // 1.60.0 (idea 2): por dónde anduvo la gente
             ids += casa.equiposPlano(p, plano: pl, conHijas: false).map(\.id).filter { $0.hasPrefix("binary_sensor.ducha_") }
         }
         return Array(Set(ids))
@@ -425,7 +426,15 @@ struct CasaEnVivoView: View {
             if s == "heat" { return (Casa.ClimaPlano.calor.color, 0.36) }
         }
         let n = p.luces.filter { linea.estado($0.e, t) == "on" }.count
-        return n > 0 ? (.hogar("amber"), min(0.34, 0.14 + 0.05 * Double(n))) : nil
+        if n > 0 { return (.hogar("amber"), min(0.34, 0.14 + 0.05 * Double(n))) }
+        // 1.60.0 (idea 2, rastro): alguien en la pieza en ese momento = verde; estuvo en los 30 min anteriores = huella tenue
+        if let pr = p.presencia {
+            if linea.estado(pr, t) == "on" { return (EscalaCapa.presencia, 0.32) }
+            if linea.estado(pr, t.addingTimeInterval(-900)) == "on" || linea.estado(pr, t.addingTimeInterval(-1800)) == "on" {
+                return (EscalaCapa.presencia, 0.12)
+            }
+        }
+        return nil
     }
 
     // MARK: fichas de la capa

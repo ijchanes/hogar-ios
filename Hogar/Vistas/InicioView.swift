@@ -10,6 +10,8 @@ struct InicioView: View {
     @Environment(Casa.self) private var casa
     @Environment(Navegador.self) private var nav
     @State private var ajustes = false
+    /// 1.60.0 (idea 11): «pregúntale a la casa». DEBUG: `-preguntaDebug YES` la abre al arrancar
+    @State private var pregunta = UserDefaults.standard.bool(forKey: "preguntaDebug")
     @State private var personalizar = ProcessInfo.processInfo.environment["HOGAR_PERSONALIZAR"] == "1"   // DEBUG: capturas
     @State private var hoja: Hoja? = ProcessInfo.processInfo.environment["HOGAR_HOJA"].flatMap(Hoja.init(rawValue:))   // DEBUG: capturas (HOGAR_HOJA=ronda)
     private let cols = [GridItem(.flexible(), spacing: 10), GridItem(.flexible(), spacing: 10), GridItem(.flexible(), spacing: 10)]
@@ -70,11 +72,13 @@ struct InicioView: View {
             .sinFondoDeVidrio()   // sin la cápsula de vidrio de iOS 26 (dejaba la foto chica y con sombra negra)
             ToolbarItem(placement: .topBarTrailing) {
                 HStack {
+                    Button { pregunta = true } label: { Image(systemName: "bubble.left.and.text.bubble.right") }.accessibilityLabel("Pregúntale a la casa")
                     Button { personalizar = true } label: { Image(systemName: "slider.horizontal.3") }.accessibilityLabel("Personalizar")
                     Button { ajustes = true } label: { Image(systemName: "gearshape") }
                 }
             }
         }
+        .sheet(isPresented: $pregunta) { PreguntaCasa().environment(casa) }
         .sheet(isPresented: $personalizar) {
             PersonalizarView(vista: "inicio", titulo: "Inicio", base: Self.bloques, permiteTiles: false)
         }
@@ -112,7 +116,7 @@ struct InicioView: View {
             switch u.id {
             case "cabecera": Cabecera(cfg: cabeceraWeb, cielo: false)
             case "atencion":   // 1.58.0: quien viene llegando, arriba de las alertas
-                VStack(spacing: 10) { LlegadasInicio(); BitacoraCerrada(); Atencion { hoja = .atencion } }   // 1.59.0: bitácora de Marbella
+                VStack(spacing: 10) { LlegadasInicio(); BitacoraCerrada(); TarjetaMes(); Atencion { hoja = .atencion } }   // 1.59.0 bitácora · 1.60.0 tarjeta del mes
             case "ahora":
                     VStack(alignment: .leading, spacing: 10) {
                         Text("Ahora").font(.title3.bold()).padding(.horizontal, 4)

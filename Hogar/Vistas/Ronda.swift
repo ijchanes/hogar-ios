@@ -297,11 +297,18 @@ extension Casa {
     func tintePlano(_ id: String, _ todos: [ItemRonda]) -> (Color, Double)? {
         if let c = efectosPlano(id).colorPiso { return (c, 0.36) }
         let xs = todos.filter { $0.pieza == id }
+        // 1.60.0 (idea 1, «el plano respira»): A/C prendido con una ventana de la pieza abierta = coral (se escapa el aire)
+        if let pz = manifiesto?.piezas.first(where: { $0.id == id }) {
+            if let a = pz.ac, let s = e(a)?.estado, !["off", "unavailable", "unknown", ""].contains(s),
+               pz.ventanas.contains(where: { e($0)?.estado == "on" }) { return (ItemRonda.coral, 0.34) }
+        }
         let simular = ProcessInfo.processInfo.arguments.contains("-planoSimular")   // DEBUG (capturas de noche)
         let luces = simular ? (manifiesto?.piezas.first { $0.id == id }?.luces.count ?? 0) : xs.filter { $0.tipo == .luz }.count
-        guard !xs.isEmpty || luces > 0 else { return nil }
+        // 1.60.0 (idea 1): sin luces, una pieza con alguien adentro (su sensor de presencia) queda con un verde tenue
+        let conGente = manifiesto?.piezas.first(where: { $0.id == id })?.presencia.flatMap { e($0)?.estado } == "on"
+        guard !xs.isEmpty || luces > 0 else { return conGente ? (EscalaCapa.presencia, 0.16) : nil }
         // 1.47.0: una ventana abierta ya se ve en su muro (coral); el piso queda para la luz y el clima
-        guard xs.contains(where: { $0.tipo == .luz }) || luces > 0 else { return nil }
+        guard xs.contains(where: { $0.tipo == .luz }) || luces > 0 else { return conGente ? (EscalaCapa.presencia, 0.16) : nil }
         guard ["A", "AC", "C"].contains(PiezaPlanoView.estiloLuz), luces > 0 else { return (.hogar("amber"), 0.26) }
         return (.hogar("amber"), min(0.34, 0.14 + 0.05 * Double(luces)))
     }
@@ -334,6 +341,8 @@ struct PlanoIso: View, Animatable {
     var nombreAparte: (String) -> Bool = { _ in false }
     var seleccion: String? = nil
     var tocar: ((String) -> Void)? = nil
+    /// 1.60.0 (idea 9): dos dedos sobre una pieza, hacia arriba (true) o abajo
+    var deslizar: ((String, Bool) -> Void)? = nil
     /// alto máximo (la pared: el plano no crece más que su tarjeta)
     var maxAlto: CGFloat = .infinity
     /// 1.44.0: ancho máximo (720 en las tarjetas; sin tope en la pantalla completa) y giro de la vista en pasos de 90°
@@ -699,6 +708,13 @@ struct PlanoIso: View, Animatable {
                 // la pieza con nombre bajo el dedo (las sin nombre, como el walk-in, llevan a su pieza igual)
                 if let r = plano.recintos.first(where: { $0.p != nil && pisoDe($0, 0).contains(loc) }), let p = r.p { tocar(p) }
             }
+            .overlay {
+                if let deslizar {
+                    DosDedos { loc, arriba in
+                        if let r = plano.recintos.first(where: { $0.p != nil && pisoDe($0, 0).contains(loc) }), let p = r.p { deslizar(p, arriba) }
+                    }
+                }
+            }
         }
         .modifier(ProporcionPlano(r: llenar ? nil : bw / (bh * 1.1)))
         .frame(maxWidth: maxAncho, maxHeight: maxAlto)
@@ -773,8 +789,11 @@ struct PlanoCasa: View {
                 }
                 PlanoIso(plano: pl, ventanas: casa.ventanasEfectivas(pl), abierta: { casa.e($0)?.estado == "on" },
                          tinte: { id in casa.tintePlano(id, todos) },
-                         tocar: { id in if let abrirPieza { abrirPieza(id) } else { pieza = id } }, maxAlto: maxAlto, maxAncho: maxAncho,
+                         tocar: { id in if let abrirPieza { abrirPieza(id) } else { pieza = id } },
+                         deslizar: { id, arriba in casa.gestoPieza(id, arriba: arriba) },   // 1.60.0 (idea 9)
+                         maxAlto: maxAlto, maxAncho: maxAncho,
                          capa: { f, _ in AnyView(EfectosPlanoCapa(plano: pl, f: f)) })
+                    .overlay(alignment: .bottomTrailing) { OtroSitioMini(ancho: Pared.activo ? 230 : 150) }   // 1.60.0 (idea 3)
             }
             .navigationDestination(item: $pieza) { id in
                 if let p = casa.manifiesto?.piezas.first(where: { $0.id == id }) { PiezaPlanoView(pieza: p) }
