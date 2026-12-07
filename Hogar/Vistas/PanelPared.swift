@@ -20,7 +20,7 @@ struct PanelPared: View {
     @State private var ajustes = false
     @State private var timbre = false
     /// 1.49.0 (dueño: «pantalla en reposo, probémosla»): en reposo, la casa en el plano (por omisión) o el reloj grande
-    @AppStorage("pared.reposo.estilo") private var estiloReposo = "plano"
+    @AppStorage("pared.reposo.estilo") private var estiloReposo = "cuadro"
     @State private var panel = PanelLateral.shared
 
     private var timbreId: String? { casa.manifiesto?.seguridad?.timbre }
@@ -55,11 +55,14 @@ struct PanelPared: View {
                     Group {
                         // 1.57.0: de 23:30 al amanecer, el reposo rojo tenue (como noche_oscura en HA)
                         if forzado == "noche" || (forzado == nil && control.esNocheOscura(casa)) { ReposoNoche() }
-                        else if (forzado ?? estiloReposo) == "reloj" { ReposoPared() } else { ReposoPlano() }
+                        else if (forzado ?? estiloReposo) == "reloj" { ReposoPared() }
+                        else if (forzado ?? estiloReposo) == "cuadro" { ReposoCuadro() }   // 1.58.0
+                        else { ReposoPlano() }
                     }.transition(.opacity)
                         .onTapGesture { withAnimation(.easeOut(duration: 0.3)) { control.despertar() } }
                 }
             }
+            .overlay { LlegadasPared() }   // 1.58.0: quien viene llegando (≤ 25 km y acercándose)
             .overlay { HaloPared() }   // 1.57.0: el filo de color, despierta o en reposo
             .animation(.easeInOut(duration: 0.6), value: control.estado)
             .preferredColorScheme(control.esNoche ? .dark : .light)
@@ -597,7 +600,7 @@ struct AjustesPared: View {
     @AppStorage("pared.brillo.noche") private var noche = 0.30
     @AppStorage("pared.brillo.reposo") private var reposo = 0.02
     @AppStorage("pared.reposo.min") private var minReposo = 2.0
-    @AppStorage("pared.reposo.estilo") private var estiloReposo = "plano"
+    @AppStorage("pared.reposo.estilo") private var estiloReposo = "cuadro"
     @AppStorage("pared.inicio.min") private var minInicio = 5.0
     @State private var camara = ControlPared.shared.usarCamara
     @State private var sensibilidad = ControlPared.shared.sensibilidad
@@ -612,6 +615,7 @@ struct AjustesPared: View {
             }
             Section {
                 Picker("En reposo", selection: $estiloReposo) {
+                    Text("Fotos de este día").tag("cuadro")
                     Text("La casa").tag("plano")
                     Text("Reloj").tag("reloj")
                 }
@@ -654,7 +658,7 @@ struct AjustesPared: View {
         }
         .navigationTitle("Pared")
         .fullScreenCover(isPresented: $verReposo) {
-            Group { if estiloReposo == "reloj" { ReposoPared() } else { ReposoPlano() } }
+            Group { if estiloReposo == "reloj" { ReposoPared() } else if estiloReposo == "cuadro" { ReposoCuadro() } else { ReposoPlano() } }
                 .onTapGesture { verReposo = false }
                 .statusBarHidden()
         }

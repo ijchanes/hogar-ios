@@ -8,9 +8,9 @@ capturas del simulador iPad antes de TestFlight.
 | 7 | Halo del borde: verde tenue / ámbar con algo en Atención / rojo que pulsa (humo, CO, fuga, UPS en batería, alarma) | 1 · 1.57.0 | hecho |
 | 6 | Noche oscura: 23:30 → amanecer, reposo en rojo tenue con alarma, puerta y personas | 1 · 1.57.0 | hecho |
 | 5 | Reloj de la energía: anillo 24 h con el kWh de la red por hora (en los dos reposos) | 1 · 1.57.0 | hecho |
-| 4 | Cuadro vivo: foto de Immich «este día otros años» en el reposo | 2 | falta clave de API de Immich solo lectura para la app |
-| 8 | Llegada: foto + minutos al entrar al anillo de 25 km, se va al abrir la puerta | 2 | usa llegada_programada (anillos 80/25) |
-| 14 | Bitácora de Marbella: qué pasó con la casa cerrada (cortes, humedad, deshumidificador, puerta) | 2 | sensor resumen en HA Marbella |
+| 4 | Cuadro vivo: foto de Immich «este día otros años» en el reposo (estilo por omisión) | 2 · 1.58.0 | hecho: servicio `cuadro-vivo` (stacks/hogar-push) → /media/cuadro de HA; la app lee por media_source |
+| 8 | Llegada: foto + minutos al entrar al anillo de 25 km, se va al llegar | 2 · 1.58.0 | hecho en la app (coordenadas de person.*, sin cambios en HA) |
+| 14 | Bitácora de Marbella: qué pasó con la casa cerrada (cortes, humedad, deshumidificador, puerta) | 2 | ESPERA: Marbella sin internet (GTD) el 7-dic; hace falta su HA para las entidades |
 | 1 | Plano que respira: tinte por presencia, consumo y ventana abierta con A/C | 3 | extiende `tintePlano` (Ronda.swift) |
 | 2 | Rastro del día: deslizador 24 h sobre el plano (presencia y luces) | 3 | historial de HA |
 | 3 | Marbella en miniatura en la esquina del plano de Terralta | 3 | segunda conexión a HA (solo lectura) |
@@ -19,3 +19,13 @@ capturas del simulador iPad antes de TestFlight.
 | 12 | Tarjeta del mes: kWh, gas, A/C vs. mismo mes del año anterior (boletas), compartible | 4 | |
 
 Capturas DEBUG: `DISPOSITIVO=ipad ARGS="-reposoDebug plano|reloj|noche" ./mac.sh simulador`.
+
+DEBUG llegada: `ARGS="-reposoDebug cuadro -llegadaDebug Antonia"`.
+
+## También en el iPhone (pedido del dueño, 7-dic)
+Lo que sirva fuera de la pared se hace también en el iPhone, en la misma versión:
+- **Reloj de la energía (5):** tarjeta en Energía del iPhone (anillo 24 h) — pendiente de 1.57 → va en 1.58.0
+- **Llegadas (8):** cápsula arriba del Inicio del iPhone con quien viene llegando — 1.58.0
+- **Cuadro vivo (4):** fondo opcional de la cabecera del Inicio con la foto de este día — 1.58.0
+- Halo (7) y noche oscura (6): solo pared (en el iPhone ya está la tarjeta de Atención y el modo oscuro)
+- Fases 3 y 4 (plano, rastro, Marbella mini, gestos, pregúntale, tarjeta del mes): a los dos desde el diseño

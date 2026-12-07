@@ -111,7 +111,8 @@ struct InicioView: View {
         } else if let m = casa.manifiesto {
             switch u.id {
             case "cabecera": Cabecera(cfg: cabeceraWeb, cielo: false)
-            case "atencion": Atencion { hoja = .atencion }
+            case "atencion":   // 1.58.0: quien viene llegando, arriba de las alertas
+                VStack(spacing: 10) { LlegadasInicio(); Atencion { hoja = .atencion } }
             case "ahora":
                     VStack(alignment: .leading, spacing: 10) {
                         Text("Ahora").font(.title3.bold()).padding(.horizontal, 4)
@@ -130,6 +131,7 @@ struct InicioView: View {
                     VStack(alignment: .leading, spacing: 10) {
                         encabezado("Energía", "mdi:lightning-bolt", destino: "energia")
                         GrillaFichas { energia(m) }
+                        if !Pared.activo { RelojEnergiaTarjeta() }   // 1.58.0: las últimas 24 h (en la pared va en el reposo)
                     }
                     .grupo()
             case "clima":
