@@ -28,6 +28,24 @@ de verdad, no un envoltorio web). Distribución: Apple Developer Program → ins
   y sus controles por dominio; las fichas con `hogar_detalle` abren sus pestañas del web
 - Inicio nativo: saludo, fecha, familia (foto, en casa o fuera y desde cuándo), clima con pronóstico de 5 días
 
+## v1.56.0 (2026-12-07) — Tableros: editar sobre el dibujo, jerarquía nueva
+- Evaluación del dueño: tablero 8/10, jerarquía 6/10, editor 1/10 («parece un listado de texto más que un editor bien hecho»).
+  Elegido: «sobre el dibujo»; jerarquía con líneas de árbol, menos filas, «sin identificar» claro y editar ahí mismo.
+- ✏️ ya no abre una lista: entra en **modo edición en la misma pantalla** (`EdicionTablero` en `TableroEdicion.swift`; borrador,
+  Cancelar / Guardar, «…» = copiar a Energía de HA, volver al original).
+  - **Tableros**: los rieles a todo el ancho; mantener un módulo y moverlo (soltar sobre otro = queda antes; sobre «+» = al final del
+    riel). Un automático que queda a la derecha de un diferencial pasa a colgar de él (`ubicarModulo`). «+» del riel = agregar módulo.
+  - Tocar un módulo → **tarjeta abajo** (`TarjetaEdicion`): nombre, tipo (menú), calibre en fichas, N.º y ancho, «Protegido por»,
+    sus **equipos como fichas** que se arrastran a otro automático, «+ Equipo» (sensor W → equipo con su kWh), medidor, Borrar,
+    «Más campos» (la ficha completa de antes).
+  - **Jerarquía**: mantener una fila (o una ficha de automático) y soltarla sobre otra = colgarla de esa.
+  - Gesto propio (`LongPress → Drag` en el espacio «tableros», marcos por `MarcoKey`), sin `.draggable` del sistema.
+- **Jerarquía**: líneas de árbol (`guiasArbol`), cada diferencial como bloque azul con sus automáticos en fichas (número + W; tocar
+  abre sus equipos debajo), barra partida medido / **sin identificar** (gris, con la cifra) en vez de una fila más; abierta por
+  omisión (plegar en los tableros escondía el B42, que cuelga de Escalera).
+- QA: `./mac.sh qa terralta TableroQA` (mueve el 15 sobre el 17 y la luz del Living del 1 al 2; no guarda). DEBUG:
+  `HOGAR_DET=tablero-editar[:<id>]`, `tablero-editar-j…` (edición en la jerarquía), `tablero-jerarquia`.
+
 ## v1.55.3 (2026-12-07) — Tableros: no se cae al mantener apretado
 - Reporte de TestFlight del dueño («Caída por dejar apretado», 1.55.2): trap dentro de SwiftUI desde el gesto (Gestures → UIKit →
   SwiftUI), sin código de la app en la pila. Las filas del editor combinaban `.draggable` + `.dropDestination` + `.contextMenu` +
