@@ -16,6 +16,11 @@ struct ArbolT: Codable, Hashable {
         "mcb": "Automático", "dif": "Diferencial / RCBO", "shelly": "Medidor", "rele": "Contactor / protección",
         "resp": "Respaldo", "gen": "General / bornera", "pil": "Piloto", "red": "Red", "fut": "Futuro", "libre": "Espacio libre",
     ]
+    /// abreviatura del tipo para la cápsula de las filas
+    static let siglaTipo: [String: String] = [
+        "dif": "DIF", "mcb": "AUT", "shelly": "MED", "rele": "K", "resp": "RESP", "equipo": "EQ", "grupo": "GR",
+        "tablero": "TAB", "empalme": "EMP", "gen": "GEN",
+    ]
     static let iconoTipo: [String: String] = [
         "empalme": "bolt.horizontal.circle", "tablero": "square.grid.3x3.topleft.filled", "equipo": "powerplug",
         "grupo": "square.stack.3d.up", "mcb": "switch.2", "dif": "shield.lefthalf.filled", "shelly": "gauge.with.needle",
@@ -42,10 +47,22 @@ struct ArbolT: Codable, Hashable {
     }
     /// el tablero donde vive un módulo (el primer ancestro tablero)
     func tableroDe(_ id: String) -> NodoT? { ancestros(id).first { $0.t == "tablero" } }
-    /// recorrido en profundidad con nivel
-    func recorrido(desde: String? = nil, nivel: Int = 0, filtro: (NodoT) -> Bool = { _ in true }) -> [(NodoT, Int)] {
-        let base = desde == nil ? raices : hijos(desde)
-        return base.filter(filtro).flatMap { n in [(n, nivel)] + recorrido(desde: n.id, nivel: nivel + 1, filtro: filtro) }
+    /// recorrido en profundidad con nivel; `ordenado` = por tipo (1.55.2: diferenciales, luego automáticos por número,
+    /// medidores, equipos), estable dentro de cada tipo
+    func recorrido(desde: String? = nil, nivel: Int = 0, ordenado: Bool = false, filtro: (NodoT) -> Bool = { _ in true }) -> [(NodoT, Int)] {
+        let base = desde == nil ? raices : (ordenado ? hijosOrdenados(desde) : hijos(desde))
+        return base.filter(filtro).flatMap { n in [(n, nivel)] + recorrido(desde: n.id, nivel: nivel + 1, ordenado: ordenado, filtro: filtro) }
+    }
+    static let ordenTipo: [String: Int] = ["empalme": 0, "tablero": 1, "gen": 2, "rele": 3, "dif": 4, "mcb": 5, "resp": 6,
+                                           "shelly": 7, "red": 8, "fut": 9, "equipo": 10, "grupo": 11, "pil": 12, "libre": 13]
+    func hijosOrdenados(_ id: String?) -> [NodoT] {
+        hijos(id).enumerated().sorted { x, y in
+            let (a, b) = (x.element, y.element)
+            let ta = Self.ordenTipo[a.t] ?? 20, tb = Self.ordenTipo[b.t] ?? 20
+            if ta != tb { return ta < tb }
+            if let na = a.num.flatMap({ Int($0) }), let nb = b.num.flatMap({ Int($0) }), na != nb { return na < nb }
+            return x.offset < y.offset
+        }.map(\.element)
     }
     var tableros: [NodoT] { recorrido().map(\.0).filter { $0.t == "tablero" } }
     /// riel y posición de un módulo dentro de su tablero
@@ -67,6 +84,21 @@ struct ArbolT: Codable, Hashable {
         nodos.removeAll { $0.id == id }
         let ultimo = nodos.lastIndex { $0.p == p } ?? nodos.lastIndex { $0.id == p } ?? (nodos.count - 1)
         nodos.insert(n, at: min(nodos.count, ultimo + 1))
+        // 1.55.2: los módulos que cambian de tablero se van a un riel del tablero nuevo (junto a su padre si está en uno)
+        for m in [n] + descendientes(id) where m.esDin {
+            guard let nuevo = tableroDe(m.id) else { quitarDeRieles(m.id); continue }
+            if let ub = ubicacion(m.id), ub.tablero == nuevo.id { continue }
+            if let up = ubicacion(m.p ?? ""), up.tablero == nuevo.id {
+                ubicar(m.id, tablero: nuevo.id, riel: up.riel, pos: up.pos + 1 + hijos(m.p).filter { ubicacion($0.id)?.riel == up.riel && $0.id != m.id }.count)
+            } else {
+                ubicar(m.id, tablero: nuevo.id, riel: 0, pos: nil)
+            }
+        }
+    }
+    /// ¿se puede soltar `id` dentro de `destino`?
+    func puedeColgar(_ id: String, de destino: String) -> Bool {
+        guard id != destino, let d = nodo(destino), !["libre", "pil"].contains(d.t) else { return false }
+        return !descendientes(id).contains { $0.id == destino } && nodo(id)?.p != destino
     }
     /// sube o baja entre sus hermanos
     mutating func correr(_ id: String, _ d: Int) {

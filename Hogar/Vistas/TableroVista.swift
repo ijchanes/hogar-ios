@@ -146,7 +146,7 @@ struct TableroVista: View {
 
     /// los generales y borneras no son un nivel: sus hijos suben
     private func visibles(_ id: String?, _ a: ArbolT) -> [NodoT] {
-        a.hijos(id).flatMap { n -> [NodoT] in
+        a.hijosOrdenados(id).flatMap { n -> [NodoT] in
             if n.t == "gen" { return visibles(n.id, a) }
             if n.t == "grupo" || n.t == "libre" { return [] }
             if n.esDin && !Self.esCircuito(n, a) && visibles(n.id, a).isEmpty { return [] }
@@ -208,15 +208,18 @@ struct TableroVista: View {
                 .buttonStyle(.tocable).opacity(tieneHijos ? 1 : 0).disabled(!tieneHijos)
                 Button { abierto = NodoSel(id: n.id) } label: {
                     HStack(spacing: 8) {
-                        Image(systemName: ArbolT.iconoTipo[n.t] ?? "circle").font(.caption).foregroundStyle(.secondary).frame(width: 18)
+                        Image(systemName: ArbolT.iconoTipo[n.t] ?? "circle").font(.caption).foregroundStyle(Self.colorTipo(n.t)).frame(width: 18)
                         VStack(alignment: .leading, spacing: 2) {
                             HStack(spacing: 4) {
-                                if let r = n.num { Text(r).font(.caption2.weight(.bold).monospaced()).foregroundStyle(.secondary) }
-                                Text(n.n).font(n.t == "tablero" || n.t == "empalme" ? .subheadline.weight(.semibold) : .subheadline).lineLimit(1)
-                                // diferenciales: qué automáticos protege (si no, todos se llaman igual)
-                                if n.t == "dif" || n.t == "rele" {
-                                    let ns = a.descendientes(n.id).compactMap(\.num)
-                                    if !ns.isEmpty { Text(ns.joined(separator: " · ")).font(.caption2.monospaced()).foregroundStyle(.secondary).lineLimit(1) }
+                                CapsulaTipo(n: n)
+                                // diferenciales con nombre genérico: la cápsula ya dice «DIF 40A»; se muestran los automáticos que protege
+                                let ns = (n.t == "dif" || n.t == "rele") ? a.descendientes(n.id).compactMap(\.num) : []
+                                let generico = n.t == "dif" && n.n.lowercased().hasPrefix("diferencial")
+                                if !(generico && !ns.isEmpty) {
+                                    Text(n.n).font(n.t == "tablero" || n.t == "empalme" ? .subheadline.weight(.semibold) : .subheadline).lineLimit(1)
+                                }
+                                if !ns.isEmpty {
+                                    Text((generico ? "protege " : "") + Self.rangos(ns)).font(.caption.monospaced()).foregroundStyle(.secondary).lineLimit(1)
                                 }
                             }
                             // barra contra lo mayor de la casa
@@ -365,6 +368,18 @@ struct TableroVista: View {
         }
     }
 
+    /// color de un tipo en listas (jerarquía y editor): diferencial azul, automático gris, medidor verde, contactor naranja,
+    /// respaldo violeta, equipo turquesa, tablero/empalme ámbar (1.55.2, pedido del dueño)
+    static func colorTipo(_ tipo: String) -> Color {
+        switch tipo {
+        case "equipo": return .hogar("teal")
+        case "tablero", "empalme": return .hogar("amber")
+        case "grupo": return .secondary
+        case "mcb": return Color(white: 0.6)
+        default: return color(tipo) == .clear ? .secondary : color(tipo)
+        }
+    }
+
     static func color(_ tipo: String) -> Color {
         switch tipo {
         case "dif": return .hogar("blue")
@@ -417,6 +432,19 @@ struct TableroVista: View {
             }
             .buttonStyle(.tocable)
         }
+    }
+
+    /// «1, 2, 3, 5» → «1–3 · 5» (los no numéricos tal cual)
+    static func rangos(_ ns: [String]) -> String {
+        let nums = ns.compactMap { Int($0) }.sorted(), otros = ns.filter { Int($0) == nil }
+        var partes: [String] = [], i = 0
+        while i < nums.count {
+            var j = i
+            while j + 1 < nums.count, nums[j + 1] == nums[j] + 1 { j += 1 }
+            partes.append(j - i >= 2 ? "\(nums[i])–\(nums[j])" : (i...j).map { String(nums[$0]) }.joined(separator: " · "))
+            i = j + 1
+        }
+        return (partes + otros).joined(separator: " · ")
     }
 
     static func corto(_ w: Double) -> String { w >= 1000 ? "\(Fmt.num(w / 1000, 1)) kW" : "\(Int(w.rounded())) W" }
@@ -553,6 +581,26 @@ struct TableroTarjeta: View {
         Tarjeta(padding: 12) {
             FilaDato(icono: "mdi:electric-switch", color: .hogar("amber"), titulo: "Tableros",
                      sub: "\(tabs) tableros · \(circ) circuitos", valor: "", flecha: true)
+        }
+    }
+}
+
+/// Cápsula de color con el tipo y el número: «DIF 40A», «16», «MED» (1.55.2)
+struct CapsulaTipo: View {
+    let n: NodoT
+    var body: some View {
+        let c = TableroVista.colorTipo(n.t)
+        let texto: String? = switch n.t {
+        case "mcb", "resp": n.num ?? n.cal?.components(separatedBy: " ").first
+        case "dif": n.num ?? (n.cal?.matches(of: /(\d+)\s*A/).first.map { "DIF \($0.1)A" } ?? "DIF")
+        case "tablero", "empalme", "equipo", "grupo", "gen": nil
+        default: n.num ?? ArbolT.siglaTipo[n.t]
+        }
+        if let texto {
+            Text(texto).font(.caption2.weight(.bold).monospaced()).foregroundStyle(c)
+                .padding(.horizontal, 5).padding(.vertical, 1)
+                .background(c.opacity(0.15), in: RoundedRectangle(cornerRadius: 4))
+                .fixedSize()
         }
     }
 }

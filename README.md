@@ -28,6 +28,20 @@ de verdad, no un envoltorio web). Distribución: Apple Developer Program → ins
   y sus controles por dominio; las fichas con `hogar_detalle` abren sus pestañas del web
 - Inicio nativo: saludo, fecha, familia (foto, en casa o fuera y desde cuándo), clima con pronóstico de 5 días
 
+## v1.55.2 (2026-12-07) — Tableros: arrastrar y soltar, colores por tipo
+- Dueño: «bug de navegación: edito válvulas desde el diferencial, al regresar parpadea y vuelve a la ventana anterior»; «diferenciales /
+  breakers / medición diferenciados por color y orden (los breakers cuelgan de diferenciales)»; «podría ser drag and drop más que
+  editar campos».
+- Arreglo: el editor abierto desde «Editar» de una ficha volvía a empujar ese nodo cada vez que se regresaba a la lista (`.task`
+  sin guardia); ahora lo hace una sola vez.
+- Colores por tipo en la Jerarquía, el editor y los rieles (`TableroVista.colorTipo`): diferencial azul, automático gris, medidor
+  verde, contactor naranja, respaldo violeta, equipo turquesa, tablero/empalme ámbar; cápsula `CapsulaTipo` («DIF 40A», «16», «MED»).
+  Hijos ordenados por tipo (`ArbolT.hijosOrdenados`): contactor, diferenciales, automáticos por número, medidores, equipos. Los
+  diferenciales con nombre genérico muestran «protege 1–3».
+- **Arrastrar y soltar**: en la jerarquía del editor, mantener un nodo y soltarlo sobre otro = colgarlo de ese (`puedeColgar`; los
+  módulos que cambian de tablero van a un riel del nuevo); en la ficha de un tablero, «Posiciones» con los rieles arrastrables
+  (`RielArrastrable`: soltar sobre un módulo = queda antes; sobre «+» = al final del riel).
+
 ## v1.55.1 (2026-12-07) — Tableros: mover un equipo de circuito
 - Dueño: «moví el calefón del circuito del HO al de emergencia; eso no lo puedo hacer desde la app (o no entendí cómo)».
 - La ficha de cualquier nodo (tocar un módulo o una fila) tiene **Editar** (administrador) → abre el editor directo en ese nodo.

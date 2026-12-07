@@ -16,6 +16,8 @@ struct TableroEditor: View {
     @State private var confirmarSemilla = false
     @State private var busqueda = ""
     @State private var mover: String?
+    @State private var yaAbrio = false
+    @State private var apuntado: String?
     private let original: ArbolT
     private let inicio: [String]
 
@@ -39,9 +41,17 @@ struct TableroEditor: View {
                         Button(role: .destructive) { confirmarSemilla = true } label: { Label("Volver al diseño original", systemImage: "arrow.counterclockwise") }
                     }
                 }
-                Section("Jerarquía") {
+                Section {
                     ForEach(filtradas, id: \.0.id) { n, nivel in
                         NavigationLink(value: n.id) { FilaArbol(n: n, nivel: nivel, a: a) }
+                            // 1.55.2 (dueño: «podría ser drag and drop más que editar campos»): mantener y soltar sobre otro = colgarlo de ese
+                            .draggable(n.id) { FilaArbol(n: n, nivel: 0, a: a).padding(8).background(.regularMaterial, in: RoundedRectangle(cornerRadius: 10)) }
+                            .dropDestination(for: String.self) { ids, _ in
+                                let ok = ids.filter { a.puedeColgar($0, de: n.id) }
+                                withAnimation(.snappy) { ok.forEach { a.mover($0, aPadre: n.id) } }
+                                return !ok.isEmpty
+                            } isTargeted: { if $0 { apuntado = n.id } else if apuntado == n.id { apuntado = nil } }
+                            .listRowBackground(apuntado == n.id ? Color.accentColor.opacity(0.25) : nil)
                             .swipeActions {
                                 Button(role: .destructive) { a.borrar(n.id) } label: { Label("Borrar", systemImage: "trash") }
                                 Button { mover = n.id } label: { Label("Mover", systemImage: "arrow.turn.down.right") }.tint(.blue)
@@ -54,6 +64,8 @@ struct TableroEditor: View {
                                 Button(role: .destructive) { a.borrar(n.id) } label: { Label("Borrar", systemImage: "trash") }
                             }
                     }
+                } header: { Text("Jerarquía") } footer: {
+                    Text("Mantén apretado algo y suéltalo sobre otro circuito, diferencial o tablero para colgarlo de ese. Las posiciones en los rieles se arrastran en la ficha de cada tablero.")
                 }
                 let sueltos = a.nodos.filter { $0.esDin && a.ubicacion($0.id) == nil }
                 if !sueltos.isEmpty {
@@ -64,7 +76,9 @@ struct TableroEditor: View {
             }
             .searchable(text: $busqueda, prompt: "Buscar")
             .task {   // abrir directo en el nodo pedido (desde «Editar» de su ficha), ya montada la pila
-                guard !inicio.isEmpty, ruta.isEmpty else { return }
+                // 1.55.2: una sola vez (al volver a la lista la .task corría de nuevo y empujaba otra vez el nodo: «parpadea y vuelve»)
+                guard !inicio.isEmpty, ruta.isEmpty, !yaAbrio else { return }
+                yaAbrio = true
                 try? await Task.sleep(for: .milliseconds(350))
                 ruta = inicio
             }
@@ -105,7 +119,7 @@ struct TableroEditor: View {
     }
 
     private var filtradas: [(NodoT, Int)] {
-        let todo = a.recorrido()
+        let todo = a.recorrido(ordenado: true)
         guard !busqueda.isEmpty else { return todo }
         return todo.filter { $0.0.n.localizedCaseInsensitiveContains(busqueda) || ($0.0.num ?? "") == busqueda }.map { ($0.0, 0) }
     }
@@ -141,11 +155,11 @@ private struct FilaArbol: View {
     let a: ArbolT
     var body: some View {
         HStack(spacing: 8) {
-            Image(systemName: ArbolT.iconoTipo[n.t] ?? "circle").font(.caption).foregroundStyle(TableroVista.color(n.t) == .clear ? .secondary : TableroVista.color(n.t))
+            Image(systemName: ArbolT.iconoTipo[n.t] ?? "circle").font(.caption).foregroundStyle(TableroVista.colorTipo(n.t))
                 .frame(width: 18)
             VStack(alignment: .leading, spacing: 1) {
                 HStack(spacing: 4) {
-                    if let r = n.num { Text(r).font(.caption2.weight(.bold).monospaced()).foregroundStyle(.secondary) }
+                    CapsulaTipo(n: n)
                     Text(n.n).font(.subheadline).lineLimit(1)
                 }
                 Text([ArbolT.nombreTipo[n.t], n.cal, n.ws.isEmpty ? nil : "\(n.ws.count) medidor\(n.ws.count == 1 ? "" : "es")",
@@ -187,6 +201,7 @@ struct NodoEditor: View {
                         ForEach(["empalme", "tablero"] + ArbolT.din + ["equipo", "grupo"], id: \.self) { Text(ArbolT.nombreTipo[$0] ?? $0).tag($0) }
                     }
                 }
+                if nodo.t == "tablero" { seccionRieles(nodo) }
                 Section {
                     Button { elegirPadre = true } label: {
                         HStack {
@@ -209,7 +224,6 @@ struct NodoEditor: View {
                     Text("Si cambiaste un equipo de circuito en el tablero, «Mover…» y elige el circuito nuevo. Después «Guardar».")
                 }
                 if nodo.esDin { seccionModulo(nodo) }
-                if nodo.t == "tablero" { seccionRieles(nodo) }
                 seccionMedicion(nodo)
                 Section("Notas") {
                     TextField("Medidor previsto", text: texto(\.plan))
@@ -220,10 +234,16 @@ struct NodoEditor: View {
                         Toggle("Vacante", isOn: marca(\.vacante))
                     }
                 }
-                let hs = a.hijos(id)
+                let hs = a.hijosOrdenados(id)
                 Section("Debajo (\(hs.count))") {
                     ForEach(hs) { h in
-                        NavigationLink(value: h.id) { Label(h.n, systemImage: ArbolT.iconoTipo[h.t] ?? "circle") }
+                        NavigationLink(value: h.id) {
+                            HStack(spacing: 6) {
+                                Image(systemName: ArbolT.iconoTipo[h.t] ?? "circle").foregroundStyle(TableroVista.colorTipo(h.t)).frame(width: 20)
+                                CapsulaTipo(n: h)
+                                Text(h.n).lineLimit(1)
+                            }
+                        }
                     }
                     Button { ruta.append(Self.agregarHijo(de: nodo, en: &a)) } label: { Label("Agregar dentro", systemImage: "plus") }
                 }
@@ -292,6 +312,15 @@ struct NodoEditor: View {
     }
 
     @ViewBuilder private func seccionRieles(_ nodo: NodoT) -> some View {
+        // 1.55.2: posiciones arrastrando (soltar sobre un módulo = queda antes de él; sobre el «+» del final = al final del riel)
+        Section {
+            ForEach(Array((nodo.rieles ?? []).enumerated()), id: \.offset) { i, r in
+                RielArrastrable(a: $a, tablero: nodo.id, riel: i, abrir: { ruta.append($0) })
+                    .listRowInsets(EdgeInsets(top: 6, leading: 12, bottom: 6, trailing: 12))
+            }
+        } header: { Text("Posiciones") } footer: {
+            Text("Mantén apretado un módulo y suéltalo sobre otro (queda antes) o al final de un riel. Tocar = su ficha.")
+        }
         Section("Rieles") {
             ForEach(Array((nodo.rieles ?? []).enumerated()), id: \.offset) { i, r in
                 HStack {
@@ -395,7 +424,7 @@ private struct PadreElegir: View {
     @State private var busqueda = ""
     var body: some View {
         let prohibidos = Set(a.descendientes(id).map(\.id) + [id])
-        let filas = a.recorrido().filter { !prohibidos.contains($0.0.id) && $0.0.t != "libre" }
+        let filas = a.recorrido(ordenado: true).filter { !prohibidos.contains($0.0.id) && $0.0.t != "libre" }
             .filter { busqueda.isEmpty || $0.0.n.localizedCaseInsensitiveContains(busqueda) }
         NavigationStack {
             List {
@@ -419,8 +448,8 @@ private struct FilaArbolSimple: View {
     let actual: Bool
     var body: some View {
         HStack {
-            Image(systemName: ArbolT.iconoTipo[n.t] ?? "circle").font(.caption).foregroundStyle(.secondary).frame(width: 18)
-            if let r = n.num { Text(r).font(.caption2.weight(.bold).monospaced()).foregroundStyle(.secondary) }
+            Image(systemName: ArbolT.iconoTipo[n.t] ?? "circle").font(.caption).foregroundStyle(TableroVista.colorTipo(n.t)).frame(width: 18)
+            CapsulaTipo(n: n)
             Text(n.n).lineLimit(1)
             Spacer()
             if actual { Image(systemName: "checkmark").foregroundStyle(Color.accentColor) }
@@ -475,5 +504,75 @@ struct EntidadElegir: View {
             EntidadElegir.cache[casa.sitio.id] = r
             items = r
         }
+    }
+}
+
+/// Un riel con sus módulos arrastrables (1.55.2, dueño: «drag and drop más que editar campos»)
+private struct RielArrastrable: View {
+    @Binding var a: ArbolT
+    let tablero: String
+    let riel: Int
+    let abrir: (String) -> Void
+    @State private var apuntado: String?
+    private let u: CGFloat = 30
+
+    var body: some View {
+        let r = a.nodo(tablero)?.rieles?[safe: riel]
+        VStack(alignment: .leading, spacing: 4) {
+            Text((r?.n ?? "").uppercased()).font(.system(size: 9, weight: .semibold, design: .monospaced)).foregroundStyle(.secondary)
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 2) {
+                    ForEach(Array((r?.m ?? []).enumerated()), id: \.element) { pos, id in
+                        if let m = a.nodo(id) { modulo(m, pos: pos) }
+                    }
+                    // al final del riel
+                    RoundedRectangle(cornerRadius: 4).strokeBorder(Color.secondary.opacity(0.4), style: StrokeStyle(lineWidth: 1, dash: [3, 3]))
+                        .overlay(Image(systemName: "plus").font(.caption2).foregroundStyle(.secondary))
+                        .frame(width: u, height: 54)
+                        .background(apuntado == "#fin" ? Color.accentColor.opacity(0.3) : .clear, in: RoundedRectangle(cornerRadius: 4))
+                        .dropDestination(for: String.self) { ids, _ in soltar(ids, en: nil) } isTargeted: { apuntado = $0 ? "#fin" : nil }
+                }
+                .padding(3)
+            }
+            .background(Color.secondary.opacity(0.12), in: RoundedRectangle(cornerRadius: 6))
+        }
+    }
+
+    private func modulo(_ m: NodoT, pos: Int) -> some View {
+        let c = TableroVista.colorTipo(m.t)
+        return Button { abrir(m.id) } label: {
+            VStack(spacing: 1) {
+                Text(m.num ?? m.cal?.components(separatedBy: " ").first ?? ArbolT.siglaTipo[m.t] ?? "")
+                    .font(.system(size: 9, weight: .bold, design: .monospaced)).lineLimit(1).minimumScaleFactor(0.5)
+                Spacer(minLength: 0)
+            }
+            .padding(.top, 4)
+            .frame(width: u * CGFloat(m.ancho) - 2, height: 54)
+            .background(m.t == "libre" ? Color.clear : c.opacity(0.28), in: RoundedRectangle(cornerRadius: 4))
+            .overlay(RoundedRectangle(cornerRadius: 4).strokeBorder(apuntado == m.id ? Color.accentColor : c.opacity(0.6),
+                                                                     style: StrokeStyle(lineWidth: apuntado == m.id ? 2 : 1, dash: m.t == "libre" ? [3, 3] : [])))
+            .foregroundStyle(.primary)
+        }
+        .buttonStyle(.plain)
+        .draggable(m.id) {
+            Text(m.num ?? m.n).font(.caption.bold()).padding(6).background(c.opacity(0.4), in: RoundedRectangle(cornerRadius: 6))
+        }
+        .dropDestination(for: String.self) { ids, _ in soltar(ids, en: pos) } isTargeted: { if $0 { apuntado = m.id } else if apuntado == m.id { apuntado = nil } }
+        .accessibilityLabel(m.n)
+    }
+
+    private func soltar(_ ids: [String], en pos: Int?) -> Bool {
+        let ok = ids.filter { a.nodo($0)?.esDin == true }
+        guard !ok.isEmpty else { return false }
+        withAnimation(.snappy) {
+            for id in ok {
+                // si viene de antes en el mismo riel, al sacarlo la posición destino corre una
+                var p = pos
+                if let p0 = p, let ub = a.ubicacion(id), ub.tablero == tablero, ub.riel == riel, ub.pos < p0 { p = p0 - 1 }
+                a.ubicar(id, tablero: tablero, riel: riel, pos: p)
+            }
+        }
+        apuntado = nil
+        return true
     }
 }
