@@ -782,6 +782,9 @@ struct ReposoPlano: View {
                         }
                     }
                     .padding(40)
+                    RelojEnergia(tam: 190)   // 1.57.0: el consumo de las últimas 24 h, abajo a la derecha
+                        .padding(40)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
                 }
                 .offset(x: CGFloat(m % 7 - 3) * 6, y: CGFloat(m % 5 - 2) * 6)
             }

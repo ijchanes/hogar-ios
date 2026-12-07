@@ -49,11 +49,18 @@ struct PanelPared: View {
             }
             .background(InstaladorToques())
             .overlay {
-                if control.estado == .reposo {
-                    Group { if estiloReposo == "reloj" { ReposoPared() } else { ReposoPlano() } }.transition(.opacity)
+                // DEBUG (capturas): `-reposoDebug plano|reloj|noche` en los argumentos fuerza esa pantalla de reposo
+                let forzado = UserDefaults.standard.string(forKey: "reposoDebug")
+                if control.estado == .reposo || forzado != nil {
+                    Group {
+                        // 1.57.0: de 23:30 al amanecer, el reposo rojo tenue (como noche_oscura en HA)
+                        if forzado == "noche" || (forzado == nil && control.esNocheOscura(casa)) { ReposoNoche() }
+                        else if (forzado ?? estiloReposo) == "reloj" { ReposoPared() } else { ReposoPlano() }
+                    }.transition(.opacity)
                         .onTapGesture { withAnimation(.easeOut(duration: 0.3)) { control.despertar() } }
                 }
             }
+            .overlay { HaloPared() }   // 1.57.0: el filo de color, despierta o en reposo
             .animation(.easeInOut(duration: 0.6), value: control.estado)
             .preferredColorScheme(control.esNoche ? .dark : .light)
             .statusBarHidden(true)
@@ -570,6 +577,7 @@ struct ReposoPared: View {
                         .foregroundStyle(.secondary)
                         .padding(.top, 18)
                     }
+                    RelojEnergia(tam: 200).padding(.top, 30)   // 1.57.0
                 }
                 // se corre un poco cada minuto: nada queda quieto en el mismo lugar del panel por horas
                 .offset(x: CGFloat(Calendar.current.component(.minute, from: t.date) % 7 - 3) * 6,
