@@ -358,6 +358,8 @@ struct CasaPared: View {
             abrirAvisos()
         case .presencia:
             Presentador.hoja(casa) { NavigationStack { PresenciaView() }.environment(Navegador()) }
+        case .empalme:
+            EmpalmeVista.abrir(casa)
         }
     }
 

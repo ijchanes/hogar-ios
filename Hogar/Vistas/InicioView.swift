@@ -2,7 +2,7 @@ import SwiftUI
 
 /// Hojas que abren las fichas del inicio (como los pop-ups del Hogar web).
 enum Hoja: String, Identifiable {
-    case luces, ventanas, alarma, musica, wallbox, clima, atencion, presencia, estacion, seguridad, ronda
+    case luces, ventanas, alarma, musica, wallbox, clima, atencion, presencia, estacion, seguridad, ronda, empalme
     var id: String { rawValue }
 }
 
@@ -94,12 +94,13 @@ struct InicioView: View {
                     case .atencion: ListaAtencion()
                     case .presencia: PresenciaView()
                     case .ronda: RondaView()
+                    case .empalme: EmpalmeVista()
                     }
                 }
                 .toolbar { Button("Listo") { hoja = nil } }
             }
             .environment(nav)   // las hojas no heredan el navegador: sin esto, Clima (menús del A/C) botaba la app
-            .presentationDetents(h == .ronda ? [.large] : [.medium, .large]).hojaOpaca()
+            .presentationDetents(h == .ronda || h == .empalme ? [.large] : [.medium, .large]).hojaOpaca()
         }
     }
 
@@ -313,6 +314,15 @@ struct FichasAhora: View {
                       valor: valor, etiqueta: etiqueta, color: .hogar("blue"))
             }
             .prioridad(60 + Double(n))
+        }
+        // 1.54.0: empalme sobre el umbral (ha_automations/empalme_alerta.py): arriba de todo mientras dure, abre su hoja
+        if let e2 = casa.manifiesto?.energia2, let al = e2.alerta, let nv = casa.e(al.nivel)?.estado, nv == "Alto" || nv == "Crítico" {
+            let amp = casa.e(e2.corriente)?.numero ?? 0, cap = e2.capacidad_a ?? 40, rojo = nv == "Crítico"
+            boton(.empalme) {
+                Ficha(icono: rojo ? "mdi:flash-alert" : "mdi:transmission-tower", valor: "\(Fmt.num(amp)) A · \(Fmt.num(amp / cap * 100)) %",
+                      etiqueta: rojo ? "Empalme al límite" : "Empalme alto", color: .hogar(rojo ? "red" : "amber"))
+            }
+            .prioridad(rojo ? 210 : 120)
         }
         if let pe = casa.e(r.personas) {
             boton(.presencia) {

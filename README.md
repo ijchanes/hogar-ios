@@ -28,6 +28,18 @@ de verdad, no un envoltorio web). Distribución: Apple Developer Program → ins
   y sus controles por dominio; las fichas con `hogar_detalle` abren sus pestañas del web
 - Inicio nativo: saludo, fecha, familia (foto, en casa o fuera y desde cuándo), clima con pronóstico de 5 días
 
+## v1.54.0 (2026-12-06) — Empalme: historia, peaks y alerta de umbral
+- Pedido del dueño: «no tengo una manera fácil de ver el empalme… al tocarlo un detalle con los peaks, filtro por minutos, hora,
+  día, mes; y si pasamos de un umbral, en el inicio y como push». Propuesta aprobada (umbrales 80 %/2 min y 95 %/30 s, push en los dos).
+- **`EmpalmeVista`** (tocar el Empalme en «Ruta de la energía», Terralta y Marbella; o la ficha del Inicio): en vivo W · A · V con la
+  barra de capacidad y las marcas de los umbrales; Potencia | Corriente | Tensión × Min | Hora | Día | Mes | Año con ◀ ▶ (Min = historial
+  por minuto, 30 días; el resto = estadísticas mín/prom/máx, banda + línea, la capacidad y el umbral alto en Corriente); fichas Peak
+  hoy · mes · año (Mínima en Tensión) con su hora; tensión mín/máx del período; **Mayores peaks** con «¿quién?» (equipos medidos del
+  manifiesto `energia2.equipos` en ese momento: 5 min si fue en los últimos 10 días, si no la hora); **Avisos** con − / + de los umbrales.
+- **Ficha «Empalme alto / al límite»** en el Ahora mientras `input_select.empalme_nivel` ≠ Normal (ámbar / rojo, arriba de todo).
+- HA: `stacks/ha_automations/empalme_alerta.py` (los dos sitios, categoría de avisos «Empalme al límite»); manifiesto `energia2.voltaje`,
+  `alerta`, `equipos` (`hogar_app.energia_nativa`). DEBUG: `HOGAR_HOJA=empalme`, `HOGAR_FILTRO=min`, `HOGAR_DET=quien`, `HOGAR_ABAJO=1`.
+
 ## v1.49.1 (2026-12-05) — Sin ventanas fantasma al cambiar de sitio
 - `cargarUbicPlano` vacía ubicaciones, giros, tamaños y ventanas editadas que el sitio no trae (antes las ventanas agregadas
   en Terralta —Sala de estar, Baño Antonia, Baño Visitas— se dibujaban flotando sobre el plano de Marbella).

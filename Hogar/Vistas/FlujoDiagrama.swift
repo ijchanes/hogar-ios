@@ -29,6 +29,8 @@ struct DiagramaFlujo: View {
     let nodos: [Nodo]
     let tramos: [Tramo]
     var alto: CGFloat = 340
+    /// 1.54.0: nodos que se tocan (el Empalme abre su hoja)
+    var alTocar: [String: () -> Void] = [:]
     /// margen sobre la fila de arriba: las etiquetas de los nodos superiores no tocan el título de la tarjeta
     var arriba: CGFloat = 20
 
@@ -63,7 +65,13 @@ struct DiagramaFlujo: View {
                     }
                 }
                 ForEach(nodos) { n in
-                    circulo(n, k).position(x: n.x * k, y: (n.y + arriba) * k)
+                    if let f = alTocar[n.id] {
+                        circulo(n, k).contentShape(Circle()).onTapGesture(perform: f)
+                            .accessibilityAddTraits(.isButton).accessibilityLabel(n.nombre)
+                            .position(x: n.x * k, y: (n.y + arriba) * k)
+                    } else {
+                        circulo(n, k).position(x: n.x * k, y: (n.y + arriba) * k)
+                    }
                     etiqueta(n, k)
                 }
             }
@@ -195,7 +203,7 @@ struct FlujoRespaldo: View {
             .init(c: Curva(P(190, 78), P(222, 100), P(254, 124), P(266, 145)), on: red && l.entrada > 20, w: l.entrada, color: a),
             .init(c: Curva(P(284, 86), P(284, 138)), on: gen, w: l.entrada, color: genC),
             .init(c: Curva(P(250, 176), P(220, 186), P(200, 226), P(190, 255)), on: !red, w: l.salida, color: bat),
-        ])
+        ], alTocar: ["red": { EmpalmeVista.abrir(casa) }])
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(red ? "La casa se alimenta de la red" : gen ? "El generador carga el Apex y el Apex alimenta la casa" : "Corte de luz: la casa se alimenta del Apex")
     }
@@ -226,7 +234,7 @@ struct FlujoTerralta: View {
                 .init(c: Curva(P(148, 78), P(112, 104), P(72, 132), P(60, 162)), on: depto > 20, w: depto, color: a),
                 .init(c: Curva(P(170, 86), P(170, 188)), on: bodega > 20, w: bodega, color: a),
                 .init(c: Curva(P(192, 78), P(228, 104), P(268, 132), P(280, 162)), on: true, w: auto, color: a, quieto: !carga),
-            ], alto: 300)
+            ], alto: 300, alTocar: ["emp": { EmpalmeVista.abrir(casa) }])
             .accessibilityElement(children: .ignore)
             .accessibilityLabel("Empalme \(Fmt.watts(emp)): depto \(Fmt.watts(depto)), bodega \(Fmt.watts(bodega))" + (carga ? ", el auto cargando \(Fmt.watts(auto))" : ""))
         }

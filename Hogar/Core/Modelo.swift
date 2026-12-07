@@ -363,6 +363,12 @@ struct Manifiesto: Decodable {
         let infra: [Parte]
         let standby, luz_mes, kwh_hoy: String
         let cuentas: [String]
+        /// hoja «Empalme» (1.54.0, 2026-12-06): tensión, alerta de umbral (empalme_alerta.py) y equipos medidos para «¿quién causó el peak?»
+        var voltaje: String? = nil
+        var alerta: Alerta? = nil
+        var equipos: [Equipo]? = nil
+        struct Alerta: Decodable, Hashable { let nivel, alto, critico, peak, desde: String }
+        struct Equipo: Decodable, Hashable { let n: String; let p: [String] }
         struct Rama: Decodable, Hashable { let n: String; let p: String?; let i: String; let c: String }
         struct Parte: Decodable, Hashable { let n, c: String; let e, p, costo: [String] }
     }
