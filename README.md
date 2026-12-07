@@ -28,6 +28,13 @@ de verdad, no un envoltorio web). Distribución: Apple Developer Program → ins
   y sus controles por dominio; las fichas con `hogar_detalle` abren sus pestañas del web
 - Inicio nativo: saludo, fecha, familia (foto, en casa o fuera y desde cuándo), clima con pronóstico de 5 días
 
+## v1.55.3 (2026-12-07) — Tableros: no se cae al mantener apretado
+- Reporte de TestFlight del dueño («Caída por dejar apretado», 1.55.2): trap dentro de SwiftUI desde el gesto (Gestures → UIKit →
+  SwiftUI), sin código de la app en la pila. Las filas del editor combinaban `.draggable` + `.dropDestination` + `.contextMenu` +
+  `.swipeActions` sobre un `NavigationLink` en `List`. Se sacan el arrastre de las filas y de los rieles; queda Mover. El editor se
+  rediseña aparte (evaluación del dueño: tablero 8/10, jerarquía 6/10, editor 1/10).
+- QA nuevo: `./mac.sh qa terralta TableroQA` (abre el editor y mantiene apretada una fila).
+
 ## v1.55.2 (2026-12-07) — Tableros: arrastrar y soltar, colores por tipo
 - Dueño: «bug de navegación: edito válvulas desde el diferencial, al regresar parpadea y vuelve a la ventana anterior»; «diferenciales /
   breakers / medición diferenciados por color y orden (los breakers cuelgan de diferenciales)»; «podría ser drag and drop más que

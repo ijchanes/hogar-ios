@@ -44,14 +44,8 @@ struct TableroEditor: View {
                 Section {
                     ForEach(filtradas, id: \.0.id) { n, nivel in
                         NavigationLink(value: n.id) { FilaArbol(n: n, nivel: nivel, a: a) }
-                            // 1.55.2 (dueño: «podría ser drag and drop más que editar campos»): mantener y soltar sobre otro = colgarlo de ese
-                            .draggable(n.id) { FilaArbol(n: n, nivel: 0, a: a).padding(8).background(.regularMaterial, in: RoundedRectangle(cornerRadius: 10)) }
-                            .dropDestination(for: String.self) { ids, _ in
-                                let ok = ids.filter { a.puedeColgar($0, de: n.id) }
-                                withAnimation(.snappy) { ok.forEach { a.mover($0, aPadre: n.id) } }
-                                return !ok.isEmpty
-                            } isTargeted: { if $0 { apuntado = n.id } else if apuntado == n.id { apuntado = nil } }
-                            .listRowBackground(apuntado == n.id ? Color.accentColor.opacity(0.25) : nil)
+                            // 1.55.3: sin .draggable/.dropDestination aquí: junto al menú contextual y el deslizar, mantener apretado
+                            // cerraba la app en iOS 27 (reporte de TestFlight del 7-dic, trap dentro de SwiftUI desde Gestures)
                             .swipeActions {
                                 Button(role: .destructive) { a.borrar(n.id) } label: { Label("Borrar", systemImage: "trash") }
                                 Button { mover = n.id } label: { Label("Mover", systemImage: "arrow.turn.down.right") }.tint(.blue)
@@ -65,7 +59,7 @@ struct TableroEditor: View {
                             }
                     }
                 } header: { Text("Jerarquía") } footer: {
-                    Text("Mantén apretado algo y suéltalo sobre otro circuito, diferencial o tablero para colgarlo de ese. Las posiciones en los rieles se arrastran en la ficha de cada tablero.")
+                    Text("Desliza una fila → Mover, o tócala y usa «Mover…».")
                 }
                 let sueltos = a.nodos.filter { $0.esDin && a.ubicacion($0.id) == nil }
                 if !sueltos.isEmpty {
@@ -319,7 +313,7 @@ struct NodoEditor: View {
                     .listRowInsets(EdgeInsets(top: 6, leading: 12, bottom: 6, trailing: 12))
             }
         } header: { Text("Posiciones") } footer: {
-            Text("Mantén apretado un módulo y suéltalo sobre otro (queda antes) o al final de un riel. Tocar = su ficha.")
+            Text("Toca un módulo para cambiar su riel y posición.")
         }
         Section("Rieles") {
             ForEach(Array((nodo.rieles ?? []).enumerated()), id: \.offset) { i, r in
@@ -530,7 +524,6 @@ private struct RielArrastrable: View {
                         .overlay(Image(systemName: "plus").font(.caption2).foregroundStyle(.secondary))
                         .frame(width: u, height: 54)
                         .background(apuntado == "#fin" ? Color.accentColor.opacity(0.3) : .clear, in: RoundedRectangle(cornerRadius: 4))
-                        .dropDestination(for: String.self) { ids, _ in soltar(ids, en: nil) } isTargeted: { apuntado = $0 ? "#fin" : nil }
                 }
                 .padding(3)
             }
@@ -554,10 +547,6 @@ private struct RielArrastrable: View {
             .foregroundStyle(.primary)
         }
         .buttonStyle(.plain)
-        .draggable(m.id) {
-            Text(m.num ?? m.n).font(.caption.bold()).padding(6).background(c.opacity(0.4), in: RoundedRectangle(cornerRadius: 6))
-        }
-        .dropDestination(for: String.self) { ids, _ in soltar(ids, en: pos) } isTargeted: { if $0 { apuntado = m.id } else if apuntado == m.id { apuntado = nil } }
         .accessibilityLabel(m.n)
     }
 
