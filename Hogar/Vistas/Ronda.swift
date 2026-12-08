@@ -793,7 +793,7 @@ struct PlanoCasa: View {
                          deslizar: { id, arriba in casa.gestoPieza(id, arriba: arriba) },   // 1.60.0 (idea 9)
                          maxAlto: maxAlto, maxAncho: maxAncho,
                          capa: { f, _ in AnyView(EfectosPlanoCapa(plano: pl, f: f)) })
-                    .overlay(alignment: .bottomTrailing) { OtroSitioMini(ancho: Pared.activo ? 230 : 150) }   // 1.60.0 (idea 3)
+                OtroSitioMini(alto: Pared.activo ? 58 : 52)   // 1.60.1: franja propia bajo el plano (antes encima, tapaba)
             }
             .navigationDestination(item: $pieza) { id in
                 if let p = casa.manifiesto?.piezas.first(where: { $0.id == id }) { PiezaPlanoView(pieza: p) }

@@ -34,7 +34,7 @@ struct HaloPared: View {
         let nivel = NivelHalo.de(casa.lineas(Dinamica.atencion), alarma: casa.e(casa.manifiesto?.seguridad?.alarma)?.estado)
         let noche = ControlPared.shared.esNoche
         RoundedRectangle(cornerRadius: 18, style: .continuous)
-            .strokeBorder(nivel.color, lineWidth: nivel == .bien ? 4 : 7)
+            .strokeBorder(nivel.color, lineWidth: nivel == .bien ? 12 : 18)   // 1.60.1 (dueño: «más grueso, no se nota»): 4/7 → 12/18
             .opacity(opacidad(nivel, noche: noche))
             .ignoresSafeArea()
             .allowsHitTesting(false)
@@ -50,8 +50,8 @@ struct HaloPared: View {
 
     private func opacidad(_ n: NivelHalo, noche: Bool) -> Double {
         switch n {
-        case .bien: noche ? 0.12 : 0.22
-        case .atencion: noche ? 0.45 : 0.7
+        case .bien: noche ? 0.2 : 0.35
+        case .atencion: noche ? 0.6 : 0.9
         case .emergencia: pulso ? 1 : 0.35
         }
     }

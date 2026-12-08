@@ -35,46 +35,53 @@ final class OtroSitio {
     }
 }
 
-/// Maqueta del otro sitio: su plano chico y oscuro con puertas y ventanas en vivo, y debajo alarma, personas y luces.
-/// Tocarla cambia de sitio.
+/// Franja del otro sitio, bajo el plano (1.60.1, dueño: «las imágenes de los dos planos se superponen»): su plano chico a la
+/// izquierda (puertas y ventanas en vivo) y al lado nombre, alarma, personas y luces. Tocarla cambia de sitio.
 struct OtroSitioMini: View {
     @Environment(Casa.self) private var casa
     private let otro = OtroSitio.shared
-    var ancho: CGFloat = 230
+    var alto: CGFloat = 64
 
     var body: some View {
         Group {
             if let s = otro.sitio, let pl = otro.plano {
                 Button { Task { await casa.cambiarSitio(s) } } label: {
-                    VStack(alignment: .leading, spacing: 6) {
-                        PlanoIso(plano: pl, ventanas: pl.ventanas, abierta: { otro.estados[$0] == "on" }, maxAncho: ancho, nombres: false)
-                            .frame(width: ancho, height: ancho * 0.55)
+                    HStack(spacing: 12) {
+                        PlanoIso(plano: pl, ventanas: pl.ventanas, abierta: { otro.estados[$0] == "on" }, maxAncho: alto * 1.9, nombres: false)
+                            .frame(width: alto * 1.9, height: alto)
                             .allowsHitTesting(false)
-                        HStack(spacing: 6) {
-                            Text(s.nombre).font(.subheadline.weight(.semibold))
-                            Spacer(minLength: 2)
-                            if let a = otro.resumen?.alarma, let est = otro.estados[a] {
-                                Icono(nombre: est.hasPrefix("armed") ? "mdi:shield-lock" : "mdi:shield-off-outline", tam: 15)
-                                    .foregroundStyle(est.hasPrefix("armed") ? Color.hogar("green") : .secondary)
+                            .environment(\.colorScheme, .dark)
+                            .padding(4)
+                            .background(Color.black.opacity(0.85), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text(s.nombre).font(.headline)
+                            HStack(spacing: 10) {
+                                if let a = otro.resumen?.alarma, let est = otro.estados[a] {
+                                    Label(est.hasPrefix("armed") ? "Armada" : "Sin armar",
+                                          systemImage: est.hasPrefix("armed") ? "lock.shield.fill" : "shield.slash")
+                                        .foregroundStyle(est.hasPrefix("armed") ? Color.hogar("green") : .secondary)
+                                }
+                                if let p = otro.resumen?.personas, let n = otro.estados[p].flatMap(Double.init) {
+                                    Label("\(Int(n))", systemImage: "person.fill")
+                                }
+                                if let l = otro.resumen?.luces, let n = otro.estados[l].flatMap(Double.init) {
+                                    Label("\(Int(n))", systemImage: n > 0 ? "lightbulb.fill" : "lightbulb")
+                                        .foregroundStyle(n > 0 ? Color.hogar("amber") : .secondary)
+                                }
                             }
-                            if let p = otro.resumen?.personas, let n = otro.estados[p].flatMap(Double.init) {
-                                Label("\(Int(n))", systemImage: "person.fill").font(.caption.weight(.semibold)).labelStyle(.titleAndIcon)
-                            }
-                            if let l = otro.resumen?.luces, let n = otro.estados[l].flatMap(Double.init), n > 0 {
-                                Label("\(Int(n))", systemImage: "lightbulb.fill").font(.caption.weight(.semibold))
-                                    .foregroundStyle(Color.hogar("amber"))
-                            }
+                            .font(.subheadline.weight(.medium))
                         }
-                        .foregroundStyle(.white)
+                        Spacer(minLength: 0)
+                        Image(systemName: "chevron.right").font(.caption.weight(.semibold)).foregroundStyle(.tertiary)
                     }
-                    .padding(10)
-                    .background(Color.black.opacity(0.78), in: RoundedRectangle(cornerRadius: 18, style: .continuous))
-                    .environment(\.colorScheme, .dark)
+                    .padding(8)
+                    .background(Color.primary.opacity(0.05), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+                    .contentShape(Rectangle())
                 }
                 .buttonStyle(.tocable)
                 .accessibilityLabel("Ver \(s.nombre)")
             } else {
-                Color.clear.frame(width: 0, height: 0)   // con algo que dibujar, para que corra el .task
+                Color.clear.frame(height: 0)   // con algo que dibujar, para que corra el .task
             }
         }
         .task(id: casa.sitio.id) { await otro.vigilar(desde: casa.sitio) }
@@ -135,7 +142,11 @@ struct PreguntaCasa: View {
     @Environment(Casa.self) private var casa
     @Environment(\.dismiss) private var cerrar
     @State private var texto = ""
-    @State private var conversacion: [(pregunta: String, respuesta: String?)] = []
+    @State private var conversacion: [Consulta] = []
+    /// 1.60.1 (dueño: «con historial; si no, cuando lo vuelvo a revisar el dato sale mal»): las consultas quedan guardadas por
+    /// sitio (las últimas 40) con la hora de la respuesta: al volver se ve de cuándo es cada dato
+    struct Consulta: Codable, Hashable { var pregunta: String; var respuesta: String?; var hora: Date; var error = false }
+    private var clave: String { "pregunta.historial.\(casa.sitio.id)" }
     @State private var idConversacion: String?
     @FocusState private var foco: Bool
     static let sugerencias = ["¿Cuánto llevamos gastado este mes?", "¿Quién está en casa?", "¿Hay ventanas abiertas?", "¿Cómo está el clima adentro?"]
@@ -149,12 +160,14 @@ struct PreguntaCasa: View {
                         FlowSugerencias(textos: Self.sugerencias) { preguntar($0) }
                     }
                     ForEach(Array(conversacion.enumerated()), id: \.offset) { _, c in
+                        Text(c.hora, format: .dateTime.weekday(.abbreviated).day().hour().minute())
+                            .font(.caption).foregroundStyle(.secondary).frame(maxWidth: .infinity)
                         Text(c.pregunta).font(.headline)
                             .padding(.horizontal, 14).padding(.vertical, 10)
                             .background(Color.accentColor.opacity(0.14), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
                             .frame(maxWidth: .infinity, alignment: .trailing)
                         Group {
-                            if let r = c.respuesta { Text(r).font(.body) }
+                            if let r = c.respuesta { Text(r).font(.body).foregroundStyle(c.error ? Color.hogar("red") : .primary) }
                             else { HStack(spacing: 8) { ProgressView(); Text("Pensando…").foregroundStyle(.secondary) } }
                         }
                         .padding(14)
@@ -178,8 +191,17 @@ struct PreguntaCasa: View {
             }
             .navigationTitle("Pregúntale a la casa")
             .navigationBarTitleDisplayMode(.inline)
-            .toolbar { Button("Listo") { cerrar() } }
-            .onAppear { foco = true }
+            .toolbar {
+                ToolbarItem(placement: .topBarLeading) {
+                    if !conversacion.isEmpty { Button("Borrar", role: .destructive) { conversacion = []; guardar() } }
+                }
+                ToolbarItem(placement: .topBarTrailing) { Button("Listo") { cerrar() } }
+            }
+            .defaultScrollAnchor(.bottom)
+            .onAppear {
+                if let d = UserDefaults.standard.data(forKey: clave), let h = try? JSONDecoder().decode([Consulta].self, from: d) { conversacion = h }
+                foco = true
+            }
         }
     }
 
@@ -187,17 +209,30 @@ struct PreguntaCasa: View {
         let q = q.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !q.isEmpty else { return }
         texto = ""
-        conversacion.append((q, nil))
+        conversacion.append(Consulta(pregunta: q, respuesta: nil, hora: .now))
         let i = conversacion.count - 1
         Task {
-            let agente = casa.e("conversation.casa_gpu_mac") != nil || casa.sitio.id == "terralta" ? "conversation.casa_gpu_mac" : "conversation.home_assistant"
+            let agente = casa.sitio.id == "terralta" ? "conversation.casa_gpu_mac" : "conversation.home_assistant"
             var msg: [String: Any] = ["type": "conversation/process", "text": q, "agent_id": agente, "language": "es"]
             if let idConversacion { msg["conversation_id"] = idConversacion }
-            let r = try? await casa.comando(msg) as? [String: Any]
-            idConversacion = r?["conversation_id"] as? String
-            let habla = ((r?["response"] as? [String: Any])?["speech"] as? [String: Any])?["plain"] as? [String: Any]
-            conversacion[i].respuesta = (habla?["speech"] as? String) ?? "No pude preguntarle a la casa (¿sin conexión o el Mac Studio apagado?)."
+            do {
+                let r = try await casa.comando(msg) as? [String: Any]
+                idConversacion = r?["conversation_id"] as? String
+                let habla = ((r?["response"] as? [String: Any])?["speech"] as? [String: Any])?["plain"] as? [String: Any]
+                conversacion[i].respuesta = (habla?["speech"] as? String) ?? "HA no devolvió respuesta."
+                conversacion[i].error = habla?["speech"] == nil
+            } catch {
+                // 1.60.1 (error en el iPad sin detalle): se muestra lo que dijo HA o la conexión
+                conversacion[i].respuesta = "No pude preguntarle a la casa: \(error.localizedDescription)"
+                conversacion[i].error = true
+            }
+            conversacion[i].hora = .now
+            guardar()
         }
+    }
+
+    private func guardar() {
+        UserDefaults.standard.set(try? JSONEncoder().encode(Array(conversacion.suffix(40))), forKey: clave)
     }
 }
 
