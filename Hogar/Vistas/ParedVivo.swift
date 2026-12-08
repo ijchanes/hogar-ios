@@ -254,13 +254,25 @@ struct ReposoCuadro: View {
         .animation(.easeInOut(duration: 2.5), value: i)
         .contentShape(Rectangle())
         .task {
-            fotos = await casa.fotosCuadro().shuffled()
-            cargado = true
-            while !Task.isCancelled, !fotos.isEmpty {
-                if let u = await casa.urlFoto(fotos[i % fotos.count].id), let d = await casa.datos(u), let img = UIImage(data: d) {
-                    imagen = img
+            // 1.63.0 (8-dic, «el iPad queda en loop de la misma foto»): la lista se leía una sola vez; cuando cuadro-vivo
+            // reemplaza las fotos (cada día a las 04:xx) las viejas ya no existen, la carga fallaba en silencio y quedaba la
+            // última imagen con la cápsula del año cambiando. Ahora: si una no carga, la siguiente en 2 s; con 2 fallos
+            // seguidos o cada hora, se vuelve a leer la lista.
+            var leida = Date.distantPast
+            var fallos = 0
+            while !Task.isCancelled {
+                if fotos.isEmpty || fallos >= 2 || Date.now.timeIntervalSince(leida) > 3600 {
+                    fotos = await casa.fotosCuadro().shuffled()
+                    leida = .now; fallos = 0; cargado = true
+                    if fotos.isEmpty { imagen = nil; try? await Task.sleep(for: .seconds(300)); continue }
                 }
-                try? await Task.sleep(for: .seconds(60))
+                if let u = await casa.urlFoto(fotos[i % fotos.count].id), let d = await casa.datos(u), let img = UIImage(data: d) {
+                    imagen = img; fallos = 0
+                    try? await Task.sleep(for: .seconds(60))
+                } else {
+                    fallos += 1
+                    try? await Task.sleep(for: .seconds(2))
+                }
                 i += 1
             }
         }
