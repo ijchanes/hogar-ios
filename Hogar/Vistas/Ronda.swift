@@ -579,7 +579,7 @@ struct PlanoIso: View, Animatable {
                     for r in plano.recintos {
                         let piso = pisoDe(r, 0)
                         // 1.64.0 (dueño: «el ascensor podría no tener altura, genera mucho ruido visual; dejarlo negro»): pozo negro a ras de piso
-                        if r.k == "ascensor" { ctx.fill(piso, with: .color(.black)); continue }
+                        if r.k == "ascensor" { ctx.fill(piso, with: .color(Color(white: oscuro ? 0.04 : 0.74))); continue }   // 1.64.1: gris en modo claro (negro era muy intenso)
                         if r.hueco == true { ctx.fill(piso, with: .color(oscuro ? Color(red: 0.02, green: 0.03, blue: 0.04).opacity(0.9) : tinta.opacity(0.35))); continue }
                         // 1.53.0 (dueño: «quiero que sea distinto porque marca el centro de la casa y por donde se accede; si la
                         // puerta de acceso está abierta se ilumina, cerrada queda apagada»): el pallier con piso propio (piedra

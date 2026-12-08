@@ -603,7 +603,7 @@ struct PiezaPlanoView: View {
                     for r in todos {
                         var piso = Path(); piso.addLines(r.puntos.map(f)); piso.closeSubpath()
                         let mio = propios.contains(r.k)
-                        if r.hueco == true { ctx.fill(piso, with: .color(Color.black.opacity(r.k == "ascensor" ? 1 : mio ? 0.5 : 0.25))); continue }   // 1.64.0: ascensor negro
+                        if r.hueco == true { ctx.fill(piso, with: .color(r.k == "ascensor" ? Color(white: oscuro ? 0.04 : 0.74) : Color.black.opacity(mio ? 0.5 : 0.25))); continue }   // 1.64.1: ascensor gris en claro, negro en oscuro
                         ctx.fill(piso, with: .color(mio ? (oscuro ? Color(red: 0.2, green: 0.24, blue: 0.33).opacity(0.9) : Color(red: 0.86, green: 0.89, blue: 0.95)) : tinta.opacity(0.05)))
                         ctx.stroke(piso, with: .color(tinta.opacity(mio ? 0.35 : 0.12)), lineWidth: 0.8)
                     }
