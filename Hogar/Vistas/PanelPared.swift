@@ -609,6 +609,8 @@ struct AjustesPared: View {
     @AppStorage("pared.brillo.dia") private var dia = 0.75
     @AppStorage("pared.brillo.noche") private var noche = 0.30
     @AppStorage("pared.brillo.reposo") private var reposo = 0.02
+    @AppStorage("pared.brillo.fotos") private var fotos = 0.45   // 1.61.0
+    @State private var despertar = ControlPared.shared.modoDespertar   // 1.61.0
     @AppStorage("pared.reposo.min") private var minReposo = 2.0
     @AppStorage("pared.reposo.estilo") private var estiloReposo = "cuadro"
     @AppStorage("pared.inicio.min") private var minInicio = 5.0
@@ -634,9 +636,22 @@ struct AjustesPared: View {
             } footer: {
                 NotaInfo(texto: "La casa: el plano con las luces y el clima de cada pieza y la hora chica. Reloj: la hora grande. «Ver reposo» lo muestra ahora; tócalo para volver.")
             }
+            Section {
+                Picker("Despertar con", selection: $despertar) {
+                    Text("Un saludo con la mano").tag("saludo")
+                    Text("Acercarse").tag("acercarse")
+                    Text("Solo tocarla").tag("toque")
+                }
+                .onChange(of: despertar) { _, v in ControlPared.shared.modoDespertar = v }
+            } header: {
+                Text("Despertar")
+            } footer: {
+                NotaInfo(texto: "Saludo: levanta la mano abierta frente a la cámara (los dedos estirados, 1 segundo); pasar o acercarse no la prende, así se alcanza a ver la foto o la pantalla de noche. Acercarse: como antes, cualquier movimiento o una cara. El timbre la despierta siempre.")
+            }
             Section("Brillo") {
                 deslizador("De día", $dia, 0.2...1)
                 deslizador("De noche", $noche, 0.05...0.8)
+                deslizador("Fotos", $fotos, 0.05...0.9)
                 deslizador("En reposo", $reposo, 0...0.3)
             }
             Section {
@@ -662,6 +677,7 @@ struct AjustesPared: View {
                 LabeledContent("Batería", value: "\(bat) · \(carga)")
                 LabeledContent("Luz ambiente", value: c.luzLux.map { "\(Fmt.num($0, $0 < 10 ? 1 : 0)) lx" } ?? "–")
                 LabeledContent("Movimiento", value: c.movimientoActivo ? (c.caraActiva ? "Cara detectada" : "Detectado") : "Quieto")
+                LabeledContent("Último saludo", value: c.ultimoSaludo == .distantPast ? "–" : Fmt.hace(c.ultimoSaludo))
                 LabeledContent("Cámara frontal", value: c.camaraActiva ? "Activa" : "Inactiva")
                 LabeledContent("Temperatura", value: c.estadoTermico.capitalized)
             }
@@ -672,7 +688,7 @@ struct AjustesPared: View {
                 .onTapGesture { verReposo = false }
                 .statusBarHidden()
         }
-        .onChange(of: [dia, noche, reposo]) { _, _ in ControlPared.shared.preferenciasCambiaron() }
+        .onChange(of: [dia, noche, reposo, fotos]) { _, _ in ControlPared.shared.preferenciasCambiaron() }
     }
 
     private func deslizador(_ t: String, _ v: Binding<Double>, _ r: ClosedRange<Double>) -> some View {

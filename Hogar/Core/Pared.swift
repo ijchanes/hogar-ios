@@ -66,6 +66,16 @@ final class ControlPared {
     func disparo(_ pct: Double, _ luz: Double) {
         ultimoDisparoPct = pct; ultimoDisparoLuz = luz; ultimoDisparoT = .now
     }
+    /// 1.61.0 (dueño: «dame control total; cuando me acerco se prende sola… la foto la veo menos de un segundo»): qué despierta
+    /// la pantalla en reposo. saludo (por omisión) = la mano abierta frente a la cámara; acercarse = como hasta 1.60 (movimiento
+    /// o cara); toque = solo tocarla. El timbre despierta siempre.
+    var modoDespertar: String {
+        get { UserDefaults.standard.string(forKey: "pared.despertar") ?? "saludo" }
+        set { UserDefaults.standard.set(newValue, forKey: "pared.despertar"); detector.modoSaludo(newValue == "saludo") }
+    }
+    /// brillo del reposo con fotos (de día; de noche manda el reposo rojo con brilloReposo)
+    var brilloFotos: Double { Self.pref("pared.brillo.fotos", 0.45) }
+    private(set) var ultimoSaludo = Date.distantPast
     var usarCamara: Bool {
         get { UserDefaults.standard.object(forKey: "pared.camara") as? Bool ?? true }
         set { UserDefaults.standard.set(newValue, forKey: "pared.camara") }
@@ -121,6 +131,7 @@ final class ControlPared {
             Task { @MainActor in ControlPared.shared.cambioBateria() }
         }
         detector.ajustar(sensibilidad)
+        detector.modoSaludo(modoDespertar == "saludo")
         detector.alMedir = { pct, luz in
             Task { @MainActor in ControlPared.shared.medir(pct, luz) }
         }
@@ -196,8 +207,14 @@ final class ControlPared {
             movimientoActivo = true
             if motivo == "cara" { caraActiva = true }
         }
+        if motivo == "saludo" { ultimoSaludo = .now }
         if estado == .reposo {
-            despertar()
+            let despierta: Bool = switch modoDespertar {
+            case "acercarse": true
+            case "toque": motivo == "toque" || motivo == "timbre"
+            default: motivo == "saludo" || motivo == "toque" || motivo == "timbre"
+            }
+            if despierta { despertar() }
         } else if !eraActivo && movimientoActivo {
             reportar(forzar: true)
         }
@@ -225,7 +242,9 @@ final class ControlPared {
             caraActiva = false
             reportar(forzar: true)
         }
-        if estado == .despierta, ahora.timeIntervalSince(max(ultimaPresencia, ultimoToque)) > minutosReposo * 60 { dormir() }
+        // 1.61.0: con «saludo» o «toque» la gente que pasa no mantiene la pantalla despierta; solo tocarla o saludar
+        let ultimaUso = modoDespertar == "acercarse" ? max(ultimaPresencia, ultimoToque) : max(ultimoSaludo, ultimoToque)
+        if estado == .despierta, ahora.timeIntervalSince(ultimaUso) > minutosReposo * 60 { dormir() }
         if !volvioAlInicio, ahora.timeIntervalSince(ultimoToque) > minutosInicio * 60 {
             volvioAlInicio = true
             reinicio += 1
@@ -236,7 +255,10 @@ final class ControlPared {
     }
 
     private func aplicarBrillo() {
-        let b = estado == .reposo ? brilloReposo : (esNoche ? brilloNoche : brilloDia)
+        // 1.61.0: el reposo con fotos se ve (antes todo reposo bajaba al 2 % y la foto casi no se veía); noche oscura = brilloReposo
+        let fotos = estado == .reposo && (UserDefaults.standard.string(forKey: "pared.reposo.estilo") ?? "cuadro") == "cuadro"
+            && casa.map { !esNocheOscura($0) } ?? true
+        let b = estado == .reposo ? (fotos ? brilloFotos : brilloReposo) : (esNoche ? brilloNoche : brilloDia)
         guard let pantalla = (UIApplication.shared.connectedScenes.first as? UIWindowScene)?.screen else { return }
         if abs(pantalla.brightness - b) > 0.01 { pantalla.brightness = b }
     }
@@ -310,6 +332,39 @@ final class DetectorPresencia: NSObject, AVCaptureVideoDataOutputSampleBufferDel
         }
     }
     func ajustar(_ s: String) { cola.async { self.sens = Self.parametros(s); self.racha = 0 } }
+    /// 1.61.0: saludo = una mano abierta (≥ 4 dedos estirados) en 2 de 3 cuadros analizados; solo se busca después de un
+    /// movimiento (ahorra CPU). La cámara sube a resolución media para ver los dedos.
+    private var buscarSaludo = false
+    private var hastaSaludo: CFTimeInterval = 0
+    private var manos: [Bool] = []
+    private var ultimoSaludoT: CFTimeInterval = 0
+    func modoSaludo(_ si: Bool) {
+        cola.async {
+            self.buscarSaludo = si
+            guard self.configurada else { return }
+            self.sesion.beginConfiguration()
+            self.sesion.sessionPreset = si ? .medium : .low
+            self.sesion.commitConfiguration()
+        }
+    }
+
+    private func manoAbierta(_ pb: CVPixelBuffer) -> Bool {
+        let pedido = VNDetectHumanHandPoseRequest()
+        pedido.maximumHandCount = 2
+        try? VNImageRequestHandler(cvPixelBuffer: pb, orientation: .up).perform([pedido])
+        for mano in pedido.results ?? [] {
+            guard let pts = try? mano.recognizedPoints(.all), let muneca = pts[.wrist], muneca.confidence > 0.3 else { continue }
+            let dedos: [(VNHumanHandPoseObservation.JointName, VNHumanHandPoseObservation.JointName)] =
+                [(.thumbTip, .thumbIP), (.indexTip, .indexPIP), (.middleTip, .middlePIP), (.ringTip, .ringPIP), (.littleTip, .littlePIP)]
+            let d: (CGPoint, CGPoint) -> CGFloat = { hypot($0.x - $1.x, $0.y - $1.y) }
+            let estirados = dedos.filter { tip, medio in
+                guard let a = pts[tip], let b = pts[medio], a.confidence > 0.3, b.confidence > 0.3 else { return false }
+                return d(a.location, muneca.location) > d(b.location, muneca.location) * 1.1   // la punta más lejos de la muñeca
+            }.count
+            if estirados >= 4 { return true }
+        }
+        return false
+    }
     private let sesion = AVCaptureSession()
     private let cola = DispatchQueue(label: "cl.terralta.hogar.pared.camara")
     private var configurada = false
@@ -373,6 +428,14 @@ final class DetectorPresencia: NSObject, AVCaptureVideoDataOutputSampleBufferDel
             racha = 0
             alDisparo?(pct, salto)
             alDetectar?("movimiento")
+        }
+        // 1.61.0: tras un movimiento, 4 s buscando una mano abierta (2 de los últimos 3 cuadros)
+        if buscarSaludo {
+            if pct > sens.pct * 0.5 { hastaSaludo = t + 4 }
+            if t < hastaSaludo, t - ultimoSaludoT > 3 {
+                manos.append(manoAbierta(pb)); if manos.count > 3 { manos.removeFirst() }
+                if manos.filter({ $0 }).count >= 2 { manos = []; ultimoSaludoT = t; alDetectar?("saludo") }
+            } else if t >= hastaSaludo { manos = [] }
         }
         if t - ultimaMedicion > 0.5 { ultimaMedicion = t; alMedir?(pct, salto) }
         if t - ultimaLuz > 2.0, let cam = camara {
