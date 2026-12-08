@@ -21,6 +21,8 @@ struct PanelPared: View {
     @State private var timbre = false
     /// 1.49.0 (dueño: «pantalla en reposo, probémosla»): en reposo, la casa en el plano (por omisión) o el reloj grande
     @AppStorage("pared.reposo.estilo") private var estiloReposo = "cuadro"
+    /// 1.62.0 (dueño, 8-dic: «de día las fotos, de noche el panel de la casa oscuro»): qué se ve de 23:30 al amanecer
+    @AppStorage("pared.reposo.noche") private var estiloNoche = "casa"
     @State private var panel = PanelLateral.shared
 
     private var timbreId: String? { casa.manifiesto?.seguridad?.timbre }
@@ -54,7 +56,9 @@ struct PanelPared: View {
                 if control.estado == .reposo || forzado != nil {
                     Group {
                         // 1.57.0: de 23:30 al amanecer, el reposo rojo tenue (como noche_oscura en HA)
-                        if forzado == "noche" || (forzado == nil && control.esNocheOscura(casa)) { ReposoNoche() }
+                        // 1.62.0: por omisión la casa a oscuras (ReposoPlano en modo oscuro, brillo del reposo); «rojo» = el reloj rojo
+                        if forzado == "noche" || (forzado == nil && control.esNocheOscura(casa) && estiloNoche == "rojo") { ReposoNoche() }
+                        else if forzado == "nochecasa" || (forzado == nil && control.esNocheOscura(casa)) { ReposoPlano() }
                         else if (forzado ?? estiloReposo) == "reloj" { ReposoPared() }
                         else if (forzado ?? estiloReposo) == "cuadro" { ReposoCuadro() }   // 1.58.0
                         else { ReposoPlano() }
@@ -613,6 +617,7 @@ struct AjustesPared: View {
     @State private var despertar = ControlPared.shared.modoDespertar   // 1.61.0
     @AppStorage("pared.reposo.min") private var minReposo = 2.0
     @AppStorage("pared.reposo.estilo") private var estiloReposo = "cuadro"
+    @AppStorage("pared.reposo.noche") private var estiloNoche = "casa"   // 1.62.0
     @AppStorage("pared.inicio.min") private var minInicio = 5.0
     @State private var camara = ControlPared.shared.usarCamara
     @State private var sensibilidad = ControlPared.shared.sensibilidad
@@ -631,10 +636,14 @@ struct AjustesPared: View {
                     Text("La casa").tag("plano")
                     Text("Reloj").tag("reloj")
                 }
+                Picker("De noche", selection: $estiloNoche) {   // 1.62.0
+                    Text("La casa, a oscuras").tag("casa")
+                    Text("Reloj rojo").tag("rojo")
+                }
                 // 1.51.2 (dueño: «me hubiese encantado poder ver cómo se veía en reposo»)
                 Button("Ver reposo") { verReposo = true }
             } footer: {
-                NotaInfo(texto: "La casa: el plano con las luces y el clima de cada pieza y la hora chica. Reloj: la hora grande. «Ver reposo» lo muestra ahora; tócalo para volver.")
+                NotaInfo(texto: "La casa: el plano con las luces y el clima de cada pieza y la hora chica. Reloj: la hora grande. De noche (23:30 → amanecer) manda «De noche»: la casa a oscuras con el brillo del reposo, o el reloj rojo tenue con alarma, puerta y personas. «Ver reposo» lo muestra ahora; tócalo para volver.")
             }
             Section {
                 Picker("Despertar con", selection: $despertar) {

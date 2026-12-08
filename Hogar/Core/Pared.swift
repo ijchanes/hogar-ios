@@ -73,7 +73,7 @@ final class ControlPared {
         get { UserDefaults.standard.string(forKey: "pared.despertar") ?? "saludo" }
         set { UserDefaults.standard.set(newValue, forKey: "pared.despertar"); detector.modoSaludo(newValue == "saludo") }
     }
-    /// brillo del reposo con fotos (de día; de noche manda el reposo rojo con brilloReposo)
+    /// brillo del reposo con fotos (de día; de 23:30 al amanecer manda el reposo de noche —la casa a oscuras o el reloj rojo— con brilloReposo)
     var brilloFotos: Double { Self.pref("pared.brillo.fotos", 0.45) }
     private(set) var ultimoSaludo = Date.distantPast
     var usarCamara: Bool {
