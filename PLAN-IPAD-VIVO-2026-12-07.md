@@ -29,3 +29,8 @@ Lo que sirva fuera de la pared se hace también en el iPhone, en la misma versi�
 - **Cuadro vivo (4):** fondo opcional de la cabecera del Inicio con la foto de este día — 1.58.0
 - Halo (7) y noche oscura (6): solo pared (en el iPhone ya está la tarjeta de Atención y el modo oscuro)
 - Fases 3 y 4 (plano, rastro, Marbella mini, gestos, pregúntale, tarjeta del mes): a los dos desde el diseño
+
+## Correcciones del dueño (7-dic, noche)
+- 1.60.1: halo 12/18 pt; el otro sitio en franja bajo el plano; historial de preguntas por sitio con hora; error real a la vista
+- 1.60.2: preguntas con Claude Haiku (`conversation.casa_claude`, 1–4 s); respaldo Qwen/Assist
+- 1.60.3: tarjeta del mes y anillo de 24 h fuera del Inicio → sección **Resumen** del menú («insights»; lo nuevo de ese tipo va ahí, no al landing)
