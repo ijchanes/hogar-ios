@@ -414,13 +414,6 @@ struct LlegadasInicio: View {
     }
 }
 
-/// Inicio del iPhone, en el bloque Energía: el anillo de 24 h en una tarjeta.
-struct RelojEnergiaTarjeta: View {
-    var body: some View {
-        HStack { Spacer(); RelojEnergia(tam: 170); Spacer() }
-            .padding(.vertical, 6)
-    }
-}
 
 // MARK: - Bitácora de Marbella (idea 14, 1.59.0)
 

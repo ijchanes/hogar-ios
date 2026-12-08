@@ -116,7 +116,7 @@ struct InicioView: View {
             switch u.id {
             case "cabecera": Cabecera(cfg: cabeceraWeb, cielo: false)
             case "atencion":   // 1.58.0: quien viene llegando, arriba de las alertas
-                VStack(spacing: 10) { LlegadasInicio(); BitacoraCerrada(); TarjetaMes(); Atencion { hoja = .atencion } }   // 1.59.0 bitácora · 1.60.0 tarjeta del mes
+                VStack(spacing: 10) { LlegadasInicio(); BitacoraCerrada(); Atencion { hoja = .atencion } }   // 1.59.0 bitácora; 1.60.3: la tarjeta del mes pasó a Resumen
             case "ahora":
                     VStack(alignment: .leading, spacing: 10) {
                         Text("Ahora").font(.title3.bold()).padding(.horizontal, 4)
@@ -135,7 +135,6 @@ struct InicioView: View {
                     VStack(alignment: .leading, spacing: 10) {
                         encabezado("Energía", "mdi:lightning-bolt", destino: "energia")
                         GrillaFichas { energia(m) }
-                        if !Pared.activo { RelojEnergiaTarjeta() }   // 1.58.0: las últimas 24 h (en la pared va en el reposo)
                     }
                     .grupo()
             case "clima":

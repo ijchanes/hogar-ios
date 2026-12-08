@@ -271,7 +271,6 @@ struct CasaPared: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 18) {
                     BitacoraCerrada()   // 1.59.0: Marbella recién abierta, qué pasó mientras estuvo cerrada
-                    TarjetaMes()        // 1.60.0: del 1 al 7, el mes que terminó contra el del año anterior
                     AvisosPared { abrirAvisos() }
                     AlertasAuto()
                     // 1.44.0 (dueño: «explotarla más en el iPad, que sea el corazón del landing»): el plano arriba y grande;

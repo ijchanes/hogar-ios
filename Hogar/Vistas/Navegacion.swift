@@ -85,6 +85,7 @@ struct Pestanas: View {
         case "camaras": CamarasView()
         case "musica": MusicaView()
         case "actividad": ActividadView()
+        case "resumen": ResumenView()
         case "movimiento": MovimientoView()
         case "baterias": BateriasView()
         case "wallbox": ScrollView { WallboxPanel().padding() }.navigationTitle("Wallbox")

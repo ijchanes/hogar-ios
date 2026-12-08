@@ -271,7 +271,8 @@ struct TarjetaMes: View {
     @Environment(Casa.self) private var casa
     @State private var filas: [Fila] = []
     @State private var imagen: UIImage?
-    var forzar = UserDefaults.standard.bool(forKey: "mesDebug")   // DEBUG: muestra la tarjeta cualquier día
+    /// 1.60.3: vive en Resumen (siempre visible); en el Inicio contaminaba (dueño, 7-dic)
+    var forzar = true
 
     struct Fila: Hashable { let icono, nombre, unidad: String; let ahora: Double; let antes: Double?; let color: String }
 
@@ -289,8 +290,12 @@ struct TarjetaMes: View {
 
     var body: some View {
         Group {
-            if !filas.isEmpty { contenido.contextMenu { compartir } }
-            else { Color.clear.frame(height: 0) }
+            if !filas.isEmpty {
+                VStack(alignment: .trailing, spacing: 8) {
+                    contenido
+                    compartir   // 1.60.3: con nombre (el ícono solo no se entendía): manda la tarjeta como imagen
+                }
+            } else { Color.clear.frame(height: 0) }
         }
         .task(id: casa.sitio.id) { await cargar() }
     }
@@ -301,7 +306,6 @@ struct TarjetaMes: View {
                 Icono(nombre: "mdi:calendar-check", tam: 22).foregroundStyle(Color.hogar("indigo"))
                 Text(Self.nombreMes).font(.title3.bold())
                 Spacer()
-                compartir
             }
             GrillaFichas {
                 ForEach(filas, id: \.self) { f in
@@ -321,7 +325,7 @@ struct TarjetaMes: View {
     @ViewBuilder private var compartir: some View {
         if let imagen {
             ShareLink(item: Image(uiImage: imagen), preview: SharePreview("\(casa.sitio.nombre) · \(Self.nombreMes)", image: Image(uiImage: imagen))) {
-                Image(systemName: "square.and.arrow.up").font(.headline)
+                Label("Compartir el mes como imagen", systemImage: "square.and.arrow.up").font(.subheadline)
             }
         }
     }
@@ -363,5 +367,39 @@ struct TarjetaMes: View {
             total += x.q * frac; cubierto += fin.timeIntervalSince(ini)
         }
         return cubierto >= mes.duration * 0.8 ? total : nil
+    }
+}
+
+// MARK: - Resumen (1.60.3, dueño: «ese insight debiera estar en un tab de insights; contamina mucho el landing»)
+
+/// Los datos para mirar con calma, fuera del Inicio: el mes que terminó contra el año anterior y las últimas 24 h de consumo
+/// (el anillo abre Energía). Se llega desde el menú (Más / menú lateral de la pared).
+struct ResumenView: View {
+    @State private var energia = false
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 18) {
+                TarjetaMes()
+                Button { energia = true } label: {
+                    VStack(alignment: .leading, spacing: 10) {
+                        HStack {
+                            Text("Últimas 24 horas").font(.title3.bold())
+                            Spacer()
+                            Image(systemName: "chevron.right").font(.caption.weight(.semibold)).foregroundStyle(.tertiary)
+                        }
+                        HStack { Spacer(); RelojEnergia(tam: 200); Spacer() }
+                    }
+                    .padding(14)
+                    .background(Color(uiColor: .secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.tocable)
+            }
+            .padding()
+        }
+        .background(Color(uiColor: .systemGroupedBackground))
+        .navigationTitle("Resumen")
+        .navigationDestination(isPresented: $energia) { Pestanas.pantalla("energia") }
     }
 }
