@@ -212,18 +212,28 @@ struct PreguntaCasa: View {
         conversacion.append(Consulta(pregunta: q, respuesta: nil, hora: .now))
         let i = conversacion.count - 1
         Task {
-            let agente = casa.sitio.id == "terralta" ? "conversation.casa_gpu_mac" : "conversation.home_assistant"
-            var msg: [String: Any] = ["type": "conversation/process", "text": q, "agent_id": agente, "language": "es"]
-            if let idConversacion { msg["conversation_id"] = idConversacion }
-            do {
-                let r = try await casa.comando(msg) as? [String: Any]
-                idConversacion = r?["conversation_id"] as? String
-                let habla = ((r?["response"] as? [String: Any])?["speech"] as? [String: Any])?["plain"] as? [String: Any]
-                conversacion[i].respuesta = (habla?["speech"] as? String) ?? "HA no devolvió respuesta."
-                conversacion[i].error = habla?["speech"] == nil
-            } catch {
+            // 1.60.2: Claude Haiku (agente_casa.py, 1–3 s) y, si falla (sin internet), Qwen en el Mac (solo Terralta) y el Assist de HA
+            let agentes = ["conversation.casa_claude"] + (casa.sitio.id == "terralta" ? ["conversation.casa_gpu_mac"] : []) + ["conversation.home_assistant"]
+            var ultimoError: Error?
+            conversacion[i].respuesta = nil
+            for agente in agentes {
+                var msg: [String: Any] = ["type": "conversation/process", "text": q, "agent_id": agente, "language": "es"]
+                if let idConversacion, agente == "conversation.casa_claude" { msg["conversation_id"] = idConversacion }
+                do {
+                    let r = try await casa.comando(msg) as? [String: Any]
+                    let resp = r?["response"] as? [String: Any]
+                    let habla = (resp?["speech"] as? [String: Any])?["plain"] as? [String: Any]
+                    // un agente caído responde con response_type «error» (p. ej. Claude sin internet): se prueba el siguiente
+                    guard let texto = habla?["speech"] as? String, resp?["response_type"] as? String != "error" else { continue }
+                    if agente == "conversation.casa_claude" { idConversacion = r?["conversation_id"] as? String }
+                    conversacion[i].respuesta = texto
+                    conversacion[i].error = false
+                    break
+                } catch { ultimoError = error }
+            }
+            if conversacion[i].respuesta == nil {
                 // 1.60.1 (error en el iPad sin detalle): se muestra lo que dijo HA o la conexión
-                conversacion[i].respuesta = "No pude preguntarle a la casa: \(error.localizedDescription)"
+                conversacion[i].respuesta = "No pude preguntarle a la casa: \(ultimoError?.localizedDescription ?? "ningún agente respondió")."
                 conversacion[i].error = true
             }
             conversacion[i].hora = .now
