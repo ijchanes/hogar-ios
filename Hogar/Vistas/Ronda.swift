@@ -578,6 +578,8 @@ struct PlanoIso: View, Animatable {
                     // pisos
                     for r in plano.recintos {
                         let piso = pisoDe(r, 0)
+                        // 1.64.0 (dueño: «el ascensor podría no tener altura, genera mucho ruido visual; dejarlo negro»): pozo negro a ras de piso
+                        if r.k == "ascensor" { ctx.fill(piso, with: .color(.black)); continue }
                         if r.hueco == true { ctx.fill(piso, with: .color(oscuro ? Color(red: 0.02, green: 0.03, blue: 0.04).opacity(0.9) : tinta.opacity(0.35))); continue }
                         // 1.53.0 (dueño: «quiero que sea distinto porque marca el centro de la casa y por donde se accede; si la
                         // puerta de acceso está abierta se ilumina, cerrada queda apagada»): el pallier con piso propio (piedra
@@ -628,7 +630,7 @@ struct PlanoIso: View, Animatable {
                     let tramos = (plano.puertas ?? []).map { (CGPoint(x: $0.a[0], y: $0.a[1]), CGPoint(x: $0.b[0], y: $0.b[1])) }
                     let vanos = Self.vanosPiso(ventanas ?? plano.ventanas ?? [])
                     let hMuro = 21 * corte * min(1.4, max(0.7, k0 * 1.6)) * zoom
-                    for r in plano.recintos {
+                    for r in plano.recintos where r.k != "ascensor" {   // 1.64.0: el ascensor sin muros (solo el pozo negro)
                         let ps = r.puntos, h = alto(r) * min(1.4, max(0.7, k0 * 1.6)) * zoom
                         for i in ps.indices {
                             let a = ps[i], b = ps[(i + 1) % ps.count]
@@ -762,7 +764,7 @@ struct PlanoCasa: View {
             VStack(alignment: .leading, spacing: 10) {
                 Button(action: abrirRonda) {
                     HStack(spacing: 8) {
-                        Text("Casa").font(.title3.bold()).foregroundStyle(.primary)
+                        Text(casa.sitio.titulo).font(.title3.bold()).foregroundStyle(.primary)   // 1.64.0: Terralta / Bahía Bonita (antes «Casa»)
                         // 1.49.0: el estado general (como Casa en vivo), ya no los pendientes para salir
                         let m = casa.paraMirar(), n = m.abiertas + m.alertas.count
                         if n == 0 {

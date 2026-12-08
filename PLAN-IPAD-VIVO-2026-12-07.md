@@ -34,3 +34,11 @@ Lo que sirva fuera de la pared se hace también en el iPhone, en la misma versi�
 - 1.60.1: halo 12/18 pt; el otro sitio en franja bajo el plano; historial de preguntas por sitio con hora; error real a la vista
 - 1.60.2: preguntas con Claude Haiku (`conversation.casa_claude`, 1–4 s); respaldo Qwen/Assist
 - 1.60.3: tarjeta del mes y anillo de 24 h fuera del Inicio → sección **Resumen** del menú («insights»; lo nuevo de ese tipo va ahí, no al landing)
+
+## Correcciones del dueño (8-dic, tarde) — 1.64.0
+- «Resumen» pasa a llamarse **Insights** (el dueño no la encontraba); en el menú lateral de la pared va segunda, tras Casa
+- Ascensor del plano: pozo negro a ras de piso, sin muros (ruido visual)
+- Título del plano = nombre de la casa: **Terralta / Bahía Bonita** (`Sitio.titulo`), antes «Casa»
+- Brillo del reposo con fotos: `pared.brillo.fotos` es el techo; escala con los lux de la pieza (cámara; sin ella, elevación del sol)
+  entre 6 % y el techo, y sube +25 % (hasta el brillo de día) con alguien en el Master (`binary_sensor.presencia_pieza_master`) o
+  movimiento frente a la cámara

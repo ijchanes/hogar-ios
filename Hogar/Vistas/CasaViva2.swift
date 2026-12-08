@@ -399,7 +399,7 @@ struct ResumenView: View {
             .padding()
         }
         .background(Color(uiColor: .systemGroupedBackground))
-        .navigationTitle("Resumen")
+        .navigationTitle("Insights")
         .navigationDestination(isPresented: $energia) { Pestanas.pantalla("energia") }
     }
 }

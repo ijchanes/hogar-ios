@@ -249,7 +249,9 @@ final class ControlPared {
             volvioAlInicio = true
             reinicio += 1
         }
-        if estado == .despierta { aplicarBrillo() }   // de día a noche sin tocar nada
+        // de día a noche sin tocar nada; 1.64.0: también en reposo (las fotos siguen la luz de la pieza y la presencia)
+        if let casa, casa.sitio == .terralta, casa.e(Self.presenciaPieza) == nil { Task { await casa.suscribirExtra([Self.presenciaPieza]) } }
+        aplicarBrillo()
         sincronizarCamara()
         reportar(forzar: false)
     }
@@ -258,10 +260,34 @@ final class ControlPared {
         // 1.61.0: el reposo con fotos se ve (antes todo reposo bajaba al 2 % y la foto casi no se veía); noche oscura = brilloReposo
         let fotos = estado == .reposo && (UserDefaults.standard.string(forKey: "pared.reposo.estilo") ?? "cuadro") == "cuadro"
             && casa.map { !esNocheOscura($0) } ?? true
-        let b = estado == .reposo ? (fotos ? brilloFotos : brilloReposo) : (esNoche ? brilloNoche : brilloDia)
+        let b = estado == .reposo ? (fotos ? brilloFotosAhora : brilloReposo) : (esNoche ? brilloNoche : brilloDia)
         guard let pantalla = (UIApplication.shared.connectedScenes.first as? UIWindowScene)?.screen else { return }
         if abs(pantalla.brightness - b) > 0.01 { pantalla.brightness = b }
     }
+
+    /// 1.64.0 (dueño: «el brillo del iPad en modo foto debiera seguir la luz del día y si hay alguien en la pieza subirla»):
+    /// `brilloFotos` pasa a ser el techo. La luz de la pieza (lux que estima la cámara: ~0 a oscuras, ~120 con lámparas, más
+    /// con sol) escala en logaritmo entre un piso de 6 % y ese techo; sin cámara, la elevación del sol. Con alguien en la
+    /// pieza (su sensor de presencia en HA o movimiento frente a la cámara en el último minuto) sube un tramo, hasta el
+    /// brillo de día. Cambia suave: el `tic` lo reaplica cada 5 s y solo se mueve si difiere en más de 1 %.
+    var brilloFotosAhora: Double {
+        let piso = 0.06, techo = max(brilloFotos, piso)
+        let f: Double
+        if let lx = luzLux { f = min(1, max(0, log10(1 + lx) / log10(1 + 300))) }
+        else if let el = casa?.e("sun.sun")?.num("elevation") { f = min(1, max(0, (el + 4) / 34)) }
+        else { f = esNoche ? 0.2 : 0.8 }
+        var b = piso + (techo - piso) * f
+        if alguienEnLaPieza { b = min(max(brilloDia, techo), b + 0.25) }
+        return b
+    }
+
+    /// Presencia en la pieza del iPad (Terralta: el Master) o movimiento frente a la cámara
+    var alguienEnLaPieza: Bool {
+        if movimientoActivo { return true }
+        guard let casa, casa.sitio == .terralta else { return false }
+        return casa.e(Self.presenciaPieza)?.estado == "on"
+    }
+    static let presenciaPieza = "binary_sensor.presencia_pieza_master"
 
     var estadoTermico: String {
         switch ProcessInfo.processInfo.thermalState {

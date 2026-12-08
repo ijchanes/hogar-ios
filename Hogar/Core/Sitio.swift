@@ -16,5 +16,8 @@ struct Sitio: Identifiable, Hashable {
                                 remota: URL(string: "https://haos-marbella.globalhomelab.com")!)
     static let todos = [terralta, marbella]
 
+    /// Nombre de la casa para títulos (1.64.0, dueño): Marbella es «Bahía Bonita»
+    var titulo: String { id == "marbella" ? "Bahía Bonita" : nombre }
+
     static func porId(_ id: String?) -> Sitio { todos.first { $0.id == id } ?? terralta }
 }

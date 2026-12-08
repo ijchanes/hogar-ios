@@ -660,7 +660,7 @@ struct AjustesPared: View {
             Section("Brillo") {
                 deslizador("De día", $dia, 0.2...1)
                 deslizador("De noche", $noche, 0.05...0.8)
-                deslizador("Fotos", $fotos, 0.05...0.9)
+                deslizador("Fotos (máximo)", $fotos, 0.05...0.9)   // 1.64.0: techo; baja con la luz de la pieza y sube con alguien
                 deslizador("En reposo", $reposo, 0...0.3)
             }
             Section {
@@ -820,7 +820,9 @@ struct MenuLateralPared: View {
                 ScrollView {
                     VStack(spacing: 4) {
                         fila(Destino(id: "casa", nombre: "Casa", icono: "mdi:home-outline"))
-                        ForEach(destinos) { fila($0) }
+                        // 1.64.0 (dueño: «¿dónde quedó insights?»): segunda del menú, no perdida al final del catálogo
+                        if let i = destinos.first(where: { $0.id == "resumen" }) { fila(i) }
+                        ForEach(destinos.filter { $0.id != "resumen" }) { fila($0) }
                     }
                 }
                 .scrollIndicators(.hidden)

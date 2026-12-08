@@ -51,7 +51,7 @@ final class Cajon {
                 Destino(id: "energia-plus", nombre: "Energía · Total", icono: "mdi:lightning-bolt-circle"),
                 Destino(id: "musica", nombre: "Música", icono: "mdi:speaker"),
                 Destino(id: "actividad", nombre: "Actividad", icono: "mdi:timeline-clock-outline"),
-                Destino(id: "resumen", nombre: "Resumen", icono: "mdi:chart-box-outline"),   // 1.60.3: los «insights», fuera del Inicio
+                Destino(id: "resumen", nombre: "Insights", icono: "mdi:chart-box-outline"),   // 1.60.3: los «insights», fuera del Inicio; 1.64.0: se llama así (el dueño la buscaba por ese nombre)
                 Destino(id: "movimiento", nombre: "Movimiento", icono: "mdi:motion-sensor"),
                 Destino(id: "baterias", nombre: "Baterías", icono: "mdi:battery-50"),
                 Destino(id: "docker", nombre: "Docker", icono: "mdi:docker"),
