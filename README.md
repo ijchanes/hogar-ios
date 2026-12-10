@@ -28,6 +28,9 @@ de verdad, no un envoltorio web). Distribución: Apple Developer Program → ins
   y sus controles por dominio; las fichas con `hogar_detalle` abren sus pestañas del web
 - Inicio nativo: saludo, fecha, familia (foto, en casa o fuera y desde cuándo), clima con pronóstico de 5 días
 
+## v1.65.2 (2026-12-10) — Estado del homelab en una fila
+- «Todo bien · Respaldos al día» pasa de héroe con cifra grande a **una sola fila** (ícono, estado y detalle; ~mitad de alto). Con problemas: ámbar/rojo con chevron, y tocar abre los avisos como antes. Los dos sitios.
+
 ## v1.65.1 (2026-12-10) — GPU en el Pulso del ORICO
 - «Pulso del ORICO» suma un quinto anillo **GPU** (uso de la iGPU Intel, `sensor.nas_gpu_uso`) y, bajo el nombre, **quién la está usando** (FileFlows, Plex, Immich…; `sensor.nas_gpu_proceso`, oculto en reposo). Tocar el bloque abre Homelab › NAS › Host, con el gráfico de la GPU. Manifiesto: `pulso[].s` (opcional).
 

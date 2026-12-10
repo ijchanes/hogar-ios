@@ -123,8 +123,21 @@ struct HeroeHomelab: View {
         let grave = p.contains { $0.contains("UPS en batería") || $0.contains("caídos") } || p.count > 1
         let color: Color = p.isEmpty ? .hogar("green") : grave ? .hogar("red") : .hogar("amber")
         Button { if !p.isEmpty { avisos = true } } label: {
-            Heroe(etiqueta: "Estado del homelab", icono: p.isEmpty ? "mdi:check-circle" : "mdi:alert-circle", color: color,
-                  cifra: p.isEmpty ? "Todo bien" : p.count == 1 ? "1 problema" : "\(p.count) problemas", detalle: p.first ?? ok)
+            // 1.65.1 (pedido del dueño: «usa mucho espacio»): una sola fila en vez del héroe de cifra grande
+            Tarjeta(padding: 12) {
+                HStack(spacing: 10) {
+                    Icono(nombre: p.isEmpty ? "mdi:check-circle" : "mdi:alert-circle", tam: 16).foregroundStyle(color)
+                        .frame(width: 30, height: 30).background(color.opacity(0.16), in: Circle())
+                    Text(p.isEmpty ? "Todo bien" : p.count == 1 ? "1 problema" : "\(p.count) problemas")
+                        .font(.system(.title3, design: .rounded, weight: .bold)).lineLimit(1)
+                    if let d = p.first ?? ok, !d.isEmpty {
+                        Text("· " + d).font(.subheadline).foregroundStyle(.secondary).lineLimit(1).minimumScaleFactor(0.7)
+                    }
+                    Spacer(minLength: 0)
+                    if !p.isEmpty { Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(.tertiary) }
+                }
+            }
+            .accessibilityIdentifier("homelab-estado")
         }
         .buttonStyle(.tocable)
         .task {
