@@ -33,7 +33,7 @@ struct HomelabVivo: View {
         .task {
             let f = hv.flujo
             await casa.suscribirExtra([f.red_v, f.ups_bat, f.ups_aut, f.ups_carga, f.ups_estado, f.nas_w, f.nas_temp, f.ho_w]
-                                      + hv.pulso.map(\.e) + hv.pools.flatMap { [$0.e, $0.libre, $0.sano].compactMap { $0 } })
+                                      + hv.pulso.map(\.e) + hv.pulso.compactMap(\.s) + hv.pools.flatMap { [$0.e, $0.libre, $0.sano].compactMap { $0 } })
             let fichas = f.ramas + hv.ruta + hv.marbella
             for t in fichas.flatMap({ [$0.p, $0.s, $0.c, $0.d].compactMap { $0 } }) + [hv.detalle_ok] { await casa.suscribirPlantilla(t) }
         }
@@ -210,6 +210,11 @@ struct PulsoHomelab: View {
                             }
                             .frame(width: lado, height: lado)
                             Text(m.n).font(.caption).foregroundStyle(.secondary).multilineTextAlignment(.center).lineLimit(2)
+                            if let s = m.s.flatMap({ casa.e($0)?.estado }), !["En reposo", "unknown", "unavailable", ""].contains(s) {
+                                Text(s).font(.caption2.weight(.medium)).foregroundStyle(Color.hogar(m.color ?? "blue"))
+                                    .multilineTextAlignment(.center).lineLimit(2).minimumScaleFactor(0.8)
+                                    .accessibilityIdentifier("homelab-pulso-\(m.n)-quien")
+                            }
                         }
                         .frame(maxWidth: .infinity)
                     }

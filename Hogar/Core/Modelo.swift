@@ -85,7 +85,9 @@ struct Manifiesto: Decodable {
         }
         /// n/i fijos; p/s/c/d = plantillas Jinja (o texto)
         struct Ficha: Decodable, Hashable { let n, i: String; let p, s, c, d, nav: String? }
-        struct Medidor: Decodable, Hashable { let n, e, unidad: String; let max: Double; let color: String?; let umbral: [Double]?; let dec: Int? }
+        struct Medidor: Decodable, Hashable { let n, e, unidad: String; let max: Double; let color: String?; let umbral: [Double]?; let dec: Int?
+            /// segunda línea bajo el nombre: estado de esta entidad (GPU → «FileFlows», 1.65.1); «En reposo» no se muestra
+            let s: String? }
         struct Pool: Decodable, Hashable { let n, e, d: String; let libre, sano, nav: String? }
         /// días = Calendar.weekday (1 = domingo): solo esos días
         struct Tarea: Decodable, Hashable { let h, n, d, tipo: String; let dias: [Int]? }

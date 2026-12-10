@@ -28,6 +28,9 @@ de verdad, no un envoltorio web). Distribución: Apple Developer Program → ins
   y sus controles por dominio; las fichas con `hogar_detalle` abren sus pestañas del web
 - Inicio nativo: saludo, fecha, familia (foto, en casa o fuera y desde cuándo), clima con pronóstico de 5 días
 
+## v1.65.1 (2026-12-10) — GPU en el Pulso del ORICO
+- «Pulso del ORICO» suma un quinto anillo **GPU** (uso de la iGPU Intel, `sensor.nas_gpu_uso`) y, bajo el nombre, **quién la está usando** (FileFlows, Plex, Immich…; `sensor.nas_gpu_proceso`, oculto en reposo). Tocar el bloque abre Homelab › NAS › Host, con el gráfico de la GPU. Manifiesto: `pulso[].s` (opcional).
+
 ## v1.65.0 (2026-12-10) — Homelab integrado
 - El Homelab de Terralta deja las tarjetas por servidor y cuenta una sola historia (propuesta aprobada por el dueño, lienzo «Homelab · propuesta»): **Flujo** animado Red → UPS → ORICO → Home Assistant · Contenedores · Discos (cada nodo lleva a su detalle), **Pulso del ORICO** (CPU, RAM/ARC, temperatura del CPU y del Home Office + CPU de hoy), **Almacenamiento** (los 3 pools con % y lo libre), **Ruta del respaldo** (Snapshots → Réplica → Respaldo de HA → Drive, con «Anoche completa» o «Revisar»), **Esta noche** (los trabajos programados con su hora; de madrugada marca el que corre) y **Marbella** (HA y UniFi por el sondeo de servicios, el MS-01 «en camino»).
 - El MS-01 salió del Homelab de Terralta: vive en Marbella.
