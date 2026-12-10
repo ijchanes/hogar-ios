@@ -26,7 +26,10 @@ final class DockerQA: XCTestCase {
         sleep(6)
         foto("0-homelab")
         // la ficha del Homelab que lleva a Docker (su texto empieza con «Docker»)
-        let ficha = app.descendants(matching: .any).matching(NSPredicate(format: "label ==[c] 'Contenedores'")).firstMatch
+        // 1.65.0: en el Homelab integrado es la rama «Contenedores» del flujo
+        let rama = app.buttons["homelab-rama-Contenedores"].firstMatch
+        let ficha = rama.waitForExistence(timeout: 4) ? rama
+            : app.descendants(matching: .any).matching(NSPredicate(format: "label ==[c] 'Contenedores'")).firstMatch
         for _ in 0..<10 where !(ficha.exists && ficha.isHittable) { app.swipeUp(); sleep(1) }
         foto("0b-ficha")
         XCTAssertTrue(ficha.waitForExistence(timeout: 10), "no está la ficha Docker en Homelab")

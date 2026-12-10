@@ -66,6 +66,30 @@ struct Manifiesto: Decodable {
     let energia: Energia
     let energia2: Energia2?
     let homelab: [Servidor]
+    /// Homelab integrado de Terralta (2026-12-10, app ≥ 1.65.0; hogar_app.homelab_vivo): flujo, pulso, pools, ruta del respaldo,
+    /// esta noche y Marbella. Sin él (Marbella, manifiesto viejo) la pestaña sigue con las tarjetas por servidor.
+    let homelab_vivo: HomelabVivo?
+    struct HomelabVivo: Decodable {
+        let detalle_ok: String
+        let flujo: Flujo
+        let pulso: [Medidor]
+        let cpu24: String?
+        let pools: [Pool]
+        let ruta: [Ficha]
+        let noche: [Tarea]
+        let marbella: [Ficha]
+        struct Flujo: Decodable {
+            let red_v, ups_bat, ups_aut, ups_carga, ups_estado, nas_w, nas_temp, ho_w: String
+            let nav_ups, nav_nas: String?
+            let ramas: [Ficha]
+        }
+        /// n/i fijos; p/s/c/d = plantillas Jinja (o texto)
+        struct Ficha: Decodable, Hashable { let n, i: String; let p, s, c, d, nav: String? }
+        struct Medidor: Decodable, Hashable { let n, e, unidad: String; let max: Double; let color: String?; let umbral: [Double]?; let dec: Int? }
+        struct Pool: Decodable, Hashable { let n, e, d: String; let libre, sano, nav: String? }
+        /// días = Calendar.weekday (1 = domingo): solo esos días
+        struct Tarea: Decodable, Hashable { let h, n, d, tipo: String; let dias: [Int]? }
+    }
     let entidades: [String]
     let ahora: Ahora?
     let seguridad: Seguridad?

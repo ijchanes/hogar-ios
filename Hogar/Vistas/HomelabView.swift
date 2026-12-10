@@ -84,7 +84,21 @@ struct FichaPlantilla: View {
 struct HomelabTab: View {
     @Environment(Casa.self) private var casa
     var body: some View {
-        if casa.vistas["homelab"] != nil {
+        if let hv = casa.manifiesto?.homelab_vivo {
+            // 1.65.0: Homelab integrado (Terralta): una sola historia en vez de una tarjeta por servidor
+            ScrollView {
+                VStack(spacing: 20) {
+                    EstadoConexion()
+                    HeroeHomelab(detalleOK: hv.detalle_ok)
+                    HomelabVivo(hv: hv)
+                }
+                .padding()
+            }
+            .background(Color(uiColor: .systemGroupedBackground))
+            .defaultScrollAnchor(ProcessInfo.processInfo.environment["HOGAR_ABAJO"] == "1" ? .bottom : .top)   // DEBUG: capturas
+            .refreshable { await casa.recargar() }
+            .navigationTitle("Homelab")
+        } else if casa.vistas["homelab"] != nil {
             // 0.82: abre con su cifra de apertura (el estado del homelab), como cada pestaña de Energía
             VistaGenerica(clave: "homelab", cabeza: AnyView(VStack(spacing: 12) {
                 HeroeHomelab()
@@ -101,16 +115,22 @@ struct HomelabTab: View {
 struct HeroeHomelab: View {
     @Environment(Casa.self) private var casa
     @State private var avisos = false
+    /// 1.65.0: lo que dice al lado de «Todo bien» (plantilla: «Respaldos al día · 44/44 contenedores»)
+    var detalleOK: String? = nil
     var body: some View {
         let p = DatosPared.problemasHomelab(casa.lineas(Dinamica.atencion))
+        let ok = detalleOK.flatMap { casa.plantilla($0) }.flatMap { $0.isEmpty ? nil : $0 }
         let grave = p.contains { $0.contains("UPS en batería") || $0.contains("caídos") } || p.count > 1
         let color: Color = p.isEmpty ? .hogar("green") : grave ? .hogar("red") : .hogar("amber")
         Button { if !p.isEmpty { avisos = true } } label: {
             Heroe(etiqueta: "Estado del homelab", icono: p.isEmpty ? "mdi:check-circle" : "mdi:alert-circle", color: color,
-                  cifra: p.isEmpty ? "Todo bien" : p.count == 1 ? "1 problema" : "\(p.count) problemas", detalle: p.first)
+                  cifra: p.isEmpty ? "Todo bien" : p.count == 1 ? "1 problema" : "\(p.count) problemas", detalle: p.first ?? ok)
         }
         .buttonStyle(.tocable)
-        .task { await casa.suscribirPlantilla(Dinamica.atencion) }
+        .task {
+            await casa.suscribirPlantilla(Dinamica.atencion)
+            if let detalleOK { await casa.suscribirPlantilla(detalleOK) }
+        }
         .sheet(isPresented: $avisos) {
             NavigationStack { ListaAtencion().toolbar { Button("Listo") { avisos = false } } }.environment(Navegador())
         }

@@ -28,6 +28,11 @@ de verdad, no un envoltorio web). Distribución: Apple Developer Program → ins
   y sus controles por dominio; las fichas con `hogar_detalle` abren sus pestañas del web
 - Inicio nativo: saludo, fecha, familia (foto, en casa o fuera y desde cuándo), clima con pronóstico de 5 días
 
+## v1.65.0 (2026-12-10) — Homelab integrado
+- El Homelab de Terralta deja las tarjetas por servidor y cuenta una sola historia (propuesta aprobada por el dueño, lienzo «Homelab · propuesta»): **Flujo** animado Red → UPS → ORICO → Home Assistant · Contenedores · Discos (cada nodo lleva a su detalle), **Pulso del ORICO** (CPU, RAM/ARC, temperatura del CPU y del Home Office + CPU de hoy), **Almacenamiento** (los 3 pools con % y lo libre), **Ruta del respaldo** (Snapshots → Réplica → Respaldo de HA → Drive, con «Anoche completa» o «Revisar»), **Esta noche** (los trabajos programados con su hora; de madrugada marca el que corre) y **Marbella** (HA y UniFi por el sondeo de servicios, el MS-01 «en camino»).
+- El MS-01 salió del Homelab de Terralta: vive en Marbella.
+- iPhone en una columna; la pared en tres. Datos: manifiesto `homelab_vivo` (`hogar_app.homelab_vivo`). QA: `./mac.sh qa terralta HomelabQA`.
+
 ## v1.56.0 (2026-12-07) — Tableros: editar sobre el dibujo, jerarquía nueva
 - Evaluación del dueño: tablero 8/10, jerarquía 6/10, editor 1/10 («parece un listado de texto más que un editor bien hecho»).
   Elegido: «sobre el dibujo»; jerarquía con líneas de árbol, menos filas, «sin identificar» claro y editar ahí mismo.
