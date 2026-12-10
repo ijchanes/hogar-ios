@@ -28,6 +28,9 @@ de verdad, no un envoltorio web). Distribución: Apple Developer Program → ins
   y sus controles por dominio; las fichas con `hogar_detalle` abren sus pestañas del web
 - Inicio nativo: saludo, fecha, familia (foto, en casa o fuera y desde cuándo), clima con pronóstico de 5 días
 
+## v1.65.4 (2026-12-10) — Consumo real del NAS en el flujo
+- La caja ORICO del Flujo muestra el **consumo real del NAS** (enchufe Meross «Nas» del Home Office, `flujo.nas_total`) con «CPU 15 W» como segunda línea. Mientras el enchufe marque < 1 W (el NAS aún no está conectado a él) sigue como antes: W de la CPU y «CPU · °C».
+
 ## v1.65.3 (2026-12-10) — Flujo del Homelab más compacto, sin texto suelto
 - Fuera el «107 W del Home Office» suelto del encabezado: esos W (lo que toma el UPS: NAS + Mac Studio + monitores) van como segunda línea de la caja **Red**. La caja del ORICO dice «CPU · 72 °C» bajo sus W (son de la CPU: el NAS completo no tiene medidor propio). Cajas del flujo y ramas más chicas (ícono 16, menos relleno, 84 de ancho).
 

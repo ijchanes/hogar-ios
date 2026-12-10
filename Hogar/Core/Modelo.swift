@@ -81,6 +81,8 @@ struct Manifiesto: Decodable {
         struct Flujo: Decodable {
             let red_v, ups_bat, ups_aut, ups_carga, ups_estado, nas_w, nas_temp, ho_w: String
             let nav_ups, nav_nas: String?
+            /// consumo real del NAS por su enchufe (1.65.4); < 1 W = el NAS aún no está en él → se muestra la CPU como antes
+            let nas_total: String?
             let ramas: [Ficha]
         }
         /// n/i fijos; p/s/c/d = plantillas Jinja (o texto)

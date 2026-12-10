@@ -32,7 +32,7 @@ struct HomelabVivo: View {
         }
         .task {
             let f = hv.flujo
-            await casa.suscribirExtra([f.red_v, f.ups_bat, f.ups_aut, f.ups_carga, f.ups_estado, f.nas_w, f.nas_temp, f.ho_w]
+            await casa.suscribirExtra([f.red_v, f.ups_bat, f.ups_aut, f.ups_carga, f.ups_estado, f.nas_w, f.nas_temp, f.ho_w] + [f.nas_total].compactMap { $0 }
                                       + hv.pulso.map(\.e) + hv.pulso.compactMap(\.s) + hv.pools.flatMap { [$0.e, $0.libre, $0.sano].compactMap { $0 } })
             let fichas = f.ramas + hv.ruta + hv.marbella
             for t in fichas.flatMap({ [$0.p, $0.s, $0.c, $0.d].compactMap { $0 } }) + [hv.detalle_ok] { await casa.suscribirPlantilla(t) }
@@ -107,6 +107,7 @@ struct FlujoHomelab: View {
         let w = casa.e(f.nas_w)?.numero
         let temp = casa.e(f.nas_temp)?.numero
         let ho = casa.e(f.ho_w)?.numero
+        let total = f.nas_total.flatMap { casa.e($0)?.numero }.flatMap { $0 >= 1 ? $0 : nil }   // enchufe del NAS
         // 1.65.3 (dueño: nada de texto suelto): los W del Home Office van dentro de la caja «Red» (lo que toma el UPS)
         BloqueHomelab(titulo: "Flujo", icono: "mdi:transit-connection-variant") { EmptyView() } contenido: {
             VStack(spacing: 0) {
@@ -116,8 +117,13 @@ struct FlujoHomelab: View {
                     nodo("UPS", "mdi:battery-high", colorUps, bat.map { "\(Fmt.num($0)) %" } ?? "–",
                          aut.map { "\(Fmt.num($0 / 60)) min" }, esc: esc, ruta: f.nav_ups)
                     LineaFlujo(color: colorUps).frame(height: 10)
-                    nodo("ORICO", "mdi:nas", .hogar("purple"), w.map { "\(Fmt.num($0)) W" } ?? "–",
-                         temp.map { "CPU · \(Fmt.num($0)) °C" } ?? "CPU", esc: esc, ruta: f.nav_nas, borde: true)
+                    if let total {   // 1.65.4: consumo real del NAS; la CPU como segunda línea
+                        nodo("ORICO", "mdi:nas", .hogar("purple"), "\(Fmt.num(total)) W",
+                             w.map { "CPU \(Fmt.num($0)) W" } ?? "CPU", esc: esc, ruta: f.nav_nas, borde: true)
+                    } else {
+                        nodo("ORICO", "mdi:nas", .hogar("purple"), w.map { "\(Fmt.num($0)) W" } ?? "–",
+                             temp.map { "CPU · \(Fmt.num($0)) °C" } ?? "CPU", esc: esc, ruta: f.nav_nas, borde: true)
+                    }
                 }
                 // del ORICO a sus tres ramas
                 GeometryReader { g in
