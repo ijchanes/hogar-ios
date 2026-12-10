@@ -28,6 +28,9 @@ de verdad, no un envoltorio web). Distribución: Apple Developer Program → ins
   y sus controles por dominio; las fichas con `hogar_detalle` abren sus pestañas del web
 - Inicio nativo: saludo, fecha, familia (foto, en casa o fuera y desde cuándo), clima con pronóstico de 5 días
 
+## v1.65.3 (2026-12-10) — Flujo del Homelab más compacto, sin texto suelto
+- Fuera el «107 W del Home Office» suelto del encabezado: esos W (lo que toma el UPS: NAS + Mac Studio + monitores) van como segunda línea de la caja **Red**. La caja del ORICO dice «CPU · 72 °C» bajo sus W (son de la CPU: el NAS completo no tiene medidor propio). Cajas del flujo y ramas más chicas (ícono 16, menos relleno, 84 de ancho).
+
 ## v1.65.2 (2026-12-10) — Estado del homelab en una fila
 - «Todo bien · Respaldos al día» pasa de héroe con cifra grande a **una sola fila** (ícono, estado y detalle; ~mitad de alto). Con problemas: ámbar/rojo con chevron, y tocar abre los avisos como antes. Los dos sitios.
 

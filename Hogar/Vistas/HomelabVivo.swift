@@ -107,22 +107,21 @@ struct FlujoHomelab: View {
         let w = casa.e(f.nas_w)?.numero
         let temp = casa.e(f.nas_temp)?.numero
         let ho = casa.e(f.ho_w)?.numero
-        BloqueHomelab(titulo: "Flujo", icono: "mdi:transit-connection-variant") {
-            if let ho { Text("\(Fmt.num(ho)) W del Home Office").font(.caption).foregroundStyle(.secondary).monospacedDigit() }
-        } contenido: {
+        // 1.65.3 (dueño: nada de texto suelto): los W del Home Office van dentro de la caja «Red» (lo que toma el UPS)
+        BloqueHomelab(titulo: "Flujo", icono: "mdi:transit-connection-variant") { EmptyView() } contenido: {
             VStack(spacing: 0) {
                 HStack(spacing: 0) {
-                    nodo("Red", "mdi:flash", .hogar("yellow"), enBateria ? "Sin red" : volt.map { "\(Fmt.num($0)) V" } ?? "–", nil, esc: esc, ruta: f.nav_ups)
+                    nodo("Red", "mdi:flash", .hogar("yellow"), enBateria ? "Sin red" : volt.map { "\(Fmt.num($0)) V" } ?? "–", ho.map { "\(Fmt.num($0)) W" }, esc: esc, ruta: f.nav_ups)
                     LineaFlujo(color: .hogar("yellow"), activa: !enBateria).frame(height: 10)
                     nodo("UPS", "mdi:battery-high", colorUps, bat.map { "\(Fmt.num($0)) %" } ?? "–",
                          aut.map { "\(Fmt.num($0 / 60)) min" }, esc: esc, ruta: f.nav_ups)
                     LineaFlujo(color: colorUps).frame(height: 10)
                     nodo("ORICO", "mdi:nas", .hogar("purple"), w.map { "\(Fmt.num($0)) W" } ?? "–",
-                         temp.map { "\(Fmt.num($0)) °C" }, esc: esc, ruta: f.nav_nas, borde: true)
+                         temp.map { "CPU · \(Fmt.num($0)) °C" } ?? "CPU", esc: esc, ruta: f.nav_nas, borde: true)
                 }
                 // del ORICO a sus tres ramas
                 GeometryReader { g in
-                    let x0 = g.size.width - 48 * esc
+                    let x0 = g.size.width - 42 * esc
                     let col = (g.size.width - 16) / 3
                     let xs = (0..<3).map { col / 2 + CGFloat($0) * (col + 8) }
                     Canvas { ctx, s in
@@ -133,7 +132,7 @@ struct FlujoHomelab: View {
                         ctx.stroke(p, with: .color(.hogar("purple").opacity(0.55)), style: StrokeStyle(lineWidth: 1.6, lineCap: .round, dash: [3, 4]))
                     }
                 }
-                .frame(height: 24 * esc)
+                .frame(height: 18 * esc)
                 .accessibilityHidden(true)
                 HStack(spacing: 8) {
                     ForEach(f.ramas, id: \.self) { r in RamaFicha(r: r) }
@@ -145,16 +144,16 @@ struct FlujoHomelab: View {
     private func nodo(_ n: String, _ i: String, _ c: Color, _ cifra: String, _ sub: String?, esc: CGFloat,
                       ruta: String? = nil, borde: Bool = false) -> some View {
         Button { if let ruta { navegar(ruta, casa: casa, nav: nav) } } label: {
-            VStack(spacing: 3) {
-                Icono(nombre: i, tam: 20 * esc).foregroundStyle(c)
+            VStack(spacing: 1) {
+                Icono(nombre: i, tam: 16 * esc).foregroundStyle(c)
                 Text(n).font(.caption.weight(.semibold)).foregroundStyle(.secondary)
                 Text(cifra).font(.subheadline.weight(.semibold)).monospacedDigit().lineLimit(1).minimumScaleFactor(0.7)
                 if let sub { Text(sub).font(.caption2).foregroundStyle(.secondary).monospacedDigit().lineLimit(1).minimumScaleFactor(0.7) }
             }
-            .frame(width: 96 * esc)
-            .padding(.vertical, 10)
-            .background(Color(uiColor: .tertiarySystemFill), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(borde ? c.opacity(0.55) : .clear, lineWidth: 1.5))
+            .frame(width: 84 * esc)
+            .padding(.vertical, 7)
+            .background(Color(uiColor: .tertiarySystemFill), in: RoundedRectangle(cornerRadius: 13, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: 13, style: .continuous).strokeBorder(borde ? c.opacity(0.55) : .clear, lineWidth: 1.5))
         }
         .buttonStyle(.tocable)
         .accessibilityLabel("\(n): \(cifra)\(sub.map { ", \($0)" } ?? "")")
@@ -172,14 +171,14 @@ private struct RamaFicha: View {
             VStack(alignment: .leading, spacing: 2) {
                 HStack(spacing: 5) {
                     Icono(nombre: r.i, tam: 14).foregroundStyle(c)
-                    Text(casa.tpl(r.p) ?? "–").font(.title3.weight(.semibold)).monospacedDigit().lineLimit(1).minimumScaleFactor(0.6)
+                    Text(casa.tpl(r.p) ?? "–").font(.headline).monospacedDigit().lineLimit(1).minimumScaleFactor(0.6)
                 }
                 Text(r.n).font(.caption).foregroundStyle(.secondary).lineLimit(1).minimumScaleFactor(0.8)
                 Text(casa.tpl(r.s) ?? " ").font(.caption.weight(.medium)).foregroundStyle(c).lineLimit(1).minimumScaleFactor(0.7)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(10)
-            .background(Color(uiColor: .tertiarySystemFill), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+            .padding(8)
+            .background(Color(uiColor: .tertiarySystemFill), in: RoundedRectangle(cornerRadius: 13, style: .continuous))
         }
         .buttonStyle(.tocable)
         .accessibilityIdentifier("homelab-rama-\(r.n)")
