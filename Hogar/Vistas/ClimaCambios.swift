@@ -74,16 +74,38 @@ extension Casa {
     /// Estado, setpoint, ventilador y preset de un climate en el tiempo (historial del recorder).
     func historialClima(_ id: String, horas: Double) async -> [FilaClima] {
         let f = ISO8601DateFormatter()
-        let r = try? await comando(["type": "history/history_during_period", "entity_ids": [id], "minimal_response": false,
+        // 2026-12-11 (LocalThings): el wind free es su propio switch (`switch.<climate>_wind_free`), no un preset del climate
+        let wf = id.replacingOccurrences(of: "climate.", with: "switch.") + "_wind_free"
+        let r = try? await comando(["type": "history/history_during_period", "entity_ids": [id, wf], "minimal_response": false,
                                     "no_attributes": false, "significant_changes_only": false,
                                     "start_time": f.string(from: Date().addingTimeInterval(-horas * 3600))])
+        let t = { (x: [String: Any]) in Date(timeIntervalSince1970: (x["lu"] as? Double) ?? (x["lc"] as? Double) ?? 0) }
         let filas = ((r as? [String: Any])?[id] as? [[String: Any]]) ?? []
-        return filas.map { x in
+        let base = filas.map { x in
             let a = x["a"] as? [String: Any] ?? [:]
-            return FilaClima(t: Date(timeIntervalSince1970: (x["lu"] as? Double) ?? (x["lc"] as? Double) ?? 0),
-                             estado: x["s"] as? String ?? "", sp: a["temperature"].flatMap { Double("\($0)") },
+            return FilaClima(t: t(x), estado: x["s"] as? String ?? "", sp: a["temperature"].flatMap { Double("\($0)") },
                              fan: a["fan_mode"] as? String, preset: a["preset_mode"] as? String)
         }
+        let sw = (((r as? [String: Any])?[wf] as? [[String: Any]]) ?? [])
+            .compactMap { x -> (Date, String)? in
+                guard let s = x["s"] as? String, ["on", "off"].contains(s) else { return nil }
+                return (t(x), s == "on" ? "wind_free" : "none")
+            }
+        guard !sw.isEmpty else { return base }
+        // línea de tiempo única: cada fila del climate toma el último estado del switch y cada cambio del switch es una fila
+        var out: [FilaClima] = [], i = 0, j = 0
+        var ult: FilaClima? = nil, pre: String? = nil
+        while i < base.count || j < sw.count {
+            if j >= sw.count || (i < base.count && base[i].t <= sw[j].0) {
+                let b = base[i]; i += 1
+                let x = FilaClima(t: b.t, estado: b.estado, sp: b.sp, fan: b.fan, preset: pre ?? b.preset)
+                out.append(x); ult = x
+            } else {
+                let (ts, p) = sw[j]; j += 1; pre = p
+                if let u = ult { let x = FilaClima(t: ts, estado: u.estado, sp: u.sp, fan: u.fan, preset: p); out.append(x); ult = x }
+            }
+        }
+        return out
     }
 }
 

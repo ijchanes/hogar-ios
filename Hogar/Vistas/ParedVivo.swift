@@ -202,7 +202,8 @@ struct RelojEnergia: View {
 /// Cuadro vivo (idea 4): fotos «este día otros años» de Immich que el servicio cuadro-vivo (stacks/hogar-push) deja cada día
 /// en /media/cuadro de HA. Se leen por HA (browse + URL firmada): la app no conoce Immich.
 extension Casa {
-    struct FotoCuadro: Identifiable, Hashable { let id: String; let anio: String }
+    /// `fecha`: día de la foto si el archivo se llama AAAA-MM-DD_… (cuadro-vivo desde el 10-dic); antes, solo el año
+    struct FotoCuadro: Identifiable, Hashable { let id: String; let anio: String; let fecha: Date? }
 
     func fotosCuadro() async -> [FotoCuadro] {
         guard let c = await conexionLista() else { return [] }
@@ -211,7 +212,8 @@ extension Casa {
         let hijos = ((r as? [String: Any])?["children"] as? [[String: Any]]) ?? []
         return hijos.compactMap { h in
             guard let id = h["media_content_id"] as? String, let t = h["title"] as? String, t.hasSuffix(".jpg") else { return nil }
-            return FotoCuadro(id: id, anio: String(t.prefix(4)))
+            let f = DateFormatter(); f.locale = Locale(identifier: "en_US_POSIX"); f.dateFormat = "yyyy-MM-dd"
+            return FotoCuadro(id: id, anio: String(t.prefix(4)), fecha: f.date(from: String(t.prefix(10))))
         }
     }
 
@@ -223,13 +225,16 @@ extension Casa {
 }
 
 /// Reposo «cuadro»: una foto a pantalla completa que cambia cada minuto (fundido lento); abajo, sobrio, la hora, afuera,
-/// el año de la foto y —si hay— una sola cápsula de Atención. Sin fotos hoy, cae al plano.
+/// la fecha de la foto (día, mes y año; 1.66.1) y —si hay— una sola cápsula de Atención. Sin fotos hoy, cae al plano.
+/// Deslizar a los lados avanza o retrocede la foto (1.66.1, dueño); tocar despierta la pantalla (PanelPared).
 struct ReposoCuadro: View {
     @Environment(Casa.self) private var casa
     @State private var fotos: [Casa.FotoCuadro] = []
     @State private var i = 0
     @State private var imagen: UIImage?
     @State private var cargado = false
+    @State private var leida = Date.distantPast
+    @State private var fallos = 0
 
     var body: some View {
         ZStack {
@@ -253,29 +258,44 @@ struct ReposoCuadro: View {
         }
         .animation(.easeInOut(duration: 2.5), value: i)
         .contentShape(Rectangle())
-        .task {
-            // 1.63.0 (8-dic, «el iPad queda en loop de la misma foto»): la lista se leía una sola vez; cuando cuadro-vivo
-            // reemplaza las fotos (cada día a las 04:xx) las viejas ya no existen, la carga fallaba en silencio y quedaba la
-            // última imagen con la cápsula del año cambiando. Ahora: si una no carga, la siguiente en 2 s; con 2 fallos
-            // seguidos o cada hora, se vuelve a leer la lista.
-            var leida = Date.distantPast
-            var fallos = 0
-            while !Task.isCancelled {
-                if fotos.isEmpty || fallos >= 2 || Date.now.timeIntervalSince(leida) > 3600 {
-                    fotos = await casa.fotosCuadro().shuffled()
-                    leida = .now; fallos = 0; cargado = true
-                    if fotos.isEmpty { imagen = nil; try? await Task.sleep(for: .seconds(300)); continue }
+        // 1.66.1: deslizar a la izquierda = la siguiente, a la derecha = la anterior; el toque sigue despertando (PanelPared)
+        .gesture(DragGesture(minimumDistance: 30).onEnded { v in
+            let dx = v.translation.width
+            guard abs(dx) > 60, abs(dx) > abs(v.translation.height), !fotos.isEmpty else { return }
+            i += dx < 0 ? 1 : -1
+        })
+        .task(id: i) {
+            // 1.63.0 (8-dic, «el iPad queda en loop de la misma foto»): si una no carga, la siguiente en 2 s; con 2 fallos
+            // seguidos o cada hora, se vuelve a leer la lista. 1.66.1: una vuelta por foto (`task(id: i)`): deslizar
+            // cambia `i`, cancela la espera y carga esa foto al tiro.
+            if fotos.isEmpty || fallos >= 2 || Date.now.timeIntervalSince(leida) > 3600 {
+                fotos = await casa.fotosCuadro().shuffled()
+                leida = .now; fallos = 0; cargado = true
+                if fotos.isEmpty {
+                    imagen = nil
+                    try? await Task.sleep(for: .seconds(300))
+                    if !Task.isCancelled { i += 1 }
+                    return
                 }
-                if let u = await casa.urlFoto(fotos[i % fotos.count].id), let d = await casa.datos(u), let img = UIImage(data: d) {
-                    imagen = img; fallos = 0
-                    try? await Task.sleep(for: .seconds(60))
-                } else {
-                    fallos += 1
-                    try? await Task.sleep(for: .seconds(2))
-                }
-                i += 1
             }
+            if let u = await casa.urlFoto(foto.id), let d = await casa.datos(u), let img = UIImage(data: d) {
+                guard !Task.isCancelled else { return }
+                imagen = img; fallos = 0
+                try? await Task.sleep(for: .seconds(60))
+            } else {
+                fallos += 1
+                try? await Task.sleep(for: .seconds(2))
+            }
+            if !Task.isCancelled { i += 1 }
         }
+    }
+
+    /// la foto de turno (`i` puede ser negativo al retroceder)
+    private var foto: Casa.FotoCuadro { fotos[((i % fotos.count) + fotos.count) % fotos.count] }
+
+    private var fechaFoto: String {
+        guard let f = foto.fecha else { return foto.anio }
+        return f.formatted(.dateTime.day().month(.wide).year().locale(Locale(identifier: "es_CL")))
     }
 
     private var franja: some View {
@@ -291,7 +311,7 @@ struct ReposoCuadro: View {
                 if let a = casa.lineas(Dinamica.atencion).first {
                     capsula(a, color: Color.hogar("amber"))
                 }
-                if !fotos.isEmpty { capsula(fotos[i % fotos.count].anio, color: .white) }
+                if !fotos.isEmpty { capsula(fechaFoto, color: .white) }
             }
             .padding(.horizontal, 44).padding(.bottom, 34)
             .frame(maxHeight: .infinity, alignment: .bottom)

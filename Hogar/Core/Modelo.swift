@@ -83,6 +83,8 @@ struct Manifiesto: Decodable {
             let nav_ups, nav_nas: String?
             /// consumo real del NAS por su enchufe (1.65.4); < 1 W = el NAS aún no está en él → se muestra la CPU como antes
             let nas_total: String?
+            /// Escritorio del Home Office = UPS − NAS (1.66.0): nodo entre el UPS y el ORICO
+            let esc_w, nav_esc: String?
             let ramas: [Ficha]
         }
         /// n/i fijos; p/s/c/d = plantillas Jinja (o texto)
@@ -103,6 +105,8 @@ struct Manifiesto: Decodable {
     let atencion: String?
     /// equipo → su sensor de potencia (ha_dashboards/potencias.py): «Encendida · 45 W» en fichas y tiles
     let potencias: [String: String]?
+    /// entidad de la nube → su par local (Netatmo por HomeKit, 2026-12-11, ≥ 1.69.0): consigna y apagado van al local
+    let local_primero: [String: String]?
     /// equipos que calientan (2026-12-06: espejo antiempañante): prendidos se tiñen de rojo como la calefacción
     let calor: [String]?
     /// climate → temperatura de su pieza (2026-12-06, pedido del dueño): el A/C y el termostato del Master muestran el promedio
@@ -366,6 +370,9 @@ struct Manifiesto: Decodable {
             let ciclos: Bool?
             /// fuera del medidor del depto (Terralta: la bodega, en el canal 0): suma aparte al total del mes (≥ 1.1.0)
             let fuera: Bool?
+            /// reparto de un medidor entre piezas (A/C multi-split: unidad exterior → Master · Living; 2026-12-11, ≥ 1.69.0).
+            /// Las partes no suman al total de la categoría (ya está en el medidor); lo que el medidor tiene y ellas no = «Unidad sola»
+            let partes: [Eq]?
             var esGas: Bool { fuente == "gas" }
             /// agua potable del agua caliente (duchas, otros usos; 2026-11-21): costo y volumen, sin kWh
             var esAgua: Bool { fuente == "agua" }

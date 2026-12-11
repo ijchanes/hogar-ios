@@ -62,39 +62,51 @@ private extension Casa {
     func tpl(_ t: String?) -> String? { t.flatMap { plantilla($0) }.flatMap { $0.isEmpty ? nil : $0 } }
 }
 
-/// Línea punteada que avanza (la energía o los datos van de un nodo al siguiente); quieta y gris si no hay flujo.
-struct LineaFlujo: View {
+// MARK: flujo
+
+/// Tramo del riel (1.66.0, «A con la animación de la B»): línea fina del color del tramo y un punto que corre de un nodo
+/// al siguiente; quieta y gris si no hay flujo.
+struct LineaRiel: View {
     var color: Color
     var activa = true
+    var retraso: Double = 0
 
     var body: some View {
-        // TimelineView barato: 12 cuadros por segundo en el iPad viejo de la pared (Rendimiento.cuadro)
-        if activa {
-            TimelineView(.animation(minimumInterval: Rendimiento.cuadro)) { t in
-                trazo(-CGFloat(t.date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: 1.1) / 1.1 * 16))
+        GeometryReader { g in
+            ZStack(alignment: .leading) {
+                Capsule().fill(activa ? color.opacity(0.4) : Color.gray.opacity(0.3)).frame(height: 2)
+                if activa {
+                    // 12 cuadros por segundo en el iPad viejo de la pared (Rendimiento.cuadro)
+                    TimelineView(.animation(minimumInterval: Rendimiento.cuadro)) { t in
+                        let p = (t.date.timeIntervalSinceReferenceDate + retraso).truncatingRemainder(dividingBy: 1.6) / 1.6
+                        Circle().fill(color).frame(width: 6, height: 6)
+                            .offset(x: p * max(g.size.width - 6, 0))
+                            .opacity(p < 0.2 ? p / 0.2 : (p > 0.8 ? (1 - p) / 0.2 : 1))
+                    }
+                }
             }
-        } else {
-            trazo(0)
-        }
-    }
-
-    private func trazo(_ fase: CGFloat) -> some View {
-        Canvas { ctx, s in
-            var p = Path()
-            p.move(to: CGPoint(x: 0, y: s.height / 2)); p.addLine(to: CGPoint(x: s.width, y: s.height / 2))
-            ctx.stroke(p, with: .color(activa ? color : .gray.opacity(0.4)),
-                       style: StrokeStyle(lineWidth: 2, lineCap: .round, dash: [3, 5], dashPhase: fase))
+            .frame(maxHeight: .infinity)
         }
         .accessibilityHidden(true)
     }
 }
 
-// MARK: flujo
-
+/// Flujo del homelab (1.66.0, propuesta A «Riel» elegida por el dueño el 10-dic): Red → UPS → Escritorio y ORICO como
+/// íconos sobre un riel, cifra grande con su unidad chica y una línea de detalle; las ramas del ORICO en una franja con
+/// divisores finos, sin cajas.
 struct FlujoHomelab: View {
     @Environment(Casa.self) private var casa
     @Environment(Navegador.self) private var nav
     let f: Manifiesto.HomelabVivo.Flujo
+
+    private struct NodoRiel: Identifiable {
+        let id, n, i: String
+        let c: Color
+        let cifra, unidad: String
+        let sub: String?
+        let ruta: String?
+        var borde = false
+    }
 
     var body: some View {
         let esc: CGFloat = Pared.activo ? 1.25 : 1
@@ -108,65 +120,83 @@ struct FlujoHomelab: View {
         let temp = casa.e(f.nas_temp)?.numero
         let ho = casa.e(f.ho_w)?.numero
         let total = f.nas_total.flatMap { casa.e($0)?.numero }.flatMap { $0 >= 1 ? $0 : nil }   // enchufe del NAS
-        // 1.65.3 (dueño: nada de texto suelto): los W del Home Office van dentro de la caja «Red» (lo que toma el UPS)
-        BloqueHomelab(titulo: "Flujo", icono: "mdi:transit-connection-variant") { EmptyView() } contenido: {
-            VStack(spacing: 0) {
+        let escW = f.esc_w.flatMap { casa.e($0)?.numero }
+        let num: (Double?) -> String = { $0.map { Fmt.num($0) } ?? "–" }
+        var nodos = [
+            // dueño (10-dic): en Red primero los W (lo que toma el UPS de la pared) y abajo el voltaje
+            NodoRiel(id: "red", n: "Red", i: "mdi:flash", c: .hogar("yellow"), cifra: num(ho), unidad: "W",
+                     sub: enBateria ? "Sin red" : volt.map { "\(Fmt.num($0)) V" }, ruta: f.nav_ups),
+            NodoRiel(id: "ups", n: "UPS", i: "mdi:battery-high", c: colorUps, cifra: num(bat), unidad: "%",
+                     sub: aut.map { "\(Fmt.num($0 / 60)) min" }, ruta: f.nav_ups)]
+        if f.esc_w != nil {
+            nodos.append(NodoRiel(id: "escritorio", n: "Escritorio", i: "mdi:desktop-tower-monitor", c: .hogar("teal"),
+                                  cifra: num(escW), unidad: "W", sub: nil, ruta: f.nav_esc ?? f.nav_ups))
+        }
+        nodos.append(total != nil
+            ? NodoRiel(id: "orico", n: "ORICO", i: "mdi:nas", c: .hogar("purple"), cifra: num(total), unidad: "W",
+                       sub: w.map { "CPU \(Fmt.num($0)) W" }, ruta: f.nav_nas, borde: true)
+            : NodoRiel(id: "orico", n: "ORICO", i: "mdi:nas", c: .hogar("purple"), cifra: num(w), unidad: "W",
+                       sub: temp.map { "CPU \(Fmt.num($0)) °C" }, ruta: f.nav_nas, borde: true))
+        let r = 17 * esc
+        return BloqueHomelab(titulo: "Flujo", icono: "mdi:transit-connection-variant") { EmptyView() } contenido: {
+            VStack(spacing: 14) {
                 HStack(spacing: 0) {
-                    nodo("Red", "mdi:flash", .hogar("yellow"), enBateria ? "Sin red" : volt.map { "\(Fmt.num($0)) V" } ?? "–", ho.map { "\(Fmt.num($0)) W" }, esc: esc, ruta: f.nav_ups)
-                    LineaFlujo(color: .hogar("yellow"), activa: !enBateria).frame(height: 10)
-                    nodo("UPS", "mdi:battery-high", colorUps, bat.map { "\(Fmt.num($0)) %" } ?? "–",
-                         aut.map { "\(Fmt.num($0 / 60)) min" }, esc: esc, ruta: f.nav_ups)
-                    LineaFlujo(color: colorUps).frame(height: 10)
-                    if let total {   // 1.65.4: consumo real del NAS; la CPU como segunda línea
-                        nodo("ORICO", "mdi:nas", .hogar("purple"), "\(Fmt.num(total)) W",
-                             w.map { "CPU \(Fmt.num($0)) W" } ?? "CPU", esc: esc, ruta: f.nav_nas, borde: true)
-                    } else {
-                        nodo("ORICO", "mdi:nas", .hogar("purple"), w.map { "\(Fmt.num($0)) W" } ?? "–",
-                             temp.map { "CPU · \(Fmt.num($0)) °C" } ?? "CPU", esc: esc, ruta: f.nav_nas, borde: true)
+                    ForEach(nodos) { nodo($0, esc) }
+                }
+                .background(alignment: .topLeading) {
+                    // tramos entre íconos: el primero trae la red; los demás, lo que entrega el UPS
+                    GeometryReader { g in
+                        let col = g.size.width / CGFloat(nodos.count)
+                        ForEach(0..<(nodos.count - 1), id: \.self) { k in
+                            let x0 = col * (CGFloat(k) + 0.5) + r + 6, x1 = col * (CGFloat(k) + 1.5) - r - 6
+                            LineaRiel(color: k == 0 ? .hogar("yellow") : colorUps, activa: k == 0 ? !enBateria : true,
+                                      retraso: Double(k) * 0.53)
+                                .frame(width: max(x1 - x0, 0), height: 6)
+                                .position(x: (x0 + x1) / 2, y: r)
+                        }
                     }
                 }
-                // del ORICO a sus tres ramas
-                GeometryReader { g in
-                    let x0 = g.size.width - 42 * esc
-                    let col = (g.size.width - 16) / 3
-                    let xs = (0..<3).map { col / 2 + CGFloat($0) * (col + 8) }
-                    Canvas { ctx, s in
-                        var p = Path()
-                        p.move(to: CGPoint(x: x0, y: 0)); p.addLine(to: CGPoint(x: x0, y: s.height / 2))
-                        p.move(to: CGPoint(x: xs[0], y: s.height / 2)); p.addLine(to: CGPoint(x: x0, y: s.height / 2))
-                        for x in xs { p.move(to: CGPoint(x: x, y: s.height / 2)); p.addLine(to: CGPoint(x: x, y: s.height)) }
-                        ctx.stroke(p, with: .color(.hogar("purple").opacity(0.55)), style: StrokeStyle(lineWidth: 1.6, lineCap: .round, dash: [3, 4]))
+                HStack(alignment: .top, spacing: 0) {
+                    ForEach(Array(f.ramas.enumerated()), id: \.offset) { k, rama in
+                        if k > 0 { Rectangle().fill(Color(uiColor: .separator)).frame(width: 1).padding(.vertical, 2) }
+                        RamaFicha(r: rama)
+                            .padding(.leading, k == 0 ? 0 : 10)
+                            .padding(.trailing, k == f.ramas.count - 1 ? 0 : 10)
                     }
                 }
-                .frame(height: 18 * esc)
-                .accessibilityHidden(true)
-                HStack(spacing: 8) {
-                    ForEach(f.ramas, id: \.self) { r in RamaFicha(r: r) }
-                }
+                .padding(.top, 12)
+                .overlay(alignment: .top) { Rectangle().fill(Color(uiColor: .separator)).frame(height: 1) }
             }
         }
     }
 
-    private func nodo(_ n: String, _ i: String, _ c: Color, _ cifra: String, _ sub: String?, esc: CGFloat,
-                      ruta: String? = nil, borde: Bool = false) -> some View {
-        Button { if let ruta { navegar(ruta, casa: casa, nav: nav) } } label: {
-            VStack(spacing: 1) {
-                Icono(nombre: i, tam: 16 * esc).foregroundStyle(c)
-                Text(n).font(.caption.weight(.semibold)).foregroundStyle(.secondary)
-                Text(cifra).font(.subheadline.weight(.semibold)).monospacedDigit().lineLimit(1).minimumScaleFactor(0.7)
-                if let sub { Text(sub).font(.caption2).foregroundStyle(.secondary).monospacedDigit().lineLimit(1).minimumScaleFactor(0.7) }
+    private func nodo(_ x: NodoRiel, _ esc: CGFloat) -> some View {
+        Button { if let ruta = x.ruta { navegar(ruta, casa: casa, nav: nav) } } label: {
+            VStack(spacing: 6) {
+                Circle().fill(x.c.opacity(0.16)).frame(width: 34 * esc, height: 34 * esc)
+                    .overlay(Icono(nombre: x.i, tam: 17 * esc).foregroundStyle(x.c))
+                    .overlay(Circle().strokeBorder(x.c.opacity(x.borde ? 0.55 : 0), lineWidth: 1.5).padding(-4))
+                Text(x.n.uppercased()).font(.caption2.weight(.semibold)).tracking(0.6).foregroundStyle(.secondary)
+                    .lineLimit(1).minimumScaleFactor(0.7)
+                HStack(alignment: .firstTextBaseline, spacing: 2) {
+                    Text(x.cifra).font(.system(size: 22 * esc, weight: .semibold)).monospacedDigit()
+                    Text(x.unidad).font(.footnote.weight(.medium)).foregroundStyle(.secondary)
+                }
+                .lineLimit(1).minimumScaleFactor(0.6)
+                Text(x.sub ?? " ").font(.caption).foregroundStyle(.secondary).monospacedDigit()
+                    .lineLimit(1).minimumScaleFactor(0.7)
             }
-            .frame(width: 84 * esc)
-            .padding(.vertical, 7)
-            .background(Color(uiColor: .tertiarySystemFill), in: RoundedRectangle(cornerRadius: 13, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: 13, style: .continuous).strokeBorder(borde ? c.opacity(0.55) : .clear, lineWidth: 1.5))
+            .frame(maxWidth: .infinity)
+            .contentShape(Rectangle())
         }
         .buttonStyle(.tocable)
-        .accessibilityLabel("\(n): \(cifra)\(sub.map { ", \($0)" } ?? "")")
+        .accessibilityLabel("\(x.n): \(x.cifra) \(x.unidad)\(x.sub.map { ", \($0)" } ?? "")")
+        .accessibilityIdentifier("homelab-flujo-\(x.id)")
     }
 }
 
-/// Rama del flujo (HA, Contenedores, Discos): cifra, nombre y estado en su color; lleva a su detalle.
+/// Rama del flujo (HA, Contenedores, Discos): cifra, punto de estado con el nombre y el estado en su color; lleva a su
+/// detalle. Sin caja (1.66.0): las separa un divisor fino.
 private struct RamaFicha: View {
     @Environment(Casa.self) private var casa
     @Environment(Navegador.self) private var nav
@@ -175,16 +205,15 @@ private struct RamaFicha: View {
         let c = Color.hogar(casa.tpl(r.c) ?? "grey")
         Button { if let n = r.nav { navegar(n, casa: casa, nav: nav) } } label: {
             VStack(alignment: .leading, spacing: 2) {
+                Text(casa.tpl(r.p) ?? "–").font(.headline).monospacedDigit().lineLimit(1).minimumScaleFactor(0.6)
                 HStack(spacing: 5) {
-                    Icono(nombre: r.i, tam: 14).foregroundStyle(c)
-                    Text(casa.tpl(r.p) ?? "–").font(.headline).monospacedDigit().lineLimit(1).minimumScaleFactor(0.6)
+                    Circle().fill(c).frame(width: 6, height: 6)
+                    Text(r.n).font(.caption).foregroundStyle(.secondary).lineLimit(1).minimumScaleFactor(0.7)
                 }
-                Text(r.n).font(.caption).foregroundStyle(.secondary).lineLimit(1).minimumScaleFactor(0.8)
-                Text(casa.tpl(r.s) ?? " ").font(.caption.weight(.medium)).foregroundStyle(c).lineLimit(1).minimumScaleFactor(0.7)
+                Text(casa.tpl(r.s) ?? " ").font(.caption2.weight(.medium)).foregroundStyle(c).lineLimit(1).minimumScaleFactor(0.7)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(8)
-            .background(Color(uiColor: .tertiarySystemFill), in: RoundedRectangle(cornerRadius: 13, style: .continuous))
+            .contentShape(Rectangle())
         }
         .buttonStyle(.tocable)
         .accessibilityIdentifier("homelab-rama-\(r.n)")

@@ -28,6 +28,26 @@ de verdad, no un envoltorio web). Distribución: Apple Developer Program → ins
   y sus controles por dominio; las fichas con `hogar_detalle` abren sus pestañas del web
 - Inicio nativo: saludo, fecha, familia (foto, en casa o fuera y desde cuándo), clima con pronóstico de 5 días
 
+## v1.69.1 (2026-12-11) — Consumo del A/C en su panel
+- El panel del A/C (tocar el A/C en cualquier parte) muestra el reparto de la unidad exterior Hoy / Mes entre Master, Living y «Unidad sola», con la pieza del panel destacada: ya no hay que ir a Energía › Consumos.
+- Colores del reparto (Master salía gris) y el gráfico de potencia ya no queda girando si la consulta vuelve vacía: reintenta y, si no hay datos, lo dice.
+
+## v1.69.0 (2026-12-11) — Local primero y A/C por pieza
+- Control local primero (pedido del dueño): los termostatos Netatmo de Terralta reciben la consigna y el apagado por HomeKit (local) cuando están disponibles; los programas (Programa, Ausente, Antiheladas, Turbo) siguen por la nube y además devuelven el termostato local a su programa. Sin el local, todo por la nube como antes. Manifiesto `local_primero`.
+- Energía › Consumos › Aire acondicionado: tarjeta «Por pieza» con el total de la unidad exterior repartido entre Master y Living (W ahora, %, $ o kWh de la ventana) y la «Unidad sola». Manifiesto: `partes` del equipo.
+
+## v1.68.0 (2026-12-11) — A/C locales (wind free)
+- Los A/C de Terralta pasaron a LocalThings (control local, sin la nube de Samsung): el wind free dejó de ser un «preset» del equipo y es un interruptor propio. El widget del A/C lo lee del estado de HA y la tarjeta «Cambios» del clima suma el historial de ese interruptor (los cambios de wind free siguen apareciendo con quién los hizo). En el pop-up de la pieza el wind free es una ficha «Wind free» aparte.
+
+## v1.67.0 (2026-12-10) — Encabezado de Luces
+- Propuesta B del lienzo «Luces · encabezado»: el encabezado de Luces es la tarjeta «Ahora» de Uso de luces (`LucesAhora`, compartida con Consumos › Iluminación): n/total, W, barra y cápsulas por pieza (abren la pieza) y pie «N de M piezas · $ este mes · Apagar todas» ($ = kWh de Powercalc del mes × precio actual).
+
+## v1.66.1 (2026-12-10) — Cuadro de la pared
+- Cápsula con día, mes y año de la foto (cuadro-vivo nombra `AAAA-MM-DD_<id>.jpg`; sin fecha, el año). Deslizar a los lados avanza/retrocede; tocar despierta. El reporte de la pared (`script.hogar_pared_estado`) falla en silencio (`servicio(…, silencioso: true)`): al reiniciar HA aparecía «not found».
+
+## v1.66.0 (2026-12-10) — Flujo «Riel»
+- Flujo del Homelab rediseñado (propuesta A con la animación de la B): Red (W, abajo V) → UPS → **Escritorio** (UPS − NAS) → ORICO, íconos sobre un riel con un punto que corre; ramas sin cajas, con divisores. Manifiesto: `flujo.esc_w`/`nav_esc` (las versiones viejas los ignoran). GPU después de la CPU en el Pulso (solo manifiesto).
+
 ## v1.65.4 (2026-12-10) — Consumo real del NAS en el flujo
 - La caja ORICO del Flujo muestra el **consumo real del NAS** (enchufe Meross «Nas» del Home Office, `flujo.nas_total`) con «CPU 15 W» como segunda línea. Mientras el enchufe marque < 1 W (el NAS aún no está conectado a él) sigue como antes: W de la CPU y «CPU · °C».
 

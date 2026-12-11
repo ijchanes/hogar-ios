@@ -68,6 +68,17 @@ struct LucesView: View {
     @Environment(Casa.self) private var casa
     @State private var apagarTodas = false
     @State private var abiertas: Set<String> = []
+    /// $ de las luces en el mes (energía de Powercalc × precio actual del kWh, como Consumos › Iluminación); 1.67.0
+    @State private var costoMes: Double?
+
+    private func cargarCostoMes(_ lu: [Manifiesto.PiezaLuces]) async {
+        guard casa.fase == .conectada else { return }
+        let ini = Calendar.current.dateInterval(of: .month, for: .now)!.start
+        let r = await casa.estadisticas(lu.flatMap { $0.luces.map(\.e) }, desde: ini, periodo: "day", tipo: "change")
+        let kwh = r.values.flatMap { $0 }.filter { $0.t >= ini }.reduce(0) { $0 + max(0, $1.v) }
+        let precio = casa.manifiesto?.consumos.flatMap { casa.e($0.precio)?.numero } ?? 0
+        costoMes = kwh > 0 && precio > 0 ? kwh * precio : nil
+    }
 
     /// 0.81 (2026-11-19, QA con el dueño: «la vista de luces no habla el lenguaje de la app»):
     /// - arriba, fichas de dato en fila: prendidas (⏻ = apagar todas, con confirmación), consumo de las luces y piezas con luz;
@@ -84,16 +95,36 @@ struct LucesView: View {
         let plegadas = piezas.filter { !encendida($0) && !abiertas.contains($0.id) }
         ScrollView {
             Columnas(espacio: 16) {   // en la pared, las piezas en 2–3 columnas (0.77)
-                // 1.0: abre con su cifra, como cada sección (Heroe): prendidas · W, piezas con luz y «Apagar todas»
-                Heroe(etiqueta: "Luces", icono: "mdi:lightbulb-group", color: .hogar("amber"),
-                      cifra: prendidas.isEmpty ? "Todas apagadas" : "\(prendidas.count) \(prendidas.count == 1 ? "prendida" : "prendidas")",
-                      detalle: watts >= 1 ? Fmt.watts(watts) : nil) {
-                    HStack {
-                        Text("\(conLuz.count) de \(piezas.count) piezas con luz").font(.caption).foregroundStyle(.secondary)
-                        Spacer()
-                        if !prendidas.isEmpty {
-                            Button { apagarTodas = true } label: { Label("Apagar todas", systemImage: "lightbulb.slash").font(.subheadline.weight(.semibold)) }
-                                .botonVidrio().tint(.hogar("amber")).controlSize(.small)
+                // 1.67.0 (propuesta B «Luces · encabezado», 10-dic): el encabezado es la tarjeta «Ahora» de Uso de luces
+                // (n/total, W, barra y cápsulas por pieza que abren la pieza) con pie: piezas con luz · $ del mes · Apagar todas
+                Group {
+                    if let lu = casa.manifiesto?.luces_uso, !lu.isEmpty {
+                        LucesAhora(piezas: lu, navegable: true) {
+                            HStack {
+                                Text("\(conLuz.count) de \(piezas.count) piezas" + (costoMes.map { " · \(Fmt.pesos($0)) este mes" } ?? ""))
+                                    .font(.caption).foregroundStyle(.secondary).monospacedDigit().lineLimit(1).minimumScaleFactor(0.8)
+                                Spacer()
+                                if !prendidas.isEmpty {
+                                    Button { apagarTodas = true } label: { Label("Apagar todas", systemImage: "lightbulb.slash").font(.subheadline.weight(.semibold)) }
+                                        .botonVidrio().tint(.hogar("amber")).controlSize(.small)
+                                }
+                            }
+                            .padding(.top, 10)
+                            .overlay(alignment: .top) { Rectangle().fill(Color(uiColor: .separator)).frame(height: 1) }
+                        }
+                        .task(id: casa.fase == .conectada) { await cargarCostoMes(lu) }
+                    } else {
+                        Heroe(etiqueta: "Luces", icono: "mdi:lightbulb-group", color: .hogar("amber"),
+                              cifra: prendidas.isEmpty ? "Todas apagadas" : "\(prendidas.count) \(prendidas.count == 1 ? "prendida" : "prendidas")",
+                              detalle: watts >= 1 ? Fmt.watts(watts) : nil) {
+                            HStack {
+                                Text("\(conLuz.count) de \(piezas.count) piezas con luz").font(.caption).foregroundStyle(.secondary)
+                                Spacer()
+                                if !prendidas.isEmpty {
+                                    Button { apagarTodas = true } label: { Label("Apagar todas", systemImage: "lightbulb.slash").font(.subheadline.weight(.semibold)) }
+                                        .botonVidrio().tint(.hogar("amber")).controlSize(.small)
+                                }
+                            }
                         }
                     }
                 }

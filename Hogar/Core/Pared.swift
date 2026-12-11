@@ -332,7 +332,7 @@ final class ControlPared {
         datos["sensibilidad"] = sensibilidad
         if let p = ultimoDisparoPct { datos["disparo_pct"] = (p * 1000).rounded() / 10 }
         if let l = ultimoDisparoLuz { datos["disparo_luz"] = (l * 10).rounded() / 10 }
-        casa.servicio("script", "hogar_pared_estado", datos: datos)
+        casa.servicio("script", "hogar_pared_estado", datos: datos, silencioso: true)
     }
 }
 

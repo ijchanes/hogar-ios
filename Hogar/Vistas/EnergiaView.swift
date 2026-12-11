@@ -222,16 +222,24 @@ struct GraficoPotencia: View {
                     }
                     .chartYAxis { AxisMarks(position: .trailing) { v in AxisGridLine(stroke: StrokeStyle(lineWidth: 0.5)).foregroundStyle(.secondary.opacity(0.2)); AxisValueLabel { Text(Fmt.watts(v.as(Double.self))) } } }
                     .frame(height: 180)
+                } else if puntos != nil {
+                    // 2026-12-11: sin datos quedaba girando para siempre (la consulta volvía vacía, p. ej. con HA reconectando)
+                    Text("Sin datos todavía").font(.caption).foregroundStyle(.secondary).frame(maxWidth: .infinity, minHeight: 180)
                 } else {
                     ProgressView().frame(maxWidth: .infinity, minHeight: 180)
                 }
             }
         }
-        .task(id: horas) {
+        .task(id: "\(horas)-\(casa.fase == .conectada)") {
+            guard casa.fase == .conectada else { return }
             puntos = nil
-            let r = await casa.estadisticas([entidad], desde: Date().addingTimeInterval(-Double(horas) * 3600),
-                                            periodo: horas <= 24 ? "5minute" : "hour", tipo: "mean")
-            puntos = r[entidad] ?? []
+            for intento in 0..<3 {
+                let r = await casa.estadisticas([entidad], desde: Date().addingTimeInterval(-Double(horas) * 3600),
+                                                periodo: horas <= 24 ? "5minute" : "hour", tipo: "mean")
+                if let p = r[entidad], !p.isEmpty { puntos = p; return }
+                if intento < 2 { try? await Task.sleep(for: .seconds(2)) }
+            }
+            puntos = []
         }
     }
 }

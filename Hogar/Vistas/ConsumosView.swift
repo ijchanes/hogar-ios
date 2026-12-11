@@ -49,7 +49,7 @@ import Charts
         let mesAnt = cal.date(byAdding: .month, value: -1, to: cal.dateInterval(of: .month, for: ahora)!.start)!
         let desde = cal.startOfDay(for: min(ahora.addingTimeInterval(-86400 * 35), mesAnt))   // 1.8.0: al inicio del día (empalma con los días)
         inicioCarga = desde
-        let eq = c.categorias.flatMap(\.equipos).filter(\.conSensor)
+        let eq = c.categorias.flatMap(\.equipos).flatMap { [$0] + ($0.partes ?? []) }.filter(\.conSensor)
         let ids = Array(Set(eq.flatMap(\.e)))
         let costos = eq.compactMap(\.costo) + eq.filter(\.esAgua).compactMap(\.volumen)
         async let a = casa.estadisticas(ids, desde: desde, periodo: "hour", tipo: "change", crudo: true)
@@ -967,6 +967,9 @@ struct ConsumoDetalle: View {
                 // 1.26.0 (pedido del dueño): uso de luces agregado por habitación (horas de luz, kWh, costo)
                 if cat.id == "iluminacion", casa.manifiesto?.luces_uso != nil { IluminacionUso(datos: datos) }
                 if let potencia { GraficoPotencia(entidad: potencia, titulo: "Potencia") }
+                if cat.equipos.count == 1, let q = cat.equipos.first, q.partes?.isEmpty == false {
+                    PorPiezaTarjeta(q: q, datos: datos, desde: desde, etiqueta: etiquetaVentana, pesos: pesos || soloGas)
+                }
                 Tarjeta(padding: 16) {
                     VStack(alignment: .leading, spacing: 10) {
                         Text("Acumulado").font(.subheadline.bold())
@@ -1234,6 +1237,96 @@ struct RepartoTipos: View {
                         .background(p.color.opacity(0.13), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
                     }
                 }
+            }
+        }
+    }
+}
+
+
+/// Reparto de un medidor por pieza (A/C multi-split: la unidad exterior entre Master y Living, por la potencia que informa cada
+/// split; 2026-12-11, ≥ 1.69.0): barra apilada y una fila por pieza con W ahora, % y lo de la ventana; lo que queda = la unidad
+/// sola (en espera, deshielo). Va en el detalle del equipo en Consumos y en el panel del A/C (`RepartoACTarjeta`).
+struct PorPiezaTarjeta: View {
+    @Environment(Casa.self) private var casa
+    let q: Manifiesto.Consumos.Eq
+    let datos: ConsumosDatos
+    let desde: Date
+    let etiqueta: String
+    var pesos = true
+    /// la pieza a destacar (el panel del A/C de esa pieza)
+    var destacar: String? = nil
+    var titulo = "Por pieza"
+    static let colores = [Color.hogar("blue"), Color.hogar("teal"), Color.hogar("indigo"), Color.hogar("purple")]
+
+    var body: some View {
+        let ps = q.partes ?? []
+        let hasta = Date().addingTimeInterval(3600)
+        let tot = datos.suma([q], desde, hasta)
+        let filas: [(id: String, n: String, x: (kwh: Double, clp: Double), w: Double?, c: Color)] = ps.enumerated().map { i, p in
+            (p.id, p.n, datos.suma([p], desde, hasta), p.p.first.flatMap { casa.e($0)?.numero }, Self.colores[i % Self.colores.count])
+        }
+        let resto = (kwh: max(0, tot.kwh - filas.reduce(0) { $0 + $1.x.kwh }), clp: max(0, tot.clp - filas.reduce(0) { $0 + $1.x.clp }))
+        let todas = filas + (resto.kwh > 0.05 ? [("resto", "Unidad sola", resto, nil as Double?, Color.secondary.opacity(0.5))] : [])
+        let base = max(0.0001, todas.reduce(0) { $0 + $1.x.kwh })
+        Tarjeta(padding: 16) {
+            VStack(alignment: .leading, spacing: 10) {
+                HStack {
+                    Text("\(titulo) · \(etiqueta)").font(.subheadline.bold())
+                    Spacer()
+                    InfoBoton(texto: "El medidor está en la unidad exterior (una sola para los dos equipos). Cada hora se reparte entre las piezas "
+                              + "según la potencia que informa cada equipo; «Unidad sola» es lo que consume la unidad cuando ningún equipo está prendido.")
+                }
+                GeometryReader { g in
+                    HStack(spacing: 2) {
+                        ForEach(todas, id: \.id) { f in
+                            RoundedRectangle(cornerRadius: 4).fill(f.c)
+                                .frame(width: max(4, (g.size.width - CGFloat(todas.count - 1) * 2) * CGFloat(f.x.kwh / base)))
+                        }
+                    }
+                }
+                .frame(height: 10)
+                ForEach(todas, id: \.id) { f in
+                    HStack(spacing: 8) {
+                        Circle().fill(f.c).frame(width: 8, height: 8)
+                        Text(f.n).font(.subheadline.weight(f.id == destacar ? .bold : .regular))
+                        if let w = f.w, w >= 1 { Text("\(Fmt.num(w, 0)) W").font(.caption).foregroundStyle(.secondary) }
+                        Spacer()
+                        Text("\(Fmt.num(f.x.kwh / base * 100, 0)) %").font(.caption).foregroundStyle(.secondary).monospacedDigit()
+                        Text(pesos ? pesosCL(f.x.clp) : "\(kwhTexto(f.x.kwh)) kWh").font(.subheadline.bold()).monospacedDigit()
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// En el panel del A/C (ClimaDetalle, 2026-12-11, pedido del dueño: «en la misma hoja del control del A/C»): el reparto de la
+/// unidad exterior Hoy / Mes, con la pieza del panel destacada. Carga los datos de Consumos (los mismos de la pestaña).
+struct RepartoACTarjeta: View {
+    @Environment(Casa.self) private var casa
+    /// id de la parte de esta pieza (`ac_master`, `ac_living`)
+    let pieza: String?
+    @State private var datos = ConsumosDatos()
+    @State private var mes = false
+
+    var body: some View {
+        if let c = casa.manifiesto?.consumos,
+           let q = c.categorias.flatMap(\.equipos).first(where: { $0.partes?.isEmpty == false }) {
+            VStack(spacing: 8) {
+                SelectorVidrio(opciones: [(false, "Hoy"), (true, "Mes")], seleccion: $mes, compacto: true).frame(width: 150)
+                    .frame(maxWidth: .infinity, alignment: .trailing)
+                if datos.cargado {
+                    let cal = Calendar.current
+                    PorPiezaTarjeta(q: q, datos: datos,
+                                    desde: mes ? cal.dateInterval(of: .month, for: Date())!.start : cal.startOfDay(for: Date()),
+                                    etiqueta: mes ? "este mes" : "hoy", destacar: pieza, titulo: "Unidad exterior")
+                } else {
+                    Tarjeta(padding: 16) { ProgressView().frame(maxWidth: .infinity, minHeight: 80) }
+                }
+            }
+            .task(id: casa.fase == .conectada) {
+                guard casa.fase == .conectada else { return }
+                await datos.cargar(casa, c)
             }
         }
     }

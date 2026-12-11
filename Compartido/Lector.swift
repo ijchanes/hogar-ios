@@ -118,7 +118,7 @@ enum Lector {
         let pausa = f.count > 5 && !f[5].isEmpty ? e.af(f[5], "timestamp") : nil
         return AireEstado(id: f[0], nombre: f[1], climate: ac, clave: e.astr(est, "clave"), temp: e.af(est, "temperatura"),
                           consigna: e.af(est, "consigna"), umbral: e.af(est, "umbral"), smart: e.astr(est, "modo") != "Manual",
-                          sp: e.af(ac, "temperature"), ventilador: e.astr(ac, "fan_mode"), preset: e.astr(ac, "preset_mode"),
+                          sp: e.af(ac, "temperature"), ventilador: e.astr(ac, "fan_mode"), preset: e.astr(est, "preset") ?? e.astr(ac, "preset_mode"),   // 2026-12-11: wind free = switch, HA lo pone en el estado
                           w: e.f(f[4]), exterior: exterior, pausaHasta: pausa.map { Date(timeIntervalSince1970: $0) })
     }
 

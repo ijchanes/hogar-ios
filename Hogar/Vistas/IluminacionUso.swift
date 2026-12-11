@@ -49,44 +49,13 @@ struct IluminacionUso: View {
     private func wDe(_ l: Manifiesto.PiezaLuces.Luz) -> Double { max(0, casa.e(l.w)?.numero ?? 0) }
     private func wPieza(_ p: Manifiesto.PiezaLuces) -> Double { p.luces.filter(encendida).reduce(0) { $0 + wDe($1) } }
 
-    private func ahora(_ piezas: [Manifiesto.PiezaLuces]) -> some View {
-        let col = Dictionary(uniqueKeysWithValues: piezas.enumerated().map { ($1.id, Self.paleta[$0 % Self.paleta.count]) })
-        let vivas = piezas.map { p in (p: p, c: col[p.id] ?? .gray, n: p.luces.filter(encendida).count, w: wPieza(p)) }
-            .filter { $0.n > 0 }.sorted { $0.w > $1.w }
-        let total = piezas.reduce(0) { $0 + $1.luces.count }
-        let enc = vivas.reduce(0) { $0 + $1.n }
-        let w = vivas.reduce(0.0) { $0 + $1.w }
-        return Tarjeta(padding: 14) {
-            VStack(alignment: .leading, spacing: 10) {
-                HStack(spacing: 8) {
-                    Image(systemName: enc > 0 ? "lightbulb.max.fill" : "lightbulb").font(.subheadline.weight(.semibold))
-                        .foregroundStyle(enc > 0 ? Self.paleta[0] : .secondary)
-                        .symbolEffect(.pulse, options: .repeating, isActive: enc > 0)
-                    Text("Ahora").font(.subheadline.weight(.semibold))
-                    ChipDato(icono: "lightbulb.fill", texto: "\(enc)/\(total)", color: enc > 0 ? Self.paleta[0] : .secondary)
-                    Spacer()
-                    Text(Fmt.watts(w)).font(.title3.weight(.bold)).monospacedDigit().contentTransition(.numericText())
-                }
-                if enc > 0 {
-                    BarraPartes(partes: vivas.map { ($0.c, max($0.w, 0.5)) }, alto: 8)
-                    Flujo(espacio: 6) {
-                        ForEach(vivas, id: \.p.id) { v in
-                            Pildora(texto: "\(v.p.n) · \(v.n) · \(Fmt.watts(v.w))", color: v.c).fixedSize()
-                        }
-                    }
-                }
-            }
-            .animation(.snappy, value: w)
-        }
-    }
-
     private var precio: Double { casa.manifiesto?.consumos.flatMap { casa.e($0.precio)?.numero } ?? 0 }
 
     var body: some View {
         if let piezas = casa.manifiesto?.luces_uso {
             VStack(alignment: .leading, spacing: 12) {
                 TituloGrupo(titulo: "Uso de luces", icono: "mdi:lightbulb-group-outline", color: Self.paleta[0])
-                ahora(piezas)
+                LucesAhora(piezas: piezas) { EmptyView() }
                 contenido(piezas, filas(piezas))
                     .redacted(reason: cargando ? .placeholder : [])   // mientras llegan las estadísticas (~2 s), no «$0»
             }
@@ -261,6 +230,61 @@ struct IluminacionUso: View {
                         .font(.caption2).foregroundStyle(.secondary)
                 }
             }
+        }
+    }
+}
+
+
+/// Las luces en vivo (1.26.5; 1.67.0 compartida): «Ahora · n/total» con los W, la barra por pieza y sus cápsulas. Vive en
+/// Consumos › Iluminación y, desde la 1.67.0 (propuesta B del lienzo «Luces · encabezado», elegida por el dueño el 10-dic),
+/// es el encabezado de Luces: ahí las cápsulas abren su pieza y el pie trae piezas con luz, $ del mes y «Apagar todas».
+struct LucesAhora<Pie: View>: View {
+    @Environment(Casa.self) private var casa
+    let piezas: [Manifiesto.PiezaLuces]
+    var navegable = false
+    @ViewBuilder var pie: Pie
+
+    private func encendida(_ l: Manifiesto.PiezaLuces.Luz) -> Bool {
+        if let luz = l.luz { return casa.e(luz)?.estado == "on" }
+        return wDe(l) > 0.5
+    }
+    private func wDe(_ l: Manifiesto.PiezaLuces.Luz) -> Double { max(0, casa.e(l.w)?.numero ?? 0) }
+    private func wPieza(_ p: Manifiesto.PiezaLuces) -> Double { p.luces.filter(encendida).reduce(0) { $0 + wDe($1) } }
+
+    var body: some View {
+        let paleta = IluminacionUso.paleta
+        let col = Dictionary(uniqueKeysWithValues: piezas.enumerated().map { ($1.id, paleta[$0 % paleta.count]) })
+        let vivas = piezas.map { p in (p: p, c: col[p.id] ?? .gray, n: p.luces.filter(encendida).count, w: wPieza(p)) }
+            .filter { $0.n > 0 }.sorted { $0.w > $1.w }
+        let total = piezas.reduce(0) { $0 + $1.luces.count }
+        let enc = vivas.reduce(0) { $0 + $1.n }
+        let w = vivas.reduce(0.0) { $0 + $1.w }
+        let existe = Set(casa.manifiesto?.piezas.map(\.id) ?? [])
+        Tarjeta(padding: 14) {
+            VStack(alignment: .leading, spacing: 10) {
+                HStack(spacing: 8) {
+                    Image(systemName: enc > 0 ? "lightbulb.max.fill" : "lightbulb").font(.subheadline.weight(.semibold))
+                        .foregroundStyle(enc > 0 ? paleta[0] : .secondary)
+                        .symbolEffect(.pulse, options: .repeating, isActive: enc > 0)
+                    Text("Ahora").font(.subheadline.weight(.semibold))
+                    ChipDato(icono: "lightbulb.fill", texto: "\(enc)/\(total)", color: enc > 0 ? paleta[0] : .secondary)
+                    Spacer()
+                    Text(Fmt.watts(w)).font(.title3.weight(.bold)).monospacedDigit().contentTransition(.numericText())
+                }
+                if enc > 0 {
+                    BarraPartes(partes: vivas.map { ($0.c, max($0.w, 0.5)) }, alto: 8)
+                    Flujo(espacio: 6) {
+                        ForEach(vivas, id: \.p.id) { v in
+                            let pild = Pildora(texto: "\(v.p.n) · \(v.n) · \(Fmt.watts(v.w))", color: v.c).fixedSize()
+                            if navegable && existe.contains(v.p.id) {
+                                NavigationLink(value: Ruta.pieza(v.p.id)) { pild }.buttonStyle(.tocable)
+                            } else { pild }
+                        }
+                    }
+                }
+                pie
+            }
+            .animation(.snappy, value: w)
         }
     }
 }

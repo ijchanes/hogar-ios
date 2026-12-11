@@ -192,6 +192,8 @@ struct ClimaDetalle: View {
             if !equipo.esAC, equipo.circuitos.count > 1 { selectorCircuito }
             hero
             control
+            // 2026-12-11 (pedido del dueño): el reparto de la unidad exterior en la misma hoja del control
+            if equipo.esAC { RepartoACTarjeta(pieza: equipo.id) }
             CorrelacionClima(equipo: equipo, circuito: circ)
             aprendizaje
             NotaInfo(texto: nota).font(.caption2)

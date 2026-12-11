@@ -820,8 +820,26 @@ final class Casa {
 
     // MARK: acciones
 
-    func servicio(_ dominio: String, _ servicio: String, entidad: String? = nil, datos: [String: Any] = [:]) {
+    /// `silencioso`: llamadas de fondo que nadie pidió (el reporte de la pared): si HA las rechaza —p. ej. mientras arranca
+    /// o recarga los scripts— no se muestra aviso (1.66.1, 10-dic: «script.hogar_pared_estado not found» tras reiniciar el NAS).
+    func servicio(_ dominio: String, _ servicio: String, entidad: String? = nil, datos: [String: Any] = [:], silencioso: Bool = false) {
         guard let c = conexion else { return }
+        // Control local primero (2026-12-11, pedido del dueño): un termostato de la nube con par local disponible recibe la
+        // consigna y el apagado por el local; los programas siguen por la nube y además pasan el local a «heat» (por HomeKit,
+        // «off» apaga la pieza de verdad y la nube no lo deshace; «heat» la devuelve al programa). Sin el local, todo por la nube.
+        if dominio == "climate", let ent = entidad, !ent.contains(","), let loc = manifiesto?.local_primero?[ent],
+           e(loc)?.disponible == true {
+            let modo = datos["hvac_mode"] as? String, preset = datos["preset_mode"] as? String
+            switch servicio {
+            case "set_temperature" where datos["hvac_mode"] == nil, "turn_off":
+                return self.servicio(dominio, servicio, entidad: loc, datos: datos, silencioso: silencioso)
+            case "set_hvac_mode" where modo == "off":
+                return self.servicio(dominio, servicio, entidad: loc, datos: datos, silencioso: silencioso)
+            case "set_hvac_mode" where modo == "auto", "set_preset_mode" where preset == "schedule", "turn_on":
+                self.servicio(dominio, "set_hvac_mode", entidad: loc, datos: ["hvac_mode": "heat"], silencioso: true)
+            default: break
+            }
+        }
         var m: [String: Any] = ["type": "call_service", "domain": dominio, "service": servicio, "service_data": datos]
         if let entidad { m["target"] = ["entity_id": entidad] }
         // si HA rechaza la orden, decirlo (2026-11-16, pedido del dueño: el termostato «volvía al preset» sin explicación
@@ -830,6 +848,7 @@ final class Casa {
         Task {
             do { _ = try await c.comando(m) }
             catch Conexion.Falla.ha(let msg) {
+                if silencioso { return }
                 await MainActor.run { Presentador.aviso("No se pudo", Casa.textoFalla(msg, nombre)) }
             } catch {}
         }
